@@ -1,0 +1,26 @@
+[
+  {
+    "files": "packages/server/src/jobs/totals-*.ts",
+    "reason": "the jobs that keep, check and plan stored totals"
+  },
+  {
+    "files": "packages/server/src/totals/*.ts",
+    "reason": "what those jobs share"
+  },
+  {
+    "files": "packages/server-admin/src/procedures/totals-rollups.ts",
+    "reason": "the staff procedures: definitions, states and counts"
+  },
+  {
+    "files": "packages/server-admin/src/restore/swap.ts",
+    "reason": "a restore marks every active rollup for rebuild in its own transaction"
+  },
+  {
+    "files": "tools/kpi/totals*",
+    "reason": "the measurements of stored totals"
+  },
+  {
+    "files": "tools/perf/**",
+    "reason": "the performance data set and its tools"
+  }
+]

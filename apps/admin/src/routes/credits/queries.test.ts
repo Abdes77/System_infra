@@ -1,6 +1,7 @@
 // The helpers of the service credit screens: the catalog key of a refused call and money in minor
 // units written for its currency.
 import { describe, expect, it } from 'vitest';
+import { withOtherDigits } from '../../../../../packages/money/test/other-digits';
 import { formatMinor, issueKey } from './queries';
 
 describe('issueKey', () => {
@@ -30,5 +31,18 @@ describe('formatMinor', () => {
   it('shows the plain number for an empty or unknown currency', () => {
     expect(formatMinor(1_000, '', 'en')).toBe('1000');
     expect(formatMinor(1_000, 'not a code', 'en')).toBe('1000 NOT A CODE');
+  });
+});
+
+describe('formatMinor in a browser whose own currency digits differ', () => {
+  it('reads an amount with the digits it was written with, and shows them all', () => {
+    const shown = withOtherDigits(() =>
+      (['RSD', 'KWD', 'JPY'] as const).map((c) => formatMinor(123_456, c, 'en')),
+    );
+    expect(shown.map((s) => s.replace(/\s/g, ' '))).toEqual([
+      'RSD 1,234.56',
+      'KWD 123.456',
+      '¥123,456',
+    ]);
   });
 });

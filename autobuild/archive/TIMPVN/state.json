@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-24T23:48:33Z",
+  "runner": "016RdqYiMY5urEvFjpAgqhoc",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPVNS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:01:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVNS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:23:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVNS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:51:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVNS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:11:50Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVNS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:28:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVNS06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:32:34Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVNS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:58:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVNS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:46:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVNS09": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T10:18:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVNS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T10:28:52Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVNS02b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:02:40Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVNS06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:31:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPVNS01",
+    "TIMPVNS02",
+    "TIMPVNS03",
+    "TIMPVNS04",
+    "TIMPVNS05",
+    "TIMPVNS02b",
+    "TIMPVNS06",
+    "TIMPVNS06b",
+    "TIMPVNS07",
+    "TIMPVNS08",
+    "TIMPVNS09",
+    "TIMPVNS10"
+  ],
+  "watchdog": "trig_019F9obLw5RTvPaqJhcqztHu",
+  "runner_started_at": "2026-12-24T23:48:36Z",
+  "finished_at": "2026-12-25T10:28:55Z"
+}

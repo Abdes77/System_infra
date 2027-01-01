@@ -32,7 +32,7 @@ export interface PartDef<C> {
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
 `registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
-A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
 
 ## Rules that hold for every step
@@ -45,6 +45,8 @@ the example sites, which KWS1 and KWS2 measure.
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -55,12 +57,12 @@ the example sites, which KWS1 and KWS2 measure.
 
 ## Requirements
 
-- **Q45.401 A run** is a row of 4555 `tenant.site_builds`: `id`, `site_id`, `kind` (`first`, `feedback`, `renew`), `state` (`gathering`, `asking`, `planning`, `writing`, `checking`, `done`, `failed`), `plan jsonb`, `sections jsonb`, `knowledge_revision`, `feedback_id`, `version_id`, `usage jsonb`, `error_code`. Job `sites.build` does one stage or one section a turn and goes on where it was. One open run a site.
+- **Q45.401 A run** is a row of 4555 `tenant.site_builds`: `id`, `site_id`, `kind` (`first`, `feedback`, `renew`), `state` (`gathering`, `asking`, `planning`, `writing`, `checking`, `done`, `failed`), `plan jsonb`, `sections jsonb`, `knowledge_revision`, `feedback_id`, `version_id`, `usage jsonb`, `error_code`. A test of S01 proves that the crawler refuses this site's own address (Q45.1114). Job `sites.build` does one stage or one section a turn and goes on where it was. One open run a site.
 - **Q45.402 Starting.** `siteBuilds.start({ siteId })`, `siteBuilds.get` (feature `sites.builder`, grant `customize`); by itself after a first reading of the website when the feature is on and no site exists.
 - **Q45.403 What is missing** becomes questions (`knowledge.questions`, TWS11), at most five at once, legal details first. Without the legal details a site can be shown but `checkSite` does not let it go online.
 - **Q45.404 The plan** (task `site.plan`): pages, sections, parts and variants from the list of `PARTS` whose feature the tenant has, with the ids of facts for each. Booking, shop and chat only if switched on and bound. Checked by code; a plan that fails is replaced by the standard plan of the trade.
 - **Q45.405 The texts** (task `site.write`), section by section, in the languages of the old site, else the tenant's: at most the slot's length, each section naming its facts.
-- **Q45.406 The claims check**, in code: figures, prices, dates, hours, names, certificates, guarantees and words of the list "best, only, guaranteed" in any language of the site must be in a named fact; quotes word for word. A sentence that fails is written once more, then left out. Nothing of an `internal` fact can be there, since the reader never gets one.
+- **Q45.406 The claims check**, in code: figures, prices, dates, hours, names, certificates, guarantees and words of the list "best, only, guaranteed" in any language of the site must be in a named fact; quotes word for word. **An `https:` address in a section must be in the profile or in a named fact**, the same for `mailto:` and `tel:`; page keys are free. A sentence or an address that fails is written once more, then left out. Nothing of an `internal` fact can be there, since the reader never gets one.
 - **Q45.407 Looks.** `designFrom` with the profile's colours; pictures from the knowledge base by role and size, each with its text alternative (from the old page or the section, never guessed about a person).
 - **Q45.408 Feedback** (task `site.feedback`): the tenant's words → a list for `applySiteChanges`, checked like the rest. Other sections stay the same, byte for byte. A correction of a fact is offered to the knowledge base as well. What the engine cannot do is answered in one sentence.
 - **Q45.409 Showing it.** A finished version sends the admins one notice with the private link, and the link leads to a plain page in the app (`docs/REQUIREMENTS.md` section 23, default C18): the address and date of the version, a button that opens the private link, "Yes, put it online", "This should change", until the mock-up replaces it. The page names the version; the yes is bound to its hash.

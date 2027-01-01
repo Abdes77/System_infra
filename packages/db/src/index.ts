@@ -1,10 +1,23 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
+// archived month (T11FS02), for the same reason: only the shape of the look it is handed is.
+export type {
+  ArchivedMonth,
+  ArchiveFault,
+  LookAtArchive,
+  PlatformQuery,
+} from './archive-drop.ts';
+// The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
+export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {
   bumpFeedEpoch,
   configuredDatabaseIds,
   expireFeed,
+  FEED_EPOCH_SQL,
+  FEED_HORIZON_SQL,
   FEED_ROW_LIMIT,
   type FeedRead,
   type FeedRow,
@@ -23,10 +36,8 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
-export { isDbUnavailable } from './connection-failure.ts';
+export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
-// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
-// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a).
 export {
   type DatedPartAction,
   type DatedPartStatus,
@@ -35,6 +46,7 @@ export {
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
+export { positiveIntegerOr } from './env.ts';
 export {
   type ApplyGeneratedOptions,
   type ApplyGeneratedResult,
@@ -77,26 +89,33 @@ export {
   type IsolationReport,
   probeIsolation,
 } from './isolation-probe.ts';
+// TS6CS06: the platform's `waitUntil` for work that goes on after the answer.
+export { keepAlive } from './keep-alive.ts';
 // The switch of the audit log (`switchLogs` of `./logs-switch.ts`, T11AS07) is not exported either:
 // it runs as the migrator from the online step `1150_logs_switch` and `pnpm db:logs` only.
 // T11AS03 (part 11, 4.1): the one seam that knows the four log tables; the test seams of the
 // flag (`forceLogFlag`, `setLogFlagClock`) are reached through `@erp/db/testing` only.
 export {
   AUDIT_LOG_SOURCE,
+  AUDIT_PART_ROWS_MAX,
   AUDIT_TABLES,
   type AuditCursor,
   type AuditLogRow,
   type AuditPage,
   type AuditPageFilter,
+  type AuditPartRowsOptions,
+  type AuditReader,
   type AuditTable,
   auditDateOf,
   auditListQuery,
+  auditPartRows,
   auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
   type DatedPartsWarning,
   datedPartsReport,
   decodeAuditCursor,
+  hiddenFromTenant,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -120,6 +139,17 @@ export {
   uuid7Floor,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
+export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
+export {
+  markPersonal,
+  type OwnParams,
+  ownColumns,
+  ownRows,
+  type PersonalPart,
+  type PersonalTable,
+  type PersonalUser,
+  personalUser,
+} from './personal.ts';
 export {
   type AuthDb,
   authDb,
@@ -129,6 +159,34 @@ export {
   platformApi,
   staffChangeWaitMs,
 } from './platform-api.ts';
+export {
+  closeTenantToChanges,
+  closeTenantUnless,
+  purgeOrder,
+  purgeTenantBatch,
+  TenantNotClosedError,
+  tenantIsOpen,
+  tenantRowsLeft,
+} from './purge.ts';
+// TS7BS12: the one exception to the region guard; only provisioning enters it.
+export { withCrossRegion } from './region-scope.ts';
+export {
+  type LocalDatabaseIdsOptions,
+  localDatabaseIds,
+  type SweepLocalTenantsOptions,
+  servesDatabase,
+  sweepLocalTenants,
+} from './region-sweep.ts';
+export {
+  appRegion,
+  appRegionProblem,
+  CONTROL_PLANE_REGION,
+  isRegionalDeployment,
+  REGIONS,
+  regionCursor,
+  servedDatabaseRegions,
+  servingRegion,
+} from './regions.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {
@@ -160,6 +218,7 @@ export {
   snapshotPlatformDb,
   snapshotTenantDb,
 } from './snapshot.ts';
+export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
@@ -172,6 +231,7 @@ export {
   type TenantTableInfo,
   TRANSIENT_TABLES,
   tenantTableIssues,
+  UNEXPORTED_PERSONAL_TABLES,
 } from './tenant-tables.ts';
 export {
   setTenantWorkLimit,
@@ -183,7 +243,10 @@ export {
   tenantWorkInUse,
   tenantWorkSettingsOf,
 } from './tenant-work.ts';
-export { URL_CREDENTIALS } from './url-scrub.ts';
+// The touch of a dedicated database (TS6CS06, part 30 2.15), what a worker needs of it; the note
+// after a write and the test seams stay internal.
+export { type TouchDatabaseOptions, touchDatabase, withoutTouch } from './touch.ts';
+export { holdsCredentials, URL_CREDENTIALS } from './url-scrub.ts';
 export {
   type AuditEntry,
   commitChange,

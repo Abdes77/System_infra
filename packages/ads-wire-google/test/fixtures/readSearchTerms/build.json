@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/reporting/segmentation",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The day stands in the condition only, so Google adds up over the days. The campaign's budget and kind are read for its id.",
+  "context": {},
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT search_term_view.search_term, campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, ad_group.id, metrics.cost_micros, metrics.clicks, metrics.conversions FROM search_term_view WHERE segments.date BETWEEN '2026-12-01' AND '2026-12-21'"
+    },
+    "maxResponseBytes": 8388608
+  }
+}

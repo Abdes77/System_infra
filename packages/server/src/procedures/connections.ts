@@ -16,18 +16,33 @@ import {
   listCalls,
   listConnections,
   MAX_TESTS_PER_HOUR,
+  mayCall,
   readConnection,
   readOAuthStatus,
   recentTestCount,
   recordTest,
   removeConnection,
   revokeTokens,
+  shownHosts,
   startOAuthFlow,
   type TestOutcome,
   updateConnection,
 } from '../connectors/index.ts';
+import { takeHourlySlot } from '../limits/hourly-slots.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'connections',
+  place: 'settings',
+  labelKey: 'connectors:menu',
+  icon: 'plug',
+  opens: { route: '/settings/connections' },
+  feature: 'connectors.core',
+  right: 'config.edit.workflows',
+  order: 90,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -53,34 +68,8 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const HOUR_MS = 3_600_000;
-
-/**
- * The tests this process started in the last hour, by tenant and connection. The hourly limit
- * counts the larger of these and the recorded test calls, and a test takes its place here in the
- * same synchronous turn as its check, so tests of one connection sent at the same moment cannot
- * all pass a count that none of them has added to yet. (Recorded calls still decide across
- * processes; the record is written after the call.)
- */
-const startedTests = new Map<string, number[]>();
-
-/** Takes a test slot of the connection, or answers false when the hour's limit is reached. */
-function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean {
-  const recent = (startedTests.get(slot) ?? []).filter((at) => now - at < HOUR_MS);
-  if (Math.max(recorded, recent.length) >= MAX_TESTS_PER_HOUR) {
-    if (recent.length === 0) startedTests.delete(slot);
-    else startedTests.set(slot, recent);
-    return false;
-  }
-  recent.push(now);
-  startedTests.set(slot, recent);
-  if (startedTests.size > 10_000) {
-    for (const [key, times] of startedTests) {
-      if (times.every((at) => now - at >= HOUR_MS)) startedTests.delete(key);
-    }
-  }
-  return true;
-}
+/** From when on a person is told that the vendor cannot be reached. */
+const UNREACHABLE_AFTER_MS = 24 * 60 * 60_000;
 
 export const connections = {
   types: impl.connections.types.handler(async ({ context }) => {
@@ -90,19 +79,19 @@ export const connections = {
         key: def.key,
         nameKey: def.nameKey,
         enabled: t.features.includes(def.feature),
-        hosts:
-          'fixed' in def.hosts
-            ? { fixed: [...def.hosts.fixed] }
-            : { fromSetting: 'baseUrl' as const },
+        hosts: shownHosts(def),
         settings: def.settings.map((f) => ({ ...f })),
         secrets: def.secrets.map((s) => ({ name: s.name, labelKey: s.labelKey })),
-        operations: def.operations.map((op) => ({
-          key: op.key,
-          labelKey: op.labelKey,
-          input: op.input.map((f) => ({ ...f })),
-          output:
-            op.output === 'declared' ? ('declared' as const) : op.output.map((o) => ({ ...o })),
-        })),
+        // What the app offers is what a workflow can call.
+        operations: def.operations
+          .filter((op) => mayCall(op, 'workflow'))
+          .map((op) => ({
+            key: op.key,
+            labelKey: op.labelKey,
+            input: op.input.map((f) => ({ ...f })),
+            output:
+              op.output === 'declared' ? ('declared' as const) : op.output.map((o) => ({ ...o })),
+          })),
       })),
     };
   }),
@@ -137,7 +126,8 @@ export const connections = {
       if (connection === null) throw new ConnectionNotFoundError();
       const recorded = await recentTestCount(t.db, connection.id);
       // No await between the count and taking the slot.
-      if (!takeTestSlot(`${t.db.tenantId}:${connection.id}`, recorded)) {
+      const slot = `${t.db.tenantId}:${connection.id}`;
+      if (!takeHourlySlot(slot, recorded, MAX_TESTS_PER_HOUR)) {
         throw new ConnectionInputError([{ path: 'id', code: 'rate_limited' }]);
       }
       const def = getConnector(connection.connector);
@@ -200,6 +190,15 @@ export const connections = {
         if (connection === null) throw new ConnectionNotFoundError();
         const flow = getConnector(connection.connector)?.oauth?.flow ?? null;
         const status = await readOAuthStatus(t.db, connection.id);
+        // Not said of a connection that is off, nor beside a mark, which says what to do.
+        const since = status?.refreshAwaySince ?? null;
+        const away =
+          connection.status === 'active' &&
+          status?.refreshFailedAt === null &&
+          since !== null &&
+          Date.now() - since.getTime() >= UNREACHABLE_AFTER_MS
+            ? since
+            : null;
         const iso = (at: Date | null | undefined) => (at ? at.toISOString() : null);
         return {
           oauth: flow !== null,
@@ -211,6 +210,7 @@ export const connections = {
           refreshedAt: iso(status?.refreshedAt),
           refreshFailedAt: iso(status?.refreshFailedAt),
           refreshFailedCode: status?.refreshFailedCode ?? null,
+          unreachableSince: iso(away),
         };
       });
     }),

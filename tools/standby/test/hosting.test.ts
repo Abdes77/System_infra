@@ -11,11 +11,24 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
+import { parseRebuildArgs } from '../../jobs/rebuild.ts';
 import { afterEnv, afterStage, parseAfterSwitch } from '../after-switch.mjs';
 import { checkTargets, healthStage, prepareHosting, readTargets } from '../hosting.mjs';
 import { DEFAULT_STATE_FILE, runSwitch, stagesFor } from '../switch.mjs';
 import { FAKE_COMMIT, type FakeVariable, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const url = (role: string, port: number, db: string) =>
   `postgres://${role}:pw-local@127.0.0.1:${port}/${db}?connect_timeout=2`;
@@ -192,11 +205,13 @@ function assertNoValue(text: string, what: string) {
 describe('targets.json', () => {
   it('lists client and admin on the driver vercel, as design 2.8', () => {
     const targets = readTargets();
+    // `client-na` (part 31, 2.20) has its own cases in regions.test.ts.
     expect(targets.map((t: { name: string }) => t.name)).toEqual([
       'client',
       'admin',
       'worker',
       'worker-staff',
+      'client-na',
     ]);
     for (const t of targets.slice(0, 2)) {
       expect(t.driver).toBe('vercel');
@@ -369,8 +384,13 @@ describe('the driver vercel against the stand-in', () => {
       'https://admin.example.test/api/health',
       'https://app.example.test/api/health',
     ]);
-    // jobs:rebuild ran with the new settings; the folder's package.json has no feed:reset.
-    expect(cmd.ran.map((c) => [c.command, ...c.args].join(' '))).toEqual(['pnpm jobs:rebuild']);
+    // Both rebuilds ran with the new settings; the folder's package.json has no feed:reset.
+    expect(cmd.ran.map((c) => [c.command, ...c.args].join(' '))).toEqual([
+      'pnpm jobs:rebuild',
+      'pnpm jobs:rebuild --staff',
+    ]);
+    // The staff rebuild writes as erp_admin, whose address is the target admin's.
+    expect(cmd.ran[1]?.env.ADMIN_TENANT_DATABASE_URL).toBe(newUrl('erp_admin', 'st'));
     const runEnv = cmd.ran[0]?.env ?? {};
     expect(runEnv.CLIENT_PLATFORM_DATABASE_URL).toBe(newUrl('erp_client', 'sp'));
     expect(runEnv.ADMIN_TENANT_DATABASE_URL_B).toBe(newUrl('erp_admin', 'sb'));
@@ -384,6 +404,7 @@ describe('the driver vercel against the stand-in', () => {
     expect(cmd.ran[0]?.cwd).toBe(root);
     expect(stageOf(cwd, 'after')?.result).toEqual({
       'jobs:rebuild': { result: 'ran', seconds: expect.any(Number) },
+      'jobs:rebuild --staff': { result: 'ran', seconds: expect.any(Number) },
       'feed:reset -- --all': { result: 'skipped', reason: 'package.json has no script feed:reset' },
     });
     expect(r.text).toMatch(/hosting client: deployed in lhr1 \(api\)/);
@@ -921,7 +942,7 @@ describe('the after-commands', () => {
   ];
 
   it('run only the scripts package.json has, with the new settings', async () => {
-    const check = `node -e "process.exit(process.env.PLATFORM_DATABASE_URL === 'postgres://c@new/p' && process.env.ADMIN_PLATFORM_DATABASE_URL === 'postgres://a@new/p' ? 0 : 3)"`;
+    const check = `node -e "process.exit(process.env.PLATFORM_DATABASE_URL === 'postgres://c@new/p' && process.env.ADMIN_PLATFORM_DATABASE_URL === 'postgres://a@new/p' ? 0 : 3)" --`;
     const root = folder({ 'jobs:rebuild': check });
     const lines: string[] = [];
     const result = await afterStage(prepared, {
@@ -931,6 +952,7 @@ describe('the after-commands', () => {
     });
     expect(result).toEqual({
       'jobs:rebuild': { result: 'ran', seconds: expect.any(Number) },
+      'jobs:rebuild --staff': { result: 'ran', seconds: expect.any(Number) },
       'feed:reset -- --all': { result: 'skipped', reason: 'package.json has no script feed:reset' },
     });
     expect(lines).toContain(
@@ -950,9 +972,16 @@ describe('the after-commands', () => {
     expect(cmd.ran.map((c) => c.args[0])).toEqual(['jobs:rebuild']);
   });
 
+  it('the default names every rebuild the command knows, with options it takes', () => {
+    const rebuilds = parseAfterSwitch(undefined).filter((c) => c.script === 'jobs:rebuild');
+    // The queue is not copied (STANDBY_SKIP): the pointers of both roles are written again.
+    expect(rebuilds.map((c) => parseRebuildArgs(c.args).staff)).toEqual([false, true]);
+  });
+
   it('reads STANDBY_AFTER_SWITCH as scripts and arguments and refuses anything else', () => {
     expect(parseAfterSwitch(undefined)).toEqual([
       { entry: 'jobs:rebuild', script: 'jobs:rebuild', args: [] },
+      { entry: 'jobs:rebuild --staff', script: 'jobs:rebuild', args: ['--staff'] },
       { entry: 'feed:reset -- --all', script: 'feed:reset', args: ['--', '--all'] },
     ]);
     expect(parseAfterSwitch(' a:b ,c --x ')).toEqual([

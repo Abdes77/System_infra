@@ -506,6 +506,7 @@ Default grants: the code never updates a row; the cleanup job deletes rows that 
 | `record_version` | `int` | the event's version (record triggers) |
 | `event` | `text` | check in `('created','updated','deleted')` |
 | `started_by` | `uuid` | the person who caused the trigger, if any |
+| `started_by_staff` | `uuid` | the staff member of the support session in which that person caused it, if it was one (migration 0826, chain F repair F4): part of the actor of what a run with `principal_kind = 'user'` writes |
 | `principal_kind` | `text not null` | check in `('user','role')` |
 | `principal_user_id`, `principal_role_id` | `uuid` | one of them set, by `principal_kind` (check) |
 | `depth` | `smallint not null default 1` | check between 1 and 5 |
@@ -1029,7 +1030,7 @@ Procedures (feature as named; grant `config.edit.workflows` unless "member"):
 | `workflows.runGet` | `workflows.core` | read | `{ runId }` | `{ run: RunItem, steps: { id, stepId, name, type, status, startedAt, finishedAt, errorCode, waitUntil, output }[] }` |
 | `workflows.cancel` | `workflows.core` | change | `{ runId } \| { workflowId }` | `{ cancelled: number }` |
 | `workflows.retry` | `workflows.core` | change | `{ runId }` | `{ ok: true }` (`VALIDATION` `not_failed` otherwise) |
-| `workflows.start` | `workflows.core`, member | change | `{ workflowId, recordId?, commandId }` | `{ runId }`; `FORBIDDEN` (roles, record not readable), `NOT_FOUND` (not a published, enabled button workflow), `VALIDATION` `limit_runs` |
+| `workflows.start` | `workflows.core`, member | change | `{ workflowId, recordId?, commandId }` | `{ runId }`; `FORBIDDEN` (record not readable, or a preview that changes nothing), `NOT_FOUND` (not a published, enabled button workflow, or none of its roles held), `VALIDATION` `limit_runs` |
 | `workflowHooks.list` | `workflows.incoming` | read | `{ workflowId }` | `{ items: { id, url, createdAt, rotatedAt, disabled }[] }` |
 | `workflowHooks.create` | `workflows.incoming` | change | `{ id, workflowId }` | `{ id, url, secret }` (the secret only here) |
 | `workflowHooks.rotate` | `workflows.incoming` | change | `{ id }` | `{ secret }` |

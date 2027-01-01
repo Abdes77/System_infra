@@ -5,9 +5,17 @@
 // with a message clean of secrets. No database is reached: the steps for seed rows (seeds.mjs) are
 // replaced by steps that do nothing; `seeds.test.ts` and `migrate-seeds.slow.test.ts` prove those.
 import { resolve } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { standbyMigrate } from '../migrate.mjs';
 import { standbySync } from '../sync.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../sync.mjs', () => ({ standbySync: vi.fn() }));
 vi.mock('../seeds.mjs', () => ({
@@ -22,7 +30,14 @@ vi.mock('../seeds.mjs', () => ({
 const sync = vi.mocked(standbySync);
 
 type Env = Record<string, string | undefined>;
-type Options = { env: Env; target?: string; extraFiles: unknown[]; log: (l: string) => void };
+type Options = {
+  env: Env;
+  target?: string;
+  extraFiles: unknown[];
+  all?: true;
+  parallel?: number;
+  log: (l: string) => void;
+};
 
 const url = (role: string, port: number, db: string) =>
   `postgres://${role}:pw-${role}@127.0.0.1:${port}/${db}?connect_timeout=2`;
@@ -282,5 +297,143 @@ describe('standby:migrate with standbys', () => {
     ).toBe(1);
     expect(r.migrateFn).not.toHaveBeenCalled();
     expect(r.lines.at(-1)).toMatch(/--target cannot be combined with STANDBY_URLS/);
+  });
+});
+
+// `--all` (TS6BS08 joined with TS7A): the CI job runs `pnpm standby:migrate --all`.
+describe('standby:migrate --all', () => {
+  const noSecret = (lines: string[]) => {
+    for (const line of lines) {
+      expect(line).not.toContain('pw-');
+      expect(line).not.toContain('postgres://');
+    }
+  };
+  const neverAsked = vi.fn(async (): Promise<string[]> => []);
+  /** A migrator that answers `failed` for the run of the primaries, as `migrate()` with `all`. */
+  const failing = (r: ReturnType<typeof recorder>) => async (o: Options) => ({
+    ...(await r.migrateFn(o)),
+    failed: o.all ? [{ databaseId: 'b', message: 'migration tenant/1 failed (42P01)' }] : [],
+  });
+
+  it('without a standby it passes --all and --parallel to the one migrate()', async () => {
+    const r = recorder();
+    const run = (argv: string[]) =>
+      standbyMigrate({
+        env: primaries,
+        argv,
+        migrateFn: r.migrateFn,
+        registryIdsFn: neverAsked,
+        log: r.log,
+      });
+    expect(await run(['--all'])).toBe(0);
+    expect(await run(['--all', '--parallel', '2'])).toBe(0);
+    const base = { env: primaries, target: undefined, extraFiles: [], log: expect.any(Function) };
+    expect(r.calls).toEqual([
+      { ...base, all: true },
+      { ...base, all: true, parallel: 2 },
+    ]);
+    // Nothing of a standby is looked at.
+    expect(neverAsked).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['without a standby', primaries],
+    ['with standbys', withStandbys],
+  ])('refuses --database %s, before any migration', async (_name, env) => {
+    const r = recorder();
+    const argv = ['--database', 'b'];
+    expect(await standbyMigrate({ env, argv, migrateFn: r.migrateFn, log: r.log })).toBe(1);
+    expect(r.lines.at(-1)).toContain('standby:migrate takes no --database');
+    expect(r.migrateFn).not.toHaveBeenCalled();
+    noSecret(r.lines);
+  });
+
+  it('a database that failed without a standby makes it exit 1 and is named', async () => {
+    const r = recorder();
+    const argv = ['--all'];
+    expect(await standbyMigrate({ env: primaries, argv, migrateFn: failing(r), log: r.log })).toBe(
+      1,
+    );
+    expect(r.lines).toEqual([
+      'standby:migrate: database b failed: migration tenant/1 failed (42P01)',
+      'standby:migrate failed at the migration: 1 database(s) failed',
+    ]);
+  });
+
+  it('with standbys a registry database without one stops it before the first stage', async () => {
+    const r = recorder();
+    const seedsFn = vi.fn();
+    const code = await standbyMigrate({
+      env: withStandbys,
+      argv: ['--all'],
+      migrateFn: r.migrateFn,
+      seedsFn,
+      registryIdsFn: async () => ['de_1', 'eu_2'],
+      log: r.log,
+    });
+    expect(code).toBe(1);
+    expect(r.lines).toEqual([
+      'standby:migrate: the registry holds databases without a standby (de_1, eu_2): STANDBY_URLS covers the databases of the environment only; every registry database needs its own standby first (track TS7C)',
+    ]);
+    expect(seedsFn).not.toHaveBeenCalled();
+    expect(r.migrateFn).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+    noSecret(r.lines);
+  });
+
+  it('with standbys and no such database the known order runs, --all on the primaries only', async () => {
+    const r = recorder();
+    const code = await standbyMigrate({
+      env: withStandbys,
+      argv: ['--all', '--parallel=3'],
+      migrateFn: r.migrateFn,
+      registryIdsFn: async () => [],
+      log: r.log,
+    });
+    expect(code).toBe(0);
+    expect(r.calls).toHaveLength(2);
+    expect(r.calls[0]).not.toHaveProperty('all');
+    expect(r.calls[0]).not.toHaveProperty('parallel');
+    expect(r.calls[1]).toMatchObject({ env: withStandbys, all: true, parallel: 3 });
+    expect(r.events).toEqual([
+      `migrate ${url('erp_migrator', 2, 'st')}`,
+      `migrate ${url('erp_migrator', 1, 'erp_tenant')}`,
+      'sync platform',
+      'sync main',
+      'sync b',
+    ]);
+    noSecret(r.lines);
+  });
+
+  it('with standbys a primary that failed stops before the sync', async () => {
+    const r = recorder();
+    const code = await standbyMigrate({
+      env: withStandbys,
+      argv: ['--all'],
+      migrateFn: failing(r),
+      registryIdsFn: async () => [],
+      log: r.log,
+    });
+    expect(code).toBe(1);
+    expect(r.lines).toContain(
+      'standby:migrate: database b failed: migration tenant/1 failed (42P01)',
+    );
+    expect(r.lines.at(-1)).toContain('standby:migrate failed at the primaries: 1 database(s)');
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it('with standbys and no --all the registry is not looked at', async () => {
+    const r = recorder();
+    expect(
+      await standbyMigrate({
+        env: withStandbys,
+        migrateFn: r.migrateFn,
+        registryIdsFn: neverAsked,
+        log: r.log,
+      }),
+    ).toBe(0);
+    expect(neverAsked).not.toHaveBeenCalled();
+    for (const c of r.calls) expect(c).not.toHaveProperty('all');
   });
 });

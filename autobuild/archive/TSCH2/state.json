@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-18T19:23:51Z",
+  "runner": "016VpDmn71B6eCykWV8NqTL5",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TSCH2S01": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-22T22:49:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:34:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:50:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSCH2S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:25:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S05a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T04:32:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:11:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S05c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:20:28Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSCH2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:43:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:50:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:45:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S07b": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-23T13:59:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:37:15Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:09:31Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S09": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TSCH2S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:33:07Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSCH2S05a2": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:46:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S07c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:04:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCH2S09a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T20:19:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSCH2S09b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T21:21:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TSCH2S01",
+    "TSCH2S02",
+    "TSCH2S03",
+    "TSCH2S04",
+    "TSCH2S05a",
+    "TSCH2S05a2",
+    "TSCH2S05b",
+    "TSCH2S05c",
+    "TSCH2S06",
+    "TSCH2S06b",
+    "TSCH2S07a",
+    "TSCH2S07b",
+    "TSCH2S07c",
+    "TSCH2S08a",
+    "TSCH2S08b",
+    "TSCH2S09a",
+    "TSCH2S09b",
+    "TSCH2S10"
+  ],
+  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
+  "runner_started_at": "2026-12-18T19:24:00Z",
+  "taken_over_at": "2026-12-23T21:27:09Z",
+  "last_failure": {
+    "id": "TSCH2S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSCH2S09.md) says:\nModel: Sonnet 5.6\n\nOne reading fails: `pnpm test:e2e` is red (189 passed, 1 failed). The failure is reproducible and, by reading, caused by this track. Every other reading is at target. This step repairs nothing.\n\n## The failing command\n\n`K4_STEP=TSCH2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` (run once), exit 1 after 2,411 s:\n\n```\nfail       2007.6 s  test:e2e\naccept: not passed: test:e2e\n[chromium] › e2e/admin/connectors.spec.ts:9:1 › the owner reads the connector types from the navigation\n1 failed, 189 passed (33.3m)\nconnectors (en): accessibility findings   (and the same for ar-XB)\n[serious] scrollable-region-focusable: Scrollable region must have keyboard access\n  <div data-slot=\"table-container\" class=\"relative w-full overflow-x-auto\">\n```\n\n- Not a timeout (2,007.6 s of 2,400 s), so no second run of the suite under \"Keep going\".\n- Run again alone (`pnpm exec playwright test --trace off e2e/admin/connectors.spec.ts`, not through `accept:run`, so `suites.json` is untouched): same two findings, exit 1.\n- `main` is green on GitHub with the same test.\n- Likely cause (read, not proven by a change): the table o",
+    "log": null,
+    "at": "2026-12-23T20:12:14Z"
+  },
+  "finished_at": "2026-12-23T21:33:09Z"
+}

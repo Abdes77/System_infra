@@ -1,0 +1,209 @@
+import type { Actor } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import type { Egress } from '@erp/egress';
+import { createTestEgress, startTestServer, type RecordedRequest, type TestReply, type TestServer } from '@erp/egress/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
+import {
+  boxOwner, callConnector, challengeOf, createConnection, newVerifier, OAUTH_CALLBACK_PATH, oauthClient,
+  oauthRedirectUri, openSecrets, readConnection, readOAuthStatus, readTokenAnswer, storeTokens, tokenRequest, type ConnectorDef,
+} from '../../src/connectors/index.ts';
+import { platformAppHost } from '../../src/domain.ts';
+import { refreshOAuthConnections } from '../../src/jobs/connections-oauth-refresh.ts';
+import { testApp } from '../../src/testing.ts';
+import { grantFeatures } from '../inbox/support.ts';
+import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+const HOST = 'id.sharedproof.example.test';
+const code = defineFakeOAuthConnector({ key: 'sharedproof_code', host: HOST, flow: 'code' });
+const cc = defineFakeOAuthConnector({ key: 'sharedproof_cc', host: HOST, flow: 'client_credentials' });
+const FEATURES = ['connectors.core', 'connectors.oauth'];
+const MIN = 60_000;
+const app = testApp();
+let fake: FakeVendor, ws: Workspace, actor: Actor, oddServer: TestServer, oddGate: Egress;
+/** When set, the token address is a real second HTTP server with this answer. */
+let odd: ((req: RecordedRequest) => TestReply) | null = null;
+const out = (...a: unknown[]) => process.stdout.write(`PROOF ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`);
+
+const gate: Egress = {
+  check: (u, p) => fake.gate.check(u, p),
+  request: (r, p) => (odd !== null && new URL(r.url).pathname === '/token' ? oddGate : fake.gate).request(r, p),
+};
+async function sql(q: string, params: unknown[] = []) {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    const rows = await c.query(q, params);
+    await c.query('commit');
+    return rows as Record<string, unknown>[];
+  });
+}
+async function make(def: ConnectorDef = code) {
+  const id = newId();
+  await createConnection(ws.db, actor, { id, key: `p_${id.replaceAll('-', '').slice(-10)}`, name: 'Fake', connector: def.key, settings: {} }, { features: FEATURES });
+  return id;
+}
+/** Signed in 10 minutes ago, the token runs out in `ms`. */
+async function connect(id: string, ms: number) {
+  const verifier = newVerifier();
+  const t = tokenRequest(code, oauthClient(code) as never, { type: 'authorization_code', code: fake.issueCode(challengeOf(verifier)), verifier, redirectUri: fake.redirectUri });
+  const a = readTokenAnswer(await fake.gate.request({ ...t.request, secrets: t.secrets }, t.policy), new Date());
+  if (!a.ok) throw new Error('connect');
+  await storeTokens(ws.db, actor, { connectionId: id, flow: 'code', kind: 'connect', tokens: { ...a.tokens, expiresAt: new Date(Date.now() + ms) } });
+  await sql(`update tenant.integration_oauth set connected_at = now() - interval '10 minutes' where connection_id = $1::uuid`, [id]);
+  fake.requests.length = 0;
+  return a.tokens.refreshToken as string;
+}
+const expire = (id: string) => sql(`update tenant.integration_oauth set expires_at = now() + interval '30 seconds' where connection_id = $1::uuid`, [id]);
+const call = (id: string) => callConnector(ws.db, actor, { connectionId: id, operation: 'me', input: {}, source: 'test', features: FEATURES })
+  .then((r) => (r.ok ? 'ok' : `${r.code}${r.transient ? ' (transient)' : ''}`), (e: Error) => `THROWS ${e.name}: ${e.message}`);
+/** The refresh job's handler itself, for this tenant only, without the shared queue. */
+const job = () => refreshOAuthConnections({ tenantId: ws.tenantId, db: ws.db, actor: { userId: null, staffId: null, requestId: 'proof' }, signal: new AbortController().signal } as never)
+  .then((r) => (r === undefined ? 'done' : JSON.stringify(r)), (e: Error) => `JOB FAILS ${e.message}`);
+const tokenCalls = () => fake.requests.filter((r) => r.path === '/token').length + oddServer.requests.length;
+const reset = () => { fake.requests.length = 0; oddServer.requests.length = 0; };
+const failure = async (id: string) => (await readOAuthStatus(ws.db, id))?.refreshFailedCode ?? null;
+const notices = (id: string) => sql(`select kind, subject from tenant.notifications where kind = 'connections.oauth.failed' and subject->>'connectionId' = $1`, [id]);
+async function boxOf(id: string) {
+  const row = await readConnection(ws.db, id);
+  return openSecrets(ws.tenantId, boxOwner(row as never), (row as never as { secretBox: never }).secretBox);
+}
+const api = (proc: string, input: unknown) => (app.as(ws.members.admin.session, ws.host).call as never as (p: string, i: unknown) => Promise<{ status: number; data: never }>)(proc, input);
+
+beforeAll(async () => {
+  fake = await startFakeVendor({ host: HOST, redirectUri: oauthRedirectUri() as string });
+  fake.stubClientEnv(code); fake.stubClientEnv(cc);
+  oddServer = await startTestServer((req) => (odd as never as (r: RecordedRequest) => TestReply)(req));
+  oddGate = createTestEgress({ resolve: { [HOST]: ['127.0.0.1'] }, allowAddresses: ['127.0.0.1'], connect: { [HOST]: { address: '127.0.0.1', port: oddServer.port } } });
+  setEgressForTests(gate);
+  ws = await crmWorkspace();
+  await grantFeatures(ws.tenantId, [...FEATURES, 'notifications.inbox', 'audit.log']);
+  actor = { userId: ws.members.admin.userId, staffId: null, requestId: 'proof' };
+}, 120_000);
+beforeEach(async () => {
+  odd = null; fake.reset(); reset();
+  await sql(`update tenant.integration_connections set status = 'disabled'`);
+});
+afterAll(async () => { setEgressForTests(null); vi.unstubAllEnvs(); await fake?.close(); await oddServer?.close(); });
+
+const HTML = '<!DOCTYPE html><title>Just a moment...</title>';
+const html = (status: number): TestReply => ({ status, headers: { 'content-type': 'text/html' }, body: HTML });
+const json = (status: number, body: unknown): TestReply => ({ status, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+describe('P1', () => {
+  it.each<[string, TestReply]>([
+    ['403 HTML', html(403)], ['200 HTML', html(200)], ['404 empty', { status: 404, body: '' }], ['408 empty', { status: 408, body: '' }],
+    ['400 temporarily_unavailable', json(400, { error: 'temporarily_unavailable' })],
+    ['400 invalid_grant (control)', json(400, { error: 'invalid_grant' })],
+    ['503 HTML (control)', html(503)],
+  ])('%s once, then a healthy vendor', async (name, reply) => {
+    const id = await make();
+    const old = await connect(id, 40 * MIN);
+    odd = () => reply;
+    const job1 = await job(); const asked1 = tokenCalls(); const code1 = await failure(id);
+    odd = null; reset();
+    const alive = fake.live.refresh.has(old) && (await boxOf(id)).oauthRefreshToken === old;
+    const callWhileValid = await call(id);
+    const job2 = await job(); const asked2 = tokenCalls();
+    await expire(id);
+    const callExpired = await call(id); const asked3 = tokenCalls();
+    const st = (await api('connections.oauth.status', { connectionId: id })).data as { connected: boolean; refreshFailedCode: string };
+    const told = (await notices(id)).length;
+    // Would a later try have worked? Only the mark is taken away.
+    await sql(`update tenant.integration_oauth set refresh_failed_at = null, refresh_failed_code = null where connection_id = $1::uuid`, [id]);
+    const callUnmarked = await call(id);
+    out('P1', { name, job1, asked1, code1, refreshTokenStillAlive: alive, callWhileValid, job2, asked2, callExpired, askedAfterMark: asked3, statusConnected: st.connected, statusCode: st.refreshFailedCode, adminNotices: told, callOnceUnmarked: callUnmarked });
+    expect(asked1).toBe(1);
+  });
+
+  it('a wrong client secret for one run: every connection', async () => {
+    const ids = [await make(), await make(), await make()];
+    for (const id of ids) await connect(id, 40 * MIN);
+    const c = await make(cc);
+    const env = code.oauth?.clientSecretEnv as string, envCc = cc.oauth?.clientSecretEnv as string;
+    vi.stubEnv(env, 'wrong'); vi.stubEnv(envCc, 'wrong');
+    const run1 = await job();
+    const codes = await Promise.all([...ids, c].map(failure));
+    vi.stubEnv(env, fake.clientSecret); vi.stubEnv(envCc, fake.clientSecret);
+    reset();
+    const run2 = await job(); const asked = tokenCalls();
+    for (const id of ids) await expire(id);
+    const calls = await Promise.all(ids.map(call));
+    await sql(`update tenant.integration_oauth set refresh_failed_at = now() - interval '16 minutes' where refresh_failed_at is not null`);
+    const run3 = await job();
+    out('P1-client', { run1, codes, run2, askedAfterRepair: asked, calls, run3_16minLater: run3, codeFlow: await Promise.all(ids.map(failure)), clientCredentials: await failure(c), ccCall: await call(c) });
+  });
+});
+
+const AT = 'at-SECRETACCESS0123456789abcdef', RT = 'rt-SECRETREFRESH0123456789abcdef';
+async function trail(id: string) {
+  const oauth = JSON.stringify(await sql('select * from tenant.integration_oauth where connection_id = $1::uuid', [id]));
+  const audit = JSON.stringify(await sql('select detail from tenant.audit_log where object_id = $1', [id]));
+  const outbox = JSON.stringify(await sql(`select * from tenant.outbox where payload->>'connectionId' = $1`, [id]));
+  const status = JSON.stringify((await api('connections.oauth.status', { connectionId: id })).data);
+  const list = await api('audit.list', {});
+  const auditList = JSON.stringify(list.data);
+  return Object.fromEntries(Object.entries({ oauth, audit, outbox, status, auditList }).map(([k, v]) => [k, { access: v.includes(AT), refresh: v.includes(RT) }]).concat([['auditListHttp', list.status as never]]));
+}
+async function signIn(id: string) {
+  const { url } = (await api('connections.oauth.start', { connectionId: id })).data as { url: string };
+  const q = new URL(url).searchParams;
+  const cb = await app.as(null, platformAppHost()).get(`${OAUTH_CALLBACK_PATH}?${new URLSearchParams({ state: q.get('state') as string, code: 'some-code' })}`);
+  const to = new URL(cb.headers.get('location') as string);
+  const fin = await app.as(ws.members.admin.session, to.host).get(`${to.pathname}${to.search}`);
+  return `${fin.status} ${fin.headers.get('location')}`;
+}
+
+describe('P5', () => {
+  const answerWith = (scope: string) => () => json(200, { access_token: AT, refresh_token: RT, token_type: 'Bearer', expires_in: 3600, scope });
+  it('sign-in', async () => {
+    const id = await make();
+    odd = answerWith(`${RT} ${AT} read`);
+    out('P5 sign-in', await signIn(id), await trail(id));
+  });
+  it('refresh', async () => {
+    const id = await make(); await connect(id, 30_000);
+    odd = answerWith(`${RT} ${AT} read`);
+    out('P5 refresh', await call(id), await trail(id));
+  });
+  it('the old refresh token in scope, and a control', async () => {
+    const id = await make(); await connect(id, 30_000);
+    odd = answerWith('read');
+    out('P5 control', await call(id), await trail(id));
+  });
+});
+
+describe('P6', () => {
+  const scopes = (n: number) => Array.from({ length: n }, (_, i) => `s${i}`).join(' ');
+  it.each([100, 101])('%i scopes on a refresh', async (n) => {
+    const id = await make(); const old = await connect(id, 30_000);
+    fake.mode.scope = scopes(n);
+    const first = await call(id);
+    const oldDead = !fake.live.refresh.has(old), stored = (await boxOf(id)).oauthRefreshToken;
+    const lease = (await sql('select refresh_lease_id, refresh_failed_code from tenant.integration_oauth where connection_id = $1::uuid', [id]))[0];
+    fake.mode.scope = null;
+    const second = n === 100 ? 'n/a' : await call(id);
+    out('P6 call', { n, first, vendorKilledOld: oldDead, storedIsOld: stored === old, storedAlive: fake.live.refresh.has(stored as string), lease, secondNormalAnswer: second, code: await failure(id), notices: (await notices(id)).length });
+  });
+  it('through the job, and at sign-in', async () => {
+    const id = await make(); const old = await connect(id, 30 * MIN);
+    const other = await make(); await connect(other, 40 * MIN);
+    fake.mode.scope = scopes(101);
+    const run1 = await job(); fake.mode.scope = null;
+    const run2 = await job();
+    out('P6 job', { run1, run2, oldAlive: fake.live.refresh.has(old), first: await failure(id), second: await failure(other) });
+    const fresh = await make();
+    odd = () => json(200, { access_token: AT, refresh_token: RT, expires_in: 3600, scope: scopes(101) });
+    out('P6 sign-in', await signIn(fresh));
+  });
+  it('the same end for other odd answers after a rotation', async () => {
+    for (const [name, extra] of [['expires_in 0', { expires_in: 0 }], ['scope list', { scope: ['read'] }], ['scope over 4096', { scope: 'x'.repeat(4097) }]] as const) {
+      const id = await make(); await connect(id, 30_000);
+      odd = () => json(200, { access_token: AT, refresh_token: RT, token_type: 'Bearer', expires_in: 3600, ...extra });
+      out('P6 sibling', { name, call: await call(id), stored: (await boxOf(id)).oauthRefreshToken === RT, code: await failure(id) });
+      odd = null;
+    }
+  });
+});

@@ -1,0 +1,2187 @@
+[
+  {
+    "name": "Google: little is left of a lifetime budget",
+    "why": "With an end day, 10 February. Settled 700. The open part is at most the 500 read on open days + 5,000 left (Q41.111, 6), less than 17 x 2,000. February at most 5,000. End: 5,500.",
+    "tags": ["lifetime"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-14", "minor": 700 },
+            { "itemId": "c", "day": "2027-01-15", "minor": 300 },
+            { "itemId": "c", "day": "2027-01-16", "minor": 200 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": 5000,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-14", "maxMinor": 1000 },
+                { "day": "2027-01-15", "maxMinor": 1000 },
+                { "day": "2027-01-16", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 6200, "nextMinor": 5000, "untilEndMinor": 5500 } }
+  },
+  {
+    "name": "Google: more is left of a lifetime budget than the days cost",
+    "why": "With an end day, 17 January. 15 to 17: 3 x 2,000, less than 100,000 (Q41.111, 6). February min(30,400, 100,000).",
+    "tags": ["lifetime", "end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": 100000,
+              "endDay": "2027-01-17",
+              "days": [
+                { "day": "2027-01-15", "maxMinor": 1000 },
+                { "day": "2027-01-16", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 6000, "nextMinor": 30400, "untilEndMinor": 6000 } }
+  },
+  {
+    "name": "Meta: a lifetime budget only",
+    "why": "With an end day, 10 February. No daily budget: the open part is what was read on open days, 200, + 5,000 left (Q41.111, 6). Settled 700. February 5,000. End: 5,200.",
+    "tags": ["lifetime-only"],
+    "input": {
+      "now": "2027-01-17T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-17T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-14", "minor": 700 },
+            { "itemId": "c", "day": "2027-01-16", "minor": 200 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": 5000,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 5900, "nextMinor": 5000, "untilEndMinor": 5200 } }
+  },
+  {
+    "name": "TikTok: a paused item with a lifetime budget only",
+    "why": "With an end day, 10 February. Q41.111, 6 makes no difference for a paused item: what is left counts in every range, 3,000 (the higher reading).",
+    "tags": ["lifetime-only"],
+    "input": {
+      "now": "2027-01-17T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-17T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": 3000,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 3000, "nextMinor": 3000, "untilEndMinor": 3000 } }
+  },
+  {
+    "name": "Google: an active item with no known budget",
+    "why": "With an end day, 10 February. Active, no daily budget and no lifetime budget: no worst case (Q41.111, 7).",
+    "tags": ["unknown"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": null }
+  },
+  {
+    "name": "Microsoft: no known budget, a start in flight",
+    "why": "With an end day, 10 February. It may be active already, and no budget is known: no worst case (Q41.111, 7; Q41.113).",
+    "tags": ["unknown", "flight-status"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": { "kind": "set_status", "objectId": "c", "planKey": null, "status": "active" },
+          "basis": { "kind": "runner", "day": "2027-01-16" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": null }
+  },
+  {
+    "name": "Microsoft: paused with no known budget",
+    "why": "With an end day, 10 February. A paused item needs no budget: the rows of 19 and 20 count, 2 x 2,000 (Q41.111, 2 and 7; no month cap without `b`, 5a).",
+    "tags": ["open-past"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-19", "maxMinor": 1000 },
+                { "day": "2027-01-20", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 4000, "nextMinor": 0, "untilEndMinor": 4000 } }
+  },
+  {
+    "name": "Google: managed and active without an end day",
+    "why": "Without an end day in a managed account: no worst case (Q41.111, 8), although both months could be computed.",
+    "tags": ["no-end-managed"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": null }
+  },
+  {
+    "name": "Google: managed without an end day, a start in flight",
+    "why": "Without an end day in a managed account, and it may be active already: no worst case (Q41.111, 8; Q41.113).",
+    "tags": ["no-end-managed", "flight-status"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": { "kind": "set_status", "objectId": "c", "planKey": null, "status": "active" },
+          "basis": { "kind": "runner", "day": "2027-01-16" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": null }
+  },
+  {
+    "name": "Google: managed and paused without an end day",
+    "why": "Without an end day, managed, but paused: only an active item needs one (Q41.111, 8). Today 2 x 1,000.",
+    "tags": ["open-past"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [{ "day": "2027-01-20", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 2000, "nextMinor": 0, "untilEndMinor": 2000 } }
+  },
+  {
+    "name": "Google: a costless item beside a campaign",
+    "why": "The campaign has an end day, 20 January: 5 x 2,000. The ad is active and has none, but a costless item costs nothing in every range (Q41.110), so rule 8 does not stop the account.",
+    "tags": ["costless"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "ad",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 0,
+              "lifetimeLeftMinor": 0,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-20",
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 10000, "nextMinor": 30400, "untilEndMinor": 10000 } }
+  },
+  {
+    "name": "Google: a costless item without an end day, a budget in flight",
+    "why": "The campaign has an end day, 20 January, and alone 5 x 2,000 up to it. The ad has none. A budget of 1,000 is in flight on it, so in state B (Q41.113) its budget is 1,000 and no longer 0: it may run for ever, and rule 8 of Q41.111 holds for it in a managed account. No figure for the account (Q41.114). Without the change in flight the ad costs nothing and the account has 10,000; 30,400; 10,000: the case above.",
+    "tags": ["costless-budget-in-flight", "no-end-managed"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "ad",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 0,
+              "lifetimeLeftMinor": 0,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-20",
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "fb83e918f30e29f6c43fbc937c96c2fd77524d85cbe686d1af88d6b1d13edf5f",
+          "accountId": "acc",
+          "platform": "google",
+          "action": { "kind": "set_budget", "objectId": "ad", "fromMinor": 0, "toMinor": 1000 },
+          "basis": { "kind": "runner", "day": "2027-01-16" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": null }
+  },
+  {
+    "name": "Meta: rounded up once per item",
+    "why": "Both have an end day, today. Each 1.75 x 950 = 1,662.5, rounded up 1,663 (Q41.111): 3,326 and not 3,325. February each 4 x 6,887.5 + 1,662.5 = 29,212.5, rounded up 29,213.",
+    "tags": ["end-day"],
+    "input": {
+      "now": "2027-01-31T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-31T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 950,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-31", "maxMinor": 950 }],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "d",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 950,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-31", "maxMinor": 950 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 3326, "nextMinor": 58426, "untilEndMinor": 3326 } }
+  },
+  {
+    "name": "Google: spending of an item that is not listed",
+    "why": "The listed item has an end day and is paused. What the other one spent counts as read (Q41.110): 400 settled + 600 on an open day; the open 600 is not in the settled figures, so it stands in the open part.",
+    "tags": ["open-past"],
+    "input": {
+      "now": "2027-01-13T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-13T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "gone", "day": "2027-01-11", "minor": 400 },
+            { "itemId": "gone", "day": "2027-01-12", "minor": 600 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 1000, "nextMinor": 0, "untilEndMinor": 600 } }
+  },
+  {
+    "name": "Two accounts, one with a change in flight",
+    "why": "Both items have an end day, 31 January, and the same id. The raise to 1,500 is of account `acc`: 2 x 3,000, February 30.4 x 1,500 (Q41.113, state B). Account `b` stays 2 x 2,000 and 28,000. Accounts in order of id (Q41.114).",
+    "tags": ["flight-budget-month", "flight-status"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "b",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1500 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b8c25d7bbcfd1648e6cfe731ab0098fe2369e9b700cdba814a987fa78295e995",
+          "accountId": "acc",
+          "platform": "google",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+          "basis": { "kind": "runner", "day": "2027-01-30" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": {
+      "acc": { "minor": 6000, "nextMinor": 45600, "untilEndMinor": 6000 },
+      "b": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: two items with one id",
+    "why": "Two items with one id: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: two rows of one day",
+    "why": "Two rows of `days` for the 30th: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-30", "maxMinor": 1000 },
+                { "day": "2027-01-30", "maxMinor": 900 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: a day that does not exist",
+    "why": "A row for 30 February: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [{ "day": "2027-02-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: an amount that is not whole",
+    "why": "A figure of 0.5 minor units: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [{ "itemId": "c", "day": "2027-01-29", "minor": 0.5 }],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: an amount below 0",
+    "why": "A budget of -1: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "amazon",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": -1,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: an unknown time zone",
+    "why": "The zone Europe/Nowhere: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "Europe/Nowhere",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: a bad instant",
+    "why": "`figuresReadAt` is no instant: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "yesterday",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: two accounts with one id",
+    "why": "All items have an end day. Two accounts with one id make every account not computable (Q41.116).",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "other",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "good": null, "other": null }
+  },
+  {
+    "name": "Malformed: now is no instant",
+    "why": "The item has an end day, but without `now` no account can be computed (Q41.116).",
+    "tags": ["malformed"],
+    "input": {
+      "now": "now",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "good": null }
+  },
+  {
+    "name": "Google: a lifetime budget only, ended and all read",
+    "why": "With an end day, 10 January, which is past. No daily budget: what is left counts in every range that has an open day (Q41.111, 6): this month 2,000 settled + 5,000. Next month an ended item costs 0 (Q41.111, 2). End: no day to the 10th is open, so 0.",
+    "tags": ["lifetime-only", "end-day-past"],
+    "input": {
+      "now": "2027-01-14T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-14T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-09", "minor": 900 },
+            { "itemId": "c", "day": "2027-01-10", "minor": 1100 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": 5000,
+              "endDay": "2027-01-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 7000, "nextMinor": 0, "untilEndMinor": 0 } }
+  },
+  {
+    "name": "Google: ended over the edge of a month with a lifetime budget",
+    "why": "With an end day, moved to 30 January at 23:45: it works on 1 February. Without a lifetime budget 4,000; 2,000; 6,000 (Q41.111, 5a; the row of tomorrow counts, Q41.110). Nothing was read and 1,500 are left, less than each of them (Q41.111, 6): 1,500 in every range.",
+    "tags": ["lifetime", "end-day-past", "late-change-month"],
+    "input": {
+      "now": "2027-01-31T23:45:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-31T23:45:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": 1500,
+              "endDay": "2027-01-30",
+              "days": [
+                { "day": "2027-01-30", "maxMinor": 1000 },
+                { "day": "2027-01-31", "maxMinor": 1000 },
+                { "day": "2027-02-01", "maxMinor": 1000 }
+              ],
+              "since": { "day": "2027-02-01", "previousMaxMinor": 2200, "endDayMoved": true },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 1500, "nextMinor": 1500, "untilEndMinor": 1500 } }
+  },
+  {
+    "name": "Microsoft: a removed item",
+    "why": "With an end day, 10 February. A removed item is not active, so only the row of today counts (Q41.111, 2): 2 x 1,000. February 0. End: 2,000.",
+    "tags": ["open-past"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "removed",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [{ "day": "2027-01-20", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 2000, "nextMinor": 0, "untilEndMinor": 2000 } }
+  },
+  {
+    "name": "Google: spending read after the end day",
+    "why": "With an end day, 12 January, which was yesterday; no row for today, but 2,500 were read on it. Open: max(500 + 2,500 read, 2 x 1,000) = 3,000 (Q41.111, 3). End, to the last day with a figure: 3,000 too.",
+    "tags": ["end-day-past", "open-past"],
+    "input": {
+      "now": "2027-01-13T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-13T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-12", "minor": 500 },
+            { "itemId": "c", "day": "2027-01-13", "minor": 2500 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-12",
+              "days": [{ "day": "2027-01-12", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 3000, "nextMinor": 0, "untilEndMinor": 3000 } }
+  },
+  {
+    "name": "Malformed: two figures of one item and day",
+    "why": "Two rows of `spend` for one item on the 29th: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-29", "minor": 500 },
+            { "itemId": "c", "day": "2027-01-29", "minor": 600 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: a limit over the highest amount",
+    "why": "A limit of 100,000,000,001, one more than the highest amount: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000000001,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: too much spent before",
+    "why": "`spentBeforeMinor` 1,000,000,000,001, one too many; the other account has exactly the highest, 1,000,000,000,000: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 1000000000001,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 1000000000000,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: an end day that does not exist",
+    "why": "The end day 31 February: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-31",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: an edit that is no instant",
+    "why": "An entry of `edits` that is no instant: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": ["noon"]
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: a change in flight to a day that does not exist",
+    "why": "A change in flight to the end day 30 February: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "7c7e7152c3973b252980317e62fdb1aa8b0e07e4219ce8db5e7054070da15c20",
+          "accountId": "bad",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-30"
+          },
+          "basis": { "kind": "runner", "day": "2027-01-13" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: a since on a day that does not exist",
+    "why": "The item has a sound end day, 10 February, but `since.day` is 30 February: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed", "bad-since-day"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": { "day": "2027-02-30", "previousMaxMinor": 1000 },
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  },
+  {
+    "name": "Malformed: a change in flight to an amount that is not whole",
+    "why": "The item has an end day, 10 February, and is sound, but a budget of 1.5 is in flight on it: this account has no worst case (Q41.114, Q41.116). The other account is fine; its item has an end day, 31 January: 2 x 2,000; 28,000.",
+    "tags": ["malformed", "bad-amount-in-flight"],
+    "input": {
+      "now": "2027-01-30T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-30T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-31",
+              "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "335c12c305bb8c73c77f08894fa7582b1f71558541977fb9b9418e7fe64205f3",
+          "accountId": "bad",
+          "platform": "google",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1.5 },
+          "basis": { "kind": "runner", "day": "2027-01-13" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": {
+      "bad": null,
+      "good": { "minor": 4000, "nextMinor": 28000, "untilEndMinor": 4000 }
+    }
+  }
+]

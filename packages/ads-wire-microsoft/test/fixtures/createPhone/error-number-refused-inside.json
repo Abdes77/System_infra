@@ -1,0 +1,56 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadextensions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Whether the outer entry or the one inside names the error of a call extension.",
+  "input": {
+    "country": "US",
+    "phone": "+12025550155"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdExtensionIdentities": [null],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": null,
+          "ErrorCode": null,
+          "Message": null,
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": [
+            {
+              "Index": 0,
+              "Code": 3851,
+              "ErrorCode": "CampaignServiceAdExtensionPhoneNumberInvalid",
+              "Message": "The phone number contains content that is not valid.",
+              "Details": null,
+              "FieldPath": null,
+              "ForwardCompatibilityMap": null,
+              "Type": "BatchError"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "3851",
+      "message": "The phone number contains content that is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

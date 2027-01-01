@@ -1,0 +1,41 @@
+{
+  "operation": "getAccount",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/timezonetype?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Account": {
+        "Id": "9000000101",
+        "ParentCustomerId": "9000000201",
+        "Name": "Example 01",
+        "Number": "X000EX01",
+        "CurrencyCode": "USD",
+        "TimeZone": "Newfoundland",
+        "AccountLifeCycleStatus": "Active",
+        "AccountFinancialStatus": "ClearFinancialStatus",
+        "PauseReason": null,
+        "AccountMode": "Expert"
+      }
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "accountId": "9000000101",
+      "managerId": "9000000201",
+      "name": "Example 01",
+      "currency": "USD",
+      "timeZone": "America/St_Johns",
+      "usable": true,
+      "payable": true,
+      "cap": null
+    }
+  }
+}

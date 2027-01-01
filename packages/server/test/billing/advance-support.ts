@@ -1,20 +1,25 @@
-// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`).
-// `billing_advance` and `billing_notices_claim` act on every tenant of the shared test database
-// while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
+// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`,
+// `ended-debt.test.ts`).
+// `billing_advance` and `billing_notices_claim(_region)` act on tenants of the whole shared test
+// database while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
 // that runs beside the whole suite"):
 //   * `billing_advance` runs while a migrator transaction holds every other tenant's billing and
 //     tenant row (`for no key update ... skip locked`, which foreign-key checks do not wait for):
 //     the function skips rows another transaction holds, so it moves only the file's tenants and
-//     never closes or restores a tenant of another file. The rows are let go right after;
-//   * `billing_notices_claim` answers only the file's tenants' claims (a claim of another tenant
-//     is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+//     never closes or restores a tenant of another file. A hold that had to skip a row is tried
+//     again (`holdOthers`). The rows are let go right after;
+//   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
+//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but
+//     neither mailed nor asserted).
+// What stays shared is the sweep itself: a claim takes the notice from its own file as well, and a run
+// moves the cursor of every file. So a file that sweeps holds `holdSweep` while it does.
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
 // cursor's value, so a run of the file shortly after another is not taken for a repeat.
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, type PlatformApi, platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { type BillingNotice, getTenantDb, type PlatformApi, platformApi } from '@erp/db';
+import { holdLock, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { BILLING_ADVANCE_CURSOR, BILLING_ADVANCE_EVERY_MS } from '../../src/billing/advance-job.ts';
@@ -40,34 +45,84 @@ export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => f
 export const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
-/** The sweep's platform, narrowed to `own` (see the top of this file). */
-export function narrowedPlatform(own: readonly string[]): PlatformApi {
+/** The key of the lock of the sweep (`holdLock`). */
+const SWEEP_LOCK_KEY = '6440000001';
+
+/**
+ * Waits until no other file sweeps; answers the release (`holdLock`: how to call both). Taken as
+ * late and let go as early as the file can: the others wait in their hook meanwhile.
+ */
+export const holdSweep = (): Promise<() => Promise<void>> => holdLock(SWEEP_LOCK_KEY);
+
+/** How long the hold looks for a moment in which no other file writes one of its tenants. */
+const HOLD_WAIT_MS = 15_000;
+
+/**
+ * Begins a transaction on `c` that holds the billing and tenant row of every tenant but `own`. A
+ * row another transaction is writing is skipped, and would be free for the sweep as soon as that
+ * one commits; so a hold that is not whole is let go and tried again (never waited for while
+ * holding: two holds would block each other).
+ */
+async function holdOthers(
+  c: { query(text: string, params?: unknown[]): Promise<Record<string, unknown>[]> },
+  own: readonly string[],
+): Promise<void> {
+  const until = Date.now() + HOLD_WAIT_MS;
+  for (;;) {
+    await c.query('begin');
+    const rows = await c.query(
+      `select 1 from platform.tenant_billing b join platform.tenants t on t.id = b.tenant_id
+        where b.tenant_id <> all($1::uuid[])
+          for no key update of b, t skip locked`,
+      [own],
+    );
+    const [all] = await c.query(
+      `select count(*)::int as n from platform.tenant_billing b
+         join platform.tenants t on t.id = b.tenant_id where b.tenant_id <> all($1::uuid[])`,
+      [own],
+    );
+    if (rows.length >= Number(all?.n)) return;
+    await c.query('rollback');
+    if (Date.now() > until) {
+      throw new Error('advance-support: another file kept a tenant row locked; nothing was swept');
+    }
+    await new Promise((done) => setTimeout(done, 10 + Math.random() * 40));
+  }
+}
+
+/**
+ * The sweep's platform, narrowed to `own` (see the top of this file). `held` runs between the hold
+ * and the sweep (a test of the hold itself).
+ */
+export function narrowedPlatform(
+  own: readonly string[],
+  held: () => Promise<void> = async () => {},
+): PlatformApi {
   const real = platformApi();
   const mine = (tenantId: string) => own.includes(tenantId);
+  /** Claims until a batch holds a notice of `own`, or none is left; only those of `own`. */
+  const claimMine = async (claim: () => Promise<BillingNotice[]>): Promise<BillingNotice[]> => {
+    for (;;) {
+      const claimed = await claim();
+      const ofMine = claimed.filter((n) => mine(n.tenantId));
+      if (ofMine.length > 0 || claimed.length === 0) return ofMine;
+    }
+  };
   return {
     ...real,
     billing_advance: (limit) =>
       withConn('migrator', 'platform', async (c) => {
-        await c.query('begin');
+        await holdOthers(c, own);
         try {
-          await c.query(
-            `select 1 from platform.tenant_billing b join platform.tenants t on t.id = b.tenant_id
-              where b.tenant_id <> all($1::uuid[])
-                for no key update of b, t skip locked`,
-            [own],
-          );
+          await held();
           return (await real.billing_advance(limit)).filter((m) => mine(m.tenantId));
         } finally {
           await c.query('rollback');
         }
       }),
-    async billing_notices_claim(limit) {
-      for (;;) {
-        const claimed = await real.billing_notices_claim(limit);
-        const ofMine = claimed.filter((n) => mine(n.tenantId));
-        if (ofMine.length > 0 || claimed.length === 0) return ofMine;
-      }
-    },
+    billing_notices_claim: (limit) => claimMine(() => real.billing_notices_claim(limit)),
+    billing_notices_claim_region: (region, limit) =>
+      claimMine(() => real.billing_notices_claim_region(region, limit)),
   };
 }
 

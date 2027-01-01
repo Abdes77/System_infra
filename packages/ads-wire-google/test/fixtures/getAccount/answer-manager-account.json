@@ -1,0 +1,45 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A manager account carries no campaigns: not usable, also when it is `ENABLED`.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00006"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/9876543210",
+          "id": "9876543210",
+          "descriptiveName": "Example manager",
+          "currencyCode": "USD",
+          "timeZone": "America/New_York",
+          "status": "ENABLED",
+          "manager": true
+        }
+      }
+    ],
+    "fieldMask": "customer.id,customer.descriptiveName,customer.currencyCode,customer.timeZone,customer.status,customer.manager"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "accountId": "9876543210",
+      "managerId": null,
+      "name": "Example manager",
+      "currency": "USD",
+      "timeZone": "America/New_York",
+      "usable": false,
+      "payable": null,
+      "cap": null
+    }
+  }
+}

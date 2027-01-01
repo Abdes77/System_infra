@@ -1,0 +1,13 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/calladextension?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The input is E.164. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "country": "US",
+    "phone": "2025550155"
+  },
+  "code": "bad_phone",
+  "field": "phone"
+}

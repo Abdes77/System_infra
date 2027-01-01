@@ -7,7 +7,13 @@
 // so the partial indexes of 0111 serve it; no candidate id is ever a parameter.
 import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AccessPolicy,
@@ -34,6 +40,19 @@ import {
   testRecordTable,
 } from '../src/testing.ts';
 import { STORAGES, sampleType, valuesById } from './contract/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const COUNT = 240;
 const fixedId = (n: number) => `0190a5e0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
@@ -117,7 +136,7 @@ const countsSince = (before: IndexPlanCounts): Partial<IndexPlanCounts> => {
  */
 function pageParts(scan: string): { where: string; order: string; limit: string } {
   const m =
-    /r\.id in \(select r\.id from \S+ r where (.*) order by (.*) limit (\$\d+)\) order by \2$/s.exec(
+    /from unnest\(array\(select r\.id from \S+ r where (.*) order by (.*) limit (\$\d+)\)\) with ordinality as p\(id, plan_pos\) cross join lateral \(select .* where r\.type_id = \$1::uuid and r\.id = p\.id offset 0\) x order by p\.plan_pos$/s.exec(
       scan,
     );
   if (!m) throw new Error(`not a page statement: ${scan}`);
@@ -354,9 +373,21 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     const attempts = c.sent.filter((s) => ['lookup', 'walk'].includes(kindOf(s.text)));
     expect(attempts.length).toBeGreaterThan(0);
     for (const s of attempts) {
-      expect(s.text).toContain(` r where ${page.where} and r.id in (select plan_`);
-      expect(s.text).toContain(`order by ${page.order} limit ${page.limit})`);
-      expect(s.text).toContain(`from ${table} r where r.type_id = $1::uuid`);
+      // The candidates are ids of the index; each record is read from its table by its id, and
+      // the whole condition of the page is tested on it, before the page is cut. In the order of
+      // the ids alone the candidates are sorted, only those after the cursor go in, and `c.n` is
+      // that order.
+      const byId = page.order === 'r.id asc';
+      const from =
+        /unnest\(array\((?:select r\.id from \()?select (plan_\w+)\.record_id from \1(?:\) as r\(id\) where (r\.id > \$\d+::uuid))?( order by 1)?\)\) with ordinality as c\(id, n\) cross join lateral \(select r\.\* from (\S+) r where r\.id = c\.id offset 0\) r where /.exec(
+          s.text,
+        );
+      const after = byId ? /(?<= and )r\.id > \$\d+::uuid/.exec(page.where)?.[0] : undefined;
+      expect(from?.slice(2)).toEqual([after, byId ? ' order by 1' : undefined, table]);
+      const rest = s.text.slice((from?.index ?? 0) + (from?.[0].length ?? 0));
+      expect(rest.startsWith(`${page.where} and `)).toBe(true);
+      expect(rest).toContain(` order by ${byId ? 'c.n' : page.order} limit ${page.limit}))`);
+      expect(s.text).toContain(`from ${table} r where r.type_id = $1::uuid and r.id = p.id`);
       expect(s.params.slice(0, c.off.params.length)).toEqual(c.off.params);
       expectIndexConditions(s, tenant.tenantId, type);
     }

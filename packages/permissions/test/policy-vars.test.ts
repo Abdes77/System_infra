@@ -1,9 +1,11 @@
 // `buildAccessPolicy` with the user's attributes (docs/contracts/permissions.md §1.5, §2.1, §2.2,
-// §2.6; design part 12, 2.7, 2.8): role variables are replaced before a condition is checked, a
+// §2.6; design part 12, 2.7, 2.8; `user.portalRecord`: design part 20, 2.11): role variables are replaced before a condition is checked, a
 // refused condition gives its role nothing, and more than 100 conditions are nested in `or` nodes.
+import { getTenantDb } from '@erp/db';
+import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { type Expr, type ExprNode, evaluate, parseExpr } from '@erp/records/expr';
 import type { AccessRule } from '@erp/records/model';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { deepFreeze } from '../../config/test/gen.ts';
 import {
   buildAccessPolicy,
@@ -14,7 +16,8 @@ import {
   type RoleDef,
   type TypeRule,
 } from '../src/index.ts';
-import { fieldId, OTHER, sampleType, USER } from './contract/support.ts';
+import { getUserAttributes, saveOrgUnit, setMembership } from '../src/server/index.ts';
+import { actorOf, fieldId, OTHER, sampleType, USER } from './contract/support.ts';
 
 const T = '0190e12c-0000-7000-8000-2000000000a1';
 const F = '0190e12c-0000-7000-8000-2000000000f1';
@@ -50,6 +53,7 @@ const ATTRS = {
   groups: [id(4)],
   colleagues: [USER, id(5), id(5)],
   primaryOrgUnit: id(6),
+  portalRecord: id(7),
 } satisfies Omit<PolicyUser, 'id'>;
 const LISTS = ROLE_VARIABLES.filter((v) => v.kind === 'list');
 
@@ -91,6 +95,94 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
           { op: 'not', arg: { op: 'empty', arg: p } },
         ],
       }),
+    });
+  });
+
+  describe('user.portalRecord: the record a portal user stands for', () => {
+    const portal = variable('user.portalRecord');
+    const own = { op: 'eq', left: { field: 'id' }, right: portal };
+    const kept = { op: 'eq', left: { field: 'id' }, right: CHECK };
+    const notOwn = { op: 'not', arg: own };
+    /** One role with the condition on read, an export rule of its own and the opposite on update. */
+    const role = roleOf(1, {
+      [T]: { read: when(own), update: when(notOwn), actions: { export: when(own) } },
+    });
+
+    it('set: the id, in read, under not and in an export rule', () => {
+      const set = { op: 'eq', left: { field: 'id' }, right: { value: id(7) } } as ExprNode;
+      const policy = buildAccessPolicy([role], { id: USER, portalRecord: id(7) }).types[T];
+      expect(policy?.read).toEqual({ allow: true, when: expr(set) });
+      expect(policy?.update).toEqual({ allow: true, when: expr({ op: 'not', arg: set }) });
+      expect(policy?.actions).toEqual({ export: { allow: true, when: expr(set) } });
+      // Nothing else of the user stands for it, and it stands for nothing else.
+      expect(buildAccessPolicy([role], { id: USER, ...ATTRS }).types[T]).toEqual(policy);
+      const primary = roleOf(2, {
+        [T]: { read: when({ ...own, right: variable('user.primaryOrgUnit') }) },
+      });
+      expect(readOf([primary], { id: USER, portalRecord: id(7) })).toEqual(
+        readOf([primary], { id: USER }),
+      );
+    });
+
+    it('null and absent: no record, and the constant of the null value under not', () => {
+      const { portalRecord: _portalRecord, ...org } = ATTRS;
+      const nothing = { allow: true, when: expr(keeping(FALSE, kept)) };
+      for (const user of [
+        { id: USER, portalRecord: null },
+        { id: USER, portalRecord: undefined },
+        { id: USER },
+        { id: USER, ...org },
+        Object.assign(Object.create({ portalRecord: id(7) }), { id: USER }),
+      ] as PolicyUser[]) {
+        const policy = buildAccessPolicy([role], user).types[T];
+        expect(policy?.read).toEqual(nothing);
+        expect(policy?.actions).toEqual({ export: nothing });
+        expect(policy?.update).toEqual({
+          allow: true,
+          when: expr(keeping({ op: 'not', arg: FALSE }, kept)),
+        });
+      }
+    });
+
+    it('allows exactly the one record when set and none when null, each record evaluated', () => {
+      const type = sampleType('json');
+      const now = '2026-12-10T00:00:00.000Z';
+      const readable = (user: PolicyUser): string[] => {
+        const rule = readOf([role], user);
+        return [id(6), id(7), id(8)].filter(
+          (recordId) =>
+            rule?.allow === true &&
+            evaluate(
+              rule.when as Expr,
+              { type, row: { id: recordId, ownerId: USER, values: {} } },
+              { user: { id: USER }, now },
+            ),
+        );
+      };
+      expect(readable({ id: USER, portalRecord: id(7) })).toEqual([id(7)]);
+      expect(readable({ id: USER, portalRecord: null })).toEqual([]);
+      expect(readable({ id: USER, primaryOrgUnit: id(7) })).toEqual([]);
+    });
+
+    it('a member never has one: the attributes the org tables give leave it null', async () => {
+      const tenant = await createTestTenant();
+      onTestFinished(() => purgeTenant(tenant.tenantId));
+      const db = getTenantDb(tenant.tenantId);
+      const actor = actorOf(OTHER);
+      const unit = await saveOrgUnit(db, actor, {
+        parentId: null,
+        kind: 'team',
+        name: { en: 'North' },
+      });
+      await setMembership(db, actor, USER, [{ orgUnitId: unit.id, isPrimary: true }], {
+        groupIds: [],
+      });
+      const attributes = await getUserAttributes(db, USER);
+      expect(attributes.primaryOrgUnit).toBe(unit.id);
+      expect(Object.keys(attributes)).not.toContain('portalRecord');
+      expect(buildAccessPolicy([role], { id: USER, ...attributes })).toEqual(
+        buildAccessPolicy([role], { id: USER, portalRecord: null }),
+      );
     });
   });
 
@@ -204,6 +296,10 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
       ['a nested list', { colleagues: [[USER]] }],
       ['a primary unit that is a number', { primaryOrgUnit: 5 }],
       ['a primary unit that is a list', { primaryOrgUnit: [USER] }],
+      ['a portal record that is a number', { portalRecord: 5 }],
+      ['a portal record that is a list', { portalRecord: [USER] }],
+      ['a portal record that is an object', { portalRecord: { id: USER } }],
+      ['a portal record that is false', { portalRecord: false }],
     ];
     // Each allows every record once its variable counts as empty or null.
     const notColleagues = { op: 'not', arg: owner(variable('user.colleagues')) };
@@ -211,10 +307,24 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
       op: 'not',
       arg: { op: 'eq', left: { field: 'ownerId' }, right: variable('user.primaryOrgUnit') },
     };
+    const notPortal = {
+      op: 'not',
+      arg: { op: 'eq', left: { field: 'id' }, right: variable('user.portalRecord') },
+    };
+    const isPortal = { op: 'eq', left: { field: 'id' }, right: variable('user.portalRecord') };
     it.each(unusable)('%s', (_, given) => {
       const user = { id: USER, ...given } as PolicyUser;
       const varRole = roleOf(1, {
         [T]: { read: when(notColleagues), update: when(notPrimary), fields: { [F]: 'hidden' } },
+      });
+      const portalRole = roleOf(1, { [T]: { read: when(notPortal), update: when(isPortal) } });
+      expect(buildAccessPolicy([portalRole], user).types[T]).toEqual({
+        read: DENY,
+        create: DENY,
+        update: DENY,
+        delete: DENY,
+        hidden: [],
+        readonly: [],
       });
       expect(buildAccessPolicy([varRole], user).types[T]).toEqual({
         read: DENY,

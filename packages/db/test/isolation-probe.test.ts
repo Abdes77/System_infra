@@ -8,14 +8,20 @@
 // clean databases are only clean without the other's planted schema; and the snapshot compares
 // the roles this run owns (the app roles of `pnpm db:setup` and the scratch roles of PREFIX), not
 // every `erp_*` role, since other files make and drop roles of their own (tools/backup/test).
+//
+// The defects are planted in a copy of the planted database's own (TVSP2S06c), so no shared
+// database ever names a scratch role: a capture of a restore test (tools/tenant-restore/capture.ts)
+// copied the planted table with its owner and grants, and then the role could not be dropped here,
+// or was missing there when the capture was restored.
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { DbRole } from '../src/contract.ts';
+import type { DbRole, SqlRunner } from '../src/contract.ts';
+import { DATABASE_ROLES } from '../src/hosts/database-roles.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
-import { endTenantPools } from '../src/tenant-db.ts';
-import { poolProbe, tenantDatabases, unsafeDbEnv, withConn } from '../src/testing.ts';
-import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './dated/scratch.ts';
+import { endTenantPools, tenantPool } from '../src/tenant-db.ts';
+import { tenantDatabases, unsafeDbEnv } from '../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from './dated/scratch.ts';
 
 const SCHEMA = 'tenant_selftest';
 const ROLES: DbRole[] = ['admin', 'client', 'migrator'];
@@ -33,6 +39,7 @@ const scratch = {
   group: `${PREFIX}group`,
   owner: `${PREFIX}owner`,
   client: `${PREFIX}client`,
+  backup: `${PREFIX}backup`,
 };
 /** The app roles `pnpm db:setup` makes (tools/db/lib.mjs): the ones the snapshot compares. */
 const SETUP_ROLES = ['erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator'];
@@ -46,10 +53,37 @@ const LEAKY_ROW = { tenantId: newId(), id: newId() };
 // role, so on a scratch database of its own (a copy of the global setup's template), never on the
 // shared test databases, whose grants other files read at the same time.
 const scratchDbs = scratchDatabases('erp_isoprobe_t11a_');
+/** The copy of the planted database that holds the defects; none until they are planted. */
+const PLANTED_PREFIX = 'erp_isoprobe_defects_';
+const plantedDbs = scratchDatabases(PLANTED_PREFIX);
+let plantedIn: ScratchDb | undefined;
+
+/** The variables `env` with the planted database's URLs naming its copy, once there is one. */
+function withPlanted(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  if (!plantedIn) return env;
+  const suffix = planted?.id === 'main' ? '' : `_${planted?.id.toUpperCase()}`;
+  const out = { ...env };
+  for (const role of ['ADMIN', 'CLIENT', 'MIGRATOR']) {
+    const name = `${role}_TENANT_DATABASE_URL${suffix}`;
+    const value = env[name];
+    // `unsafeDbEnv` gives the superuser's URLs under the client's names only.
+    if (!value) continue;
+    const url = new URL(value);
+    url.pathname = `/${plantedIn.name}`;
+    out[name] = url.toString();
+  }
+  return out;
+}
+
+/** Runs `fn` on one connection of the migrator to a scratch database. */
+async function asMigrator(db: ScratchDb, fn: (c: SqlRunner) => Promise<void>): Promise<void> {
+  const sql = db.connect('migrator');
+  await fn({ query: async (text) => (await sql.unsafe(text)).map((row) => ({ ...row })) as never });
+}
 
 /** One statement per call as the local superuser, on one tenant database of this run. */
 async function asSuperuser<T = Record<string, unknown>>(databaseId: string, statements: string[]) {
-  const env = unsafeDbEnv('superuser');
+  const env = withPlanted(unsafeDbEnv('superuser'));
   const name =
     databaseId === 'main'
       ? 'CLIENT_TENANT_DATABASE_URL'
@@ -69,6 +103,20 @@ async function asSuperuser<T = Record<string, unknown>>(databaseId: string, stat
 /** Drops the scratch schema and every scratch role of this run, also those of a crashed run. */
 async function dropScratch(): Promise<void> {
   let roles: string[] = [];
+  // The copy a crashed run left still names its roles. Only this file makes such a database, and
+  // only the run that holds FILE_LOCK names roles of PREFIX, so one that does is not in use.
+  const [left = []] = await asSuperuser<{ name: string }>(databases[0]?.id ?? 'main', [
+    `select distinct d.datname::text as name from pg_shdepend s
+       join pg_database d on d.oid = s.dbid
+       join pg_roles r on s.refclassid = 'pg_authid'::regclass and r.oid = s.refobjid
+      where left(d.datname, ${PLANTED_PREFIX.length}) = '${PLANTED_PREFIX}'
+        and left(r.rolname, ${PREFIX.length}) = '${PREFIX}'
+        and d.datname <> '${plantedIn?.name ?? ''}'`,
+  ]);
+  await asSuperuser(
+    databases[0]?.id ?? 'main',
+    left.map((d) => `drop database if exists "${d.name}" with (force)`),
+  );
   for (const db of databases) {
     const [, found = []] = await asSuperuser<{ name: string }>(db.id, [
       `drop schema if exists ${SCHEMA} cascade`,
@@ -129,15 +177,14 @@ let before: Snapshot = {};
 
 /** Runs the probe, then checks that it left no tenant setting and changed nothing. */
 async function probe(opts: IsolationProbeOptions = {}): Promise<IsolationReport> {
-  const report = await probeIsolation(opts);
+  const env = withPlanted(process.env);
+  const report = await probeIsolation({ env, ...opts });
   const role = opts.role ?? 'admin';
   for (const db of report.databases) {
     const settings = await Promise.all(
       Array.from({ length: 10 }, () =>
-        poolProbe<{ t: string | null }>(
-          db.id,
+        tenantPool(db.id, role, env).unsafe<{ t: string | null }[]>(
           "select current_setting('app.tenant_id', true) as t, pg_sleep(0.05)",
-          role,
         ),
       ),
     );
@@ -218,12 +265,13 @@ describe('probeIsolation on the clean test databases (runs before anything is pl
 
 describe('probeIsolation reports each planted defect', () => {
   beforeAll(async () => {
+    plantedIn = await plantedDbs.createMigrated();
     const protect = (t: string) => `select tenant_fn.protect('${SCHEMA}.${t}')`;
     const table = (t: string, key = 'tenant_id, id') =>
       `create table ${SCHEMA}.${t} (tenant_id uuid not null, id uuid not null, primary key (${key}))`;
     const policy = (t: string, name: string, using: string, check: string) =>
       `create policy ${name} on ${SCHEMA}.${t} for all to public using (${using}) with check (${check})`;
-    await withConn('migrator', planted.target, async (c) => {
+    await asMigrator(plantedIn, async (c) => {
       for (const statement of [
         `create schema ${SCHEMA}`,
         table('clean'),
@@ -348,6 +396,110 @@ describe('probeIsolation reports each planted defect', () => {
         [`role_attribute - ${scratch.bypass}`, `role_attribute - ${scratch.member}`].sort(),
       );
     }
+  });
+
+  it('compares a role that has a line of its own, as the backup role has, with exactly that line', async () => {
+    const line = DATABASE_ROLES.find((role) => role.bypassRls);
+    if (!line) throw new Error('no role with a line of its own');
+    expect(line).toMatchObject({ name: 'erp_backup', memberOf: ['pg_read_all_data'] });
+    // Under a scratch name: a real one would be seen by every other test of the cluster.
+    const name = scratch.backup;
+    await asSuperuser(planted.id, [
+      `create role ${name} login bypassrls`,
+      `grant pg_read_all_data to ${name}`,
+    ]);
+    before = await snapshot();
+    const defects = async (more: Partial<IsolationProbeOptions> = {}) => {
+      const report = await probe({
+        role: 'migrator',
+        databaseIds: [planted.id],
+        schemas: [],
+        appRoles: [name],
+        roleLines: [{ ...line, name }],
+        ...more,
+      });
+      expect(report.ok).toBe(report.databases.every((d) => d.defects.length === 0));
+      return (report.databases[0]?.defects ?? []).map((d) => [d.code, d.role, d.detail]);
+    };
+    expect(await defects()).toEqual([]);
+    // Without its line it is judged as every other role.
+    const strict = [
+      ['role_attribute', name, `Role ${name} has BYPASSRLS (§1.1).`],
+      [
+        'role_attribute',
+        name,
+        `Role ${name} is a member of role pg_read_all_data, and an app role is a member of no role (§1.1).`,
+      ],
+    ];
+    expect(await defects({ roleLines: [] })).toEqual(strict);
+    expect(await defects({ roleLines: [{ ...line, name: scratch.group }] })).toEqual(strict);
+
+    // One thing more, or one less, than the line says.
+    for (const [change, undo, code, detail] of [
+      [
+        `alter role ${name} createrole`,
+        `alter role ${name} nocreaterole`,
+        'role_attribute',
+        'has CREATEROLE',
+      ],
+      [
+        `alter role ${name} createdb`,
+        `alter role ${name} nocreatedb`,
+        'role_attribute',
+        'has CREATEDB',
+      ],
+      [
+        `alter role ${name} replication`,
+        `alter role ${name} noreplication`,
+        'role_attribute',
+        'has REPLICATION',
+      ],
+      [
+        `alter role ${name} superuser`,
+        `alter role ${name} nosuperuser`,
+        'role_attribute',
+        'is a superuser',
+      ],
+      [
+        `alter role ${name} nobypassrls`,
+        `alter role ${name} bypassrls`,
+        'role_attribute',
+        'lacks BYPASSRLS',
+      ],
+      [
+        `grant ${scratch.group} to ${name}`,
+        `revoke ${scratch.group} from ${name}`,
+        'role_attribute',
+        `is a member of role ${scratch.group}`,
+      ],
+      [
+        `revoke pg_read_all_data from ${name}`,
+        `grant pg_read_all_data to ${name}`,
+        'role_attribute',
+        'is no member of role pg_read_all_data',
+      ],
+      [
+        `alter table ${SCHEMA}.owned owner to ${name}`,
+        `alter table ${SCHEMA}.owned owner to ${scratch.owner}`,
+        'role_owns',
+        'owns 2 objects',
+      ],
+    ] as const) {
+      await asSuperuser(planted.id, [change]);
+      before = await snapshot();
+      const found = await defects();
+      expect(
+        found.map(([c, role]) => [c, role]),
+        change,
+      ).toContainEqual([code, name]);
+      expect(found.map((d) => d[2]).join(' '), change).toContain(detail);
+      await asSuperuser(planted.id, [undo]);
+      before = await snapshot();
+    }
+    expect(await defects()).toEqual([]);
+    // By default the one line is that of `erp_backup`; the owner role of a hosted project has none.
+    await asSuperuser(planted.id, [`drop owned by ${name}`, `drop role ${name}`]);
+    before = await snapshot();
   });
 
   it('finds no defect in schema tenant with the default roles (scratch roles are not app roles)', async () => {

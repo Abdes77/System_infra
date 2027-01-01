@@ -7,8 +7,9 @@
 import { base32 } from '@better-auth/utils/base32';
 import { type Change, getTenantDb, platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { sessionCreateHooks } from '../../src/auth/signin-hooks.ts';
 import { FEATURE_SIGNIN_NETWORK } from '../../src/network-policy.ts';
@@ -28,6 +29,14 @@ import {
   setNetworkPolicy,
   signInFrom,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 
@@ -197,6 +206,7 @@ describe('the session hook alone', () => {
     const none = { from: null };
     const email = p.member;
     await authFrom(s.router, p.host, 'POST /email-otp/request-password-reset', none, { email });
+    await afterAnswerDone();
     const set = await authFrom(s.router, p.host, 'POST /email-otp/reset-password', none, {
       email,
       otp: s.box.codes.get(email),
@@ -219,7 +229,8 @@ describe('the session hook alone', () => {
     const p = await party();
     const net = randomNetwork();
     await setNetworkPolicy(p.tenantId, [net.range]);
-    const features = vi.fn(async () => [FEATURE_SIGNIN_NETWORK]);
+    // Without the key: the list holds all the same (J-3).
+    const features = vi.fn(async () => []);
     const hooks = sessionCreateHooks(
       { tenantFeatures: features },
       async () => ({ findUserById: async () => null, deleteSession: async () => {} }),
@@ -239,7 +250,7 @@ describe('the session hook alone', () => {
     features.mockClear();
     const made = { data: { tenantId: p.tenantId, methods: ['email-code'] } };
     expect(await create({ path, request: request(net.inside) })).toMatchObject(made);
-    // The features are read once for the policy and the check.
+    // The features are read once, for the policy.
     expect(features).toHaveBeenCalledTimes(1);
     expect(await create({ path, headers: headers(net.inside) })).toMatchObject(made);
     // A server call has no route and no address: whoever makes it checks (the hand-off).
@@ -467,11 +478,11 @@ describe('redeeming a hand-off', () => {
 });
 
 describe('what it costs', () => {
-  it('T12F session 9: a tenant without the key pays no statement', async () => {
+  it('T12F session 9: a tenant without the key pays as one with it', async () => {
     const off = await party(false);
     const net = randomNetwork();
-    // A list that was kept: without the key nobody looks at it.
-    await setNetworkPolicy(off.tenantId, [net.range]);
+    // A list that was kept holds without the key (J-3); this one lets the address in.
+    await setNetworkPolicy(off.tenantId, ['0.0.0.0/0']);
     const s = instance();
     // The clock of the tenant state stands still, so nothing is read again in between.
     const app = testApp({ auth: s.auth, now: () => 0 });

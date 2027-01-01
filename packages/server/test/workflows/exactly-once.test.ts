@@ -16,7 +16,7 @@
 import type { ConfigObject } from '@erp/config';
 import { commitChange, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { enqueueJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
@@ -35,6 +35,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const POINTS = ['afterCreate', 'afterUpdate', 'commitCreate', 'commitUpdate'] as const;
 type Point = (typeof POINTS)[number];

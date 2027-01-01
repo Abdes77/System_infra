@@ -1,0 +1,282 @@
+{
+  "name": "planted fault half_rate: the rates are half of what they are",
+  "wrong": "Every rate to the currency of the total is halved. Without the fault all seven properties hold.",
+  "plant": "half_rate",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2026-12-20T06:00:00.000Z",
+    "endAt": "2027-01-29T06:00:00.000Z",
+    "hasWatchdog": true,
+    "widerDays": 1,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "USD",
+      "limitMinor": 22751
+    },
+    "funds": {
+      "currency": "EUR",
+      "receivedMinor": 2815
+    },
+    "rates": {
+      "EUR": {
+        "2026-12": "1.08000000",
+        "2027-01": "1.08000000",
+        "2027-02": "1.08000000",
+        "2027-03": "1.08000000",
+        "2027-04": "1.08000000",
+        "2027-05": "1.08000000"
+      }
+    },
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 12545,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 0,
+        "aheadDays": 18,
+        "whenRefused": "lower",
+        "people": [
+          {
+            "dailyMinor": 51,
+            "startDay": "2026-12-19",
+            "endDay": "2027-01-09"
+          }
+        ]
+      },
+      {
+        "id": "a2",
+        "platform": "microsoft",
+        "origin": "managed",
+        "currency": "EUR",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 14075,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 61,
+        "isGone": true,
+        "answer": 6,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "lost",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 1,
+        "kind": "refused",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 348
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 82
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": "2026-12-23",
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": "2026-12-23",
+            "maxClickMinor": null
+          },
+          {
+            "key": "c3",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 410
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c4",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 410
+            },
+            "startDay": "2026-12-31",
+            "startAt": "2026-12-31T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T21:30:00.000Z",
+        "kind": "limit",
+        "accountId": null,
+        "limitMinor": 6825
+      },
+      {
+        "at": "2026-12-20T21:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": 3763
+      },
+      {
+        "at": "2026-12-26T21:30:00.000Z",
+        "kind": "status",
+        "accountId": "a1",
+        "campaign": 0,
+        "status": "paused"
+      },
+      {
+        "at": "2026-12-26T21:30:00.000Z",
+        "kind": "status",
+        "accountId": "a1",
+        "campaign": 0,
+        "status": "active"
+      },
+      {
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "stop",
+        "accountId": "a1"
+      },
+      {
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c3",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c4",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-31",
+            "startAt": "2026-12-31T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-31T23:30:00.000Z",
+        "kind": "go",
+        "accountId": "a1"
+      },
+      {
+        "at": "2027-01-17T14:00:00.000Z",
+        "kind": "payment",
+        "minor": 7980
+      }
+    ]
+  }
+}

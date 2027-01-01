@@ -1,19 +1,26 @@
 // The tenants of the admin app (step S071): the list, creating a tenant, opening its hostname, the
 // "Sign in as" support session, and what the `support` role may not do.
 import { expect, test } from '@playwright/test';
-import { call, tenantHost, unique } from '../helpers';
+import { call, expectToday, tenantHost, unique } from '../helpers';
 import { signInOnPage } from '../ui';
 import { ADMIN, signInStaff } from './helpers';
 
 const row = (page: import('@playwright/test').Page, subdomain: string) =>
   page.locator(`[data-tenant="${subdomain}"]`);
 
+// A page of the list holds 20 tenants, newest first, and every file before this one may leave its
+// own; so a seeded tenant is looked for by its hostname, which no name of another tenant matches.
+const hostnameOf = (subdomain: string) => new URL(`http://${tenantHost(subdomain)}`).hostname;
+const listOf = (subdomain: string) =>
+  `http://${ADMIN}/tenants?search=${hostnameOf(subdomain)}&sort=name_asc`;
+
 test('the list shows acme and globex, and the search narrows it', async ({ page }) => {
   await signInStaff(page, 'owner');
-  await page.goto(`http://${ADMIN}/tenants`);
-  await expect(row(page, 'acme')).toBeVisible();
+  await page.goto(listOf('globex'));
   await expect(row(page, 'globex')).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search tenants' }).fill('glob');
+  await page.goto(listOf('acme'));
+  await expect(row(page, 'acme')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search tenants' }).fill(hostnameOf('globex'));
   await expect(row(page, 'globex')).toBeVisible();
   await expect(row(page, 'acme')).toHaveCount(0);
 });
@@ -29,6 +36,8 @@ test('the owner creates a tenant and opens its hostname', async ({ page }) => {
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Subdomain').fill(subdomain);
   await page.getByLabel('Owner email').fill(ownerEmail);
+  // The form starts on the first plan by key, which is `basic` of the demo workspace here.
+  await page.getByRole('dialog').getByLabel('Plan', { exact: true }).selectOption('standard');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
 
   // The new tenant opens: its name, its hostname, and the owner as the only member.
@@ -46,8 +55,7 @@ test('the owner creates a tenant and opens its hostname', async ({ page }) => {
   await page.goto(`http://${ADMIN}/tenants`);
   await expect(row(page, subdomain)).toBeVisible();
   await signInOnPage(page, host, ownerEmail);
-  await expect(page).toHaveURL(`http://${host}/`);
-  await expect(page.getByRole('heading', { name: `Welcome to ${name}` })).toBeVisible();
+  await expectToday(page, host, name);
 });
 
 test('a subdomain that is taken is refused in the form', async ({ page }) => {
@@ -66,7 +74,7 @@ test('support sees no create button, the API refuses it, and "Sign in as" opens 
   context,
 }) => {
   await signInStaff(page, 'support');
-  await page.goto(`http://${ADMIN}/tenants`);
+  await page.goto(listOf('acme'));
   await expect(row(page, 'acme')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create tenant' })).toHaveCount(0);
 
@@ -91,6 +99,6 @@ test('support sees no create button, the API refuses it, and "Sign in as" opens 
     context.waitForEvent('page'),
     page.getByRole('button', { name: 'Open workspace' }).click(),
   ]);
-  await workspace.waitForURL(`http://${tenantHost('acme')}/`);
+  await expectToday(workspace, tenantHost('acme'), 'Acme', 30_000);
   await expect(workspace.locator('[data-slot="support-banner"]')).toBeVisible();
 });

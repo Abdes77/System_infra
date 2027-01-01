@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T12:14:03Z",
+  "runner": "01Mqro95gP4B5JzgWEUWapHv",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPAS01": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TIMPAS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:47:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS03": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPAS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:54:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:52:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:43:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPAS06B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:18:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:21:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:50:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:50:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPAS01A": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-22T21:57:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPAS03B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:00:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPAS03A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:33:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS08B": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/intake/ packages/server/test/intake/ packages/server/test/ai-eval tools/kpi/test/intake-map.test.ts"
+      ],
+      "done_at": "2026-12-24T02:48:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS08C": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TIMPAS08C1": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-24T03:42:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS08D": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:28:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPAS08E": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:58:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPAS01A",
+    "TIMPAS02",
+    "TIMPAS03A",
+    "TIMPAS03B",
+    "TIMPAS05",
+    "TIMPAS04",
+    "TIMPAS06",
+    "TIMPAS06B",
+    "TIMPAS07",
+    "TIMPAS08",
+    "TIMPAS08B",
+    "TIMPAS08C1",
+    "TIMPAS08D",
+    "TIMPAS08E",
+    "TIMPAS09"
+  ],
+  "watchdog": "trig_017qeQWW42mH3mybf5JbTPzm",
+  "runner_started_at": "2026-12-22T12:14:10Z",
+  "last_failure": {
+    "id": "TIMPAS08C",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPAS08C.md) says:\nThe six rules are built and their tests pass. One existing test, which this step may not change, holds the opposite of rule 1 and fails. The full `pnpm verify` was therefore not run: it cannot end with `exit 0` before that test is corrected.\n\n## What blocks\n\n`packages/intake/test/edge.test.ts`, `edge: 20 of them make a plan that keeps its limits` (line 236), gives 20 headers of over 100,000 signs, with `allowNewFields`, and expects one of them in the plan as a new field (line 245) and 19 in `open` (line 246). Rule 1 says that a header of over 10,000 signs is never the source of a new field, so now 0 are in the plan and 20 in `open`. The brief says to leave such a test and report it. With the length check of rule 1 switched off for a moment, all 107 tests of the file pass, so nothing else causes it.\n\nCorrection to allow. It keeps the purpose of the test, a plan that long names fill to its limit. I ran it in a temporary copy of the file, since deleted: 107 of 107 passed.\n\n- line 237: `const headers = signs(20).map((name) => name.slice(-10_000));`\n- line 244: `// 17 names of 30,000 bytes fit in 524,288, 18 do not.`\n- line 245: `toHaveLength(17)` instead of `toHaveLength(1)`\n- line 246",
+    "log": null,
+    "at": "2026-12-24T03:01:25Z"
+  },
+  "finished_at": "2026-12-24T07:50:46Z"
+}

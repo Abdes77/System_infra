@@ -12,12 +12,17 @@ export function adminSecretProblem(env: NodeJS.ProcessEnv = process.env): string
 }
 
 /**
- * Why the staff instance may not run with the tenant secrets key set, or null when it may. The
- * staff side can never open a box (design 2.14); only `start()` of the admin app checks this.
+ * Why the staff instance may not run with this environment, or null when it may: the staff side can
+ * open neither a tenant's secret box (design 2.14) nor a manager credential it handed over
+ * (Q41.410). Names the variable, never its value. The admin app checks it (`start()`, and each
+ * call of the hosted function).
  */
 export function adminKeysProblem(env: NodeJS.ProcessEnv = process.env): string | null {
   const keys = env.TENANT_SECRETS_KEYS ?? '';
   if (keys !== '') return 'TENANT_SECRETS_KEYS must not be set on the admin API';
+  if ((env.ADS_MANAGER_PRIVATE_KEY ?? '') !== '') {
+    return 'ADS_MANAGER_PRIVATE_KEY must not be set on the admin API';
+  }
   return null;
 }
 

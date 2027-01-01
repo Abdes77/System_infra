@@ -68,9 +68,9 @@ describe('splitIsBroken', () => {
   const four = (value: fc.Arbitrary<number>) =>
     fc.record({ a: value, b: value, c: value, d: value });
 
-  it('says what the reference says of x = Σ (count − expected)² / expected', () => {
+  it('says what the reference says of x = Σ (count − expected)² / expected', async () => {
     const answers = { true: 0, false: 0 };
-    fc.assert(
+    await fc.assert(
       fc.property(
         four(fc.integer({ min: 0, max: 3 })),
         four(fc.integer({ min: -60, max: 60 })),

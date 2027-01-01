@@ -3,6 +3,7 @@
 // `active`, and an amount that cannot be read exactly is null.
 import { oneOf } from './accounts.ts';
 import { minorExact } from './amounts.ts';
+import { digitsOf } from './currencies.ts';
 import { dayOf } from './days.ts';
 import { parsing, unreadable } from './errors.ts';
 import { bareId, idIn, idOf, type UrnKind, urn } from './ids.ts';
@@ -53,6 +54,16 @@ function known(kind: WireObjectKind): Kind {
   return kind;
 }
 
+/**
+ * The kind of what is read. A campaign and an ad group have budgets, so they are neither asked for nor
+ * read with digits that are not the currency's. An ad has no amount.
+ */
+function readable(ctx: WireContext, kind: WireObjectKind): Kind {
+  const one = known(kind);
+  if (one !== 'ad') digitsOf(ctx);
+  return one;
+}
+
 // ---------- the requests ----------
 
 const COLLECTION = { campaign: 'adCampaignGroups', ad_group: 'adCampaigns', ad: 'creatives' };
@@ -87,7 +98,7 @@ function filters(kind: Kind, parentId: string | null): [string, Written][] {
 
 /** One page of a kind, by its parent when given; the parent of a campaign is not used. */
 function listRequest(ctx: WireContext, input: ListInput, order: 'any' | 'newest'): WireRequest {
-  const kind = known(input.kind);
+  const kind = readable(ctx, input.kind);
   return restRequest({
     method: 'GET',
     path: pathTo(ctx, kind),
@@ -130,7 +141,7 @@ function reviewOf(x: unknown): { review: WireReview; reviewReasons: string[] } {
 
 function minorOf(ctx: WireContext, budget: unknown): number | null {
   if (!isObject(budget) || budget.currencyCode !== ctx.currency) return null;
-  return minorExact(budget.amount, ctx.currencyDigits);
+  return minorExact(budget.amount, digitsOf(ctx));
 }
 
 /** `runSchedule.end` is exclusive. An end that is no instant is no end we can promise: null. */
@@ -186,7 +197,7 @@ function readPage(
   { body }: WireResponse,
   keep: (object: WireObject, landingPage: string | null) => boolean,
 ): WireAnswer<Paged<WireObject>> {
-  const kind = known(input.kind);
+  const kind = readable(ctx, input.kind);
   const json = readJson(body);
   if (!json.ok) return unreadable('The answer with the objects is not JSON');
   const items: WireObject[] = [];
@@ -220,7 +231,7 @@ const AD_FIELDS = fields([
 export const getObject: WireOperations['getObject'] = {
   effect: 'read',
   build: (ctx, input) => {
-    const kind = known(input.kind);
+    const kind = readable(ctx, input.kind);
     return restRequest({
       method: 'GET',
       path: objectPath(ctx, kind, input.id),
@@ -229,7 +240,7 @@ export const getObject: WireOperations['getObject'] = {
     });
   },
   parse: parsing([200, 404], (ctx, input, { status, body }) => {
-    const kind = known(input.kind);
+    const kind = readable(ctx, input.kind);
     if (status === 404) return { ok: true, value: null };
     const json = readJson(body);
     if (!json.ok || !isObject(json.value)) return unreadable('The answer is not one JSON object');

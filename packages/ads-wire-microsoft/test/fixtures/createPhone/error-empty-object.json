@@ -1,0 +1,29 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadextensions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The number may be there: outcome unknown. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "country": "US",
+    "phone": "+12025550155"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {}
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "retryAfterMs": null,
+      "field": "AdExtensionIdentities",
+      "outcome": "unknown"
+    }
+  }
+}

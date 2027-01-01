@@ -15,9 +15,8 @@
 //               planned beat.
 //   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
 //               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
-//               that no application role can still connect, then `pg_terminate_backend` for every
-//               backend of erp_client, erp_admin, erp_dispatch, erp_ops on that database until none
-//               is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
+//               that no other role can still connect, then `pg_terminate_backend` for every
+//               backend of a role but those three on that database until none is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
 //               server answered) or `failed` (it is up and may still take writes; the switch goes
 //               on). Planned: required.
 //   final-beat  planned only: the application connections ended once more, then one beat after the
@@ -43,8 +42,13 @@
 //   hosting     every target of `targets` (the command line reads tools/standby/targets.json) through
 //               its driver (tools/standby/hosting.mjs, design 2.8): the new database settings, then a
 //               redeploy in STANDBY_HOSTING_REGION. `--driver` replaces every target's driver. The
-//               driver `manual` records the stage as waiting and stops; `--resume` goes on.
-//   after       the commands of STANDBY_AFTER_SWITCH that package.json has (after-switch.mjs).
+//               driver `manual` records the stage as waiting and stops; `--resume` goes on. A target
+//               with a `hostingRegion` stays there. An `optional` target whose project variable is
+//               empty is left out: the stage records it in `notSwitched`, the report repeats it, and a
+//               later `--resume` leaves it out too.
+//   after       the commands of STANDBY_AFTER_SWITCH that package.json has (after-switch.mjs), then
+//               `jobs:rebuild` once more for the region of each target of another region; a failure
+//               of that one is a line of the report, not a stop.
 //   health      each target's healthUrl answers 200 within 10 minutes.
 // With `--registry` (every region) or `--region <region>` (one serving region) the pairs of the registry
 // are switched too, and one more stage stands between `open` and `hosting`:
@@ -1090,7 +1094,7 @@ export function planLines({
         : 'erp_migrator and erp_replicator reach each standby, which is a standby with its subscription; data up to the last beat each holds',
     fence:
       mode === 'planned'
-        ? 'each old primary refuses erp_client, erp_admin, erp_dispatch and erp_ops and their connections end (required)'
+        ? 'each old primary refuses every role but erp_migrator, erp_replicator and erp_backup and their connections end (required)'
         : `each old primary refuses the application roles and their connections end (best effort, ${DEFAULT_WAITS.fenceMs / 1000} s a pair)`,
     'final-beat': `one beat after the fence reaches each standby (at most ${DEFAULT_WAITS.finalBeatMs / 1000} s)`,
     detach: 'each standby drops its subscription; the slot stays on the old primary',
@@ -1103,7 +1107,7 @@ export function planLines({
       "each registered pair's credentials, host and provider_ref change places with its standby's on the platform's primary of now, after they were proven on the opened side; the row of every switched pair says switched",
     hosting:
       targets.length > 0
-        ? `${targets.map((t) => `${t.name} (${t.driver})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
+        ? `${targets.map((t) => `${t.name} (${t.driver}${t.hostingRegion ? `, stays in ${t.hostingRegion}` : ''})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
         : none,
     after:
       targets.length > 0
@@ -1208,6 +1212,32 @@ function describeSeeds(name, { phase, files, reason }) {
   return `Whether a run of standby:migrate had finished on the standby of "${name}" could not be read (${reason ?? 'unknown'}): compare the rows its latest migrations seed.`;
 }
 
+/** The last lines of the report: what the hosting stages left for the operator to do. */
+function targetWarnings(state) {
+  const stage = (id) => state.stages.find((s) => s.id === id);
+  const lines = [];
+  for (const [entry, r] of Object.entries(stage('after')?.result ?? {})) {
+    if (r?.result !== 'failed') continue;
+    lines.push(
+      `  after ${entry} failed (${r.reason}): waiting jobs of that region may not run until it has; with DATABASE_SECRET_KEYS set, run: ${r.byHand}`,
+    );
+  }
+  const hosting = stage('hosting');
+  const health = stage('health');
+  for (const name of Object.keys(hosting?.result ?? {})) {
+    if (!health || health.status === 'skipped' || Object.hasOwn(health.result, name)) continue;
+    lines.push(
+      `  ${name} was switched, but a later run left it out: check its health, and run jobs:rebuild with its APP_REGION and platform database.`,
+    );
+  }
+  for (const [name, why] of Object.entries(hosting?.notSwitched ?? {})) {
+    lines.push(
+      `  ${name} was not switched: ${why}. If its project exists, it still uses the old database: set its new values there and redeploy it by hand.`,
+    );
+  }
+  return lines;
+}
+
 /** One line per pair, the totals and the warnings of a finished switch. */
 export function reportOf(state) {
   const timed = state.stages.filter((s) => s.id !== 'report');
@@ -1286,6 +1316,7 @@ export function reportOf(state) {
         `${cleanup}${state.mode === 'disaster' || opened?.result?.[name]?.recheck === 'unreachable' ? ' once it is back' : ''}${registered ? '' : ', before the variables are swapped'}.`,
     );
   }
+  lines.push(...targetWarnings(state));
   return { lines, totalSeconds, pauseSeconds, unfenced };
 }
 
@@ -1339,7 +1370,8 @@ function describe(id, r) {
   if (id === 'health') {
     return r.result === 'none' ? r.line : `answered 200 after ${r.afterSeconds} s`;
   }
-  if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
+  if (id === 'after')
+    return r.result === 'ran' ? `ran in ${r.seconds} s` : `${r.result} (${r.reason})`;
   if (id === 'registry') {
     const without = r.missing ? `, without ${r.missing.join(', ')}` : '';
     if (r.result === 'swapped') return `its credentials reach the opened side now${without}`;
@@ -1661,26 +1693,36 @@ export async function runSwitch(options = {}) {
         `the state file ${statePath} records a switch of ${state.names.join(', ')}, not of ${names.join(', ')}`,
       );
     }
-    // Every value the hosting stages need is there before stage 1, or nothing starts.
-    const hosting =
-      Array.isArray(targets) && targets.length === 0 && !over
+    // Every value the hosting stages need is there before stage 1, or nothing starts. A resumed
+    // switch whose stage `hosting` left an optional target out goes on without it, whatever is set now.
+    const before = state?.stages.find((s) => s.id === 'hosting')?.notSwitched ?? {};
+    const asked = Array.isArray(targets)
+      ? targets.filter((t) => !(t?.optional && Object.hasOwn(before, t.name)))
+      : targets;
+    const plan =
+      Array.isArray(asked) && asked.length === 0 && !over
         ? undefined
-        : prepareHosting(targets, env, {
+        : prepareHosting(asked, env, {
             driver: args.driver,
             local: hostingOptions.local,
             mode,
             noWorkers: args.noWorkers,
             region: args.region,
+            // Without the platform's pair the run changes nothing for the project of another region.
+            movesPlatform: !over || platformPair !== undefined,
             // Whose reporting copies are copies of an old primary from now on.
             databaseIds: pairs.filter((p) => p.name !== 'platform').map(databaseIdOf),
+            log: say,
           });
     // What the switch began to clear stays cleared, whatever values the environment has by now.
-    for (const target of (state?.clearedVariables && hosting?.targets) || []) {
+    for (const target of (state?.clearedVariables && plan?.targets) || []) {
       for (const name of state.clearedVariables[target.name] ?? []) {
         delete target.variables[name];
         if (!target.cleared.includes(name)) target.cleared.push(name);
       }
     }
+    // Over the registry the after-commands belong to every switch, also in a region without a target.
+    const hosting = over || plan?.targets.length ? plan : undefined;
     // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
     // stage 1, not found after the hosting already points at the standby.
     if (hosting) parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
@@ -1692,7 +1734,7 @@ export async function runSwitch(options = {}) {
       sequenceMargin: config.sequenceMargin,
       resumeAt,
       driver: args.driver,
-      hosting,
+      hosting: plan,
       registry: over ? { region: args.region, lost } : undefined,
     })) {
       say(line);
@@ -1708,6 +1750,8 @@ export async function runSwitch(options = {}) {
       sequenceMargin: config.sequenceMargin,
       readOnly: false,
       registry,
+      notSwitched: plan?.notSwitched ?? {},
+      leftOut: plan?.leftOut ?? [],
       hosting: hosting && {
         ...hosting,
         env: over
@@ -1978,6 +2022,7 @@ async function execute({
               root: hosting.root,
               run: hosting.run,
               log: ctx.log,
+              waits: ctx.waits,
             });
           } else {
             result = await healthStage(hosting.targets, {
@@ -2067,8 +2112,9 @@ async function execute({
         started.getTime() +
         (id === 'preflight' && looked ? looked.ms : 0),
       ...(status ? { status } : {}),
-      ...(id === 'hosting' && ctx.hosting?.leftOut.length > 0
-        ? { leftOut: ctx.hosting.leftOut }
+      ...(id === 'hosting' && ctx.leftOut.length > 0 ? { leftOut: ctx.leftOut } : {}),
+      ...(id === 'hosting' && Object.keys(ctx.notSwitched).length > 0
+        ? { notSwitched: ctx.notSwitched }
         : {}),
       ...(cleared.length > 0 ? { cleared } : {}),
       result,

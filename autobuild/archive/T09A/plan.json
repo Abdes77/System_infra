@@ -1,0 +1,1820 @@
+{
+  "version": 1,
+  "project": "erp-final-T09A",
+  "branch": "claude/final-build-t09a-a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm4U6hRjtTpyW2tg3w",
+  "requirements": {
+    "Q9.10": "Tables tenant.api_keys and platform.api_key_hours with three functions, registered everywhere; migrations pass twice",
+    "Q9.11": "The key: mint, parse, constant-time match; only the hash and the last four characters are kept",
+    "Q9.12": "The credential registry: kinds by prefix, erpk1_ registered, conflicting prefixes refused at start-up",
+    "Q9.13": "The /api/v1 stage: every refusal, one identical 401, only public procedures, no cookie, no store, plain errors",
+    "Q9.14": "A request acts as the key's role through the service policy; role gone is 403; records have no owner",
+    "Q9.15": "publicApi.self and publicApi.schema; hidden fields absent; the OpenAPI document regenerated",
+    "Q9.16": "Rate per key, monthly quota, usage metric and use per hour with the caller's address, only for an accepted key",
+    "Q9.17": "apiKeys.list, create, rename, revoke, usage with grant, fresh sign-in, cover check and limit; the key shown once",
+    "Q9.18": "One audit row per key and finished hour, repeat-safe; old hours pruned; K1 case of the job",
+    "Q9.19": "Frozen clauses: tenancy.md 6.8 (the design's 6.4) and the two sentences of records.md 6.14, each with its record line and independent review",
+    "Q9.20": "K1 counts table, procedures and job; the ten attack cases; the key matrix in K2",
+    "Q9.21": "The API page: deferred, listed in autobuild/UI_DEFERRED.md",
+    "Q9.22": "Staff usage view: deferred, listed in autobuild/UI_DEFERRED.md",
+    "Q9.23": "KC9: a key request adds at most 15 ms at p95 over 500 calls",
+    "Q9.24": "Documents: architecture, API, how-to, runbook, threat model, build report with its Deploy line"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; one more tenant table, seven more procedures and one more job covered",
+      "how": "pnpm accept:run --only kpi:k1 in the gate of T09AS15; pnpm kpi:k1 --gate in T09AS01, T09AS03a, T09AS06, T09AS09 and T09AS14",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, the key matrix included",
+      "how": "pnpm accept:run --only kpi:k2 in the gate of T09AS15; pnpm kpi:k2 --gate in T09AS13",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm accept:run --only kpi:k4 in the gate of T09AS15; in T09AS14 too when it adds a migration",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "K3",
+      "name": "List and total speed",
+      "target": "at target, not worse than on main",
+      "how": "pnpm accept:run --only kpi:k3 and t09a-checks.mjs kpis in the gate of T09AS15 (not a reading without a ready record index)",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "K5",
+      "name": "Signup and provisioning",
+      "target": "at target, not worse than on main",
+      "how": "pnpm accept:run --only kpi:k5 and t09a-checks.mjs kpis in the gate of T09AS15",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "at target (no screen added)",
+      "how": "pnpm accept:run --only kpi:k6 in the gate of T09AS15",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "K7",
+      "name": "Template fixtures",
+      "target": "100 %, not worse than on main",
+      "how": "pnpm accept:run --only kpi:k7 and t09a-checks.mjs kpis in the gate of T09AS15",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "KC1",
+      "name": "API key attack cases refused",
+      "target": "100 % of the ten cases (case 9 is KC2)",
+      "how": "T09AS11 (attacks.test.ts); suite api-keys:safety; row in docs/KPI_LOG.md (other tracks use the id, so not in autobuild/kpi.json)",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "KC2",
+      "name": "Planted key found outside its one answer",
+      "target": "0",
+      "how": "T09AS12 (leak.test.ts); suite api-keys:safety; row in docs/KPI_LOG.md",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "KC3",
+      "name": "Key answers holding a field hidden from the role",
+      "target": "0 over the full matrix",
+      "how": "T09AS13; from the detail of K2, which runs matrix.test.ts with KC3_FULL=1; row in docs/KPI_LOG.md",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "KC9",
+      "name": "Extra time of a key request",
+      "target": "p95 at most 15 ms over 500 calls",
+      "how": "ERP_KC9=1 latency.test.ts: a hard gate in T09AS08 and T09AS14; suite api-keys:latency at acceptance, where a miss is recorded as missed; row in docs/KPI_LOG.md",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, at least the floor; no new browser test",
+      "how": "pnpm accept:run --only test:e2e in the gate of T09AS15 and at closing",
+      "step": "T09AS15a"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical",
+      "how": "pnpm accept:run --only test:a11y in the gate of T09AS15",
+      "step": "T09AS15a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The table, the key and the shared request path"
+    },
+    {
+      "id": "M2",
+      "title": "Acting as a role, repeat-safe per key, and the /api/v1 stage"
+    },
+    {
+      "id": "M3",
+      "title": "What a key may learn, limits and metering"
+    },
+    {
+      "id": "M4",
+      "title": "Managing keys and the hourly summary"
+    },
+    {
+      "id": "M5",
+      "title": "Attacks, leak, matrix, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T09AS01",
+      "title": "Tables: tenant.api_keys, platform.api_key_hours and its three functions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Every column, code, limit and registration is fixed in the brief with named exemplar migrations, and the migration check, the frozen database tests and K1 catch a slip, so sonnet at high as T06CS01 was; a new tenant table and functions the client role may call change tenant isolation, so an independent opus review at high.",
+      "depends_on": [],
+      "covers": [
+        "Q9.10"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/api-keys-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 1200
+        },
+        "grep -q \"^  api_keys: { restore: 'keep' }\" packages/db/src/tenant-tables.ts && grep -q \"'platform.api_key_hours': { treatment: 'keep'\" packages/server-admin/src/restore/outside.ts && grep -q 'delete from platform.api_key_hours' packages/server-admin/src/procedures/delete.ts",
+        "test \"$(ls packages/db/migrations/tenant packages/db/migrations/platform | grep -cE '^09(00|01)_')\" -eq 2 && test \"$(grep -c 'set search_path = pg_catalog, platform, pg_temp' packages/db/migrations/platform/0901_api_key_hours.sql)\" -ge 3",
+        "for l in 'CF-8:'; do grep -qF \"$l\" autobuild/reports/T09AS01.md || { echo \"report lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS01.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "tools/kpi",
+        "packages/api-contract",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/records"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS02",
+      "title": "The key and the credential registry",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The format, the hash compare and the registry are a new way to sign in, where a subtle slip is a hole no other step would see, so opus at high; the review is the independent sign-in review of docs/REQUIREMENTS.md section 12, on opus at high.",
+      "depends_on": [
+        "T09AS01"
+      ],
+      "covers": [
+        "Q9.11",
+        "Q9.12"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys/format.test.ts packages/server/test/api-keys/credentials.test.ts packages/server/test/security/F-12-scrub.test.ts packages/server/test/portal/signin.test.ts",
+          "timeout_s": 900
+        },
+        "! grep -rE \"^import .*timingSafeEqual\" packages/server/src/api-keys packages/server/src/portal/signin.ts && grep -qE \"^import .*timingSafeEqual\" packages/server/src/hash.ts",
+        "grep -q 'erpk1_' packages/server/test/security/F-12-scrub.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS03a",
+      "title": "Shared request path: moves without a change of behaviour",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Five moves of code that exists, each named, proven by the unedited request, portal, limits, front-door, feed and billing suites and K1, so sonnet at high as T20AS03 was for the same kind of work; every request of every tenant passes here, so the opus review at high compares each block with what it was.",
+      "depends_on": [],
+      "covers": [
+        "Q9.13",
+        "Q9.14"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/request-path packages/server/test/portal packages/server/test/limits packages/server/test/front-door packages/server/test/feed packages/server/test/billing-stage packages/server/test/workspace packages/server/test/workflows/principal.test.ts packages/server/test/workflows/harden.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:contract packages/config",
+          "timeout_s": 1200
+        },
+        "test -z \"$(git diff --name-only HEAD -- 'packages/*/test' tools e2e ':!packages/server/test/workflows/harden.test.ts')\" || { echo 'an existing test was edited:'; git diff --name-only HEAD -- 'packages/*/test' tools e2e ':!packages/server/test/workflows/harden.test.ts'; exit 1; }",
+        "! grep -nE \"from '(\\./|\\.\\./)+(workflows|auth)/\" packages/server/src/role-access.ts && ! grep -nE \"from '(\\./|\\.\\./)+(auth|billing|procedures)/\" packages/server/src/middleware/procedure-errors.ts",
+        "! grep -vE '^ *(//|\\*|/\\*)' packages/server/src/workflows/principal.ts | grep -q 'buildServicePolicy(' && grep -q 'buildServicePolicy(' packages/server/src/role-access.ts && grep -q 'export function resolveRecordTypes' packages/config/src/resolve.ts",
+        "grep -q 'await roleAccess(db, roleId, requestId)' packages/server/test/workflows/harden.test.ts && grep -q 'buildServicePolicy(roles)' packages/server/test/workflows/harden.test.ts && ! grep -nE '\\b(it|describe|test)\\.(skip|only|todo)' packages/server/test/workflows/harden.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS03a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/server/src/auth",
+        "packages/server/src/limits",
+        "packages/permissions",
+        "packages/records",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS04",
+      "title": "Acting as the role",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Letting a request without a user reach the record handlers, and nothing else, is permission code where a wrong narrowing leaks silently, so opus at high; the review is the independent permissions review of docs/REQUIREMENTS.md section 12, on opus at high.",
+      "depends_on": [
+        "T09AS02",
+        "T09AS03a"
+      ],
+      "covers": [
+        "Q9.14",
+        "Q9.15"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys/access.test.ts packages/server/test/api-keys/schema.test.ts packages/server/test/procedures/records.test.ts packages/server/test/search packages/server/test/request-path packages/server-admin/test/overrides packages/server-admin/test/views/views-staff.test.ts",
+          "timeout_s": 1500
+        },
+        "grep -q 'resolveRecordTypes(' packages/server/src/api-keys/schema.ts && grep -q 'roleAccess(' packages/server/src/api-keys/access.ts && grep -q 'apiKey: null' packages/server-admin/src/procedures/tenant-config.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/server/src/auth",
+        "packages/server/src/app.ts",
+        "packages/server/src/role-access.ts",
+        "packages/config",
+        "packages/permissions",
+        "packages/records",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS05",
+      "title": "A commandId belongs to one key (migration 0902)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One nullable column, one more value compared in two places and two sentences of a frozen contract, all written out in the brief with cases for every other kind of caller, so sonnet at high; it touches the write path of every record and a frozen file, so an independent opus review at high.",
+      "depends_on": [
+        "T09AS02"
+      ],
+      "covers": [
+        "Q9.14",
+        "Q9.19"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/command-log.test.ts packages/db/test/part-03-tables.test.ts packages/records/test/commands packages/server/test/procedures/records-commands.test.ts packages/server/test/workflows/record-steps.test.ts packages/server/test/limits/import-job.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:contract packages/records packages/db/test/contract",
+          "timeout_s": 1800
+        },
+        "test -f packages/db/migrations/tenant/0902_command_log_principal.sql && grep -q '^- CONTRACT .*docs/contracts/records.md.*T09AS05.review.md' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "tools/kpi",
+        "packages/db/migrations/platform",
+        "packages/db/migrations/tenant/0304_command_log.sql",
+        "packages/records/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/config",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS06",
+      "title": "The /api/v1 stage and tenancy.md section 6.8",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new door into every tenant: the order of refusals, what an unauthenticated caller may cost, one answer for every bad credential and a frozen contract clause need judgment, so opus at high; the independent sign-in, isolation and contract review runs on opus at high.",
+      "depends_on": [
+        "T09AS02",
+        "T09AS03a",
+        "T09AS04"
+      ],
+      "covers": [
+        "Q9.13",
+        "Q9.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys packages/server/test/request-path packages/server/test/limits packages/server/test/front-door packages/server/test/portal packages/server/test/workspace packages/server/test/routes packages/server/test/billing-stage packages/server/test/feed",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 300
+        },
+        "grep -q '^- \\*\\*6.8\\*\\*' docs/contracts/tenancy.md && grep -q '^- CONTRACT .*docs/contracts/tenancy.md.*T09AS06.review.md' docs/DECISIONS.md",
+        "grep -q '\"@orpc/openapi\": \"catalog:\"' packages/server/package.json && grep -rqE \"^import '\\./kind.ts'\" packages/server/src/api-keys/stage.ts",
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:deploy-build",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS06.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/server/src/auth",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS07a",
+      "title": "What a key may learn: publicApi.self and publicApi.schema",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two read procedures over functions T09AS04 already proved, after a fixed pattern, with the document, the pinned lists and the checks telling a wrong result, so sonnet at high; it answers metadata a hidden field must not be in, so the opus review runs at high.",
+      "depends_on": [
+        "T09AS06"
+      ],
+      "covers": [
+        "Q9.15"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/public-api.test.ts packages/api-contract packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/main-paths.test.ts tools/checks/test/public-api.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm check:contract",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/checks/public-api.mjs && grep -q '/publicApi/schema' packages/api-contract/openapi/v1.json && test \"$(wc -c < packages/api-contract/openapi/v1.json)\" -lt 300000",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "test \"$(git diff --numstat HEAD -- tools/checks/test/public-api.test.ts | awk '{print ($1<=1 && $2<=1)}')\" != 0 && grep -qF '10 paths in ${DOCUMENT}' tools/checks/test/public-api.test.ts || { echo 'tools/checks/test/public-api.test.ts: only the count of paths may change'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS07a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks/*.mjs",
+        "tools/checks/*.json",
+        "tools/checks/fixtures",
+        "tools/checks/test/ci-workflow",
+        "tools/checks/test/contract-public.test.ts",
+        "tools/checks/test/e2e-gate",
+        "tools/checks/test/egress-only",
+        "tools/checks/test/findings",
+        "tools/checks/test/findings-step-id.test.ts",
+        "tools/checks/test/frozen",
+        "tools/checks/test/frozen-main.test.ts",
+        "tools/checks/test/licences.test.ts",
+        "tools/checks/test/log-tables.test.ts",
+        "tools/checks/test/record-tables.test.ts",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS08",
+      "title": "Limits, metering and the time a key costs",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Where each count is taken and how its writes are joined decides whether one key can slow every tenant, and KC9 is a time target on the request path, so opus at high with an opus review at high.",
+      "depends_on": [
+        "T09AS06",
+        "T09AS07a"
+      ],
+      "covers": [
+        "Q9.16",
+        "Q9.23"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys packages/config/test/fair-use.test.ts packages/server/test/limits packages/server/test/front-door packages/server/test/usage-sweep packages/server/test/feed/usage.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q \"'api.calls_month'\" packages/config/src/fair-use.ts && grep -q \"'api.keys_max'\" packages/config/src/fair-use.ts && grep -q 'clientIp(' packages/server/src/api-keys/*.ts && grep -q '^ERP_KC9=' .env.example",
+        "for l in 'KC9 p95'; do grep -qF \"$l\" autobuild/reports/T09AS08.md || { echo \"report lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/server/src/limits",
+        "packages/server/src/auth",
+        "packages/server/src/middleware/rpc.ts",
+        "packages/permissions",
+        "packages/records",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS09",
+      "title": "Managing keys: apiKeys.*",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Creating a key hands a role's rights to a program, so the caller's rights at that moment, the cover check, the fresh sign-in, the support and preview refusals and the race at the limit must be right together; opus at high, with the independent permissions review of docs/REQUIREMENTS.md section 12 on opus at high.",
+      "depends_on": [
+        "T09AS03a",
+        "T09AS08"
+      ],
+      "covers": [
+        "Q9.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/api-keys.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/billing-stage packages/api-contract packages/server/test/api-keys",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/checks/public-api.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS09.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/permissions",
+        "packages/records",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/api-keys/stage.ts",
+        "packages/server/src/workflows/publish-check.ts",
+        "packages/api-contract/openapi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS10",
+      "title": "The hourly summary: job api_keys.audit",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One job after two written patterns with its two store functions typed in the brief and a test for each rule of repeat, slicing and range, so sonnet at high; it hands a tenant id to functions that trust it and deletes platform rows, so the independent isolation review runs on opus at high.",
+      "depends_on": [
+        "T09AS08",
+        "T09AS09"
+      ],
+      "covers": [
+        "Q9.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys/audit.test.ts packages/server/test/isolation/jobs.test.ts packages/jobs/test/schedules.test.ts",
+          "timeout_s": 1500
+        },
+        "grep -q \"'api_keys.audit'\" packages/server/src/jobs/api-keys-audit.ts && ! grep -vE '^ *(//|\\*|/\\*)' packages/server/src/jobs/api-keys-audit.ts | grep -q 'ctx\\.commit('",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS10.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "tools/kpi",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS11",
+      "title": "The ten attack cases (KC1)",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The proof of the track is written from the design by someone who did not build it, and a weak attack case would hide a hole, so opus at high with an opus review at high that breaks the code to see the cases fail.",
+      "depends_on": [
+        "T09AS05",
+        "T09AS07a",
+        "T09AS08",
+        "T09AS09",
+        "T09AS10"
+      ],
+      "covers": [
+        "Q9.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys/attacks.test.ts",
+          "timeout_s": 600
+        },
+        "for n in 1 2 3 4 5 6 7 8 10; do grep -q \"T09A case $n:\" packages/server/test/api-keys/attacks.test.ts || { echo \"no T09A case $n\"; exit 1; }; done",
+        "for l in 'KC1:' 'Findings:'; do grep -qF \"$l\" autobuild/reports/T09AS11.md || { echo \"report lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS11.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS12",
+      "title": "The planted key is found nowhere (KC2)",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A leak test is only worth its sinks, and it shares two scans with a 1,180-line security test that must lose nothing, so opus at high with an opus review at high that plants a leak to see it found.",
+      "depends_on": [
+        "T09AS09",
+        "T09AS10"
+      ],
+      "covers": [
+        "Q9.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys/leak.test.ts packages/server/test/connectors/leak.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'T09A case 9:' packages/server/test/api-keys/leak.test.ts && test \"$(grep -cE '^  it\\(' packages/server/test/connectors/leak.test.ts)\" -ge \"$(git show HEAD:packages/server/test/connectors/leak.test.ts | grep -cE '^  it\\(')\"",
+        "for l in 'KC2:' 'Findings:'; do grep -qF \"$l\" autobuild/reports/T09AS12.md || { echo \"report lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS12.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS13",
+      "title": "The key matrix (KC3) and K2",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The cases, the oracle and the way of observing exist and are imported, and a minimum count guards against a short run, so sonnet at high; the file proves permissions, so an opus review at high checks where each expected outcome comes from.",
+      "depends_on": [
+        "T09AS06",
+        "T09AS09"
+      ],
+      "covers": [
+        "Q9.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys/matrix.test.ts tools/kpi/test/k2.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "KC3_FULL=1 pnpm test packages/server/test/api-keys/matrix.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K2.detail;console.log(d);if(!/key matrix [1-9]/.test(d))process.exit(1)\"",
+        "grep -q '^KC3_FULL=' .env.example",
+        "for l in 'KC3:' 'K2 seconds:' 'Findings:'; do grep -qF \"$l\" autobuild/reports/T09AS13.md || { echo \"report lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS13.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "packages/db/migrations",
+        "packages/permissions",
+        "packages/records",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/src",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/suite.mjs",
+        "tools/kpi/k1.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS14",
+      "title": "Harden the public API",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Closing what the steps left open and proving each security point of the track over the whole path needs the strongest builder here, opus at high; the end-to-end review of sign-in, isolation and permissions runs on opus at high.",
+      "depends_on": [
+        "T09AS11",
+        "T09AS12",
+        "T09AS13"
+      ],
+      "covers": [
+        "Q9.11",
+        "Q9.12",
+        "Q9.13",
+        "Q9.14",
+        "Q9.15",
+        "Q9.16",
+        "Q9.17",
+        "Q9.18",
+        "Q9.19",
+        "Q9.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/api-keys packages/server/test/procedures/api-keys.test.ts packages/server/test/procedures/public-api.test.ts packages/server-admin/test/restore/api-keys.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "if ls packages/db/migrations/tenant packages/db/migrations/platform | grep -qE '^090[3-9]_'; then pnpm kpi:k4 --gate; else echo 'no repair migration: K4 is read at acceptance'; fi",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:deploy-build",
+          "timeout_s": 900
+        },
+        "for l in 'Open points:' 'Proofs:'; do grep -qF \"$l\" autobuild/reports/T09AS14.md || { echo \"report lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS14.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "tools/accept/suites.json",
+        "docs/acceptance",
+        "tools/kpi",
+        "packages/db/migrations/tenant/0900_api_keys.sql",
+        "packages/db/migrations/platform/0901_api_key_hours.sql",
+        "packages/db/migrations/tenant/0902_command_log_principal.sql",
+        "packages/permissions",
+        "packages/records",
+        "packages/server/src/auth"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS15a",
+      "title": "Acceptance: run and record",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two suite entries, their room and four log rows, with all code and tests protected; the gate compares the suite list with main, runs the lowered suites, holds each limit to 1.5 times its time and compares K3, K5 and K7 with main, so sonnet at medium without a review. The full verify is the builder's report line, because the suite's 1,000 s cannot be met on this container.",
+      "depends_on": [
+        "T09AS14"
+      ],
+      "covers": [
+        "Q9.10",
+        "Q9.11",
+        "Q9.12",
+        "Q9.13",
+        "Q9.14",
+        "Q9.15",
+        "Q9.16",
+        "Q9.17",
+        "Q9.18",
+        "Q9.19",
+        "Q9.20",
+        "Q9.23"
+      ],
+      "checks": [
+        "git merge-base HEAD origin/main >/dev/null 2>&1 || git fetch -q --deepen=5000 origin main; git merge-base HEAD origin/main >/dev/null",
+        {
+          "cmd": "node autobuild/steps/t09a-checks.mjs suites",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test tools/accept",
+          "timeout_s": 600
+        },
+        "for k in KC1 KC2 KC3 KC9; do test \"$(grep -c \"| T09AS15 | $k |\" docs/KPI_LOG.md)\" = 1 || { echo \"docs/KPI_LOG.md needs exactly one T09AS15 row for $k\"; exit 1; }; done",
+        "for l in 'KC1:' 'KC2:' 'KC3:' 'KC9:' 'Room:' 'Close to the limit:' 'Before (main):'; do grep -qF \"$l\" autobuild/reports/T09AS15a.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for i in 01 02 03a 04 05 06 07a 08 09 10 11 12 13 14; do test -s autobuild/reports/T09AS$i.review.md || { echo \"missing review of T09AS$i\"; exit 1; }; done",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS15a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "ids=$(node autobuild/steps/t09a-checks.mjs donors) && test -n \"$ids\" && pnpm accept:run --only \"$ids,api-keys:safety\" --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only api-keys:latency; node autobuild/steps/t09a-checks.mjs limits",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K3_STEP=T09AS15 K5_STEP=T09AS15 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7; node autobuild/steps/t09a-checks.mjs kpis",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only test:a11y,test:e2e --strict",
+          "timeout_s": 3300
+        },
+        {
+          "cmd": "node tools/accept/run.mjs --floor",
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/kpi",
+        "packages",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/ARCHITECTURE.md",
+        "docs/API.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T09AS16",
+      "title": "Documents describe the public API and its keys",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections in named places with every fact taken from code and recorded readings; checks prove the sections exist and that nothing of other tracks went, and a sonnet review at medium (the spec's choice) compares the text with the code. No code changes, so pnpm check replaces verify.",
+      "depends_on": [
+        "T09AS15a"
+      ],
+      "covers": [
+        "Q9.21",
+        "Q9.22",
+        "Q9.24"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 300
+        },
+        "grep -q '^## API keys and the public API (track T09A)' docs/ARCHITECTURE.md && grep -q '^## Add a credential kind' docs/HOWTO.md && grep -q '^## A leaked API key' docs/RUNBOOK.md && grep -q '^## API keys (track T09A)' docs/THREAT_MODEL.md && grep -q '^| CF-8 (T09AS01) .*api_key_usage_add' docs/THREAT_MODEL.md",
+        "for w in publicApi.schema erpk1_ TOO_MANY_REQUESTS RATE_LIMITED '6,000' key_reused BAD_REQUEST; do grep -qF \"$w\" docs/API.md || { echo \"docs/API.md misses $w\"; exit 1; }; done",
+        "sec=$(awk '/^## A leaked API key$/{f=1;next} /^## /{f=0} f' docs/RUNBOOK.md); for w in apiKeys.revoke apiKeys.usage 'last resort' api_key.usage; do printf '%s' \"$sec\" | grep -qF \"$w\" || { echo \"runbook section misses $w\"; exit 1; }; done",
+        "sec=$(awk '/^## Final build, track T09A$/{f=1;next} /^## /{f=0} f' docs/BUILD_REPORT.md); for w in 'Deploy:' '0900' '0901' '0902' 'api-keys:safety' 'api-keys:latency' 'KC1' 'KC2' 'KC3' 'KC9' 'K1' 'K2' 'K4'; do printf '%s' \"$sec\" | grep -qF \"$w\" || { echo \"build report section misses $w\"; exit 1; }; done; printf '%s\\n' \"$sec\" | grep -q '^Deploy:'",
+        "! grep -n 'come with track T09A\\|until T09A\\|arrive with the keys' docs/API.md docs/ARCHITECTURE.md",
+        "git diff --numstat HEAD -- docs/HOWTO.md docs/RUNBOOK.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md | awk '$2 > 0 { print; bad = 1 } END { exit bad }' && git diff --numstat HEAD -- docs/ARCHITECTURE.md | awk '$2 > 6 { print; bad = 1 } END { exit bad }'",
+        "grep -q '^| T09A | T09AS10 | Client `/settings/api`' autobuild/UI_DEFERRED.md && grep -q 'staff tenant usage view shows `api_key_calls`' autobuild/UI_DEFERRED.md",
+        "for l in 'FABLE_OWED:' 'UI_DEFERRED:' 'Deploy:'; do grep -qF \"$l\" autobuild/reports/T09AS16.md || { echo \"report lacks $l\"; exit 1; }; done"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/verify.mjs",
+        "tools/test",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "contracts",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/kpi",
+        "packages",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "tools",
+        "autobuild/kpi.json"
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

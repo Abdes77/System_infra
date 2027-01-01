@@ -1,1 +1,0 @@
-the triggers must be exactly "schedule" and "workflow_dispatch"

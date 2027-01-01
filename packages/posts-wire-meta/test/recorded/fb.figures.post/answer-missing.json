@@ -1,0 +1,56 @@
+{
+  "page": "https://developers.facebook.com/documentation/pages-api/platforminsights/page.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows an answer with a metric left out.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "name": "post_media_view",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 13
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "3001_9001/insights/post_media_view/lifetime"
+        },
+        {
+          "name": "post_clicks",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 2
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "3001_9001/insights/post_clicks/lifetime"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  "value": [
+    {
+      "externalId": "3001_9001",
+      "figure": "shown",
+      "value": 13
+    },
+    {
+      "externalId": "3001_9001",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "3001_9001",
+      "figure": "clicks",
+      "value": 2
+    }
+  ]
+}

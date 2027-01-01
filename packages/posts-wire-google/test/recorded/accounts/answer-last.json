@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Made up: one account and no further page.",
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "accounts": [
+        {
+          "name": "accounts/1001"
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [],
+    "next": "{\"open\":[\"accounts/1001\"],\"places\":null,\"accounts\":null}"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Budget and kind are read for the id. No condition on the status: the spending of removed campaigns counts.",
+  "context": {},
+  "input": {
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, segments.date, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '2026-12-01' AND '2026-12-21'"
+    },
+    "maxResponseBytes": 8388608
+  }
+}

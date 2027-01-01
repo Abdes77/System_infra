@@ -8,6 +8,7 @@ import {
   type FeatureKey,
   isFeatureKey,
   type ResolvedRecordType,
+  type ResolvedView,
 } from '@erp/config';
 import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
@@ -98,6 +99,12 @@ export interface BlockProps<S> {
   settings: S;
   /** Fires one of the block's declared events; the runtime runs the action bound to it. */
   emit(event: string, payload?: EventPayload): void;
+  /**
+   * Whether an action is bound to this event of the node. A control whose event leads nowhere is
+   * not drawn: the action may have gone with a page the person does not get, and the control would
+   * tell of it. Absent (the builder's canvas) means yes: ask with `leads?.(event) !== false`.
+   */
+  leads?(event: string): boolean;
   /** The rendered child blocks, for a block with `slots: 'children'`. */
   children?: ReactNode;
   /** The rendered blocks of each named slot, for a block with named slots. */
@@ -132,11 +139,19 @@ export interface PrintContext {
   list?(query: RecordsQuery): readonly RecordRow[];
   /** The label of a referenced record, when it was loaded. */
   label(typeId: string, id: string): string | undefined;
+  /**
+   * The name of the company (`legalEntity`) with this id, or `undefined` when the workspace has
+   * none. Left out when the names could not be loaded: a `legalEntity` value then prints its id.
+   */
+  entity?(id: string): string | undefined;
   /** A text of the `records` catalog. */
   t(key: string): string;
 }
 
 // ---------- the definition ----------
+
+/** Who a block is made for. */
+export type BlockAudience = 'members' | 'portal';
 
 export interface BlockDefinition<S> {
   /** Matches `BLOCK_TYPE_PATTERN`; the `type` of the nodes that use the block. */
@@ -145,6 +160,11 @@ export interface BlockDefinition<S> {
   version: number;
   /** A key of `FEATURES`; a tenant without it does not see the block at all. */
   feature: FeatureKey;
+  /**
+   * For whom the block is made (spec Q20.26): `members` of the tenant, `portal` users, or both.
+   * Absent: members only, so a new block never reaches outsiders until its author says so.
+   */
+  audiences?: readonly BlockAudience[];
   /** Settings validation; the builder generates the settings form from it. */
   settings: z.ZodType<S>;
   /** Upgrades settings written for `fromVersion` (older than `version`) to the current form. */
@@ -152,15 +172,41 @@ export interface BlockDefinition<S> {
   /**
    * The data the block reads; each need names `source: 'records'`. `recordTypes`, when the
    * caller has them, are the record types the user sees (a block that types a range by its
-   * field needs them); a block that needs them declares nothing without them.
+   * field needs them); a block that needs them declares nothing without them. `views`, when the
+   * caller has them, are the views the user is given: a block that names a view (`viewId`) reads
+   * what that view says, and declares nothing without it. `env` is given by the prefetch of a page
+   * only: the time zone the block's hooks will read in, which the bounds of a date-time range need.
    */
-  data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[];
+  data?(
+    settings: S,
+    scope: Scope,
+    recordTypes?: readonly ResolvedRecordType[],
+    views?: readonly ResolvedView[],
+    env?: { timeZone: string },
+  ): DataNeed[];
+  /**
+   * `data` in a module of its own, for a block whose needs take code that a definition, which is
+   * part of the first load, may not bring: `lazyData: () => import('./query.ts')`. Read by the
+   * prefetch of a page, which loads the module and waits for its reads as for those of `data`.
+   */
+  lazyData?(): Promise<{ data: NonNullable<BlockDefinition<S>['data']> }>;
+  /**
+   * The names of the reads the block begins with that are no records (`data` declares those), as the
+   * runtime offers them (`packages/runtime/src/data/ahead.ts`): started when its page is about to
+   * open, so that the block's hooks find the answer. An unknown name reads nothing.
+   */
+  ahead?(settings: S): readonly string[];
   /** The events a node may bind to an `Action` (`on`); unique names. */
   events?: readonly string[];
   /** Child blocks: one list (`'children'`) or named slots. */
   slots?: 'children' | readonly string[];
   /** The block in a printed page (PDF); a block without it is left out of print. */
   print?(props: BlockProps<S>, ctx: PrintContext): PrintNode;
+  /** False: this person has nothing to see here. The block is absent and its chunk is not loaded. */
+  shown?(
+    settings: S,
+    view: { features: readonly string[]; recordTypes: readonly ResolvedRecordType[] },
+  ): boolean;
   /** Lazy: the chunk is loaded only when the block is rendered. */
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>;
 }
@@ -198,6 +244,16 @@ function uniqueNames(type: string, what: string, names: readonly unknown[], patt
   }
 }
 
+const AUDIENCE_PATTERN = /^(members|portal)$/;
+const MEMBERS_ONLY: readonly BlockAudience[] = ['members'];
+
+/** For whom the block is made: its `audiences`, or members only when it names none. */
+export function blockAudiences(def: {
+  audiences?: readonly BlockAudience[] | undefined;
+}): readonly BlockAudience[] {
+  return def.audiences ?? MEMBERS_ONLY;
+}
+
 /** Checks a definition against the contract and returns it; throws `BlockDefinitionError`. */
 export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
   const raw = def as unknown as Record<string, unknown>;
@@ -217,6 +273,12 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
   if (typeof raw.version !== 'number' || !Number.isInteger(raw.version) || raw.version < 1) {
     throw new BlockDefinitionError(type, 'the version must be an integer of at least 1');
   }
+  if (raw.audiences !== undefined) {
+    if (!Array.isArray(raw.audiences) || raw.audiences.length === 0) {
+      throw new BlockDefinitionError(type, "audiences must be a list of 'members' and 'portal'");
+    }
+    uniqueNames(type, 'audience', raw.audiences, AUDIENCE_PATTERN);
+  }
   if (!(raw.settings instanceof z.ZodType)) {
     throw new BlockDefinitionError(type, 'the settings must be a Zod schema');
   }
@@ -225,7 +287,7 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
       throw new BlockDefinitionError(type, `${fn} must be a function`);
     }
   }
-  for (const fn of ['data', 'print'] as const) {
+  for (const fn of ['data', 'lazyData', 'ahead', 'print', 'shown'] as const) {
     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
     }

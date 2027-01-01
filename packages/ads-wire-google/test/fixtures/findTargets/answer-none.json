@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/rest/common/search",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Nothing found is an empty list, no error. That an answer without rows has no `results` is not shown on a page (research, section 7).",
+  "context": {},
+  "input": {
+    "query": "Nowhere",
+    "kind": "place",
+    "country": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00023"
+  },
+  "body": {
+    "fieldMask": "geoTargetConstant.id,geoTargetConstant.canonicalName,geoTargetConstant.countryCode,geoTargetConstant.targetType,geoTargetConstant.status"
+  },
+  "answer": {
+    "ok": true,
+    "value": []
+  }
+}

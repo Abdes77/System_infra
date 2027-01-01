@@ -24,6 +24,7 @@ import {
 } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, openSecret, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { passwordsOf, scrubUrlText } from '../../src/url-scrub.ts';
 import {
   createScratch,
@@ -32,6 +33,15 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_noleak_';
 const run = `n${randomBytes(4).toString('hex')}`;
@@ -118,7 +128,7 @@ interface Ran {
 /** One command of `pnpm db:databases`, in-process, everything it writes recorded. */
 async function cmd(
   argv: string[],
-  opts: { stdin?: string; ring?: string; env?: Env } = {},
+  opts: { stdin?: string; ring?: string; queue?: string; env?: Env } = {},
 ): Promise<Ran> {
   const out: string[] = [];
   const err: string[] = [];
@@ -129,7 +139,12 @@ async function cmd(
       stdout: { write: (t: string) => void out.push(t) },
       stderr: { write: (t: string) => void err.push(t) },
     },
-    { ...env, ...opts.env, DATABASE_SECRET_KEYS: opts.ring ?? RING1 },
+    {
+      ...env,
+      ...opts.env,
+      DATABASE_SECRET_KEYS: opts.ring ?? RING1,
+      DATABASE_DISPATCH_SECRET_KEYS: opts.queue,
+    },
   );
   seen.push(...out, ...err);
   return { code, out, err };
@@ -338,6 +353,29 @@ describe('every command', () => {
       expect(r.code).toBe(1);
       expect(r.err.join('')).toContain('does not open with the keys; nothing was changed');
     }
+  });
+
+  it('writes no key and no credential of the queue when its ring is missing, wrong, malformed or shared', async () => {
+    const A = id('qr');
+    await cmd(['add', '--id', A, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    const url = new URL(markerUrl('client'));
+    url.username = 'erp_dispatch';
+    forbidden.add(url.toString());
+    const stdin = url.toString();
+    const argv = ['set-credential', '--id', A, '--role', 'dispatch'];
+    // The keys that are forbidden above, as the ring of the queue; `KEY1` is in the other ring too.
+    const own = ringOf(['k1', KEY2]);
+    expect((await cmd(argv, { stdin, queue: own })).code).toBe(0);
+    for (const queue of [undefined, `k1:${marker}`, marker, `${own},${marker}`, RING1, WRONG1]) {
+      const stored = await cmd(argv, { stdin: `${stdin} `, queue });
+      const resealed = await cmd(['reseal'], { queue });
+      const opened = await cmd(['set', '--id', A, '--state', 'active'], { queue });
+      for (const ran of [stored, resealed, opened]) {
+        expect(ran.code).toBe(1);
+        expect(ran.err.join('')).toMatch(/^db:databases: /);
+      }
+    }
+    await owner?.unsafe(`delete from platform.database_credentials where role = 'dispatch'`);
   });
 
   it('writes no credential when the platform database is unreachable or refuses the password', async () => {

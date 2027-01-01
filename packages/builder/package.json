@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.tsx"
+    ".": "./src/index.tsx",
+    "./condition": "./src/condition/index.ts",
+    "./condition/words": "./src/condition/words-entry.ts",
+    "./operation-inputs": "./src/datasource-editor/OperationInputs.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -14,6 +17,7 @@
     "@erp/blocks": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/runtime": "workspace:*",
@@ -21,6 +25,8 @@
     "@erp/workflow": "workspace:*",
     "@orpc/contract": "catalog:",
     "@puckeditor/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "zod": "catalog:"

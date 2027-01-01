@@ -1,0 +1,64 @@
+{
+  "operation": "createAccount",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/timezonetype?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The zone is spelled as for accounts; for campaigns it is \"Newfoundland and Labrador\". Canada has two languages: English is ours.",
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "name": "Example Plumbing [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "currency": "CAD",
+    "timeZone": "America/St_Johns",
+    "country": "CA",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://www.example.com",
+      "trade": "Services",
+      "street": "100 Example Street",
+      "city": "St. John's",
+      "region": "CA-NL",
+      "postalCode": "A1A 1A1",
+      "phone": "+12025550101"
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Customer/Signup",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "ParentCustomerId": "9000000201",
+      "Customer": {
+        "Name": "Example Plumbing [AB12CD34EF56]",
+        "Industry": "Services",
+        "MarketCountry": "CA",
+        "MarketLanguage": "English"
+      },
+      "Account": {
+        "Name": "Example Plumbing [AB12CD34EF56]",
+        "ParentCustomerId": "9000000201",
+        "CurrencyCode": "CAD",
+        "TimeZone": "Newfoundland",
+        "BusinessAddress": {
+          "BusinessName": "Example Plumbing LLC",
+          "Line1": "100 Example Street",
+          "City": "St. John's",
+          "StateOrProvince": "NL",
+          "PostalCode": "A1A 1A1",
+          "CountryCode": "CA"
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000201"
+}

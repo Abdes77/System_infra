@@ -1,0 +1,395 @@
+[
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "url.search !== '' ||  → (nothing)",
+    "failing": [
+      "Q40.607 near pairs find nothing url: none of the 100 pairs that are nearly equal",
+      "Q40.605 matchKey url: a web address with a query",
+      "Q40.605 matchKey url: a host with a query and a fragment"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": " || PAGE_IN_FRAGMENT.test(url.hash) → (nothing)",
+    "failing": [
+      "TIMPD1S05 two people never have one key a web address with a page after its # has none"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "url.host.replace(/^www\\./,  → url.host.replace(/www\\./, ",
+    "failing": [
+      "Q40.605 matchKey url: www. that does not begin the host stays"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "return url.host. → return url.hostname.",
+    "failing": [
+      "Q40.605 matchKey url: a port that is not the default stays"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "+ url.pathname.replace(/\\/$/, '') → + url.pathname.replace(/\\/$/, '').toLowerCase()",
+    "failing": [
+      "Q40.607 near pairs find nothing url: none of the 100 pairs that are nearly equal",
+      "Q40.605 matchKey url: a web address: host without www., path without its last /, no fragment",
+      "Q40.605 matchKey url: http and https are one"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "value.normalize('NFC') → value.normalize('NFD').replace(/\\p{M}/gu, '')",
+    "failing": [
+      "Q40.607 near pairs find nothing text: none of the 100 pairs that are nearly equal",
+      "Q40.605 matchKey text: accents stay",
+      "Q40.605 matchKey text: an accent written as a character of its own is the same text",
+      "Q40.605 keys of odd values a value written as its own key has that key",
+      "TIMPD1S05 two people never have one key hidden characters do not make a text long enough, and stay in the key"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "[...seen].length < 3 → [...seen].length < 2",
+    "failing": [
+      "Q40.605 matchKey text: a text of 2 characters",
+      "Q40.605 matchKey text: 2 characters in white space",
+      "Q40.605 matchKey text: 2 characters, one with an accent of its own",
+      "TIMPD1S05 two people never have one key hidden characters do not make a text long enough, and stay in the key"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "${projectId}\\n${key} → ${key}",
+    "failing": [
+      "Q40.605 keyHash is bound to the project",
+      "Q40.605 keyHash is the SHA-256 of the project, a line end and the key"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "unclear: ids.length > 1 → unclear: free.length > 1",
+    "failing": [
+      "Q40.606 matchRows one taken and one free holder: several records, with the free one alone",
+      "Q40.606 matchRows one taken and one free holder: the second field does not settle it",
+      "Q40.606 matchRows a later field has a taken holder and, free, the record of the first field",
+      "Q40.606 matchRows two rows with one key that a taken and a free record have",
+      "KIMP50 certain pairs gives no row the record of somebody else"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "unclear || free[0] !== recordId → free[0] !== recordId",
+    "failing": [
+      "Q40.606 matchRows two holders, sorted",
+      "Q40.606 matchRows one taken and one free holder: several records, with the free one alone",
+      "Q40.606 matchRows one taken and one free holder: the second field does not settle it",
+      "Q40.606 matchRows one taken and two free holders: the two free ones",
+      "Q40.606 matchRows a later field names the same record and another"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "if (taken.has(only)) return null; → (nothing)",
+    "failing": [
+      "Q40.606 matchRows one taken holder: one by the free holder of the second field",
+      "Q40.606 matchRows every holder of every field is taken",
+      "Q40.606 matchRows two rows share the key of a taken record, and each has a record of its own",
+      "Q40.606 matchRows beside the rule in words gives the same answers in 3,000 small worlds"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "for (const id of free) reach(id, row); → (nothing)",
+    "failing": [
+      "Q40.606 matchRows beside the rule in words gives the same answers in 3,000 small worlds"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "for (const id of crowd.free) reachedBy.set(id, SEVERAL); → (nothing)",
+    "failing": [
+      "Q40.606 matchRows beside the rule in words gives the same answers in 3,000 small worlds"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "return { found: 'several_rows', recordId }; → return { found: 'one', recordId, by };",
+    "failing": [
+      "Q40.606 matchRows two rows with one key",
+      "Q40.606 matchRows three rows with one key, and one that has another",
+      "Q40.606 matchRows two rows reach one record by different fields",
+      "Q40.606 matchRows R has the keys r and p, S has s; the rows are (r, p) and (s, p)",
+      "Q40.606 matchRows two rows with one key, one of which names a second record as well"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "const ids = [...new Set(list)]; → const ids = [...list];",
+    "failing": [
+      "Q40.606 matchRows the same holder twice in the list is one",
+      "Q40.606 matchRows beside the rule in words gives the same answers in 3,000 small worlds"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "some((named, i) => named !== last.says[i]) → some(() => false)",
+    "failing": [
+      "Q40.606 matchRows beside the rule in words gives the same answers in 3,000 small worlds",
+      "TIMPD1S05 matchRows with keys of very many in two fields one shared key and one of its own per row"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/candidates.ts",
+    "change": "if (says.length === 0) by = field; → by = field;",
+    "failing": [
+      "Q40.606 matchRows the same holder twice in the list is one",
+      "Q40.606 matchRows a later field names the same record",
+      "Q40.606 matchRows beside the rule in words gives the same answers in 3,000 small worlds"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "there === here || sameValue(there, here) → there === here",
+    "failing": [
+      "Q40.609 D5 line 2 equal, base known; wins here, required",
+      "Q40.609 D5 line 2 equal, base known; wins here, not required",
+      "Q40.609 D5 line 2 equal, base known; wins unsaid, required",
+      "Q40.609 D5 line 2 equal, base not known; wins here, required",
+      "Q40.609 D5 line 2 equal, base not known; wins here, not required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "if (src === base) return answer(f, 'keep', base); → (nothing)",
+    "failing": [
+      "Q40.609 D5 line 4 not changed there, changed here; wins source, required",
+      "Q40.609 D5 line 4 not changed there, changed here; wins source, not required",
+      "Q40.609 D5 line 4 not changed there, changed here; wins ask, required",
+      "Q40.609 D5 line 4 not changed there, changed here; wins ask, not required",
+      "Q40.609 D5 line 4 not changed there, changed here; wins unsaid, required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "if (hashOf(here) === base) return take(f, there, src); → (nothing)",
+    "failing": [
+      "Q40.609 D5 line 5 changed there, not here; wins here, required",
+      "Q40.609 D5 line 5 changed there, not here; wins here, not required",
+      "Q40.609 D5 line 5 changed there, not here; wins ask, required",
+      "Q40.609 D5 line 5 changed there, not here; wins ask, not required",
+      "Q40.609 D5 line 5 changed there, not here; wins unsaid, required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "if (hashOf(here) === base) return → if (hashOf(here) === base || here === null) return",
+    "failing": [
+      "Q40.609 D5 line 6 changed there, emptied here; wins here, required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins here, not required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins ask, required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins ask, not required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins unsaid, required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "return answer(f, 'ask', base);\n  } → return take(f, there, src);\n  }",
+    "failing": [
+      "Q40.609 D5 line 6 changed on both sides; wins ask, required",
+      "Q40.609 D5 line 6 changed on both sides; wins ask, not required",
+      "Q40.609 D5 line 6 changed on both sides; wins unsaid, required",
+      "Q40.609 D5 line 6 changed on both sides; wins unsaid, not required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins ask, required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "return answer(f, 'ask', base);\n  } → return answer(f, 'ask', src);\n  }",
+    "failing": [
+      "Q40.609 D5 line 6 changed on both sides; wins ask, required",
+      "Q40.609 D5 line 6 changed on both sides; wins ask, not required",
+      "Q40.609 D5 line 6 changed on both sides; wins unsaid, required",
+      "Q40.609 D5 line 6 changed on both sides; wins unsaid, not required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins ask, required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "if (wins === 'here') return answer(f, 'keep', src); → if (wins === 'here') return answer(f, 'keep', base);",
+    "failing": [
+      "Q40.609 D5 line 6 changed on both sides; wins here, required",
+      "Q40.609 D5 line 6 changed on both sides; wins here, not required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins here, required",
+      "Q40.609 D5 line 6 changed there, emptied here; wins here, not required",
+      "Q40.609 D5 line 6 emptied there, changed here; wins here, not required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "if (there === null) return answer(f, 'keep', hashOf(there)); → if (there === null) return take(f, there, hashOf(there));",
+    "failing": [
+      "Q40.609 D5 line 7 empty there, filled here, base not known; wins source, not required",
+      "Q40.609 D5 line 7 empty there, filled here, base not known; wins here, not required",
+      "Q40.609 D5 line 7 empty there, filled here, base not known; wins ask, not required",
+      "Q40.609 D5 line 7 empty there, filled here, base not known; wins unsaid, not required",
+      "KIMP51 nothing lost overwrites nothing a person typed here unless a person said so"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "return { ...answer(f, 'keep', hashOf(there)), differs: true }; → return take(f, there, hashOf(there));",
+    "failing": [
+      "Q40.609 D5 line 9 both filled and different, base not known; wins here, required",
+      "Q40.609 D5 line 9 both filled and different, base not known; wins here, not required",
+      "Q40.609 D5 line 9 both filled and different, base not known; wins unsaid, required",
+      "Q40.609 D5 line 9 both filled and different, base not known; wins unsaid, not required",
+      "Q40.609 decideRecord fields that are kept, an issue among them, change nothing"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "return { ...answer(f, 'keep', hashOf(there)), issue: 'required_empty' }; → return { ...answer(f, 'keep', base), issue: 'required_empty' };",
+    "failing": [
+      "Q40.609 D5 line 3 emptied there, not changed here; wins source, required",
+      "Q40.609 D5 line 3 emptied there, not changed here; wins here, required",
+      "Q40.609 D5 line 3 emptied there, not changed here; wins ask, required",
+      "Q40.609 D5 line 3 emptied there, not changed here; wins unsaid, required",
+      "Q40.609 D5 line 3 empty there, base not known; wins source, required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/fields.ts",
+    "change": "${projectId}\\n${fieldId}\\n → ${projectId}\\n",
+    "failing": [
+      "Q40.608 fieldHash is bound to the field",
+      "Q40.608 fieldHash gives the empty value a hash of its own, another one per field",
+      "Q40.608 fieldHash is the beginning of the SHA-256 of the project, the field and the canonical JSON",
+      "Q40.609 D5 line 2 equal, base known; wins source, required",
+      "Q40.609 D5 line 2 equal, base known; wins source, not required"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "part > limit.over → part >= limit.over",
+    "failing": [
+      "Q40.611 judgeRun updates: exactly 200 records of 400 links, more than a quarter, goes",
+      "Q40.611 judgeRun updates: no links at all, 200 records go",
+      "Q40.611 judgeRun emptied: exactly 50 of 400 values, more than a tenth, goes",
+      "Q40.611 judgeRun emptied: exactly 50 of 100 values, half and not more than 50, goes",
+      "Q40.611 judgeRun new: exactly 500 records beside 100 links, goes"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "part * limit.oneIn > whole → part * limit.oneIn >= whole",
+    "failing": [
+      "Q40.611 judgeRun updates: 201 records of 804 links, exactly a quarter, goes",
+      "Q40.611 judgeRun emptied: 51 of 510 values, exactly a tenth, goes",
+      "Q40.611 judgeRun new: 501 records beside 2,004 links, exactly a quarter, goes",
+      "Q40.611 judgeRun problems: 51 of 255 rows, exactly a fifth, goes",
+      "Q40.611 judgeRun sum emptied: 51 of 510 values, exactly a tenth, goes"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "cleared >= atLeast → cleared > atLeast",
+    "failing": [
+      "Q40.611 judgeRun emptied: 10 of 10 values, at 10, stops",
+      "Q40.611 judgeRun emptied: 10 of 19 values, just over half, stops",
+      "Q40.611 judgeRun sum emptied: 5 of 5 values twice, 10 of 10, stops",
+      "Q40.611 judgeRun sum emptied: 5 of 10 and 5 of 9 values, 10 of 19, stops",
+      "Q40.611 judgeRun a small object emptied, 10 of 10 values, beside a large healthy one, stops"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "objects.some(manyCleared) || manyCleared(total) → manyCleared(total)",
+    "failing": [
+      "Q40.611 judgeRun a small object emptied, 10 of 10 values, beside a large healthy one, stops",
+      "Q40.611 judgeRun a small object with 51 of 400 values emptied beside a large healthy one, stops",
+      "Q40.611 judgeRun three reasons, one of an object, one of another, one of the project"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "objects.some(manyProblems) || manyProblems(total) → objects.some(manyProblems)",
+    "failing": [
+      "Q40.611 judgeRun two objects, problems: 30 of 100 rows each, 60 of 200 in all, stops",
+      "Q40.611 judgeRun sum problems: 26 and 25 of 50 rows, 51 of 100, stops",
+      "Q40.611 judgeRun sum problems: 51 of 254 rows, just over a fifth, stops"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "!Number.isSafeInteger(count) ||  → (nothing)",
+    "failing": [
+      "TIMPD1S05 the gate refuses counts that make no sense a count that is no whole number from 0 on"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/gate.ts",
+    "change": "mustBeCount('openHolds', openHolds); → (nothing)",
+    "failing": [
+      "TIMPD1S05 the gate refuses counts that make no sense a count that is no whole number from 0 on"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/compare.ts",
+    "change": "else if (row.link === 'away') notHere++;\n    else if (row.held) held++; → else if (row.held) held++;\n    else if (row.link === 'away') notHere++;",
+    "failing": [
+      "Q40.612 groups not here and held: counted once, as notHere",
+      "Q40.612 groups not here, held and skipped: counted once, as notHere"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/compare.ts",
+    "change": "sums.linked === sums.here → Number(sums.linked) === Number(sums.here)",
+    "failing": [
+      "Q40.612 sums sums past 2^53 that differ by 1 do not agree, though the shown numbers are equal"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/compare.ts",
+    "change": "sums.linked === sums.here → sums.source === sums.here",
+    "failing": [
+      "Q40.612 sums a skipped row with an amount is in the sum of the source alone, and it agrees",
+      "Q40.612 sums rows not here and held: the source sum only, neither their value here nor their open field",
+      "Q40.612 sums a currency of the source of an unlinked row alone is shown, and agrees",
+      "Q40.612 a large source adds up 250,000 rows handed over one at a time"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/compare.ts",
+    "change": "if (!isHere) continue; → (nothing)",
+    "failing": [
+      "Q40.612 sums a skipped row with an amount is in the sum of the source alone, and it agrees",
+      "Q40.612 sums rows not here and held: the source sum only, neither their value here nor their open field",
+      "Q40.612 sums an open field on a row that is not linked and here excuses nothing",
+      "Q40.612 sums a currency that only the value here of an unlinked row has is left out",
+      "Q40.612 sums a currency of the source of an unlinked row alone is shown, and agrees"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/compare.ts",
+    "change": "agrees: unexplained === 0 && → agrees: unexplained <= 0 &&",
+    "failing": [
+      "Q40.612 groups the reader counted a row less than it handed over: unexplained is -1"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "value.normalize('NFC') → value.normalize('NFKC')",
+    "failing": [
+      "TIMPD1S05 a rule no other test held texts whose signs only look alike have different keys"
+    ]
+  },
+  {
+    "file": "packages/server/src/intake/decide/keys.ts",
+    "change": "EXTENSION.test(value.normalize('NFKC')) ? null :  → (nothing)",
+    "failing": [
+      "TIMPD1S05 two people never have one key a telephone number with an extension has none"
+    ]
+  }
+]

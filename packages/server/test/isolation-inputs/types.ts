@@ -68,6 +68,16 @@ export interface TenantIds {
   unscannedFileId: string;
   /** A `clean` attachment of the owner created two days ago that no record holds: the sweep removes it. */
   staleFileId: string;
+  /**
+   * A `clean` file of kind `intake_file` of the owner, bytes stored, that no record holds (part 40).
+   * No swapped K1 input: `files.pending` lists kind `attachment` only, so a swap would prove nothing;
+   * its cases are in `isolation/kept-files.test.ts`.
+   */
+  keptFileId: string;
+  /** A `clean` upload of the owner that no record holds, handed to the assistant and read (`tenant.assistant_files`); its name and line carry the sentinel. */
+  assistantFileId: string;
+  /** The file id of a row of `tenant.assistant_files` past its expiry: `assistant.files.sweep` deletes it. */
+  expiredAssistantFileId: string;
   /** A row of `tenant.staff_access` (a support sign-in into the tenant), its staff name the sentinel. */
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
@@ -105,6 +115,10 @@ export interface TenantIds {
   inboxWidgetChannelVersion: number;
   /** The lead record the ingest made for the customer of the tenant's first inbound message. */
   inboxLeadId: string;
+  /** The lead of a second customer who wrote on the test channel. */
+  inboxOtherLeadId: string;
+  /** The open suggestion (`conversation_key`) that `inboxLeadId` and `inboxOtherLeadId` are one. */
+  inboxSuggestionId: string;
   /** The conversation record of that message (the lead's, on the test channel). */
   inboxConversationId: string;
   /** Read again before every call: the `version` of `inboxConversationId`. */
@@ -181,10 +195,47 @@ export interface TenantIds {
    * session is the tenant's `portal`); its name and address carry the sentinel (T20AS14).
    */
   portalActiveUserId: string;
+  /**
+   * The portal role `portalActiveUserId` holds, of this tenant alone (its name carries the sentinel):
+   * of `sharedTypeId` it reads and changes `portalRecordId` and what the portal user made, removes
+   * what they made, and creates.
+   */
+  portalRoleId: string;
+  /** The record of `sharedTypeId` the portal user `portalActiveUserId` stands for: `recordId`. */
+  portalRecordId: string;
+  /** A page of this tenant alone, kept for `portalRoleId`, with a required `id` parameter `item` (T20DS03a). */
+  portalLinkPageId: string;
+  /** An active public link (`tenant.portal_links`) of the owner to `portalRecordId`, through `portalRoleId` and `portalLinkPageId`; its note carries the sentinel (T20DS03a). */
+  portalLinkId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /**
+   * A kept voice recording of the owner (`tenant.voice_recordings`, TAS3S05) with its file row and
+   * its sound. Each tenant has a second one past its day, which the sweep would remove.
+   */
+  voiceRecordingId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
+  /**
+   * An open intake project of the owner (`tenant.intake_projects`, part 40), its name holding the
+   * sentinel. `seedIntake` of isolation/world.ts, called with these ids, puts it and everything in
+   * it back as it was seeded.
+   */
+  intakeProjectId: string;
+  /** The `collect` run of `intakeProjectId`, finished (`done`). */
+  intakeRunId: string;
+  /** The uploaded file of `intakeProjectId` (`tenant.intake_sources`, state `uploaded`). */
+  intakeSourceId: string;
+  /**
+   * The `tenant.file_objects` row of `intakeSourceId`: kind `intake_source`, status `scanning`,
+   * uploaded by the owner, its bytes (a small CSV with the sentinel) in the store.
+   */
+  intakeFileId: string;
+  /**
+   * The key of the one table staged in `intakeProjectId` (`object` of the procedures, `source` of
+   * a plan): `<subdomain> contacts`, with one row that holds the sentinel.
+   */
+  intakeObjectKey: string;
   /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
@@ -195,6 +246,21 @@ export interface TenantIds {
   reportPdfOutputId: string;
   /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
   reportXlsxOutputId: string;
+  /** A link the owner shared (`tenant.shared_screens`), nobody mailed; its title, note and screen carry the sentinel. */
+  sharedScreenId: string;
+  /** A second such link of the owner, which `screens.sharedRevoke` takes back. */
+  spareSharedScreenId: string;
+  /**
+   * A link of the owner to be mailed to `link.<sentinel>@example.test`, `queued` without the event
+   * of its job; its address, title, note and a text carry the sentinel.
+   */
+  sharedScreenMailId: string;
+  /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
+  sharedScreenCopyId: string;
+  /** A page the owner made for themselves (`tenant.personal_pages`, part 47); its title and screen carry the sentinel. */
+  personalPageId: string;
+  /** A second such page of the owner, which a call may remove. */
+  sparePersonalPageId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
@@ -211,10 +277,29 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /**
+   * The payment account of the tenant (`platform.payment_accounts`, TWS9S02), state `ready`:
+   * `k1acct_<the tenant id without dashes>`.
+   */
+  paymentAccountId: string;
+  /**
+   * A payment of the tenant that was paid ten days ago (`tenant.payments`, TWS9S07), on
+   * `paymentAccountId`, its reference holding the sentinel; the stand-in for Stripe does not know it.
+   */
+  paymentId: string;
+  /** A `google_calendar` connection of this tenant alone, not signed in and not linked. */
+  scheduleCalendarConnectionId: string;
+  /** The id of a calendar of the tenant's Google account; it carries the sentinel. */
+  scheduleCalendarId: string;
   /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */
   entityVersion: number;
+  /**
+   * A Swedish `vat` registration of `entityId` (`tenant.tax_registrations`), version 1, seeded with
+   * plain SQL (the entity has no country pack yet); its VAT number is the sentinel.
+   */
+  taxRegistrationId: string;
   /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
@@ -232,6 +317,32 @@ export interface TenantIds {
    * name in each tenant without removing the one the other procedures use.
    */
   aiSpareConversationId: string;
+  /**
+   * A change the assistant proposed to the owner in `aiConversationId` (T13BS03B): a new record of
+   * the shared type, for `ai.actionConfirm`.
+   */
+  aiProposalId: string;
+  /** A second one of the same answer, for `ai.actionDismiss`. */
+  aiSpareProposalId: string;
+  /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
+  apiKeyId: string;
+  /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
+  ssoConnectionId: string;
+  /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */
+  scimTokenId: string;
+  /** A directory group of this tenant alone (`signin.directory*`), without members or an entry in the map. */
+  directoryGroupId: string;
+  /**
+   * An active webhook endpoint of this tenant alone (T09ES04), acting as the owner's role; its
+   * name and address carry the sentinel, its secret is sealed.
+   */
+  webhookEndpointId: string;
+  /** A `failed` delivery of `webhookEndpointId` about `recordId`. */
+  webhookDeliveryId: string;
+  /** A second endpoint of the tenant, `paused`, with one `held` delivery about `recordId`. */
+  webhookPausedEndpointId: string;
+  /** An open offer of the tenant to the shelf of learned import profiles; its text is the sentinel. */
+  intakeOfferId: string;
 }
 export type IdKind = keyof TenantIds;
 
@@ -251,11 +362,12 @@ export interface ProcedureEntry {
   valid?: number[];
   /**
    * Brings tenant A into the state the valid call needs (an open draft, say), through calls of
-   * A's owner; the ids are read again after it.
+   * A's owner (in `portal.ts`: of the portal API, as A's portal user); the ids are read again
+   * after it.
    */
   prepare?: (call: PrepareCall, ids: TenantIds) => Promise<void>;
 }
-/** A call of a procedure as tenant A's owner, on A's host. */
+/** A call of a procedure as tenant A's owner, on A's host; in `portal.ts` as A's portal user. */
 export type PrepareCall = (path: string, input?: unknown) => Promise<{ status: number }>;
 export type ProcedureInputs = Record<string, ProcedureEntry>;
 
@@ -268,8 +380,11 @@ export interface PlatformArg {
     | 'text'
     | 'text[]'
     | 'int'
+    | 'bigint'
     | 'jsonb'
     | 'timestamptz'
+    | 'timestamptz[]'
+    | 'float8'
     | 'boolean'
     | 'date';
   /** The value of a valid call as the tenant whose ids are given. */

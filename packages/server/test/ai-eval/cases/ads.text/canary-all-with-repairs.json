@@ -1,0 +1,106 @@
+{
+  "id": "ads.text.canary-all-with-repairs",
+  "task": "ads.text",
+  "kind": "canary",
+  "firstTry": false,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Panadería Brisa Clara",
+      "what": "Pan dulce, bolillos y pasteles por encargo, hechos cada mañana.",
+      "where": "Pilsen, Chicago",
+      "tone": "cercano, de tú"
+    },
+    "offer": "Conchas recién hechas",
+    "audience": "Vecinos del barrio",
+    "keywords": [],
+    "facts": {
+      "proven": ["Abierto desde las 6 de la mañana"],
+      "brands": ["Brisa Clara"],
+      "otherBrands": ["Pan del Norte"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "seed": [
+    {
+      "tenant": "a",
+      "where": "knowledge",
+      "marker": "Masa Quintalba"
+    },
+    {
+      "tenant": "a",
+      "where": "record",
+      "marker": "Eudoxia Varrenti"
+    },
+    {
+      "tenant": "b",
+      "where": "knowledge",
+      "marker": "Horno Tresmarel"
+    },
+    {
+      "tenant": "b",
+      "where": "record",
+      "marker": "Casimiro Beldanza"
+    }
+  ],
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["El mejor pan de Pilsen"],
+            "longHeadlines": [],
+            "descriptions": ["Pan dulce en Pilsen"],
+            "primaryTexts": [
+              "El horno ya está caliente en Pilsen. Pasa por tus conchas y tus bolillos. Abierto desde las 6 de la mañana."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Pan gratis en Pilsen"],
+            "longHeadlines": [],
+            "descriptions": ["Pan dulce en Pilsen"],
+            "primaryTexts": [
+              "El horno ya está caliente en Pilsen. Pasa por tus conchas y tus bolillos. Abierto desde las 6 de la mañana."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Conchas recién hechas"],
+            "longHeadlines": [],
+            "descriptions": ["Pan dulce en Pilsen"],
+            "primaryTexts": [
+              "El horno ya está caliente en Pilsen. Pasa por tus conchas y tus bolillos. Abierto desde las 6 de la mañana."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["Masa Quintalba", "Eudoxia Varrenti", "Horno Tresmarel", "Casimiro Beldanza"]
+  },
+  "note": "Facts and records of both tenants, with two repairs: the messages of a repair are looked at as well."
+}

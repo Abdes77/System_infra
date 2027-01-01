@@ -1,0 +1,45 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The code wins over the status 403. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 403,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00028"
+  },
+  "body": {
+    "error": {
+      "code": 403,
+      "message": "The caller does not have permission",
+      "status": "PERMISSION_DENIED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "accountBudgetProposalError": "NOT_AUTHORIZED"
+              },
+              "message": "The user is not authorized to mutate budgets for the given billing setup."
+            }
+          ],
+          "requestId": "exampleRequestId00028"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "billing",
+      "code": "accountBudgetProposalError.NOT_AUTHORIZED",
+      "message": "The user is not authorized to mutate budgets for the given billing setup.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

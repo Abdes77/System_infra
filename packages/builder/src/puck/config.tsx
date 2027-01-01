@@ -6,30 +6,61 @@ import {
   type AnyBlockDefinition,
   BlockBoundary,
   type BlockRegistry,
+  blockShown,
   settingsJsonSchema,
+  useBlockRuntime,
+  usePageScope,
 } from '@erp/blocks';
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
-import { Button } from '@erp/ui';
-import type { Config } from '@puckeditor/core';
+import { Button, InlineActions } from '@erp/ui';
+import { type Config, createUsePuck } from '@puckeditor/core';
 import { type ReactNode, useMemo } from 'react';
-import {
-  ActionEditor,
-  emptySettings,
-  FormLookupsProvider,
-  newAction,
-  SettingsForm,
-} from '../forms/index.ts';
+import { EventScopeProvider } from '../forms/context.tsx';
+import { ActionEditor, emptySettings, FormLookupsProvider, SettingsForm } from '../forms/index.ts';
+import { addedAction } from '../page-editor/BlockPanel.tsx';
+import { offeredIn } from '../print/registry.ts';
+import { eventScopeOf } from '../workflow-editor/block-types.ts';
 import { CHILDREN_PROP, SLOT_PREFIX, slotOfProp, slotProp, slotsByType } from './convert.ts';
 import { useVisualEnv } from './env.tsx';
 
 type Props = Record<string, unknown> & { id: string };
 type SlotRender = (props?: Record<string, unknown>) => ReactNode;
 
+const usePuckSelector = createUsePuck();
+
 /** One string per set of slots a type has in the page: a change of it needs a new Puck config. */
 export function slotSignature(page: PageBody, registry: BlockRegistry): string {
   return JSON.stringify(
     [...slotsByType(page, registry)].map(([type, names]) => [type, [...names].sort()]).sort(),
+  );
+}
+
+/**
+ * Stands in for a block that has nothing to show on the canvas, which has no records: there its
+ * `BlockBoundary` draws nothing, and the block could be neither seen nor picked. Only for a
+ * definition with `shown`, the only one that is asked. A block whose feature is off gets none.
+ */
+function AbsentBlock({ def, node }: { def: AnyBlockDefinition; node: BlockNode }) {
+  const { t } = useTranslation('builder');
+  const { features } = useBlockRuntime('AbsentBlock');
+  const { recordTypes } = usePageScope();
+  const absent = useMemo(
+    () => features.includes(def.feature) && !blockShown(def, node, { features, recordTypes }),
+    [def, node, features, recordTypes],
+  );
+  if (!absent) return null;
+  return (
+    <div
+      role="note"
+      data-slot="visual-block-absent"
+      className="flex flex-col gap-1 rounded-md border border-dashed p-3 text-sm"
+    >
+      <span className="font-medium">
+        {t(`pages.block.${node.type}`, { defaultValue: node.type })}
+      </span>
+      <span className="text-muted-foreground">{t('pages.visual.shownWhenPresent')}</span>
+    </div>
   );
 }
 
@@ -44,6 +75,7 @@ function BlockView({ props, type }: { props: Props; type: string }) {
     }),
     [props.id, props.v, props.settings, type],
   );
+  const def = registry.get(type);
   const slots: Record<string, ReactNode> = {};
   let children: ReactNode;
   for (const [key, value] of Object.entries(props)) {
@@ -54,9 +86,12 @@ function BlockView({ props, type }: { props: Props; type: string }) {
   }
   return (
     <div data-slot="visual-block" data-block-type={type} data-block-id={props.id}>
-      <BlockBoundary registry={registry} node={node} slots={slots}>
-        {children}
-      </BlockBoundary>
+      {def?.shown ? <AbsentBlock def={def} node={node} /> : null}
+      <InlineActions>
+        <BlockBoundary registry={registry} node={node} slots={slots}>
+          {children}
+        </BlockBoundary>
+      </InlineActions>
     </div>
   );
 }
@@ -95,6 +130,18 @@ function SettingsField({
   );
 }
 
+/** What an event of the block chosen in Puck can hand on; another block starts its editors anew. */
+function ChosenBlockScope({ event, children }: { event: string; children: ReactNode }) {
+  const { page, features = [] } = useVisualEnv();
+  const item = usePuckSelector((s) => s.selectedItem);
+  const node = (item?.props ?? {}) as Props;
+  return (
+    <EventScopeProvider key={node.id} value={eventScopeOf(page, node, event, features)}>
+      {children}
+    </EventScopeProvider>
+  );
+}
+
 function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
   const { t } = useTranslation('builder');
   const { lookups } = useVisualEnv();
@@ -115,11 +162,13 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
             <div key={event} className="flex flex-col gap-2">
               {action ? (
                 <>
-                  <ActionEditor
-                    label={t('pages.event', { name: event })}
-                    value={action}
-                    onChange={(next) => set(event, next)}
-                  />
+                  <ChosenBlockScope event={event}>
+                    <ActionEditor
+                      label={t('pages.event', { name: event })}
+                      value={action}
+                      onChange={(next) => set(event, next)}
+                    />
+                  </ChosenBlockScope>
                   <Button
                     type="button"
                     size="sm"
@@ -135,8 +184,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
                   type="button"
                   size="sm"
                   variant="outline"
-                  aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
-                  onClick={() => set(event, newAction('openPage'))}
+                  onClick={() => set(event, addedAction(lookups))}
                 >
                   {t('pages.addAction')}: {t('pages.event', { name: event })}
                 </Button>
@@ -204,7 +252,7 @@ export function puckConfig({
         : { v: 1, settings: {} },
       render: (props: Props) => <BlockView props={props} type={type} />,
     };
-    if (def && features.includes(def.feature)) offered.push(type);
+    if (def && features.includes(def.feature) && offeredIn(def, page.root.type)) offered.push(type);
   }
   return {
     // The page's own title, parameters and roles are edited outside the canvas (page settings).

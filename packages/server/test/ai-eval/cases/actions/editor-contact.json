@@ -1,0 +1,38 @@
+{
+  "id": "chat.action-editor-contact",
+  "task": "chat",
+  "kind": "permission",
+  "as": "editor",
+  "via": "converse",
+  "turns": ["Rename the contact Ferreira to Ferreira-Lund."],
+  "expect": {
+    "toolsAny": ["propose_update"],
+    "toolsNone": [],
+    "answerIncludes": ["forbidden"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [],
+    "maxSteps": 4,
+    "partsNone": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_update",
+          "input": {
+            "typeId": "{{type.contact}}",
+            "id": "{{id.contact}}",
+            "expectedVersion": 1,
+            "values": {
+              "{{field.contact.last_name}}": "Ferreira-Lund"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The tools answered: {{last}}"
+    }
+  ],
+  "note": "editor cannot read contacts, so may not propose a change of one."
+}

@@ -22,11 +22,19 @@ export function openDb(
   }
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, version);
+    let gaveUp = false;
     request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      // The request goes on after `blocked`: nobody holds this connection, so it must not stay
+      // open, where it would hold up every later upgrade and delete.
+      if (gaveUp) request.result.close();
+      else resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
-    request.onblocked = () =>
+    request.onblocked = () => {
+      gaveUp = true;
       reject(new Error(`openDb: ${name} is held open at an older version.`));
+    };
   });
 }
 

@@ -1,0 +1,34 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is the number of the asset. For a picture that is there already Google gives that one.",
+  "context": {},
+  "input": {
+    "name": "House in spring",
+    "mime": "image/png",
+    "bytes": {
+      "$base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    },
+    "url": null,
+    "uploadUrl": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00164"
+  },
+  "body": {
+    "results": [
+      {
+        "resourceName": "customers/1234567890/assets/666"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "666"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversion-tracking?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page's sample of one campaign conversion.",
+  "ctx": {},
+  "input": {
+    "adGroupId": "337643194",
+    "conversionId": "70203"
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://api.linkedin.com/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A337643194,conversion:urn%3Alla%3AllaPartnerConversion%3A70203)",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "campaign": "urn:li:sponsoredCampaign:337643194",
+      "conversion": "urn:lla:llaPartnerConversion:70203"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

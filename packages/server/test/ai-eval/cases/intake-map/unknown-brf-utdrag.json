@@ -1,0 +1,78 @@
+{
+  "id": "intake.map.unknown-brf-utdrag",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "BRF_UTDRAG",
+      "type": "person",
+      "columns": [
+        "Lgh",
+        "Tilltalsn.",
+        "Eftern.",
+        "E-adr.",
+        "Tel bost.",
+        "Tel mob.",
+        "Inflytt",
+        "Andelstal",
+        "Ny.brev"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the flat"
+        },
+        {
+          "kind": "text",
+          "field": "first_name"
+        },
+        {
+          "kind": "text",
+          "field": "last_name"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "phone",
+          "field": "mobile"
+        },
+        {
+          "kind": "date",
+          "field": null,
+          "note": "when the person moved in"
+        },
+        {
+          "kind": "number",
+          "field": null,
+          "note": "the share of the flat"
+        },
+        {
+          "kind": "boolean",
+          "field": "newsletter"
+        }
+      ],
+      "rows": [
+        "1001¦Gunnel¦Asphage¦gunnel.asphage@example.com¦08-465 004 02¦070-174 06 11¦2004-06-01¦1,842¦ja",
+        "1002¦Torkel¦Rönnmyr¦torkel.ronnmyr@example.com¦08-465 004 14¦070-174 06 19¦2011-09-15¦2,107¦nej",
+        "1101¦Yasmin¦Björkhed¦yasmin.bjorkhed@example.com¦08-465 004 25¦070-174 06 27¦2019-03-01¦1,842¦ja",
+        "1102¦Åke¦Hasselklint¦ake.hasselklint@example.com¦08-465 004 36¦070-174 06 34¦1998-12-01¦2,107¦nej",
+        "1201¦Linnea¦Stormby¦linnea.stormby@example.com¦08-465 004 47¦070-174 06 46¦2022-05-16¦1,655¦ja",
+        "1202¦Emil¦Granskär¦emil.granskar@example.com¦08-465 004 58¦070-174 06 59¦2016-08-01¦2,310¦ja",
+        "1301¦Berit¦Myrdal¦berit.myrdal@example.com¦08-465 004 69¦070-174 06 74¦2001-10-01¦1,655¦nej",
+        "1302¦Samir¦Lövdahl¦samir.lovdahl@example.com¦08-465 004 81¦070-174 06 88¦2023-01-10¦2,310¦ja"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "The register of a housing association, its headers cut to fit a printout."
+}

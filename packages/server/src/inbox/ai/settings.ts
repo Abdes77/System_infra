@@ -45,7 +45,7 @@ const storable = (min: number, max: number) =>
     });
 
 /** Text of `min` to `max` characters; `{{name}}` placeholders only of `variables` when given. */
-const text = (min: number, max: number, variables?: readonly string[]) => {
+export const text = (min: number, max: number, variables?: readonly string[]) => {
   const base = storable(min, max);
   if (variables === undefined) return base;
   return base.superRefine((value, ctx) => {
@@ -56,7 +56,7 @@ const text = (min: number, max: number, variables?: readonly string[]) => {
 };
 
 /** A list of distinct short texts (the source's `f.stringList`). */
-const stringList = (opts: { min?: number; max: number; itemMax?: number }) =>
+export const stringList = (opts: { min?: number; max: number; itemMax?: number }) =>
   z
     .array(storable(1, opts.itemMax ?? 120))
     .min(opts.min ?? 0)
@@ -127,10 +127,10 @@ const date = z
 
 /** An amount in minor units with its ISO 4217 code, as everywhere in the platform. */
 const MAX_AMOUNT_MINOR = 1_000_000_000_000;
-const currency = z
+export const currency = z
   .string()
   .refine((c) => isCurrency(c), { message: 'currency', params: { code: 'currency' } });
-const money = z.strictObject({ amountMinor: int(0, MAX_AMOUNT_MINOR), currency });
+export const money = z.strictObject({ amountMinor: int(0, MAX_AMOUNT_MINOR), currency });
 
 /** A language tag such as `en` or `pt-BR`. */
 const language = z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/);
@@ -159,8 +159,9 @@ const price = z.strictObject({
 
 /**
  * The trade playbook of the prompt (new here; the source kept the trade on the business's
- * segment and the choice in `pricing.use_playbook_ranges`). `trade` names a built-in playbook
- * ("roofing", "hvac", ...); empty or unknown: the general one. `usePriceNorms`: the playbook's
+ * segment and the choice in `pricing.use_playbook_ranges`). `trade` names the published
+ * playbook with `knowledge.playbooks` on, else a built-in one ("roofing", "hvac", ...); empty or
+ * unknown: the general one. `usePriceNorms`: the playbook's
  * typical price ranges may reach the customer, as general figures (off: the model never sees them).
  */
 const playbook = z.strictObject({
@@ -361,7 +362,7 @@ function separators(value: unknown): number {
 
 // ---------- parse and read ----------
 
-function issuesOf(error: z.ZodError): ValidationIssue[] {
+export function issuesOf(error: z.ZodError): ValidationIssue[] {
   return error.issues.map((issue) => {
     const custom = (issue as { params?: { code?: unknown } }).params?.code;
     return {

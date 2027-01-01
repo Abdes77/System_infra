@@ -8,7 +8,8 @@ export type Row = Record<string, unknown>;
 /**
  * The four database roles: `erp_client`, `erp_admin`, `erp_migrator` and `erp_dispatch`
  * (tenancy.md §1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant database
- * (§1.8): no tenant data, no platform database.
+ * (§1.8): no tenant data, no platform database. A fifth login role, `erp_finder_import` (§1.10), is
+ * not one of these: only the import of the place catalogue (`tools/finder`) signs in as it.
  */
 export type DbRole = 'client' | 'admin' | 'migrator' | 'dispatch';
 
@@ -156,7 +157,10 @@ export interface BillingState {
   readonlyFeatures: string[] | null;
   /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
   trialFeaturesOff: string[] | null;
-  /** In state `trialing` with a trial offer: the offer's limits; else null. */
+  /**
+   * In state `trialing` with a trial offer: the offer's limits, as they are stored; else null. Read
+   * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
+   */
   trialLimits: Record<string, number> | null;
 }
 /** A tenant whose stored billing state `platform_api.billing_advance` moved. */
@@ -178,11 +182,157 @@ export const BILLING_NOTICE_KINDS = [
   'closed',
 ] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
+/**
+ * The Checkout session stored for a tenant (`tenant_billing.checkout_*`, migration 5980) or a signup
+ * (`signup_checkouts`, 5981).
+ */
+export interface StoredCheckout {
+  /** The Stripe id of the session; null when none is stored. */
+  sessionId: string | null;
+  /** The SHA-256 (hex) of what the session was made for. */
+  terms: string | null;
+  /** Raised by every change; `billing_checkout_store` takes the one that was read. */
+  version: number;
+}
+/** The trace of a paid subscription a tenant does not keep (an alert, rule `billing_duplicate`). */
+export interface BillingDuplicate {
+  keptSubscriptionId: string;
+  state: 'not_cancelled_yet' | 'cancelled';
+  /**
+   * `second_checkout`: a second purchase was paid. `late_payment`: an old subscription of the tenant
+   * was paid late, which may be owed for a past period. Fixed when the trace is opened.
+   */
+  kind: 'second_checkout' | 'late_payment';
+}
+/** What is known before a payment event is applied (`platform_api.billing_event_state`, 5981). */
+export interface BillingEventState {
+  /** The event was applied before. */
+  applied: boolean;
+  /** Changes with every write of the subscription; `billing_subscription_save` takes the one read. */
+  token: string;
+  /**
+   * The event is newer than any time known of the subscription. The payment events no longer decide by
+   * it (TUI08S13b): `billing_event_older` does.
+   */
+  believed: boolean;
+  /** The last paid invoice of the subscription. */
+  paidInvoiceId: string | null;
+}
+/**
+ * How `platform_api.billing_subscription_save` ended (5981). Only `saved` wrote something. `changed`:
+ * somebody else wrote meanwhile, look again. `second`: the tenant has another current subscription.
+ * `ended`: the row says it ended for good. `refused`: another tenant's row.
+ */
+export type SubscriptionSaved = 'saved' | 'changed' | 'second' | 'ended' | 'refused';
+/**
+ * How `platform_api.billing_event_applied` ended (5983). `first`: recorded; `again`: it had been
+ * recorded before; `changed`: nothing written, the subscription was written meanwhile, look again.
+ */
+export type BillingEventApplied = 'first' | 'again' | 'changed';
+/** A paid signup without a workspace (`platform_api.billing_unprovisioned`, 5981). */
+export interface SignupUnprovisioned {
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /** `address_taken`: another workspace has its subdomain, so trying again does not help. */
+  reason: 'address_taken' | 'failed';
+}
+/** A paid Checkout session that is not what our signup bought (`billing_unmatched_open`, 5987). */
+export interface UnmatchedPayment {
+  sessionId: string;
+  /** The signup it names, when that is an id at all; whether there is such a signup is not checked. */
+  signupId: string | null;
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /**
+   * `other_reference`: its `client_reference_id` is not the signup our server wrote on it, or a payment
+   * link made it.
+   * `unknown_signup`: there is no such signup. `other_subscription`: its subscription names another
+   * signup. `other_purchase`: another price than the plan's, or another number of seats.
+   */
+  reason: 'other_reference' | 'unknown_signup' | 'other_subscription' | 'other_purchase';
+}
+/** A subscription a tenant runs on now, by its Stripe ids. */
+export interface CurrentSubscriptionIds {
+  subscriptionId: string;
+  customerId: string | null;
+}
+/** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
+export type BillingUnattachedReason =
+  | 'workspace_closed'
+  | 'other_customer'
+  | 'customer_of_another_workspace';
 /** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
 export interface BillingNotice {
   tenantId: string;
   key: string;
   kind: BillingNoticeKind;
+}
+/** The seats a plan is sold with: at least `seatMin`, at most `seatMax` (null: no upper bound). */
+export interface SeatBounds {
+  seatMin: number;
+  seatMax: number | null;
+}
+/** An active plan an offer opens to one signup (`platform_api.plan_by_offer`, migration 5986). */
+export interface OfferedPlan extends SeatBounds {
+  key: string;
+}
+/** The present plan of a workspace, public or not (`platform_api.tenant_own_plan`, migration 5988). */
+export interface OwnPlan extends SeatBounds {
+  key: string;
+  /** False: staff retired it. */
+  active: boolean;
+  /** Feature keys of the plan, sorted. */
+  features: string[];
+}
+/** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
+export interface ClosedTenant {
+  tenantId: string;
+  name: string;
+  /** Since when; null for a tenant closed without a date. */
+  closedAt: Date | null;
+  /** `trial_ended`: a card-less trial whose read-only days are over; `closed`: staff closed it. */
+  reason: 'trial_ended' | 'closed';
+}
+/** The metric of `platform.meter_reports` (migration 0670): the AI tokens of a UTC month. */
+export type MeterMetric = 'ai_tokens';
+/** What the meter job has to do for one tenant and month (`platform_api.meter_due`). */
+export interface MeterDue {
+  tenantId: string;
+  metric: MeterMetric;
+  /** The first day of the UTC month, `YYYY-MM-DD`. */
+  month: string;
+  /** The use of the month. */
+  used: number;
+  /** The allowance as last noted; null when the row is stopped. */
+  allowance: number | null;
+  /** What should be reported: the use beyond the allowance, or what a stopped row is settled up to. */
+  owed: number;
+  reported: number;
+  /** The total an event under way reports up to; null when none is. */
+  pending: number | null;
+  planKey: string;
+  /** The row is open: its month runs and the tenant is billed beyond its allowance. */
+  live: boolean;
+  /** The metered item is known to be there for this subscription and plan. */
+  itemKnown: boolean;
+  /** The Stripe customer and subscription of the tenant's newest current subscription. */
+  customerId: string;
+  subscriptionId: string;
+}
+/** What is under way for a tenant and month (`platform_api.meter_claim`). */
+export interface MeterClaim {
+  reported: number;
+  /** The total to report up to; null: nothing to send. */
+  pending: number | null;
+  /** The customer the pending total is for; null when nothing is pending. */
+  customerId: string | null;
+  /** Pending for 23 hours or more: the event's identifier no longer protects a repeat. */
+  stale: boolean;
+  /**
+   * Part of `reported` went to another customer than the pending total is for, or to one that is
+   * not known: that customer's sum does not tell whether the event arrived.
+   */
+  otherCustomer: boolean;
 }
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
@@ -293,6 +443,13 @@ export interface SigninPolicyApply {
   /** Count only; change nothing. */
   dryRun: boolean;
 }
+/** The arguments of `signin_sessions_sso_required`: the policy of `apply_policy` plus who it ends. */
+export interface SigninSsoRequired extends SigninPolicyApply {
+  /** The email domains of the verified company domains, lower case. */
+  domains: string[];
+  /** The break-glass person: never ended. */
+  exemptUserId: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -311,6 +468,16 @@ export interface UsageNow {
   latestDay: string;
   /** The sum from the first UTC day of the current month. */
   monthSum: number;
+}
+/** The calls of one API key in one UTC hour, from `api_key_usage_of`. */
+export interface ApiKeyHour {
+  keyId: string;
+  /** The start of the hour. */
+  hour: Date;
+  calls: number;
+  errors: number;
+  /** At most five caller addresses, each of at most 64 characters, in the order first seen. */
+  addresses: string[];
 }
 export type FunnelEvent =
   | 'signup_started'
@@ -334,6 +501,13 @@ export interface PlatformApi {
   tenant_set_plan(tenantId: string, planKey: string): Promise<void>;
   /** The active public plans, by `sort` then key. */
   plans_public(): Promise<PublicPlan[]>;
+  /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
+  tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
+  /**
+   * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
+   * no member, an invited person included.
+   */
+  closed_tenants_of(userId: string): Promise<ClosedTenant[]>;
   /**
    * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
    * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.
@@ -341,8 +515,51 @@ export interface PlatformApi {
   billing_advance(limit: number): Promise<BillingAdvance[]>;
   /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
+  /** As `billing_notices_claim`, only the notices of tenants the region serves. `INVALID_LIMIT`. */
+  billing_notices_claim_region(region: string, limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
+  /**
+   * Brings the meter rows of the running UTC month in line with the limits of every active tenant:
+   * the only function that creates them (tenancy.md §3).
+   */
+  meter_open(): Promise<void>;
+  /**
+   * The meter rows of the running and the previous month with something to do, for at most `limit`
+   * tenants with an id above `after`, by tenant, then month. `INVALID_LIMIT`.
+   */
+  meter_due(limit: number, after?: string | null): Promise<MeterDue[]>;
+  /**
+   * Whether `meter_due` could list the tenant for its subscription: the newest current one has a
+   * customer and a subscription id at the payment provider.
+   */
+  meter_subscribed(tenantId: string): Promise<boolean>;
+  /** Notes the metered item (`<subscription id>:<plan key>`) that is there; no row: nothing. */
+  meter_item_noted(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    itemFor: string,
+  ): Promise<void>;
+  /**
+   * Fixes the total an event reports up to before it is sent, in the running month never above what
+   * the limits in force now allow, and answers what is pending now; null without a row and for a
+   * month before the previous one. `INVALID_METER`.
+   */
+  meter_claim(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    total: number,
+    customerId: string,
+  ): Promise<MeterClaim | null>;
+  /** The use up to `reported` was reported: never lowers, settles a pending total at or below it. */
+  meter_reported(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    reported: number,
+  ): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -360,11 +577,26 @@ export interface PlatformApi {
     email: string,
   ): Promise<TrialOfferMatch | null>;
   /**
+   * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
+   * `code` or to `email` (migration 5986). Null for anything else, whatever the reason; an offer for
+   * the whole plan opens nothing.
+   */
+  plan_by_offer(planKey: string, code: string | null, email: string): Promise<OfferedPlan | null>;
+  /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
+  signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
+  /**
    * Stores the offer on a started signup after checking it again (active, in time, uses left,
    * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
+  regions_open(): Promise<string[]>;
+  /**
+   * Sets the region a signup's workspace will live in; waits for a running `provision_tenant` of
+   * it. `SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED` (not one of `regions_open`).
+   */
+  signup_set_region(signupId: string, region: string): Promise<void>;
   /**
    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
@@ -381,6 +613,163 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * Takes a payment event for the run `token` (an id of `newId()` made for this run; migration
+   * 0647). `run`: the caller holds the event, does the work and then calls
+   * `billing_event_finish`, or `billing_event_release` when the work failed. `busy`: another run
+   * took it less than 300 seconds ago and has not answered; the caller does nothing and the
+   * sender must come again. `done`: its work was finished.
+   */
+  billing_event_begin(eventId: string, token: string): Promise<BillingEventClaim>;
+  /**
+   * The work of the event is finished: it is recorded and every later `billing_event_begin`
+   * answers `done`. False, and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_finish(eventId: string, token: string): Promise<boolean>;
+  /**
+   * The run failed: no run holds the event, so the next delivery does its work at once. False,
+   * and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_release(eventId: string, token: string): Promise<boolean>;
+  /**
+   * What is known of a payment event and its subscription before it is applied (migration 5981).
+   * `subscriptionId` is null for an event that is not about one.
+   */
+  billing_event_state(
+    eventId: string,
+    subscriptionId: string | null,
+    eventAt: Date,
+  ): Promise<BillingEventState>;
+  /**
+   * `billing_event_finish` with a note, in one step: `eventAt` is given for an event about the
+   * subscription itself, `paidInvoiceId` for a paid or voided invoice of it. False, and nothing written,
+   * when `token` does not hold the claim.
+   */
+  billing_event_done(
+    eventId: string,
+    token: string,
+    about?: { subscriptionId: string | null; eventAt?: Date; paidInvoiceId?: string | null },
+  ): Promise<boolean>;
+  /**
+   * True when an event about a subscription is older than the last one applied and the row still holds
+   * what the events left (migration 5983): it is then recorded as `older`, not to be applied.
+   */
+  billing_event_older(eventId: string, subscriptionId: string, eventAt: Date): Promise<boolean>;
+  /**
+   * Records an event about a subscription as applied, with its time and id as the last one unless a
+   * later one was applied (migration 5983). `token` (`billing_event_state`) is given when nothing was
+   * saved for it: `changed`, and nothing recorded, when the subscription was written since. `missing`:
+   * Stripe has no such subscription, which the record then says.
+   */
+  billing_event_applied(
+    eventId: string,
+    about: { subscriptionId: string; eventAt: Date; token: string | null; missing?: boolean },
+  ): Promise<BillingEventApplied>;
+  /**
+   * Notes an event that was received and could not be applied (migration 5983). It does not count as
+   * applied: the next delivery is.
+   */
+  billing_event_failed(eventId: string, subscriptionId: string | null): Promise<void>;
+  /**
+   * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
+   * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.
+   * `token`: from `billing_event_state`, read before Stripe was asked for what is saved; it changes with
+   * every save and every event applied (5983). `asOf`: null; `billing_event_applied` says by which event
+   * the row is known. `beside`: it may be current beside another current one (staff made it at Stripe).
+   */
+  billing_subscription_save(
+    row: Record<string, unknown>,
+    save: { planKey: string | null; token: string; asOf: Date | null; beside: boolean },
+  ): Promise<SubscriptionSaved>;
+  /** The time the clock of the tenant's unpaid invoice is known as of; null when never written. */
+  billing_clock_at(tenantId: string): Promise<Date | null>;
+  /**
+   * `billing_set_past_due` while the clock is still as of `seen`; it is then known as of `asOf`.
+   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`.
+   */
+  billing_clock_save(
+    tenantId: string,
+    since: Date | null,
+    seen: Date | null,
+    asOf: Date,
+  ): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
+   * be made; null: it is made, the alert is resolved. True when something was written.
+   */
+  billing_unprovisioned(signupId: string, failed: SignupUnprovisioned | null): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unmatched`) of a payment that made no workspace, because it is
+   * not what the signup bought. False: staff closed that alert before. Throws rather than tell nobody.
+   */
+  billing_unmatched_open(payment: UnmatchedPayment): Promise<boolean>;
+  /** The tenant's subscriptions that are active, trialing or past due (migration 5987). */
+  billing_current_subscriptions(tenantId: string): Promise<CurrentSubscriptionIds[]>;
+  /** The Checkout session stored for the signup (migration 5981), as `billing_checkout_session`. */
+  signup_checkout_session(signupId: string): Promise<StoredCheckout>;
+  /** As `billing_checkout_store`; a session is stored only while the signup is `started`. */
+  signup_checkout_store(
+    signupId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /** The Checkout session stored for the tenant (migration 5980); version 0 when there never was one. */
+  billing_checkout_session(tenantId: string): Promise<StoredCheckout>;
+  /**
+   * Stores the tenant's Checkout session (or, with null and null, forgets it) and raises the
+   * version. True only while the version is still `version` and, for a session, while the tenant
+   * has no current subscription. `terms` is 64 hex digits, given exactly when a session is.
+   */
+  billing_checkout_store(
+    tenantId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /**
+   * The trace (an alert, rule `billing_duplicate`) of a paid subscription the tenant does not keep,
+   * opened when there is none, with the current subscription it keeps. Null, and nothing written,
+   * when it is no second subscription: its row is current (it is the one kept) or another
+   * tenant's, or the tenant has no current one.
+   */
+  billing_duplicate_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+  ): Promise<BillingDuplicate | null>;
+  /**
+   * Says how an open trace ended; true when this call changed it. An open `billing_unattached` of
+   * the subscription is resolved with it.
+   */
+  billing_duplicate_settle(subscriptionId: string, state: 'cancelled' | 'kept'): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unattached`) of a subscription the tenant pays for and does
+   * not get. False, and nothing written, when it has a row or the tenant is unknown.
+   */
+  billing_unattached_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+    reason: BillingUnattachedReason,
+  ): Promise<boolean>;
+  /**
+   * Stores what companies paid (`platform.revenue_entries`, migration 4312): at most 500 rows, each
+   * written once and never changed. The database finds the company and the person of a row itself.
+   * `added`: the rows that are new. `unknown`: rows of a subscription no company has; nothing is
+   * written for them. `INVALID_BATCH` refuses all.
+   */
+  revenue_put(rows: readonly RevenueRowInput[]): Promise<{ added: number; unknown: number }>;
+  /**
+   * `erp_admin` only. The entries of these persons and of these companies, each once, the oldest
+   * payment first; at most 500 ids of each (`INVALID_BATCH`).
+   */
+  revenue_of(userIds: readonly string[], tenantIds: readonly string[]): Promise<RevenueEntry[]>;
+  /**
+   * `erp_admin` only. When these persons made a workspace, those of deleted companies that paid
+   * included; at most 500 ids (`INVALID_BATCH`).
+   */
+  revenue_workspaces_of(userIds: readonly string[]): Promise<RevenueWorkspace[]>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
@@ -416,6 +805,18 @@ export interface PlatformApi {
    * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /**
+   * Ends the sessions of that tenant that hold `method` (a null `methods` read as `email-code`),
+   * support sessions excepted; the number ended. A null tenant or an empty method: 0.
+   */
+  signin_sessions_end_method(tenantId: string, method: string): Promise<number>;
+  /**
+   * The sessions of that tenant that `signin_sessions_apply_policy` with the same policy keeps,
+   * that hold no `sso`, and whose user's email domain (after the last `@`, lower case) is one of
+   * `domains`, except `keepToken` and `exemptUserId`: counted with `dryRun`, else ended. Disjoint
+   * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,
@@ -433,12 +834,50 @@ export interface PlatformApi {
    * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
    */
   usage_now(tenantId: string): Promise<UsageNow[]>;
+  /**
+   * Adds the calls and errors of one key in one UTC hour, and its caller's address when one is
+   * given; the caller names the tenant and has checked it (tenancy.md §3). `INVALID_HOUR`,
+   * `INVALID_COUNT`.
+   */
+  api_key_usage_add(
+    tenantId: string,
+    keyId: string,
+    hour: Date,
+    calls: number,
+    errors: number,
+    address: string | null,
+  ): Promise<void>;
+  /**
+   * The tenant's key hours with `from <= hour < to`, by key and hour. `INVALID_RANGE` over 35
+   * days or when `to` is before `from`.
+   */
+  api_key_usage_of(tenantId: string, from: Date, to: Date): Promise<ApiKeyHour[]>;
+  /** Deletes at most 5,000 of the tenant's key hours older than 100 days; the number deleted. */
+  api_key_usage_prune(tenantId: string): Promise<number>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /** As `sweep_tenants`, only the tenants the region serves. `INVALID_LIMIT`. */
+  sweep_region_tenants(region: string, after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
+   * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Whether rows of the tenant may still be written: it exists, and no deletion of it began to
+   * remove them (also one that failed since). Asked for a `closed` tenant by the few who settle
+   * there (`account: 'settles'` of `@erp/jobs`, the events of tenant payments).
+   */
+  tenant_settles(tenantId: string): Promise<boolean>;
+  /**
+   * Ids of the `closed` tenants whose tenant database is `databaseId` and for which `tenant_settles`
+   * is true, paged as `database_tenants`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  settling_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -519,6 +958,39 @@ export interface PlatformApi {
    * stored (QDSN.3). The caller checks the key against the registry.
    */
   design_default(): Promise<string>;
+  /**
+   * The release of the place catalogue in use (`platform.finder_catalogues`, state `active`), or
+   * null when none is (track TLFC, migration 3900). The same for every tenant.
+   */
+  finder_catalogue_active(): Promise<string | null>;
+  /**
+   * The release in use and, by country, the SHA-256 of its `index.json.gz` as the import noted it; a
+   * country without one is absent. Null when none is in use (track TLFC, migration 3902). The same
+   * for every tenant.
+   */
+  finder_catalogue_in_use(): Promise<{ release: string; index: Record<string, string> } | null>;
+  /**
+   * Those of `ids` (at most 1,000, else `TOO_MANY_IDS`) that staff took out of the place catalogue
+   * (`platform.finder_removals`, migration 3902). Never the list itself. The same for every tenant.
+   */
+  finder_removed(ids: string[]): Promise<string[]>;
+  /**
+   * The assistant's mode for everyone (`platform.assistant_switch`): `on`, `ask_always`,
+   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop. It
+   * rejects after 4 s without an answer, and its query is cancelled then.
+   */
+  assistant_mode(): Promise<string>;
+  /**
+   * Which parts of the personal layer may work at all (`platform.personal_switch`, set by staff);
+   * four times false when the row is missing, because it is the emergency stop. It rejects after
+   * 4 s without an answer, and its query is cancelled then.
+   */
+  personal_switch(): Promise<{
+    layout: boolean;
+    fields: boolean;
+    pages: boolean;
+    share: boolean;
+  }>;
   /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
@@ -644,6 +1116,16 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The advertising fee of a plan in basis points (`platform.ads_fees`, track TADY); null when none
+   * is set or the plan is unknown. A fee of 0 is a value. Platform data of no tenant.
+   */
+  ads_fee_of(planKey: string): Promise<number | null>;
+  /**
+   * The published industry playbook of a segment (a trade): its version and document only; null
+   * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
+   */
+  knowledge_playbook_published(segment: string): Promise<KnowledgePlaybookPublished | null>;
+  /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
    * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
@@ -659,13 +1141,423 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Counts one more under `key` in the door's own table (`platform.door_marks`) and answers the
+   * count with the end of its window; a window that is over starts again with 1. Null, and nothing
+   * counted, for a key shorter than 16 or longer than 200 characters or in the form of a ticket's
+   * id, and for a window outside 1 to 86,400 seconds: the caller treats null as over its limit.
+   * With `limitMs`, a call that takes longer, the wait for a connection included, is cancelled and
+   * throws `PlatformTimeout`; whether it was counted is then unknown.
+   */
+  door_count(key: string, seconds: number, limitMs?: number): Promise<DoorCount | null>;
+  /**
+   * Counts one more under each of 1 to 8 keys, one after the other as `door_count` does, and stops
+   * after the first count over its `max`: the answer has one count for each key counted, in their
+   * order. All or nothing: a call that fails has counted none of them. Name what many callers share
+   * last. Empty, and nothing counted, when `door_count` would answer null for one of them.
+   * `limitMs` as for `door_count`.
+   */
+  door_count_all(counters: readonly DoorCounter[], limitMs?: number): Promise<DoorCount[]>;
+  /**
+   * Uses a ticket of the door up: true the first time, false ever after. The id is kept until
+   * `until`, at most 26 hours. `limitMs` as for `door_count`; whether the ticket was used up is
+   * then unknown.
+   */
+  door_use(ticketId: string, until: Date, limitMs?: number): Promise<boolean>;
+  /**
+   * Deletes at most `limit` (1 to 10,000) rows of the door whose end is past, the oldest first,
+   * and answers how many; it waits for no row a sending holds. `INVALID_LIMIT`.
+   */
+  door_clean(limit: number): Promise<number>;
+  /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
+  experiments_open(): Promise<ExperimentRow[]>;
+  /**
+   * Notes which version a unit of a platform test got and answers the stored row, which wins over
+   * the drawn one. `before` is the unit this one was until now (the visitor who became the person
+   * `userId`): the person keeps its version, also after the last day of intake. Null: the test is
+   * not open, or takes no new units and this one has no row. `USER_REQUIRED` for `before` without
+   * `userId`; `INVALID_DRAW` when the stage has no such version with that share; `INVALID_UNIT`
+   * unless the unit has 1 to 120 characters. One call per transaction (this one is).
+   */
+  experiment_unit_note(
+    testId: string,
+    unit: string,
+    before: string | null,
+    version: string,
+    stage: number,
+    share: number,
+    userId: string | null,
+  ): Promise<ExperimentUnitRow | null>;
+  /**
+   * Writes the row by which staff find a test of a tenant; false when the stored one has the same
+   * or a higher `rev`. `TENANT_NOT_FOUND` for an unknown tenant, `TEST_TAKEN` when the index holds
+   * the test under another tenant. A signpost, never the truth about a test: a tenant and a test
+   * the index does not contradict are trusted.
+   */
+  experiment_index_put(
+    tenantId: string,
+    testId: string,
+    kind: string,
+    state: string,
+    outcome: string | null,
+    rev: number,
+  ): Promise<boolean>;
+  /** Whether testing is off for all, for this kind or for this tenant; never which, why or by whom. */
+  experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
+  /**
+   * The state of an automation for one tenant, read before every run (docs/design/part-44.md
+   * section 7): null when the key is unknown or has no version in use. The tenant id is trusted:
+   * the server passes the host's tenant (or the job's own).
+   */
+  automation_state(key: string, tenantId: string): Promise<AutomationStateRow | null>;
+  /**
+   * The content of one version, which never changes; null for an unknown one. Platform data of no
+   * tenant, the same for every caller.
+   */
+  automation_content(
+    key: string,
+    number: number,
+  ): Promise<{ format: number; content: JsonObject; sha256: string } | null>;
+  /**
+   * Sets (never adds) what a version did for the tenant on one UTC day (`YYYY-MM-DD`); `trialId`
+   * is the zero id outside a trial. False, and nothing written, for a tenant that is unknown or
+   * not active, an unknown version, a day later than tomorrow or more than 181 days ago, and a
+   * `seq` lower than the stored one. `INVALID_TOTALS` for anything but whole counts and finite
+   * figures. The tenant id is trusted, as in `automation_state`.
+   */
+  automation_totals_put(
+    tenantId: string,
+    key: string,
+    number: number,
+    trialId: string,
+    stage: number,
+    day: string,
+    seq: number,
+    totals: AutomationTotals,
+  ): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The region of a tenant database whatever its state, a `retired` one included; null for an id
+   * without a row (TS7BS17).
+   */
+  database_region(databaseId: string): Promise<string | null>;
   /**
    * The sealed connection URL of the calling login role for one database (the `client` row for
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * The tenant's payment account that is not `closed`, else the one that was closed last, and the
+   * time of this look (`askedAt`, for `payment_account_set`: take it before asking the provider);
+   * null for a tenant that never had one.
+   */
+  payment_account_get(tenantId: string): Promise<PaymentAccount | null>;
+  /**
+   * The tenant an account belongs to, also after it was closed or replaced, with its state; null
+   * for an unknown one.
+   */
+  payment_account_find(accountId: string): Promise<PaymentAccountOwner | null>;
+  /**
+   * Stores a new account of the tenant and answers the tenant's account that is not `closed`. A
+   * tenant that has one keeps it, and the new one is stored as `closed`: the answer then names
+   * another account than the one given. `ACCOUNT_TAKEN` when another tenant has the account,
+   * closed or not, or when it is a closed one of this tenant, which never opens again;
+   * `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  payment_account_put(
+    tenantId: string,
+    provider: PaymentAccountProvider,
+    accountId: string,
+  ): Promise<PaymentAccountRow>;
+  /**
+   * Stores the state of an account of the tenant; true when it has that state afterwards. `closed`
+   * is stored whatever the time, and a closed account never changes again; another state only when
+   * `askedAt` (of `payment_account_get`, never the caller's own clock) is not older than the
+   * stored `checkedAt`.
+   */
+  payment_account_set(
+    tenantId: string,
+    accountId: string,
+    state: PaymentAccountState,
+    askedAt: Date,
+  ): Promise<boolean>;
+  /**
+   * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
+   * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
+   */
+  database_touch(databaseId: string): Promise<void>;
+  /**
+   * The sealed `dispatch` credential of a database, for a process that runs the queue
+   * (`erp_dispatch` itself reads nothing here, tenancy.md §1.8); null when it has none and for a
+   * database of kind `restore`.
+   */
+  dispatch_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * Takes requests from a bucket of an advertising platform and from the tenant's share of it, both
+   * or neither: 0 when taken, else the milliseconds until the caller may ask again (at least 1).
+   * `ADS_PACE_INPUT` for a cost below 1 or above `max`, a window outside 1 to 3,600 seconds, a
+   * share below 1 or a tenant without one.
+   */
+  ads_pace_take(take: AdsPaceTake): Promise<number>;
+  /**
+   * What the account still has to wait, the platform-wide stop included, and both streaks, which
+   * stay after a stop has ended. `platformAccount` is the account of the platform-wide row (`*`);
+   * only tests pass their own.
+   */
+  ads_hold_get(
+    platform: AdsPlatformKey,
+    account: string,
+    platformAccount?: string,
+  ): Promise<AdsHold>;
+  /**
+   * Stops the account (`*`: the whole platform) for the wait the platform named, at most 24 hours;
+   * with null, or below 1, for 60 seconds, doubled each time to 30 minutes. Never shortens a stop.
+   */
+  ads_hold_put(
+    platform: AdsPlatformKey,
+    account: string,
+    retryAfterMs: number | null,
+  ): Promise<void>;
+  /** Resets the streak of the account; a stop that still runs keeps its time. */
+  ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
+  /**
+   * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
+   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
+   */
+  ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(
+    platform: 'stripe',
+    tenantId: string | null,
+    code: AdsFundsAlarmCode,
+  ): Promise<void>;
+  /**
+   * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
+   * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
+   */
+  oauth_client_refusal_note(connector: string, code: string): Promise<void>;
+  /**
+   * Notes that a refresh of the connector type worked (`refreshed`) or was refused with a code
+   * nobody listed, for the staff alert `oauth_refusal_unlisted`; names no tenant.
+   */
+  oauth_refresh_outcome_note(connector: string, outcome: string): Promise<void>;
+  /** When a refresh of the connector type last worked, for any customer; null for never. */
+  oauth_refreshed_at(connector: string): Promise<Date | null>;
+  /**
+   * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
+   * (`inbox`); null without a row. This and the next four are the client role's alone.
+   */
+  ads_manager_get(platform: AdsPlatformKey): Promise<AdsManager | null>;
+  /**
+   * Takes the row's lease for 1 to 120 seconds under a new id (`newId()`) and answers its end; null
+   * while a lease runs or without a row. `ADS_MANAGER_INPUT` for a time outside that range.
+   */
+  ads_manager_lease(
+    platform: AdsPlatformKey,
+    leaseId: string,
+    seconds: number,
+  ): Promise<Date | null>;
+  /**
+   * Writes the outcome, empties the inbox and ends the lease, and answers true; false, with nothing
+   * written, when the row no longer holds the lease id (a new credential was set, or another took
+   * over the lease after it ran out). `ADS_MANAGER_INPUT` for a value the table refuses.
+   */
+  ads_manager_store(store: AdsManagerStore): Promise<boolean>;
+  /** Ends the lease and changes nothing else; false when the row does not hold the lease id. */
+  ads_manager_release(platform: AdsPlatformKey, leaseId: string): Promise<boolean>;
+  /** Notes the first accepted request of a `ready` credential; false when nothing was to note. */
+  ads_manager_verified(platform: AdsPlatformKey): Promise<boolean>;
+  /**
+   * Offers how a file of the tenant was read to the shelf of learned import profiles (migration
+   * 4030, track TIMPL1). `body` is a checked `LearnedBody` of `@erp/server`; `unfamiliar` its
+   * headers no dictionary knows. The same id again does nothing. `INVALID_OFFER` for anything
+   * out of its limits, `TENANT_NOT_FOUND` for an unknown or closed tenant, `TOO_MANY_OFFERS`
+   * when the tenant has 50 open ones or made 1,000 in all.
+   */
+  intake_profile_offer(
+    tenantId: string,
+    offerId: string,
+    offeredBy: string,
+    signatures: string[],
+    body: Json,
+    unfamiliar: string[],
+  ): Promise<void>;
+  /** The tenant's offers, newest first, also those of a closed tenant. */
+  intake_profile_offers_of(tenantId: string): Promise<IntakeProfileOffer[]>;
+  /**
+   * Withdraws the tenant's offer: its text goes, and the profile made from it too, unless another
+   * tenant offered the same text. An id nobody has is remembered, so that the offer is not taken
+   * when it comes later (`TOO_MANY_OFFERS` after 200 of them). An offer of another tenant:
+   * nothing, no error. `SHELF_BUSY` when the tenant's row is held for more than 5 seconds: nothing
+   * was changed, and the same call may be made again.
+   */
+  intake_profile_withdraw(tenantId: string, offerId: string): Promise<void>;
+  /**
+   * The published profiles that share a signature, the best match first; at most 20. Asked with
+   * more than 20 signatures, or with one that is not 64 lower-case hexadecimal characters, it finds
+   * nothing and says nothing: a caller with more tables than that asks more than once.
+   */
+  intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+}
+
+/** A counter `door_count_all` counts: `max` is a whole number from 0. */
+export interface DoorCounter {
+  key: string;
+  seconds: number;
+  max: number;
+}
+
+/** What `door_count` answers: the count with this call, and the end of its window. */
+export interface DoorCount {
+  count: number;
+  expiresAt: Date;
+}
+
+/** The advertising platforms the checks of migrations 4100 and 4101 know. */
+export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+/** What `platform.ads_alarms` counts for an advertising platform. */
+export type AdsAlarmCode = 'wrong_account';
+/** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
+export type AdsFundsAlarmCode =
+  | 'invoice_mismatch'
+  | 'paid_without_money'
+  | 'refund_failed'
+  | 'dispute'
+  | 'fee_missing'
+  | 'share_open';
+/** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
+export interface AdsPaceTake {
+  platform: AdsPlatformKey;
+  /** At most 120 characters. */
+  bucket: string;
+  windowSeconds: number;
+  /** What the whole app may use in one window of the bucket. */
+  max: number;
+  /** The tenant and what it may use in one window of the platform. */
+  tenant: { id: string; max: number } | null;
+  cost: number;
+}
+/** What `ads_hold_get` answers; 0 milliseconds: no stop. */
+export interface AdsHold {
+  normalMs: number;
+  safetyMs: number;
+  /** The stops of the account in a row; above 0, an accepted answer calls `ads_hold_clear`. */
+  streak: number;
+  /** The same of the platform-wide row. */
+  platformStreak: number;
+}
+/** `received`: handed over, not opened yet; `ready`: usable; `failed`: see the error. */
+export type AdsManagerState = 'received' | 'ready' | 'failed';
+/** Why a manager credential is not usable (`platform.ads_managers.last_error`). */
+export type AdsManagerError =
+  | 'inbox_mismatch'
+  | 'inbox_unreadable'
+  | 'sign_in_again'
+  | 'bad_shape'
+  | 'secrets_unavailable';
+/** What `ads_manager_get` answers: no plain credential, and not the id of a running lease. */
+export interface AdsManager {
+  platform: AdsPlatformKey;
+  externalId: string;
+  billingId: string | null;
+  /** The credential, sealed by the client side. */
+  box: JsonObject | null;
+  /** A credential staff handed over, encrypted for the client side. */
+  inbox: string | null;
+  /** The end of the access token in the box. */
+  expiresAt: Date | null;
+  leaseUntil: Date | null;
+  state: AdsManagerState;
+  lastError: AdsManagerError | null;
+  setAt: Date | null;
+  verifiedAt: Date | null;
+  checkRequestedAt: Date | null;
+}
+/** The input of `ads_manager_store`; `box`, `expiresAt` and `lastError` replace what is stored. */
+export interface AdsManagerStore {
+  platform: AdsPlatformKey;
+  /** The id the lease was taken under. */
+  leaseId: string;
+  /** At most 65,536 bytes as JSON text; null removes the stored box. */
+  box: JsonObject | null;
+  expiresAt: Date | null;
+  state: AdsManagerState;
+  lastError: AdsManagerError | null;
+  /** True only when the platform just issued a token for the credential. */
+  verified: boolean;
+}
+
+/**
+ * An open test of the platform, as `experiments_open` answers it. Callers share the row, so it is
+ * read-only and its times are ISO text (UTC). `versions`, `stages` and `goals` have the shapes of
+ * `TestVersion`, `Stage` and `Goal` in packages/experiments/src/types.ts.
+ */
+export interface ExperimentRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly subject: string;
+  readonly state: 'running' | 'waits' | 'watching';
+  readonly delivery: 'drawn' | 'outside';
+  readonly watchedBy: 'engine' | 'kind';
+  readonly versions: readonly {
+    readonly key: ExperimentVersionKey;
+    readonly ref: string;
+    readonly content: Json;
+    readonly droppedAt: string | null;
+    readonly dropCode: string | null;
+  }[];
+  readonly stages: readonly {
+    readonly no: number;
+    readonly from: string;
+    readonly shares: Readonly<Partial<Record<ExperimentVersionKey, number>>>;
+  }[];
+  readonly goals: readonly JsonObject[];
+  readonly winner: ExperimentVersionKey | null;
+  readonly intakeUntil: string;
+  readonly watchedUntil: string | null;
+  readonly limitsRev: number | null;
+  readonly waived: readonly string[];
+  readonly rev: number;
+}
+/** `a` is the version in use when the test began. */
+export type ExperimentVersionKey = 'a' | 'b' | 'c' | 'd';
+/** What a unit of a platform test got, as `experiment_unit_note` stored it. */
+export interface ExperimentUnitRow {
+  version: ExperimentVersionKey;
+  stage: number;
+  /** The version's part of 10,000 in that stage. */
+  share: number;
+  /** Its result enters the figures; false for a visitor who became a person. */
+  counted: boolean;
+  /** ISO text (UTC). */
+  seenAt: string;
+  /** This call stored the row. */
+  added: boolean;
+}
+
+/** An offer to the shelf of learned import profiles, as its own tenant sees it. */
+export interface IntakeProfileOffer {
+  id: string;
+  state: 'offered' | 'published' | 'rejected' | 'withdrawn';
+  /** The person of the tenant who offered it. */
+  offeredBy: string;
+  offeredAt: Date;
+  reviewedAt: Date | null;
+  reason: 'not_a_known_system' | 'looks_like_data' | 'duplicate' | 'wrong_mapping' | null;
+  /** The name staff gave the profile it stands behind. */
+  profileName: string | null;
+  /** Only while the state is `offered`. */
+  body: Json | null;
+}
+
+/** A published profile: nothing in it says who offered it, how many did, or when. */
+export interface IntakeProfile {
+  id: string;
+  name: string;
+  version: number;
+  signatures: string[];
+  body: Json;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -790,10 +1682,93 @@ export interface ModuleSettingPresetRow {
   value: Json;
 }
 
+/** What `knowledge_playbook_published` answers: the published version and its document. */
+export interface KnowledgePlaybookPublished {
+  version: number;
+  document: Json;
+}
+
+/** A version of an automation without its content; `limitsRev` is 0 when none was stored. */
+export interface AutomationVersionHead {
+  number: number;
+  origin: 'code' | 'improver' | 'staff';
+  sha256: string;
+  format: number;
+  state: string;
+  limitsRev: number;
+}
+/** What `automation_state` answers. */
+export interface AutomationStateRow {
+  rev: number;
+  inUse: AutomationVersionHead;
+  /** The version that comes back into use when `inUse` is returned; null: none. */
+  previous: AutomationVersionHead | null;
+  /** Some switch (all, the automation, the tenant, both) keeps the version in use. */
+  freeze: boolean;
+  /** Some switch, or the tick's own one for this tenant, asks for the text of the code. */
+  base: boolean;
+  /** The hash of every version that was returned, refused or set aside, whoever wrote it. */
+  returnedBases: string[];
+  /** The clock of the database, ISO UTC with milliseconds. */
+  now: string;
+}
+/** `n` units that have a value, their sum, sum of squares, and how many are not zero. */
+export interface AutomationFigureTotal {
+  n: number;
+  sum: number;
+  squares: number;
+  nonZero: number;
+}
+/** What `automation_totals_put` stores: counts and figures only, never a text of the tenant. */
+export interface AutomationTotals {
+  units: number;
+  counted: number;
+  runs: number;
+  /** Different units, not runs: with at least one failure, one touch, one act over a `most` limit. */
+  failures: number;
+  touches: number;
+  mosts: number;
+  /** Units per reason of a quiet ending; at most two reasons. */
+  quiet: Record<string, number>;
+  /** When the next figure of a unit of this row is finished; null: none is open. */
+  dueAt: string | null;
+  /** Units that can be graded in pairs, at most 5. */
+  pairs: number;
+  /** At most four figures, by name: over the counted units and over all. */
+  figures: Record<string, { counted: AutomationFigureTotal; all: AutomationFigureTotal }>;
+}
+
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
 export interface ScheduleRouteTarget {
   tenantId: string;
   connectionId: string;
+}
+
+export type PaymentAccountProvider = 'stripe';
+/** What the tenant's payment account may do; `closed` is disconnected. */
+export type PaymentAccountState = 'open' | 'ready' | 'limited' | 'closed';
+/** What `payment_account_find` answers: whose account it is, and its state. */
+export interface PaymentAccountOwner {
+  tenantId: string;
+  state: PaymentAccountState;
+  /** When the state was last stored; of a `closed` account: when it was closed. */
+  updatedAt: Date;
+}
+/** The payment account of a tenant (`platform.payment_accounts`), as `payment_account_put` answers it. */
+export interface PaymentAccountRow {
+  provider: PaymentAccountProvider;
+  accountId: string;
+  state: PaymentAccountState;
+  /** When the stored state was asked for, by the platform database's clock. */
+  checkedAt: Date;
+  updatedAt: Date;
+}
+/** What `payment_account_get` answers. */
+export interface PaymentAccount extends PaymentAccountRow {
+  /** How many accounts the tenant ever had, this one included. */
+  accounts: number;
+  /** The platform database's time of this look, in whole milliseconds. */
+  askedAt: Date;
 }
 
 /** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
@@ -874,6 +1849,51 @@ export interface EmailTenantInfo {
   resumedAt: Date | null;
 }
 
+/** What a row of `revenue_put` stands for; the last four take money back or return it. */
+export type RevenueSource = 'invoice' | 'refund' | 'refund_failed' | 'dispute' | 'dispute_won';
+
+/** One paid invoice line, or the part of a refund or dispute that falls on it (`revenue_put`). */
+export interface RevenueRowInput {
+  source: RevenueSource;
+  /** The id of the Stripe invoice (then the same as `invoice`), refund or dispute. */
+  sourceId: string;
+  /** The id of the invoice line. */
+  line: string;
+  /** The Stripe invoice the row belongs to. */
+  invoice: string;
+  /** The Stripe subscription of that invoice. */
+  subscription: string;
+  /** Signed, in minor units, without tax; a whole number other than 0. */
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  /** ISO times with their zone, as `periodFrom` and `periodTo`. */
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** One stored row of `platform.revenue_entries` (`revenue_of`); times are ISO in UTC. */
+export interface RevenueEntry {
+  source: RevenueSource;
+  /** Null once the company is deleted. */
+  tenantId: string | null;
+  userId: string | null;
+  /** When the company's oldest signup was made. */
+  signedUpAt: string | null;
+  amountMinor: number;
+  currency: string;
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** A workspace a person made (`revenue_workspaces_of`); the time is ISO in UTC. */
+export interface RevenueWorkspace {
+  userId: string;
+  signedUpAt: string;
+}
+
 /** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */
 export interface FxRateItem {
   /** `YYYY-MM-DD`. */
@@ -937,13 +1957,31 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'ACCOUNT_TAKEN'
   | 'SIGNUP_NOT_STARTED'
+  | 'SIGNUP_PROVISIONED'
+  | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
+  | 'INVALID_METER'
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
-  | 'DATABASE_NOT_ACTIVE';
+  | 'DATABASE_NOT_ACTIVE'
+  | 'USER_REQUIRED'
+  | 'INVALID_DRAW'
+  | 'INVALID_UNIT'
+  | 'TEST_TAKEN'
+  | 'INVALID_HOUR'
+  | 'INVALID_COUNT'
+  | 'INVALID_RANGE'
+  | 'ADS_PACE_INPUT'
+  | 'ADS_MANAGER_INPUT'
+  | 'TOO_MANY_OFFERS'
+  | 'INVALID_OFFER'
+  /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
+  | 'SHELF_BUSY'
+  | 'INVALID_TOTALS';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -1084,6 +2122,8 @@ export interface ValidationIssue {
   /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
    * part-07 2.24): the client shows the configuration's message of that rule. */
   ruleId?: string;
+  /** `inbox_leads_strangers`, `inbox_leads_changed`: who is on the two leads now, as a hash. */
+  peopleKey?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';
@@ -1120,10 +2160,31 @@ export class TenantNotFoundError extends Error {
     this.name = 'TenantNotFoundError';
   }
 }
+/** What `billing_event_begin` answers. */
+export type BillingEventClaim = 'run' | 'busy' | 'done';
+
 export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);
     this.name = 'PlatformApiError';
+  }
+}
+/**
+ * The platform database did not answer within the limit the caller gave: the query was cancelled
+ * and its connection goes back to the pool. Whether the query took effect is unknown.
+ */
+export class PlatformTimeout extends Error {
+  readonly code = 'PLATFORM_TIMEOUT';
+  /**
+   * `released`: fulfilled (never rejected) once the cancelled call holds no connection any more,
+   * for a caller that bounds how many connections it takes.
+   */
+  constructor(
+    readonly limitMs: number,
+    readonly released: Promise<void> = Promise.resolve(),
+  ) {
+    super(`the database did not answer within ${limitMs} ms`);
+    this.name = 'PlatformTimeout';
   }
 }
 export type UnsafeDbRoleReason =
@@ -1161,6 +2222,25 @@ export class UnknownDatabaseError extends Error {
   constructor(readonly databaseId: string) {
     super(`no tenant database "${databaseId}" is configured`);
     this.name = 'UnknownDatabaseError';
+  }
+}
+
+/**
+ * The client role asked for a tenant database that another region's deployment serves
+ * (docs/design/part-31.md 2.18): refused before a URL is looked up or a connection is opened. The
+ * message names the id and its region only.
+ */
+export class WrongRegionError extends Error {
+  readonly code = 'WRONG_REGION';
+  constructor(
+    readonly databaseId: string,
+    /** The region of the database (`platform.databases.region`). */
+    readonly databaseRegion: string,
+  ) {
+    super(
+      `database "${databaseId}" of region "${databaseRegion}" is not served by this deployment`,
+    );
+    this.name = 'WrongRegionError';
   }
 }
 

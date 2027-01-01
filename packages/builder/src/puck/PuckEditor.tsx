@@ -8,16 +8,26 @@ import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { createUsePuck, Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
-import { lookupsOf } from '../page-editor/lookups.ts';
+import { TypeScopeProvider } from '../forms/context.tsx';
+import { lazySection } from '../lazy-section.tsx';
+import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
+import { previewsDocument, templateTypeOf } from '../print/registry.ts';
 import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
 import { fromPuck, toPuck } from './convert.ts';
-import { DesignRuntime, VisualEnvProvider } from './env.tsx';
+import { DesignRuntime, designRecordTypes, VisualEnvProvider } from './env.tsx';
 import { canonical, saveVisual, textWrapper } from './save.ts';
 
 const usePuckSelector = createUsePuck();
+
+// When its code cannot be loaded it says so in its place: the canvas beside it stays.
+const DocumentPreviewPanel = lazySection(() =>
+  import('../print/DocumentPreviewPanel.tsx').then(({ default: Panel }) => () => (
+    <Panel wideEditor />
+  )),
+);
 
 function SaveNow({ onSave }: { onSave(data: unknown): Promise<void> }) {
   const { t } = useTranslation('builder');
@@ -41,7 +51,7 @@ export function PuckEditor() {
 
 function Canvas({ pageId }: { pageId: string }) {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features } = useBuilder();
+  const { store, registry, features, viewsNote } = useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const body = page?.body;
@@ -53,7 +63,40 @@ function Canvas({ pageId }: { pageId: string }) {
   bodyRef.current = body;
 
   const signature = body ? slotSignature(body, registry) : '';
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // `store.objects` is made from `store.state`, so both change together.
+  const lookups = useSame(
+    useMemo(
+      () => ({
+        ...lookupsOf(store.objects, { modes: draftModes(store.state), features }),
+        viewsNote,
+      }),
+      [store.objects, store.state, features, viewsNote],
+    ),
+  );
+  // The canvas finds the draft's views, so a block with one says nothing of a missing view.
+  const views = useMemo(
+    () =>
+      lookups.views?.map(({ body: { roles: _, ...body }, id, key, name, typeId }) => ({
+        ...body,
+        id,
+        key,
+        name,
+        typeId,
+      })),
+    [lookups],
+  );
+  // Made again only when a record type or a field changes, not with every edit of the page.
+  const typesSignature = useMemo(
+    () =>
+      JSON.stringify(store.objects.filter((o) => o.kind === 'record_type' || o.kind === 'field')),
+    [store.objects],
+  );
+  const objectsRef = useRef(store.objects);
+  objectsRef.current = store.objects;
+  const recordTypes = useMemo(
+    () => (typesSignature === '' ? [] : designRecordTypes(objectsRef.current)),
+    [typesSignature],
+  );
   const config = useMemo(() => {
     const current = bodyRef.current;
     if (!current) return null;
@@ -117,31 +160,43 @@ function Canvas({ pageId }: { pageId: string }) {
 
   if (!body || !config || !data) return null;
   return (
-    <div data-slot="visual-editor" className="flex min-w-0 flex-col gap-2">
-      {notice ? (
-        <p role="alert" className="text-sm text-destructive">
-          {notice}
-        </p>
+    <div className="flex min-w-0 flex-col gap-4 min-[120rem]:flex-row min-[120rem]:items-start">
+      <div data-slot="visual-editor" className="flex min-w-0 flex-1 flex-col gap-2">
+        {notice ? (
+          <p role="alert" className="text-sm text-destructive">
+            {notice}
+          </p>
+        ) : null}
+        <VisualEnvProvider value={{ lookups, registry, page: body, features }}>
+          <DesignRuntime
+            features={features}
+            pageId={pageId}
+            recordTypes={recordTypes}
+            {...(views ? { views } : {})}
+          >
+            <TypeScopeProvider value={templateTypeOf(body.root)}>
+              <Puck
+                key={`${generation}:${signature}`}
+                config={config}
+                data={data}
+                onChange={onChange}
+                overrides={overrides}
+                iframe={{ enabled: false }}
+                headerTitle={text(body.title, i18n.language)}
+                height="75vh"
+              />
+            </TypeScopeProvider>
+          </DesignRuntime>
+        </VisualEnvProvider>
+      </div>
+      {previewsDocument(body.root.type, features) ? (
+        <Suspense fallback={null}>
+          <DocumentPreviewPanel />
+        </Suspense>
       ) : null}
-      <VisualEnvProvider value={{ lookups, registry }}>
-        <DesignRuntime features={features} pageId={pageId}>
-          <Puck
-            key={`${generation}:${signature}`}
-            config={config}
-            data={data}
-            onChange={onChange}
-            overrides={overrides}
-            iframe={{ enabled: false }}
-            headerTitle={text(body.title, i18n.language)}
-            height="75vh"
-          />
-        </DesignRuntime>
-      </VisualEnvProvider>
     </div>
   );
 }
-
-export default PuckEditor;
 
 // Kept for tests that convert without the editor.
 export { fromPuck, toPuck };

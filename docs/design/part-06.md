@@ -7,7 +7,7 @@ Part 6 of `docs/plan/BUILD_ORDER.md`. Four tracks, each with its own spec:
 | T06A | S3: colleagues' changes appear within 15 seconds | T01A, T02A | `autobuild/archive/T06A/SPEC.md` | `0600` to `0619` |
 | T06C | S4: one tenant cannot slow the others | T01A, T02A | `autobuild/archive/T06C/SPEC.md` | `0620` to `0639` |
 | T06B | F16: plans, trials, non-payment stages, plan and seat changes | T01A, T01C, T02A | `autobuild/archive/T06B/SPEC.md` | `0640` to `0669` |
-| T06D | F16, usage part: AI use beyond the allowance is billed | T06B, T06C | `autobuild/specs/T06D/SPEC.md` | `0670` to `0679` |
+| T06D | F16, usage part: AI use beyond the allowance is billed | T06B, T06C | `autobuild/archive/T06D/SPEC.md` | `0670` to `0679` |
 
 Requirement ids are `Q6.1` to `Q6.53`. The code was read on branch `claude/final-build` (the MVP;
 parts 0 to 2 not merged yet). Where this design builds on parts 1 and 2 it uses the names of

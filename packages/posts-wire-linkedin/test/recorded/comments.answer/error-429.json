@@ -1,0 +1,21 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page names the status of this answer, nor shows the answer to a nested comment.",
+  "answer": {
+    "status": 429,
+    "headers": {
+      "retry-after": "60"
+    },
+    "body": {
+      "status": 429,
+      "message": "Comment create throttled"
+    }
+  },
+  "error": {
+    "class": "later",
+    "code": "rate",
+    "retryAfterMs": 60000
+  }
+}

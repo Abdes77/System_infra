@@ -25,7 +25,7 @@ import { contract, contractToJson } from '@erp/api-contract';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
@@ -63,6 +63,13 @@ import {
   setFeatures,
 } from '../reports/support.ts';
 import { DEAL, LIMITED_ROLE, type Member, NAME, ROLE_IDS, STAGE } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A seam of the object store: `missing` makes the server see none. */
 const files = vi.hoisted(() => ({ missing: false }));
@@ -617,7 +624,19 @@ describe('reports.export: the hardening pass (T10BS09)', () => {
       const sheets = await sheetsOf(id);
       expect(amountOf(sheets)).toBeUndefined();
       expect(JSON.stringify(sheets.map(bodyTexts))).not.toContain('98765.43');
-      expect(done?.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+      // The file has no column of the hidden field, and its stored row no notice of it.
+      expect(
+        JSON.stringify(sheets.map((sh) => [...sh.rows.values()].map((r) => [...r.values()]))),
+      ).not.toContain('Amount');
+      expect(done?.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
+      // The person is told nothing of the field hidden from them (DU10.2).
+      const told = await call<{ state: string; notices: { key: string }[] }>(
+        sales,
+        'print.outputGet',
+        { outputId: id },
+      );
+      expect(told.data.state).toBe('done');
+      expect(told.data.notices.map((n) => n.key)).not.toContain('reports:notice.hidden');
       // The copy rule judges the file by the build's roles: the person may download it now,
       // and not the file made with the role they no longer hold.
       expect((await call(sales, 'print.outputDownload', { outputId: id })).status).toBe(200);

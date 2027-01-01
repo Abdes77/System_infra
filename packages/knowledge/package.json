@@ -6,12 +6,14 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./categories": "./src/categories.ts"
+    "./categories": "./src/categories.ts",
+    "./playbooks": "./src/playbooks/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/money": "workspace:*",
     "htmlparser2": "catalog:",
     "robots-parser": "catalog:",
     "zod": "catalog:"

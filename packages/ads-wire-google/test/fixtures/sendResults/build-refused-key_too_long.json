@@ -1,0 +1,74 @@
+{
+  "page": "https://datamanager.googleapis.com/$discovery/rest?version=v1",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Our own limit: no page of Data Manager gives a length. Only the second result is sent.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0002"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://datamanager.googleapis.com/v1/events:ingest",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "destinations": [
+        {
+          "operatingAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "1234567890"
+          },
+          "loginAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "9876543210"
+          },
+          "productDestinationId": "888"
+        }
+      ],
+      "encoding": "HEX",
+      "events": [
+        {
+          "transactionId": "result-0002",
+          "eventTimestamp": "2026-12-20T09:30:00.000Z",
+          "eventSource": "WEB",
+          "adIdentifiers": {
+            "gclid": "ExampleGclid-result-0002"
+          }
+        }
+      ]
+    }
+  }
+}

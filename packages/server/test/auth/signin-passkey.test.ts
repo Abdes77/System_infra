@@ -7,9 +7,11 @@
 // founder just made. The ceremonies are answered by the software authenticator of
 // ./webauthn-fake.ts; nothing of the library is mocked. The instance uses the release's own built
 // list (`BUILT_METHODS`), with `passkey,totp` switched on.
+
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { founderProof } from '../../src/auth/handoff.ts';
 import { BUILT_METHODS } from '../../src/auth/signin-methods.ts';
 import { DEFAULT_POLICY, LEGACY_POLICY } from '../../src/auth/signin-policy.ts';
@@ -29,6 +31,13 @@ import {
   sessionsOf,
 } from './passkey-support.ts';
 import { get, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const REDEEM = /^https:\/\/([^/]+)\/api\/handoff\/redeem\?token=([0-9a-f]{64})(&next=.*)?$/;
 

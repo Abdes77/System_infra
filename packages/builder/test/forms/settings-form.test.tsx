@@ -11,7 +11,8 @@ import {
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { SettingsForm } from '../../src';
+import { emptySettings, SettingsForm } from '../../src';
+import { widgetOf } from '../../src/forms/schema.ts';
 import {
   button,
   byLabel,
@@ -20,10 +21,12 @@ import {
   lookups,
   type Mounted,
   mount,
+  OTHER_TYPE,
   PAGE,
   PAGE_2,
   PRICE,
   QTY,
+  SOURCE,
   STATUS,
   setValue,
   TITLE,
@@ -69,12 +72,81 @@ const SAMPLES: Record<string, Settings> = {
   },
   button: { label: { en: 'Go' }, style: 'primary' },
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
+  'print.button': { typeId: TYPE, recordId: { var: 'page.item' } },
+  'print.document': { typeId: TYPE },
+  'email.document': { typeId: TYPE, subject: { en: 'Your invoice' } },
+  'datasource.table': {
+    dataSourceId: SOURCE,
+    params: { city: { value: 'Gent' } },
+    columns: ['name'],
+    pageSize: 25,
+  },
   // The test lookups have no date field; the schema checks only that the start is a field id.
   calendar: {
     sources: [{ typeId: TYPE, startFieldId: QTY, titleFieldId: TITLE, colorFieldId: STATUS }],
     view: 'month',
     weekStart: 'locale',
     allowMove: true,
+  },
+  timeline: {
+    typeId: TYPE,
+    recordId: { var: 'page.item' },
+    title: { en: 'Activity' },
+    comments: true,
+    changes: true,
+    events: true,
+    compose: true,
+    pageSize: 25,
+  },
+  inboxLeads: { label: { en: 'Inbox' } },
+  inboxConversation: { leadId: { var: 'page.lead' } },
+  meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
+  module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
+  'report.chart': {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measure: { fn: 'sum', field: PRICE },
+    kind: 'bar',
+  },
+  'report.list': {
+    typeId: TYPE,
+    columns: [TITLE, PRICE],
+    sort: [{ field: TITLE, dir: 'asc' }],
+    limit: 100,
+  },
+  'report.compare': {
+    typeId: TYPE,
+    dateFieldId: QTY,
+    fromVar: 'from',
+    toVar: 'to',
+    measure: { fn: 'count' },
+    compareWith: 'previousPeriod',
+  },
+  'report.pivot': {
+    typeId: TYPE,
+    rows: { field: STATUS },
+    columns: { field: QTY },
+    measure: { fn: 'sum', field: PRICE },
+    maxColumns: 20,
+  },
+  'report.export': { formats: ['pdf', 'xlsx'], paper: 'A4' },
+  'report.params': {
+    items: [
+      { kind: 'period', fromVar: 'from', toVar: 'to', initial: 'thisMonth' },
+      { kind: 'choice', var: 'status', typeId: TYPE, fieldId: STATUS },
+    ],
+  },
+  'report.table': {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measures: [
+      { key: 'n', fn: 'count' },
+      { key: 'price', fn: 'sum', field: PRICE },
+    ],
+    calculated: [{ key: 'each', label: { en: 'Each' }, formula: 'price / n', format: 'money' }],
+    totalRow: true,
+    sort: { by: 'price', dir: 'desc' },
+    limit: 100,
   },
 };
 
@@ -121,9 +193,73 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Text in en'), 'Ask me');
     return (s) => s.title;
   },
+  'print.button': async (h) => {
+    await setValue(byLabel(h, 'Print template'), PAGE_2);
+    return (s) => s.templatePageId;
+  },
+  'print.document': async (h) => {
+    await setValue(byLabel(h, 'Paper size'), 'A5');
+    return (s) => s.paper;
+  },
+  'email.document': async (h) => {
+    await setValue(byLabel(h, 'Record type'), OTHER_TYPE);
+    return (s) => s.typeId;
+  },
+  'datasource.table': async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.pageSize;
+  },
   calendar: async (h) => {
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
+  },
+  timeline: async (h) => {
+    await setValue(byLabel(h, 'Entries shown'), '5');
+    return (s) => s.pageSize;
+  },
+  inboxLeads: async (h) => {
+    await setValue(byLabel(h, 'Text in en'), 'Leads');
+    return (s) => s.label;
+  },
+  inboxConversation: async (h) => {
+    await setValue(byLabel(h, 'Page variable'), 'page.other');
+    return (s) => s.leadId;
+  },
+  meetings: async (h) => {
+    await setValue(byLabel(h, 'Page variable'), 'page.other');
+    return (s) => s.bookingId;
+  },
+  module_panels: async (h) => {
+    await setValue(byLabel(h, 'Place'), 'sale');
+    return (s) => s.on;
+  },
+  'report.chart': async (h) => {
+    await setValue(byLabel(h, 'Chart type'), 'line');
+    return (s) => s.kind;
+  },
+  'report.list': async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.limit;
+  },
+  'report.compare': async (h) => {
+    await setValue(byLabel(h, 'Compare with'), 'previousYear');
+    return (s) => s.compareWith;
+  },
+  'report.pivot': async (h) => {
+    await setValue(byLabel(h, 'Most columns'), '5');
+    return (s) => s.maxColumns;
+  },
+  'report.export': async (h) => {
+    await setValue(byLabel(h, 'Paper'), 'Letter');
+    return (s) => s.paper;
+  },
+  'report.params': async (h) => {
+    await setValue(byLabel(h, 'Initial period'), 'lastYear');
+    return (s) => (s.items as Settings[])[0]?.initial;
+  },
+  'report.table': async (h) => {
+    await setValue(byLabel(h, 'Most rows'), '20');
+    return (s) => s.limit;
   },
 };
 const EXPECTED: Record<string, unknown> = {
@@ -137,7 +273,23 @@ const EXPECTED: Record<string, unknown> = {
   tabs: 'active',
   button: 'outline',
   chat: { en: 'Ask me' },
+  'datasource.table': 50,
   calendar: 'week',
+  'print.button': PAGE_2,
+  'print.document': 'A5',
+  'email.document': OTHER_TYPE,
+  timeline: 5,
+  inboxLeads: { en: 'Leads' },
+  inboxConversation: { var: 'page.other' },
+  meetings: { var: 'page.other' },
+  module_panels: 'sale',
+  'report.chart': 'line',
+  'report.list': 50,
+  'report.compare': 'previousYear',
+  'report.pivot': 5,
+  'report.export': 'Letter',
+  'report.params': 'lastYear',
+  'report.table': 20,
 };
 
 interface Seen {
@@ -211,6 +363,47 @@ describe('the settings form of every standard block', () => {
       expect(def.settings.safeParse((last as Seen).value).success).toBe(true);
     });
   }
+
+  for (const def of registry.list()) {
+    it(`${def.type}: sends nothing by itself, and an edit keeps what the form does not show`, async () => {
+      const stored: Settings = { ...SAMPLES[def.type], later: { a: [] } };
+      const seen = await show(def, stored);
+      expect(seen).toEqual([]);
+      await (EDITS[def.type] as (h: HTMLElement) => Promise<unknown>)(view.host);
+      const value = seen.at(-1)?.value as Settings;
+      const changed = Object.keys({ ...stored, ...value }).filter(
+        (key) => JSON.stringify(stored[key]) !== JSON.stringify(value[key]),
+      );
+      expect(changed).toHaveLength(1);
+    });
+  }
+
+  it('list: an edit writes no default over a setting that is not there', async () => {
+    const stored: Settings = {
+      typeId: TYPE,
+      viewId: PAGE,
+      // A field the lookups do not know: the condition is shown as JSON.
+      filter: { v: 1, root: { op: 'empty', arg: { field: PAGE_2 } } },
+    };
+    const seen = await show(registry.get('list') as AnyBlockDefinition, stored);
+    expect(seen).toEqual([]);
+    await setValue(byLabel(view.host, 'Rows per page'), '50');
+    expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
+  });
+
+  it('QU05.47: the saved view of a block is picked, never typed', () => {
+    const withView = registry.list().flatMap((def) => {
+      const json = settingsJsonSchema(def) as { properties: Record<string, Settings> };
+      const view = json.properties.viewId;
+      return view ? [[def.type, widgetOf(view)]] : [];
+    });
+    expect(withView).toEqual([
+      ['board', 'view'],
+      ['chart', 'view'],
+      ['figure', 'view'],
+      ['list', 'view'],
+    ]);
+  });
 
   it('covers every block of registerStandardBlocks', () => {
     expect(registry.list().map((d) => d.type)).toEqual(Object.keys(SAMPLES).sort());
@@ -366,8 +559,13 @@ describe('widgets', () => {
     expect(columns()).toEqual([QTY, TITLE]);
     await click(button(view.host, 'Remove item 2'));
     expect(columns()).toEqual([QTY]);
-    // At the least of one the last column stays.
-    expect((button(view.host, 'Remove item 1') as HTMLButtonElement).disabled).toBe(true);
+    expect((seen.at(-1) as Seen).valid).toBe(true);
+    // The last column may go (a list can take its columns from a saved view), but without a view
+    // the form says what is missing and the settings are not valid.
+    await click(button(view.host, 'Remove item 1'));
+    expect(columns()).toEqual([]);
+    expect((seen.at(-1) as Seen).valid).toBe(false);
+    expect(view.host.textContent).toContain('a list needs a column or a saved view');
   });
 
   it('an operand shows each branch of the union with its own label, and edits one at a time', async () => {
@@ -380,6 +578,96 @@ describe('widgets', () => {
     expect(seen.at(-1)?.value.recordId).toEqual({ value: '' });
     await setValue(view.host.querySelector('input[aria-label="Record id"]'), 'abc');
     expect(seen.at(-1)?.value.recordId).toEqual({ value: 'abc' });
+  });
+
+  const recordIdInput = () => view.host.querySelector('input[aria-label="Record id"]');
+
+  it('an optional operand emptied again is no setting, and the other kind can still be chosen', async () => {
+    const seen = await show(registry.get('form') as AnyBlockDefinition, {
+      typeId: TYPE,
+      mode: 'create',
+      sections,
+    });
+    const last = () => seen.at(-1) as Seen;
+    await setValue(recordIdInput(), TITLE);
+    expect(last().value.recordId).toEqual({ value: TITLE });
+    await setValue(recordIdInput(), '');
+    expect(last().value).not.toHaveProperty('recordId');
+    expect(last().valid).toBe(true);
+    const kind = byLabel(view.host, 'Kind') as HTMLSelectElement;
+    await setValue(kind, 'var');
+    // An emptied variable is not dropped: the form keeps showing the kind the person chose.
+    expect(last()).toMatchObject({ value: { recordId: { var: '' } }, valid: false });
+    expect(kind.value).toBe('var');
+    await setValue(byLabel(view.host, 'Page variable'), 'page.item');
+    await setValue(byLabel(view.host, 'Page variable'), '');
+    expect(last()).toMatchObject({ value: { recordId: { var: '' } }, valid: false });
+    await setValue(kind, 'value');
+    expect(last().value).not.toHaveProperty('recordId');
+    expect(last().valid).toBe(true);
+  });
+
+  it('a form in edit mode reports its emptied record id, and accepts the next one', async () => {
+    const seen = await show(registry.get('form') as AnyBlockDefinition, {
+      ...(SAMPLES.form as Settings),
+      recordId: { value: TITLE },
+    });
+    await setValue(recordIdInput(), '');
+    expect(seen.at(-1)?.valid).toBe(false);
+    expect(view.host.textContent).toContain('a form in edit mode names the record id');
+    await setValue(recordIdInput(), QTY);
+    expect(seen.at(-1)).toMatchObject({ value: { recordId: { value: QTY } }, valid: true });
+  });
+
+  it('a required operand emptied keeps its empty value, also inside a list', async () => {
+    const seen = await show(registry.get('detail') as AnyBlockDefinition, {
+      ...(SAMPLES.detail as Settings),
+      recordId: { value: TITLE },
+    });
+    await setValue(recordIdInput(), '');
+    expect(seen.at(-1)?.value.recordId).toEqual({ value: '' });
+    view.unmount();
+
+    const seen2 = await show(registry.get('form') as AnyBlockDefinition, {
+      typeId: TYPE,
+      mode: 'create',
+      sections,
+      defaults: [{ field: TITLE, from: { value: 'x' } }],
+    });
+    await setValue(view.host.querySelector('input[aria-label="Value"]'), '');
+    expect(seen2.at(-1)).toMatchObject({
+      value: { defaults: [{ field: TITLE, from: { value: '' } }] },
+      valid: true,
+    });
+  });
+
+  it('zero and no are values of an optional operand, not an emptied one', async () => {
+    const operand = z.union([
+      z.strictObject({ value: z.union([z.string(), z.number(), z.boolean()]) }),
+      z.strictObject({ var: z.string().min(1) }),
+    ]);
+    const def = demo(z.strictObject({ from: operand.optional().meta({ 'x-widget': 'operand' }) }));
+    const seen = await show(def, {});
+    const literal = byLabel(view.host, 'Type') as HTMLSelectElement;
+    await setValue(literal, 'number');
+    expect(seen.at(-1)).toEqual({ value: { from: { value: 0 } }, valid: true });
+    await setValue(literal, 'boolean');
+    expect(seen.at(-1)).toEqual({ value: { from: { value: false } }, valid: true });
+    await setValue(literal, 'text');
+    expect(seen.at(-1)).toEqual({ value: {}, valid: true });
+  });
+
+  it('an empty value saved before is accepted, and typing and emptying it removes it', async () => {
+    const seen = await show(registry.get('form') as AnyBlockDefinition, {
+      typeId: TYPE,
+      mode: 'create',
+      sections,
+      recordId: { value: '' },
+    });
+    await setValue(recordIdInput(), 'x');
+    await setValue(recordIdInput(), '');
+    expect(seen.at(-1)?.value).not.toHaveProperty('recordId');
+    expect(seen.at(-1)?.valid).toBe(true);
   });
 
   it('an expression hint opens the expression editor on the fields of the chosen type', async () => {
@@ -466,5 +754,44 @@ describe('widgets', () => {
     await setValue(byLabel(view.host, 'Name'), 'first');
     expect(seen.at(-1)?.value.items).toEqual([{ name: 'first' }]);
     await act(async () => {});
+  });
+});
+
+describe('a Markdown text in one language (`x-widget: markdown` on a string)', () => {
+  const settings = z.object({
+    markdown: z.string().max(5000).meta({ title: 'Text', 'x-widget': 'markdown' }),
+    tone: z.enum(['info', 'warning']).meta({ title: 'Tone' }),
+  });
+  const def = defineBlock<z.infer<typeof settings>>({
+    type: 'test.markdown',
+    version: 1,
+    feature: 'core',
+    settings,
+    migrate: (value) => settings.parse(value),
+    component: async () => ({ default: () => null }),
+  });
+
+  it('is a field of several lines; a new block starts complete and nothing changes untouched', async () => {
+    const start = emptySettings(settingsJsonSchema(def));
+    expect(start).toEqual({ markdown: '', tone: 'info' });
+    expect(def.settings.parse(start)).toEqual(start);
+    const changes: unknown[] = [];
+    const stored = { markdown: 'one\n\n- two', tone: 'warning' };
+    const ui = mount();
+    await ui.render(
+      <SettingsForm def={def} value={stored} lookups={lookups} onChange={(v) => changes.push(v)} />,
+    );
+    const field = ui.host.querySelector('textarea') as HTMLTextAreaElement;
+    expect(field.value).toBe(stored.markdown);
+    expect(field.maxLength).toBe(5000);
+    const tone = ui.host.querySelector('select') as HTMLSelectElement;
+    expect([...tone.options].map((o) => o.value)).toEqual(['info', 'warning']);
+    expect([...tone.options].map((o) => o.text)).toEqual(['Information', 'Warning']);
+    expect(changes).toEqual([]);
+    await setValue(field, 'one\nthree');
+    expect(changes.at(-1)).toEqual({ markdown: 'one\nthree', tone: 'warning' });
+    await setValue(field, '');
+    expect(changes.at(-1)).toEqual({ markdown: '', tone: 'warning' });
+    ui.unmount();
   });
 });

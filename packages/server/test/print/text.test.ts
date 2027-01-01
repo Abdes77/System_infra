@@ -7,12 +7,20 @@ import en from '../../src/print/locales/en.json' with { type: 'json' };
 
 describe('printText', () => {
   it('has every paper text the print blocks and the formatter use', () => {
-    for (const key of ['pageNumber', 'empty', 'yes', 'no', 'logo', 'filesOne', 'filesOther']) {
+    const keys = [
+      'pageNumber',
+      'empty',
+      'yes',
+      'no',
+      'logo',
+      'filesOne',
+      'filesOther',
+      'unknownEntity',
+    ];
+    for (const key of keys) {
       expect(typeof printText(`print:${key}`), key).toBe('string');
     }
-    expect(Object.keys(en.print).sort()).toEqual(
-      ['empty', 'filesOne', 'filesOther', 'logo', 'no', 'pageNumber', 'yes'].sort(),
-    );
+    expect(Object.keys(en.print).sort()).toEqual([...keys].sort());
   });
 
   it('keeps the placeholders the renderer and the formatter fill', () => {
@@ -25,6 +33,16 @@ describe('printText', () => {
     expect(printText('print:pageNumber', 'en', { page: 2, pages: 5 })).toBe('Page 2 of 5');
     expect(printText('print:pageNumber', 'en', { page: 2 })).toBe('Page 2 of {pages}');
     expect(printText('print:filesOther', 'en', { count: 3 })).toBe('3 files');
+  });
+
+  it('takes the form for one, which the screen has too', () => {
+    for (const lang of ['en', 'fr', 'ar-XB', 'not a tag']) {
+      expect(printText('reports:firstRows', lang, { count: 1 })).toBe('First row');
+      expect(printText('reports:firstRows', lang, { count: 2 })).toBe('First 2 rows');
+    }
+    // A text without forms, and a count that is no number.
+    expect(printText('print:filesOther', 'en', { count: 1 })).toBe('1 files');
+    expect(printText('reports:firstRows', 'en', { count: '1' })).toBe('First 1 rows');
   });
 
   it('answers in English for a language without a catalog', () => {

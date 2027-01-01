@@ -17,6 +17,8 @@ export interface StaffSession {
   roleKey: string;
   /** The authenticator-app code was given in this session (R21). */
   secondFactor: true;
+  /** When the session was signed in; without it no step that needs a fresh sign-in is done. */
+  signedInAt?: Date;
 }
 
 /** Reads the staff session of a request; none (`null`) when nobody is signed in. */

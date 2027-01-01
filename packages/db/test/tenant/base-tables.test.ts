@@ -67,6 +67,7 @@ describe('the database role erp_admin in a tenant database', () => {
     'network_policy',
     'ai_conversations',
     'ai_messages',
+    'ai_proposals',
     'design_settings',
     'offline_settings',
     'offline_working_sets',
@@ -97,6 +98,7 @@ describe('the database role erp_admin in a tenant database', () => {
       ).toEqual([
         'SELECT on tenant.ai_conversations',
         'SELECT on tenant.ai_messages',
+        'SELECT on tenant.ai_proposals',
         'SELECT on tenant.design_settings',
         'SELECT on tenant.device_settings',
         'SELECT on tenant.network_policy',

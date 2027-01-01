@@ -6,7 +6,7 @@
 // dropped in `afterAll`. Every wait is observed in `pg_locks`, never slept; every lock wait has a
 // short `lock_timeout`.
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LOCAL_SUPERUSER, newTenantId } from '../../src/testing.ts';
 import {
   createScratch,
@@ -14,6 +14,11 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from '../registry/scratch.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_hosting_';
 /** The own id this file gives its database. */

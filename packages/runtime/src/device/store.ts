@@ -5,6 +5,11 @@
 // The store keeps in memory which handle holds which query key, learnt from what it sealed or
 // unsealed, and runs its operations one after another in the order they were called, because each
 // writes by that memory. Nothing here logs and nothing is written outside IndexedDB.
+//
+// One session per store. The device key belongs to the session its `storeId` names, and the same
+// user may sign in again in another tab while an older page is still open: the profile's name stays,
+// its store id and key change. A store therefore writes, and deletes what its key does not open,
+// only while the profile still is of its own session; an older page leaves the newer copy alone.
 import { hashKey } from '@tanstack/react-query';
 import { DEVICE_ENTRY_AAD, seal, toBase64url, unseal } from './crypto.ts';
 import {
@@ -21,7 +26,11 @@ import {
   type DeviceProfileRow,
   type EntryKind,
   type IndexItem,
+  OFFLINE_STORE,
+  QUEUE_STORE,
+  ROWS_STORE,
   type Sealed,
+  WORKSETS_STORE,
 } from './format.ts';
 import { openDb, req, transact, walk, walkKeys } from './idb.ts';
 
@@ -70,6 +79,8 @@ export interface DeviceStore {
   setBranding(branding: Branding | null): Promise<void>;
   /** Unseals the entries (all, the last screen's, or the others); one that does not open is deleted. */
   load(part?: 'lastScreen' | 'rest'): Promise<LoadedEntry[]>;
+  /** Unseals the entry stored under `queryKey`, or null; its versions are the caller's to check. */
+  read(queryKey: readonly unknown[]): Promise<LoadedEntry | null>;
   /** Stores `value` under `queryKey`; false (and the older entry removed) when it is too large. */
   put(
     queryKey: readonly unknown[],
@@ -101,6 +112,21 @@ function upgrade(db: IDBDatabase, oldVersion: number): void {
     const entries = db.createObjectStore(ENTRIES, { keyPath: ['profile', 'key'] });
     entries.createIndex(BY_USE, ['profile', 'usedAt']);
   }
+  // Part 21 (docs/design/part-21.md 3.2): four stores beside T13A's, whose rows stay as they are.
+  if (oldVersion < 2) {
+    db.createObjectStore(OFFLINE_STORE, { keyPath: 'profile' });
+    db.createObjectStore(QUEUE_STORE, { keyPath: ['profile', 'seq'] });
+    db.createObjectStore(WORKSETS_STORE, { keyPath: ['profile', 'typeId'] });
+    db.createObjectStore(ROWS_STORE, { keyPath: ['profile', 'typeId', 'chunk'] });
+  }
+}
+
+/**
+ * The page's one connection to `erp-device`, opened on first use. The offline modules
+ * (`src/offline-app`) use it too: a page never opens a second one.
+ */
+export function deviceDatabase(): Promise<IDBDatabase> {
+  return database();
 }
 
 /** The page's one connection to `erp-device`, opened on first use. */
@@ -129,7 +155,7 @@ function database(): Promise<IDBDatabase> {
 }
 
 /** Every row of `profile` in `entries` or in the index `byUse`: `[profile]` up to `[profile, []]`. */
-function rangeOf(profile: string): IDBKeyRange {
+export function rangeOf(profile: string): IDBKeyRange {
   return IDBKeyRange.bound([profile], [profile, []]);
 }
 
@@ -215,6 +241,21 @@ export async function listDeviceProfiles(): Promise<DeviceProfileRow[]> {
 }
 
 /**
+ * True when the device holds an offline grant of `profile` (without one: of anybody), whether or not
+ * it still opens: what tells the app to load the code of offline use (`src/offline-app`), which
+ * reads the grant itself.
+ */
+export async function hasOfflineGrant(profile?: string): Promise<boolean> {
+  const db = await database();
+  return transact(
+    db,
+    [OFFLINE_STORE],
+    'readonly',
+    async (tx) => (await req(tx.objectStore(OFFLINE_STORE).count(profile))) > 0,
+  );
+}
+
+/**
  * Deletes the whole database: the wipe of last resort when IndexedDB refuses or fails the
  * transaction of a wipe, so that every trigger of design 2.9 still empties the copy. The page's
  * connection is closed first; another tab's closes on `versionchange`.
@@ -226,36 +267,84 @@ async function deleteDatabase(): Promise<void> {
   await req(indexedDB.deleteDatabase(DEVICE_DB));
 }
 
-/** Deletes every profile and every entry of the database (sign-out, design 2.9). */
-export async function wipeAllDeviceCopies(): Promise<void> {
+/**
+ * One wipe over `stores`, in one transaction. When IndexedDB refuses or fails it, the whole
+ * database goes instead, the queue of unsent changes included: privacy before keeping work.
+ */
+export async function wipeStores(
+  stores: string[],
+  work: (tx: IDBTransaction) => Promise<unknown>,
+): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   await database()
-    .then((db) =>
-      transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
-        await req(tx.objectStore(PROFILES).clear());
-        await req(tx.objectStore(ENTRIES).clear());
-      }),
-    )
+    .then((db) => transact(db, stores, 'readwrite', work))
     .catch(deleteDatabase);
+}
+
+/** Deletes every row of `stores`. */
+export async function clearStores(tx: IDBTransaction, stores: string[]): Promise<void> {
+  for (const store of stores) await req(tx.objectStore(store).clear());
+}
+
+/** T13A's two stores: the profiles and their entries. */
+export const COPY_STORES = [PROFILES, ENTRIES];
+
+/**
+ * Deletes every profile and every entry of the database (tenant mode `memory`). What ends a
+ * session empties more: `wipeOnSignOut` and `wipeOnUnauthenticated` (offline-app/wipe.ts).
+ */
+export function wipeAllDeviceCopies(): Promise<void> {
+  return wipeStores(COPY_STORES, (tx) => clearStores(tx, COPY_STORES));
+}
+
+/** How `openDeviceStore` opens a store. */
+export interface OpenStoreOptions {
+  /** The session `key` is of; default: the stored profile's, as it is now. */
+  storeId?: string;
+  /** For a key nobody confirmed: what it does not open is left out, never deleted. */
+  keepUnopened?: boolean;
+}
+
+function profileRow(db: IDBDatabase, name: string): Promise<DeviceProfileRow | null> {
+  return transact(db, [PROFILES], 'readonly', async (tx) => {
+    const row = await req<DeviceProfileRow | undefined>(tx.objectStore(PROFILES).get(name));
+    return row ?? null;
+  });
 }
 
 /**
  * The store of `profile` (`<tenant id>:<user id>`). A stored profile of another format than
  * `DEVICE_FORMAT` is wiped first.
  */
-export async function openDeviceStore(profile: string, key?: CryptoKey): Promise<DeviceStore> {
+export async function openDeviceStore(
+  profile: string,
+  key?: CryptoKey,
+  options: OpenStoreOptions = {},
+): Promise<DeviceStore> {
   if (typeof profile !== 'string' || profile === '') {
     throw new TypeError('openDeviceStore: the profile name is empty.');
   }
   const db = await database();
-  const store = createStore(db, profile, key ?? null);
-  const row = await store.profile();
+  const row = await profileRow(db, profile);
+  const store = createStore(db, profile, key ?? null, {
+    storeId: row?.storeId ?? null,
+    ...options,
+  });
   if (row && row.format !== DEVICE_FORMAT) await store.wipe();
   return store;
 }
 
-function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null): DeviceStore {
+function createStore(
+  db: IDBDatabase,
+  name: string,
+  initialKey: CryptoKey | null,
+  { storeId, keepUnopened = false }: { storeId: string | null; keepUnopened?: boolean },
+): DeviceStore {
   let key = initialKey;
+  /** The session this store is of; null until the profile exists. */
+  let session = storeId;
+  /** False for the profile of a later (or earlier) session: nothing of it is this store's. */
+  const ours = (row: DeviceProfileRow): boolean => session === null || row.storeId === session;
   const known = new Map<string, Known>();
   const byHash = new Map<string, string>();
   /** The hashes of the last screen's query keys, as this page last wrote or read it. */
@@ -300,16 +389,19 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
       },
     );
 
-  /** Runs `work` over both stores and adds `delta` (what it returns) to the profile's bytes. */
+  /**
+   * Runs `work` over both stores and adds `delta` (what it returns) to the profile's bytes; does
+   * nothing to the profile of another session.
+   */
   const change = (
     work: (entries: IDBObjectStore) => Promise<{ delta: number; used?: string }>,
   ): Promise<void> =>
     transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
-      const { delta, used } = await work(tx.objectStore(ENTRIES));
-      if (delta === 0 && !used) return;
       const profiles = tx.objectStore(PROFILES);
       const row = await req<DeviceProfileRow | undefined>(profiles.get(name));
-      if (!row) return;
+      if (row && !ours(row)) return;
+      const { delta, used } = await work(tx.objectStore(ENTRIES));
+      if (!row || (delta === 0 && !used)) return;
       row.bytes = Math.max(0, row.bytes + delta);
       if (used) row.usedAt = used;
       await req(profiles.put(row));
@@ -408,7 +500,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
         configVersion: row.configVersion,
       });
     }
-    if (bad.size > 0) {
+    if (bad.size > 0 && !keepUnopened) {
       // A duplicate's IV is not at hand (''): it is deleted whatever it holds now.
       const handles = [...bad.keys()];
       const ivs = new Map([...bad].filter(([, iv]) => iv !== ''));
@@ -441,18 +533,14 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     return handles;
   };
 
-  const readProfile = (): Promise<DeviceProfileRow | null> =>
-    transact(db, [PROFILES], 'readonly', async (tx) => {
-      const row = await req<DeviceProfileRow | undefined>(tx.objectStore(PROFILES).get(name));
-      return row ?? null;
-    });
+  const readProfile = (): Promise<DeviceProfileRow | null> => profileRow(db, name);
 
-  /** Updates the profile row, if there is one. */
+  /** Updates the profile row, if there is one of this session. */
   const updateProfile = (edit: (row: DeviceProfileRow) => void): Promise<void> =>
     transact(db, [PROFILES], 'readwrite', async (tx) => {
       const profiles = tx.objectStore(PROFILES);
       const row = await req<DeviceProfileRow | undefined>(profiles.get(name));
-      if (!row) return;
+      if (!row || !ours(row)) return;
       edit(row);
       await req(profiles.put(row));
     });
@@ -469,7 +557,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     }
     const sealed: Sealed = row.lastScreen;
     const screen = asScreen(await unseal(sealedWith, sealed, screenContext));
-    if (!screen) {
+    if (!screen && !keepUnopened) {
       await updateProfile((p) => {
         if (p.lastScreen?.iv === sealed.iv) p.lastScreen = null;
       });
@@ -522,6 +610,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
         };
         await req(profiles.put(fresh));
       });
+      session = storeId;
       if (emptied) forgetAll();
     },
 
@@ -547,6 +636,12 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
       const skip = new Set(handles);
       const rows = (await allRows()).filter((row) => !skip.has(row.key));
       return byUseNewestFirst(await openRows(rows));
+    },
+
+    async read(queryKey) {
+      await learnAll();
+      const [entry] = await openRows(await getRows(handlesOf([queryKey])));
+      return entry ?? null;
     },
 
     async put(queryKey, kind, typeId, value, versions) {
@@ -577,8 +672,8 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
         const profiles = tx.objectStore(PROFILES);
         const entries = tx.objectStore(ENTRIES);
         const profile = await req<DeviceProfileRow | undefined>(profiles.get(name));
-        // No profile row (none set, or wiped meanwhile): nothing is written.
-        if (!profile) return;
+        // No profile row (none set, or wiped meanwhile), or a later session's: nothing is written.
+        if (!profile || !ours(profile)) return;
         const old = await req<DeviceEntryRow | undefined>(entries.get([name, handle]));
         let delta = -(old?.bytes ?? 0);
         if (fits) {
@@ -674,7 +769,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
       await transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
         const profiles = tx.objectStore(PROFILES);
         const profile = await req<DeviceProfileRow | undefined>(profiles.get(name));
-        if (!profile || profile.bytes <= capBytes) return;
+        if (!profile || !ours(profile) || profile.bytes <= capBytes) return;
         let total = profile.bytes;
         const index = tx.objectStore(ENTRIES).index(BY_USE);
         await walk(index.openCursor(rangeOf(name)), (cursor) => {
@@ -693,7 +788,8 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
 
     async writeIndex() {
       const sealWith = needKey();
-      if (!(await readProfile())) return [];
+      const profile = await readProfile();
+      if (!profile || !ours(profile)) return [];
       await learnAll();
       const screen = await readScreen();
       // The last screen's entries first, then by last use, newest first.
@@ -780,6 +876,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     setProfile: inTurn(ops.setProfile),
     setBranding: inTurn(ops.setBranding),
     load: inTurn(ops.load),
+    read: inTurn(ops.read),
     put: inTurn(ops.put),
     drop: inTurn(ops.drop),
     dropType: inTurn(ops.dropType),

@@ -1,1 +1,0 @@
-job migrate does not run "pnpm standby:migrate"

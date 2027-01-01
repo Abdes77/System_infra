@@ -92,7 +92,7 @@ on V1, V6, V7 and V8.
 | 21 | Q40.340 | Deleted ids have no place in the core's tables | the core, section 3: four kinds in `intake_source_info` | For TIMPS1: add the kind `deleted` |
 | 22 | Q40.247 | A Google contact's `resourceName` can change, so a changed one comes in twice | note, 3.5 | Fixed: the id of the contact source |
 | 23 | Design 6.1, 6.3 | `hostIssues` reports under `settings.baseUrl` and checks one host; a platform value could take the name of a declared secret | `store.ts:321-333` | Fixed |
-| 24 | Q40.245 step table, Q40.246 | A range to Q40.253, which does not exist; "TSCH2 uses the same pair" of variables, while its spec names none | `autobuild/specs/TSCH2/SPEC.md` | Fixed |
+| 24 | Q40.245 step table, Q40.246 | A range to Q40.253, which does not exist; "TSCH2 uses the same pair" of variables, while its spec names none | `autobuild/archive/TSCH2/SPEC.md` | Fixed |
 
 ## 3. The question on whole pages
 

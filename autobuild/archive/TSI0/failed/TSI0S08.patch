@@ -1,0 +1,32 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index af286204a..079baad63 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -193,5 +193,17 @@
+     "target": "100% of >= 12 builder cases",
+     "pass": true,
+     "detail": "12 of 12 builder cases pass; at least 12 required"
++  },
++  "KSI1": {
++    "value": 0,
++    "target": "0 broken in 100,000 histories, the eight rules of design 5.7 checked after every event; each of 8 planted faults found; under 60 s",
++    "pass": true,
++    "detail": "0 of 100000 histories (3997475 events) break a rule; 8 of 8 planted faults found; 25.6 s"
++  },
++  "KSI2": {
++    "value": 105,
++    "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
++    "pass": false,
++    "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 33.0 s"
+   }
+ }
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 1302f30af..39bd99e9c 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1732,3 +1732,5 @@ fails unless this table has a row for that KPI.
+ | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
+ | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-23 | TSI0S08 | KSI1 | 0 histories that break a rule | target met; 0 of 100000 histories (3997475 events) break a rule; 8 of 8 planted faults found; 25.6 s |
++| 2026-12-23 | TSI0S08 | KSI2 | 105 cells missed | target missed; 105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 33.0 s |

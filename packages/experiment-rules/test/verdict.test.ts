@@ -51,10 +51,10 @@ describe.each([
   ['share', SHARE],
   ['amount', AMOUNT],
 ])('verdictOf, measure %s', (_, goal) => {
-  it('names only a winner that is not dropped, has enough and has run for minDays', () => {
+  it('names only a winner that is not dropped, has enough and has run for minDays', async () => {
     let winners = 0;
     let drops = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(inputFor(goal), (input) => {
         const { state, winner, drop, leads } = verdictOf(input);
         expect(winner !== null).toBe(state === 'winner');
@@ -77,8 +77,8 @@ describe.each([
     expect(drops).toBeGreaterThan(100);
   });
 
-  it('is the same when all shares are scaled', () => {
-    fc.assert(
+  it('is the same when all shares are scaled', async () => {
+    await fc.assert(
       fc.property(inputFor(goal), fc.constantFrom(0.01, 0.3, 7, 100), (input, by) => {
         const scale = (stages: VerdictInput['stages']) =>
           stages.map(({ shares, totals }) => ({
@@ -98,8 +98,8 @@ describe.each([
     );
   });
 
-  it('changes no input', () => {
-    fc.assert(
+  it('changes no input', async () => {
+    await fc.assert(
       fc.property(inputFor(goal), (input) => {
         const before = structuredClone(input);
         verdictOf(frozen(input));

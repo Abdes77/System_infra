@@ -6,6 +6,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -13,8 +14,10 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -46,6 +49,8 @@ export const databases = platformSchema.table(
     maxTenants: integer('max_tenants').notNull().default(2000),
     maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
     providerRef: jsonb('provider_ref').notNull().default({}),
+    // What `provider_ref` said of a database that was removed (migration 3016); null for any other.
+    removedRef: jsonb('removed_ref'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }),
     sizeMeasuredAt: at('size_measured_at'),
     touchedAt: at('touched_at'),
@@ -53,6 +58,8 @@ export const databases = platformSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [
+    // `not valid` in the catalog (3115): rows from before it were not read.
+    check('databases_id_check', sql`${t.id} ~ '^[a-z][a-z0-9_]{0,30}$'`),
     check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
     check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
     check(
@@ -62,6 +69,7 @@ export const databases = platformSchema.table(
     check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
     check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
     check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+    check('databases_removed_ref_check', sql`jsonb_typeof(${t.removedRef}) = 'object'`),
   ],
 );
 
@@ -81,6 +89,48 @@ export const databaseCredentials = platformSchema.table(
   (t) => [
     primaryKey({ columns: [t.databaseId, t.role] }),
     check('database_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
+  ],
+);
+
+// What each registered database has (migration 3010): written by `pnpm db:migrate --all` and
+// `--database <id>` as the migrator; erp_admin only reads it.
+export const databaseVersions = platformSchema.table('database_versions', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id),
+  applied: integer('applied').notNull(),
+  latest: text('latest').notNull(),
+  filesSha256: text('files_sha256').notNull(),
+  migratedAt: at('migrated_at').notNull().defaultNow(),
+});
+
+// Which databases passed the gate of the registry (migration 3011): written by `setDatabase` as the
+// migrator when it opens one; erp_admin only reads it.
+export const databaseChecks = platformSchema.table('database_checks', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id, { onDelete: 'cascade' }),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+});
+
+/**
+ * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only
+ * the migrator writes here.
+ */
+export const regions = platformSchema.table(
+  'regions',
+  {
+    id: text('id').primaryKey(),
+    servingRegion: text('serving_region')
+      .notNull()
+      .references((): AnyPgColumn => regions.id),
+    open: boolean('open').notNull().default(false),
+    hostingRegion: text('hosting_region'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('regions_id_check', sql`${t.id} ~ '^[a-z]{2,8}$'`),
+    check('regions_hosting_region_check', sql`${t.hostingRegion} ~ '^[a-z]{3}[0-9]$'`),
   ],
 );
 
@@ -195,7 +245,64 @@ export const signups = platformSchema.table('signups', {
     .default('started'),
   tenantId: uuid('tenant_id').references(() => tenants.id),
   createdAt: at('created_at').notNull().defaultNow(),
+  /** The region its workspace will live in, set by `signup_set_region` (migration 3110). */
+  region: text('region').notNull().default('eu'),
 });
+
+/**
+ * What each company paid (migration 4312), one row per paid invoice line, refund and dispute:
+ * written only through `platform_api.revenue_put`. No foreign key: the rows outlive the company,
+ * `tenantId` is null once it is deleted.
+ */
+export const revenueEntries = platformSchema.table(
+  'revenue_entries',
+  {
+    source: text('source', {
+      enum: ['invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won'],
+    }).notNull(),
+    sourceId: text('source_id').notNull(),
+    line: text('line').notNull(),
+    tenantId: uuid('tenant_id'),
+    userId: uuid('user_id'),
+    signedUpAt: at('signed_up_at'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    paidAt: at('paid_at').notNull(),
+    periodFrom: at('period_from').notNull(),
+    periodTo: at('period_to').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId, t.line] }),
+    index('revenue_entries_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    index('revenue_entries_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('revenue_entries_paid_idx').on(t.paidAt).where(sql`${t.userId} is not null`),
+    check(
+      'revenue_entries_source_check',
+      sql`${t.source} in ('invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won')`,
+    ),
+    check('revenue_entries_source_id_check', sql`char_length(${t.sourceId}) between 1 and 255`),
+    check('revenue_entries_line_check', sql`char_length(${t.line}) between 1 and 255`),
+    check('revenue_entries_amount_check', sql`${t.amountMinor} <> 0`),
+    check('revenue_entries_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('revenue_entries_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+  ],
+);
+
+/**
+ * When the people of deleted signups signed up (migration 4314); `people` of each moment count
+ * nowhere else. Written and read by staff processes only. It holds no id, name or address, but is
+ * not anonymous in the strict sense: with staff rights on the database a row can be joined to the
+ * deletion's certificate and audit row by the transaction number (`xmin`) the database keeps beside
+ * each row. Rows older than 180 days are cleared, except the newest of them, which stays.
+ */
+export const deletedSignups = platformSchema.table(
+  'deleted_signups',
+  {
+    signedUpAt: at('signed_up_at').primaryKey(),
+    people: integer('people').notNull(),
+  },
+  (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
+);
 
 export const funnelEvents = platformSchema.table(
   'funnel_events',
@@ -277,10 +384,31 @@ export const jobCursors = platformSchema.table('job_cursors', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
-/** The payment events processed once each (`platform_api.billing_event_once`). */
+/**
+ * The payment events whose work is done. A row is written after the work, with what came of it
+ * (`platform_api.billing_event_done`, `billing_event_applied`, `billing_event_older`; then
+ * `billing_event_finish` ends the run's claim, migration 0647), or before it by a build that still
+ * calls `platform_api.billing_event_once`. `outcome`: `older` for one that was not applied
+ * because a later one was, `missing` for one applied although Stripe has no such subscription
+ * (migration 5983); null for any other.
+ */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+  outcome: text('outcome', { enum: ['older', 'missing'] }),
+});
+
+/**
+ * The payment events a run took and that are not done yet (migration 0647): `token` and
+ * `claimedAt` name the run that holds one and since when, both null when none does; `firstAt`
+ * and `tries` say since when and how often it was taken.
+ */
+export const billingEventClaims = platformSchema.table('billing_event_claims', {
+  eventId: text('event_id').primaryKey(),
+  token: uuid('token'),
+  claimedAt: at('claimed_at'),
+  firstAt: at('first_at').notNull().defaultNow(),
+  tries: integer('tries').notNull().default(1),
 });
 
 /**
@@ -299,6 +427,163 @@ export const designSettings = platformSchema.table(
     check('design_settings_id_check', sql`${t.id}`),
     check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
   ],
+);
+
+/**
+ * The releases of the place catalogue of lead finding (track TLFC, migration 3900): no tenant, at
+ * most one `active`. `cleanedAt`: its files are gone. erp_admin only reads it; the switch is
+ * `platform_api.finder_catalogue_activate`, erp_client reads `platform_api.finder_catalogue_active`.
+ */
+export const finderCatalogues = platformSchema.table(
+  'finder_catalogues',
+  {
+    release: text('release').primaryKey(),
+    source: text('source').notNull(),
+    state: text('state').notNull(),
+    places: bigint('places', { mode: 'number' }),
+    countries: jsonb('countries').notNull().default({}),
+    measured: jsonb('measured').notNull().default({}),
+    importedAt: at('imported_at'),
+    activatedAt: at('activated_at'),
+    cleanedAt: at('cleaned_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'finder_catalogues_release_check',
+      sql`${t.release} ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}[.][0-9]{1,3}$'`,
+    ),
+    check('finder_catalogues_source_check', sql`${t.source} in ('overture')`),
+    check(
+      'finder_catalogues_state_check',
+      sql`${t.state} in ('importing', 'ready', 'active', 'old')`,
+    ),
+    check('finder_catalogues_places_check', sql`${t.places} >= 0`),
+    check('finder_catalogues_countries_check', sql`jsonb_typeof(${t.countries}) = 'object'`),
+    check('finder_catalogues_measured_check', sql`jsonb_typeof(${t.measured}) = 'object'`),
+    check(
+      'finder_catalogues_active_files_check',
+      sql`${t.state} <> 'active' or ${t.cleanedAt} is null`,
+    ),
+    uniqueIndex('finder_catalogues_active_idx').on(t.state).where(sql`${t.state} = 'active'`),
+  ],
+);
+
+/**
+ * Every change of lead finding that holds for all tenants (track TLFC, migration 3901), with what
+ * undoes it: no tenant. erp_admin inserts and reads, and never changes a row. `before` and `after`
+ * are null for "no value"; `undoOf` names the change this one undid.
+ */
+export const finderChanges = platformSchema.table(
+  'finder_changes',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    undoOf: uuid('undo_of').references((): AnyPgColumn => finderChanges.id),
+    createdAt: at('created_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check('finder_changes_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{1,39}$'`),
+    check('finder_changes_subject_check', sql`char_length(${t.subject}) between 1 and 200`),
+    check('finder_changes_before_check', sql`jsonb_typeof(${t.before}) <> 'null'`),
+    check('finder_changes_after_check', sql`jsonb_typeof(${t.after}) <> 'null'`),
+    check('finder_changes_reason_check', sql`char_length(${t.reason}) between 1 and 500`),
+    unique('finder_changes_undo_of_key').on(t.undoOf),
+    index('finder_changes_newest_idx').on(t.createdAt.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * One row, the id of this database, which the import of the place catalogue writes into the bucket
+ * (migration 3902). Only erp_migrator reads it; `platform_api.finder_database_id` gives the id to
+ * the import.
+ */
+export const finderIdentity = platformSchema.table(
+  'finder_identity',
+  {
+    onlyRow: boolean('only_row').primaryKey().default(true),
+    id: uuid('id').notNull().default(sql`gen_random_uuid()`),
+  },
+  (t) => [check('finder_identity_only_row_check', sql`${t.onlyRow}`)],
+);
+
+/**
+ * The businesses staff took out of the place catalogue (migration 3902): ids and the reason, never a
+ * name or an address, and no tenant. erp_admin reads it and writes it through
+ * `platform_api.finder_removal_add` and `finder_removal_take_back`; the reader of the catalogue
+ * asks `platform_api.finder_removed`. erp_finder_import reads the three columns of ids.
+ */
+export const finderRemovals = platformSchema.table(
+  'finder_removals',
+  {
+    id: uuid('id').primaryKey(),
+    placeId: text('place_id'),
+    source: text('source'),
+    recordId: text('record_id'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    at: at('at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check(
+      'finder_removals_names_check',
+      sql`(${t.source} is null) = (${t.recordId} is null) and (${t.placeId} is not null or ${t.source} is not null)`,
+    ),
+    check('finder_removals_place_id_check', sql`char_length(${t.placeId}) between 1 and 200`),
+    check('finder_removals_source_check', sql`char_length(${t.source}) between 1 and 100`),
+    check('finder_removals_record_id_check', sql`char_length(${t.recordId}) between 1 and 500`),
+    check('finder_removals_reason_check', sql`char_length(${t.reason}) between 3 and 500`),
+    unique('finder_removals_place_key').on(t.placeId),
+    unique('finder_removals_record_key').on(t.source, t.recordId),
+    index('finder_removals_newest_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * The assistant's stop for everyone (track TAS8, migration 4601): one row at most, set by staff.
+ * erp_client reads only its mode, through `platform_api.assistant_mode()`.
+ */
+export const assistantSwitch = platformSchema.table(
+  'assistant_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    mode: text('mode').notNull().default('on'),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [
+    check('assistant_switch_id_check', sql`${t.id} = 1`),
+    check(
+      'assistant_switch_mode_check',
+      sql`${t.mode} in ('on', 'ask_always', 'read_only', 'off')`,
+    ),
+  ],
+);
+
+/**
+ * The stop of the personal layer for everyone (track TUP5, migration 4701): one row at most, set by
+ * staff. erp_client reads only its four values, through `platform_api.personal_switch()`.
+ */
+export const personalSwitch = platformSchema.table(
+  'personal_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    layout: boolean('layout').notNull().default(true),
+    fields: boolean('fields').notNull().default(true),
+    pages: boolean('pages').notNull().default(true),
+    share: boolean('share').notNull().default(true),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [check('personal_switch_id_check', sql`${t.id} = 1`)],
 );
 
 /**
@@ -515,6 +800,25 @@ export const oauthStates = platformSchema.table(
 );
 
 /**
+ * The use of one API key in one UTC hour (track T09A, migration 0901); reached by erp_client only
+ * through `platform_api.api_key_usage_*`.
+ */
+export const apiKeyHours = platformSchema.table(
+  'api_key_hours',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    keyId: uuid('key_id').notNull(),
+    hour: at('hour').notNull(),
+    calls: integer('calls').notNull().default(0),
+    errors: integer('errors').notNull().default(0),
+    addresses: text('addresses').array().notNull().default(sql`'{}'::text[]`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.keyId, t.hour] })],
+);
+
+/**
  * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
  * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
  */
@@ -540,6 +844,67 @@ export const moduleSettingPresets = platformSchema.table(
       sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
     ),
     check('module_setting_presets_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+/**
+ * One version of a segment's industry playbook (track TKNW2, migration 3711), written by staff;
+ * reached by erp_client only through `platform_api.knowledge_playbook_published`.
+ */
+export const knowledgePlaybooks = platformSchema.table(
+  'knowledge_playbooks',
+  {
+    segment: text('segment').notNull(),
+    version: integer('version').notNull(),
+    status: text('status').notNull(),
+    origin: text('origin').notNull(),
+    /** What staff asked for; a generation whose lease was lost starts again from it. */
+    brief: jsonb('brief').notNull().default({}),
+    document: jsonb('document'),
+    sources: jsonb('sources').notNull().default([]),
+    errorCode: text('error_code'),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    leaseUntil: at('lease_until'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    publishedAt: at('published_at'),
+    publishedBy: uuid('published_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.segment, t.version] }),
+    check('knowledge_playbooks_segment_check', sql`${t.segment} ~ '^[a-z][a-z0-9-]{0,39}$'`),
+    check('knowledge_playbooks_version_check', sql`${t.version} >= 1`),
+    check(
+      'knowledge_playbooks_status_check',
+      sql`${t.status} in ('generating', 'draft', 'published', 'retired', 'failed')`,
+    ),
+    check('knowledge_playbooks_origin_check', sql`${t.origin} in ('generated', 'edited')`),
+    check(
+      'knowledge_playbooks_document_check',
+      sql`(${t.document} is not null) = (${t.status} in ('draft', 'published', 'retired'))`,
+    ),
+    check(
+      'knowledge_playbooks_error_check',
+      sql`(${t.errorCode} is not null) = (${t.status} = 'failed')`,
+    ),
+    check('knowledge_playbooks_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check(
+      'knowledge_playbooks_published_check',
+      sql`${t.publishedAt} is not null or ${t.status} not in ('published', 'retired')`,
+    ),
+    check('knowledge_playbooks_tokens_check', sql`${t.tokens} >= 0`),
+    check('knowledge_playbooks_attempts_check', sql`${t.attempts} >= 0`),
+    check('knowledge_playbooks_document_size', sql`octet_length(${t.document}::text) <= 262144`),
+    check('knowledge_playbooks_brief_size', sql`octet_length(${t.brief}::text) <= 4096`),
+    uniqueIndex('knowledge_playbooks_published_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'published'`),
+    uniqueIndex('knowledge_playbooks_generating_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'generating'`),
+    index('knowledge_playbooks_lease_idx').on(t.status, t.leaseUntil),
   ],
 );
 
@@ -618,5 +983,790 @@ export const standbyCredentials = platformSchema.table(
   (t) => [
     primaryKey({ columns: [t.databaseId, t.role] }),
     check('standby_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
+  ],
+);
+
+/**
+ * The advertising fee of a plan in basis points (track TADY, migration 4106); no row, no fee set.
+ * Reached by erp_client only through `platform_api.ads_fee_of`.
+ */
+export const adsFees = platformSchema.table(
+  'ads_fees',
+  {
+    planKey: text('plan_key')
+      .primaryKey()
+      .references(() => plans.key),
+    feeBp: integer('fee_bp').notNull(),
+    setBy: uuid('set_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('ads_fees_fee_bp_check', sql`${t.feeBp} between 0 and 10000`)],
+);
+
+/**
+ * Every payment account a tenant ever had, and what it may do (track TWS9, migration 4530); at most
+ * one a tenant is not `closed`. Reached by erp_client only through
+ * `platform_api.payment_account_*`.
+ */
+export const paymentAccounts = platformSchema.table(
+  'payment_accounts',
+  {
+    accountId: text('account_id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    provider: text('provider').notNull(),
+    state: text('state').notNull(),
+    checkedAt: at('checked_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('payment_accounts_provider_check', sql`${t.provider} in ('stripe')`),
+    check(
+      'payment_accounts_account_id_check',
+      sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
+    ),
+    check(
+      'payment_accounts_state_check',
+      sql`${t.state} in ('open', 'ready', 'limited', 'closed')`,
+    ),
+    uniqueIndex('payment_accounts_current_idx').on(t.tenantId).where(sql`${t.state} <> 'closed'`),
+    index('payment_accounts_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * The counters of strangers and the used tickets of the public sites' door (track TWS18, migrations
+ * 4578 and 4579): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
+ * role holds a privilege on it: erp_client reaches it only through `platform_api.door_*`.
+ */
+export const doorMarks = platformSchema.table(
+  'door_marks',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [index('door_marks_expires_idx').on(t.expiresAt)],
+);
+
+// Tests with real visitors, companies or cases (track TAB1, migration 4300, docs/design/part-43.md):
+// the tests about things of the platform; schema `tenant` has the same three tables. The database
+// refuses a change of what is tested after the start.
+export const experiments = platformSchema.table(
+  'experiments',
+  {
+    id: uuid('id').primaryKey(),
+    key: text('key'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    name: text('name').notNull(),
+    delivery: text('delivery').notNull(),
+    watchedBy: text('watched_by').notNull(),
+    state: text('state').notNull(),
+    versions: jsonb('versions').notNull(),
+    stages: jsonb('stages').notNull(),
+    goals: jsonb('goals').notNull(),
+    forecast: jsonb('forecast'),
+    minDays: integer('min_days').notNull(),
+    maxDays: integer('max_days').notNull(),
+    limitsRev: integer('limits_rev'),
+    waived: text('waived').array().notNull().default(sql`'{}'::text[]`),
+    waivedBy: uuid('waived_by'),
+    waivedRev: integer('waived_rev'),
+    winner: text('winner'),
+    outcome: text('outcome'),
+    outcomeCode: text('outcome_code'),
+    origin: text('origin').notNull(),
+    staffId: uuid('staff_id'),
+    startedAt: at('started_at'),
+    intakeUntil: at('intake_until'),
+    watchFrom: at('watch_from'),
+    watchedUntil: at('watched_until'),
+    endedAt: at('ended_at'),
+    rev: integer('rev').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('experiments_key_key').on(t.key),
+    uniqueIndex('experiments_open_idx')
+      .on(t.kind, t.subject)
+      .where(sql`${t.state} in ('running', 'waits', 'watching')`),
+    index('experiments_list_idx').on(t.createdAt.desc(), t.id.desc()),
+    index('experiments_ended_idx').on(t.endedAt).where(sql`${t.endedAt} is not null`),
+    check('experiments_key_len', sql`char_length(${t.key}) <= 120`),
+    check('experiments_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`),
+    check('experiments_kind_len', sql`char_length(${t.kind}) <= 80`),
+    check('experiments_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiments_name_len', sql`char_length(${t.name}) between 1 and 200`),
+    check('experiments_delivery_check', sql`${t.delivery} in ('drawn', 'outside')`),
+    check('experiments_watched_by_check', sql`${t.watchedBy} in ('engine', 'kind')`),
+    check(
+      'experiments_state_check',
+      sql`${t.state} in ('draft', 'running', 'waits', 'watching', 'ended')`,
+    ),
+    check(
+      'experiments_versions_check',
+      sql`case jsonb_typeof(${t.versions}) when 'array' then jsonb_array_length(${t.versions}) between 2 and 4 and not jsonb_path_exists(${t.versions}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check(
+      'experiments_stages_check',
+      sql`case jsonb_typeof(${t.stages}) when 'array' then jsonb_array_length(${t.stages}) >= 1 and not jsonb_path_exists(${t.stages}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check(
+      'experiments_goals_check',
+      sql`case jsonb_typeof(${t.goals}) when 'array' then jsonb_array_length(${t.goals}) between 1 and 4 and not jsonb_path_exists(${t.goals}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check('experiments_days_check', sql`${t.minDays} >= 1 and ${t.maxDays} >= ${t.minDays}`),
+    check('experiments_waived_len', sql`octet_length(${t.waived}::text) <= 4096`),
+    check('experiments_winner_check', sql`${t.winner} in ('a', 'b', 'c', 'd')`),
+    check(
+      'experiments_outcome_check',
+      sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
+    ),
+    check('experiments_outcome_code_len', sql`char_length(${t.outcomeCode}) <= 80`),
+    check('experiments_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind')`),
+    check('experiments_draft_check', sql`(${t.state} = 'draft') = (${t.startedAt} is null)`),
+    check('experiments_intake_check', sql`(${t.intakeUntil} is null) = (${t.startedAt} is null)`),
+    check('experiments_ended_at_check', sql`(${t.state} = 'ended') = (${t.endedAt} is not null)`),
+    check(
+      'experiments_ended_outcome_check',
+      sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
+    ),
+  ],
+);
+
+/** Who keeps which version of a test. */
+export const experimentUnits = platformSchema.table(
+  'experiment_units',
+  {
+    testId: uuid('test_id').notNull(),
+    unit: text('unit').notNull(),
+    version: text('version').notNull(),
+    stage: integer('stage').notNull(),
+    share: integer('share').notNull(),
+    counted: boolean('counted').notNull().default(true),
+    userId: uuid('user_id'),
+    seenAt: at('seen_at').notNull(),
+    goalsDone: integer('goals_done').notNull().default(0),
+    dueAt: at('due_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.testId, t.unit] }),
+    index('experiment_units_due_idx').on(t.testId, t.dueAt).where(sql`${t.dueAt} is not null`),
+    index('experiment_units_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    check('experiment_units_unit_len', sql`char_length(${t.unit}) between 1 and 120`),
+    check('experiment_units_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_units_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_units_share_check', sql`${t.share} between 0 and 10000`),
+    check('experiment_units_goals_done_check', sql`${t.goalsDone} >= 0`),
+  ],
+);
+
+/** What happened to a test: rows are only added, the database refuses a change. */
+export const experimentEvents = platformSchema.table(
+  'experiment_events',
+  {
+    id: uuid('id').primaryKey(),
+    testId: uuid('test_id').notNull(),
+    event: text('event').notNull(),
+    detail: jsonb('detail').notNull().default({}),
+    origin: text('origin').notNull(),
+    staffId: uuid('staff_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('experiment_events_test_idx').on(t.testId, t.at, t.id),
+    check('experiment_events_event_check', sql`${t.event} ~ '^[a-z_]+$'`),
+    check('experiment_events_event_len', sql`char_length(${t.event}) <= 40`),
+    check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
+    check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
+    check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = platformSchema.table(
+  'experiment_totals',
+  {
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
+  ],
+);
+
+/** Where testing is switched off: scope `all`, `kind:<kind>` or `tenant:<id>`. */
+export const experimentSwitches = platformSchema.table(
+  'experiment_switches',
+  {
+    scope: text('scope').primaryKey(),
+    tenantId: uuid('tenant_id'),
+    off: boolean('off').notNull(),
+    reason: text('reason').notNull(),
+    setBy: uuid('set_by').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'experiment_switches_scope_check',
+      sql`${t.scope} = 'all' or (${t.scope} ~ '^kind:[a-z][a-z0-9_.:]*$' and char_length(${t.scope}) <= 85) or ${t.scope} ~ '^tenant:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`,
+    ),
+    check(
+      'experiment_switches_tenant_check',
+      sql`case when ${t.scope} like 'tenant:%' then ${t.tenantId} is not null and ${t.scope} = 'tenant:' || ${t.tenantId}::text else ${t.tenantId} is null end`,
+    ),
+    check('experiment_switches_reason_len', sql`char_length(${t.reason}) between 3 and 500`),
+  ],
+);
+
+/** One row per test of a tenant, so that staff find it; the truth is the tenant's own row. */
+export const experimentIndex = platformSchema.table(
+  'experiment_index',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    testId: uuid('test_id').notNull(),
+    kind: text('kind').notNull(),
+    state: text('state').notNull(),
+    outcome: text('outcome'),
+    rev: integer('rev').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.testId] }),
+    unique('experiment_index_test_key').on(t.testId),
+    index('experiment_index_open_idx')
+      .on(t.tenantId)
+      .where(sql`${t.state} in ('running', 'waits', 'watching')`),
+    index('experiment_index_list_idx').on(t.updatedAt.desc(), t.testId),
+    check('experiment_index_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`),
+    check('experiment_index_kind_len', sql`char_length(${t.kind}) <= 80`),
+    check(
+      'experiment_index_state_check',
+      sql`${t.state} in ('draft', 'running', 'waits', 'watching', 'ended')`,
+    ),
+    check(
+      'experiment_index_outcome_check',
+      sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
+    ),
+  ],
+);
+
+const ADS_PLATFORM_KEYS = sql.raw(
+  "('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')",
+);
+
+/**
+ * Requests our whole app sent to an advertising platform, per bucket and window (track TADH,
+ * migration 4100): reached by erp_client only through `platform_api.ads_pace_take`.
+ */
+export const adsPace = platformSchema.table(
+  'ads_pace',
+  {
+    platform: text('platform').notNull(),
+    bucket: text('bucket').notNull(),
+    windowStart: at('window_start').notNull(),
+    used: integer('used').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.bucket, t.windowStart] }),
+    check('ads_pace_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_bucket_check', sql`char_length(${t.bucket}) between 1 and 120`),
+    check('ads_pace_used_check', sql`${t.used} >= 0`),
+    // On the expression: the clean-up alone uses it, never a statement that names a row.
+    index('ads_pace_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
+  ],
+);
+
+/** One tenant's part of the requests to a platform in a window, of no bucket (migration 4100). */
+export const adsPaceTenants = platformSchema.table(
+  'ads_pace_tenants',
+  {
+    platform: text('platform').notNull(),
+    windowStart: at('window_start').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    used: integer('used').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.windowStart, t.tenantId] }),
+    check('ads_pace_tenants_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_tenants_used_check', sql`${t.used} >= 0`),
+    index('ads_pace_tenants_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
+  ],
+);
+
+/**
+ * A learned import profile (track TIMPL1, migration 4030): made by staff from offers, it names no
+ * workspace; read by erp_client only through `platform_api.intake_profiles_by_signature`.
+ */
+export const intakeProfiles = platformSchema.table(
+  'intake_profiles',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    version: integer('version').notNull().default(1),
+    state: text('state').notNull(),
+    signatures: text('signatures').array().notNull(),
+    body: jsonb('body'),
+    publishedBy: uuid('published_by'),
+    publishedAt: at('published_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('intake_profiles_name_check', sql`char_length(${t.name}) between 1 and 80`),
+    check('intake_profiles_version_check', sql`${t.version} >= 1`),
+    check('intake_profiles_state_check', sql`${t.state} in ('published', 'retired', 'withdrawn')`),
+    check('intake_profiles_signatures_check', sql`platform.intake_signatures_ok(${t.signatures})`),
+    check('intake_profiles_body_gone', sql`(${t.body} is null) = (${t.state} = 'withdrawn')`),
+    check(
+      'intake_profiles_body_check',
+      sql`jsonb_typeof(${t.body}) = 'object' and octet_length(${t.body}::text) <= 65536`,
+    ),
+    index('intake_profiles_signatures_idx')
+      .using('gin', t.signatures)
+      .where(sql`${t.state} = 'published'`),
+  ],
+);
+
+/**
+ * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
+ * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
+ */
+export const adsHolds = platformSchema.table(
+  'ads_holds',
+  {
+    platform: text('platform').notNull(),
+    account: text('account').notNull(),
+    until: at('until').notNull(),
+    safetyUntil: at('safety_until').notNull(),
+    streak: smallint('streak').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.account] }),
+    check('ads_holds_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_holds_account_check', sql`char_length(${t.account}) between 1 and 100`),
+    check('ads_holds_streak_check', sql`${t.streak} >= 0`),
+  ],
+);
+
+/**
+ * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
+ * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`. Under the
+ * platform `stripe` it counts the alarms of prepaid advertising money (migration 4173), with the nil
+ * tenant id for an invoice that leads to no tenant.
+ */
+export const adsAlarms = platformSchema.table(
+  'ads_alarms',
+  {
+    platform: text('platform').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    code: text('code').notNull(),
+    count: integer('count').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
+    index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
+    check(
+      'ads_alarms_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'stripe')`,
+    ),
+    check(
+      'ads_alarms_code_check',
+      sql`case when ${t.platform} = 'stripe'
+        then ${t.code} in ('invoice_mismatch', 'paid_without_money', 'refund_failed', 'dispute',
+                           'fee_missing', 'share_open')
+        else ${t.code} in ('wrong_account') end`,
+    ),
+    check('ads_alarms_count_check', sql`${t.count} >= 1`),
+  ],
+);
+
+/**
+ * When a vendor last refused the platform's own OAuth client at a refresh, one row per connector
+ * type (migration 3742): written by erp_client only through `oauth_client_refusal_note`.
+ */
+export const oauthClientRefusals = platformSchema.table(
+  'oauth_client_refusals',
+  {
+    connector: text('connector').primaryKey(),
+    code: text('code').notNull(),
+    refusedAt: at('refused_at').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_client_refusals_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_client_refusals_code_check', sql`${t.code} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+/**
+ * When a refresh of a connector type last worked (`refreshed`) and when it was last refused with a
+ * code nobody listed (migration 3743): written by erp_client only through
+ * `oauth_refresh_outcome_note`.
+ */
+export const oauthRefreshOutcomes = platformSchema.table(
+  'oauth_refresh_outcomes',
+  {
+    connector: text('connector').notNull(),
+    outcome: text('outcome').notNull(),
+    seenAt: at('seen_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connector, t.outcome] }),
+    check('oauth_refresh_outcomes_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_refresh_outcomes_outcome_check', sql`${t.outcome} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+/**
+ * Our manager credential at each advertising platform, one row each (track TADH, migration 4101):
+ * encrypted for the client side in `inbox`, sealed by it in `box`, never plain. Staff write the
+ * row; erp_client reaches it only through `platform_api.ads_manager_*`.
+ */
+export const adsManagers = platformSchema.table(
+  'ads_managers',
+  {
+    platform: text('platform').primaryKey(),
+    externalId: text('external_id').notNull(),
+    billingId: text('billing_id'),
+    box: jsonb('box'),
+    inbox: text('inbox'),
+    expiresAt: at('expires_at'),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    state: text('state').notNull(),
+    lastError: text('last_error'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+    verifiedAt: at('verified_at'),
+    checkRequestedAt: at('check_requested_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ads_managers_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_managers_external_id_check', sql`char_length(${t.externalId}) between 1 and 100`),
+    check('ads_managers_billing_id_check', sql`char_length(${t.billingId}) between 1 and 100`),
+    check(
+      'ads_managers_box_check',
+      sql`jsonb_typeof(${t.box}) = 'object' and octet_length(${t.box}::text) <= 65536`,
+    ),
+    check('ads_managers_inbox_check', sql`char_length(${t.inbox}) between 1 and 32768`),
+    check('ads_managers_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    check('ads_managers_state_check', sql`${t.state} in ('received', 'ready', 'failed')`),
+    check(
+      'ads_managers_last_error_check',
+      sql`${t.lastError} in ('inbox_mismatch', 'inbox_unreadable', 'sign_in_again', 'bad_shape', 'secrets_unavailable')`,
+    ),
+  ],
+);
+
+/**
+ * A workspace's offer to that shelf (migration 4030); a row without `offered_by` is a withdrawal
+ * that came before its offer. Reached by erp_client only through `platform_api.intake_profile_*`.
+ */
+export const intakeProfileOffers = platformSchema.table(
+  'intake_profile_offers',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    offeredBy: uuid('offered_by'),
+    offeredAt: at('offered_at').notNull().defaultNow(),
+    state: text('state').notNull(),
+    signatures: text('signatures').array().notNull(),
+    body: jsonb('body'),
+    unfamiliar: text('unfamiliar').array().notNull().default(sql`'{}'`),
+    profileId: uuid('profile_id'),
+    reviewedBy: uuid('reviewed_by'),
+    reviewedAt: at('reviewed_at'),
+    reason: text('reason'),
+  },
+  (t) => [
+    check(
+      'intake_profile_offers_state_check',
+      sql`${t.state} in ('offered', 'published', 'rejected', 'withdrawn')`,
+    ),
+    check(
+      'intake_profile_offers_signatures_check',
+      sql`case when ${t.offeredBy} is null
+            then ${t.state} = 'withdrawn' and cardinality(${t.signatures}) = 0
+            else platform.intake_signatures_ok(${t.signatures}) end`,
+    ),
+    check(
+      'intake_profile_offers_body_gone',
+      sql`(${t.body} is null) = (${t.state} in ('rejected', 'withdrawn'))`,
+    ),
+    check(
+      'intake_profile_offers_body_check',
+      sql`jsonb_typeof(${t.body}) = 'object' and octet_length(${t.body}::text) <= 65536`,
+    ),
+    check(
+      'intake_profile_offers_unfamiliar_check',
+      sql`platform.intake_headers_ok(${t.unfamiliar})
+            and (${t.body} is not null or cardinality(${t.unfamiliar}) = 0)`,
+    ),
+    check(
+      'intake_profile_offers_reason_check',
+      sql`${t.reason} in ('not_a_known_system', 'looks_like_data', 'duplicate', 'wrong_mapping')`,
+    ),
+    index('intake_profile_offers_tenant_idx').on(t.tenantId, t.offeredAt),
+    index('intake_profile_offers_profile_idx')
+      .on(t.profileId)
+      .where(sql`${t.profileId} is not null`),
+    index('intake_profile_offers_state_idx')
+      .on(t.state, t.offeredAt, t.id)
+      .where(sql`${t.offeredBy} is not null`),
+  ],
+);
+
+const AUTOMATION_KEY = "'^[a-z]+([.][a-z_]+)+$'";
+
+/**
+ * An automation and which of its versions is in use (track TSI1, migration 4400). Every move is one
+ * update with a compare on `rev`; erp_admin may not delete a row.
+ */
+export const automations = platformSchema.table(
+  'automations',
+  {
+    key: text('key').primaryKey(),
+    inUse: integer('in_use'),
+    previous: integer('previous'),
+    base: integer('base'),
+    replacedAt: at('replaced_at'),
+    calmUntil: at('calm_until'),
+    burstLeast: integer('burst_least'),
+    burstAll: boolean('burst_all').notNull().default(false),
+    burstPutInUse: integer('burst_put_in_use'),
+    burstReturned: integer('burst_returned'),
+    burstLastAt: at('burst_last_at'),
+    obstacle: text('obstacle'),
+    improverRestUntil: at('improver_rest_until'),
+    /** The hash of the base (the text of the code) last seen in a running process. */
+    baseSeen: text('base_seen'),
+    baseSeenSince: at('base_seen_since'),
+    releasedAt: at('released_at'),
+    releasedBy: uuid('released_by'),
+    rev: integer('rev').notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'automations_key_check',
+      sql`${t.key} ~ ${sql.raw(AUTOMATION_KEY)} and char_length(${t.key}) <= 60`,
+    ),
+    check(
+      'automations_numbers_check',
+      sql`${t.inUse} >= 1 and ${t.previous} >= 1 and ${t.base} >= 1`,
+    ),
+    check(
+      'automations_burst_check',
+      sql`${t.burstLeast} >= 0 and ${t.burstPutInUse} >= 0 and ${t.burstReturned} >= 0`,
+    ),
+    check('automations_obstacle_check', sql`char_length(${t.obstacle}) <= 500`),
+    check('automations_base_seen_check', sql`${t.baseSeen} ~ '^[0-9a-f]{64}$'`),
+    check('automations_rev_check', sql`${t.rev} >= 0`),
+  ],
+);
+
+/**
+ * One version of an automation (migration 4400). erp_admin inserts it and may update only `state`,
+ * `setAside`, `attempt`, `limitsRev` and `lastInUseAt`: a content never changes.
+ */
+export const automationVersions = platformSchema.table(
+  'automation_versions',
+  {
+    key: text('key')
+      .notNull()
+      .references(() => automations.key),
+    number: integer('number').notNull(),
+    parent: integer('parent'),
+    origin: text('origin').notNull(),
+    fork: boolean('fork').notNull().default(false),
+    format: integer('format').notNull(),
+    content: jsonb('content').notNull(),
+    sha256: text('sha256').notNull(),
+    state: text('state').notNull(),
+    setAside: boolean('set_aside').notNull().default(false),
+    attempt: integer('attempt').notNull().default(0),
+    limitsRev: integer('limits_rev'),
+    /** Set by every move, on the version that goes and on the one that comes. */
+    lastInUseAt: at('last_in_use_at'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.key, t.number] }),
+    unique('automation_versions_content_key').on(t.key, t.format, t.sha256),
+    check('automation_versions_number_check', sql`${t.number} >= 1`),
+    check('automation_versions_parent_check', sql`${t.parent} >= 1`),
+    check('automation_versions_origin_check', sql`${t.origin} in ('code', 'improver', 'staff')`),
+    check('automation_versions_format_check', sql`${t.format} >= 1`),
+    check('automation_versions_content_check', sql`jsonb_typeof(${t.content}) = 'object'`),
+    check('automation_versions_content_size', sql`octet_length(${t.content}::text) <= 98304`),
+    check('automation_versions_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'automation_versions_state_check',
+      sql`${t.state} in ('written', 'checking', 'refused', 'ready', 'trial', 'in_use', 'kept', 'returned', 'no_better', 'undecided', 'waits_for_staff')`,
+    ),
+    check('automation_versions_attempt_check', sql`${t.attempt} >= 0`),
+    check('automation_versions_limits_rev_check', sql`${t.limitsRev} >= 0`),
+    index('automation_versions_returned_idx')
+      .on(t.key)
+      .where(sql`${t.setAside} or ${t.state} in ('returned', 'refused')`),
+  ],
+);
+
+/**
+ * What happened to an automation (migration 4400): insert only, also for erp_admin, and never with
+ * a tenant's id in it. Key `''`: about all automations.
+ */
+export const automationEvents = platformSchema.table(
+  'automation_events',
+  {
+    id: uuid('id').primaryKey(),
+    key: text('key').notNull(),
+    number: integer('number'),
+    event: text('event').notNull(),
+    code: text('code'),
+    detail: jsonb('detail').notNull().default({}),
+    staffId: uuid('staff_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'automation_events_key_check',
+      sql`${t.key} = '' or (${t.key} ~ ${sql.raw(AUTOMATION_KEY)} and char_length(${t.key}) <= 60)`,
+    ),
+    check('automation_events_number_check', sql`${t.number} >= 1`),
+    check('automation_events_event_check', sql`${t.event} ~ '^[a-z][a-z_]{0,39}$'`),
+    check('automation_events_code_check', sql`char_length(${t.code}) <= 64`),
+    check('automation_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
+    check('automation_events_detail_size', sql`octet_length(${t.detail}::text) <= 4096`),
+    index('automation_events_key_idx').on(t.key, t.at.desc(), t.id.desc()),
+    index('automation_events_at_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * The switches of staff (migration 4400): for all automations, one automation, one tenant (key
+ * `''`), or one tenant and automation; the zero id stands for "no tenant". `autoBase*` is the
+ * tick's own switch, never touched by staff's calls.
+ */
+export const automationSwitches = platformSchema.table(
+  'automation_switches',
+  {
+    scope: text('scope').notNull(),
+    key: text('key').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    freeze: boolean('freeze').notNull().default(false),
+    base: boolean('base').notNull().default(false),
+    rev: integer('rev').notNull().default(0),
+    setBy: uuid('set_by'),
+    at: at('at').notNull().defaultNow(),
+    autoBaseFor: integer('auto_base_for'),
+    autoBaseUntil: at('auto_base_until'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.scope, t.key, t.tenantId] }),
+    check(
+      'automation_switches_key_check',
+      sql`${t.key} = '' or (${t.key} ~ ${sql.raw(AUTOMATION_KEY)} and char_length(${t.key}) <= 60)`,
+    ),
+    check(
+      'automation_switches_scope_check',
+      sql`case ${t.scope}
+        when 'all' then ${t.key} = '' and ${t.tenantId} = '00000000-0000-0000-0000-000000000000'
+        when 'automation' then ${t.key} <> '' and ${t.tenantId} = '00000000-0000-0000-0000-000000000000'
+        when 'tenant' then ${t.tenantId} <> '00000000-0000-0000-0000-000000000000'
+        else false end`,
+    ),
+    check('automation_switches_rev_check', sql`${t.rev} >= 0`),
+    check('automation_switches_auto_base_for_check', sql`${t.autoBaseFor} >= 1`),
+    index('automation_switches_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * What a version did for one tenant on one UTC day (migration 4401): set as a whole by
+ * `platform_api.automation_totals_put`, counts and figures only. `trialId` is the zero id outside
+ * a trial.
+ */
+export const automationTotals = platformSchema.table(
+  'automation_totals',
+  {
+    key: text('key').notNull(),
+    number: integer('number').notNull(),
+    trialId: uuid('trial_id').notNull(),
+    stage: integer('stage').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    units: integer('units').notNull(),
+    counted: integer('counted').notNull(),
+    runs: integer('runs').notNull(),
+    failures: integer('failures').notNull(),
+    touches: integer('touches').notNull(),
+    mosts: integer('mosts').notNull(),
+    quiet: jsonb('quiet').notNull(),
+    dueAt: at('due_at'),
+    pairs: integer('pairs').notNull().default(0),
+    figures: jsonb('figures').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.key, t.number, t.trialId, t.stage, t.tenantId, t.day] }),
+    check(
+      'automation_totals_key_check',
+      sql`${t.key} ~ ${sql.raw(AUTOMATION_KEY)} and char_length(${t.key}) <= 60`,
+    ),
+    check('automation_totals_number_check', sql`${t.number} >= 1`),
+    check('automation_totals_stage_check', sql`${t.stage} between 0 and 4`),
+    check(
+      'automation_totals_counts_check',
+      sql`${t.units} >= 0 and ${t.counted} >= 0 and ${t.runs} >= 0 and ${t.failures} >= 0 and ${t.touches} >= 0 and ${t.mosts} >= 0`,
+    ),
+    check('automation_totals_pairs_check', sql`${t.pairs} between 0 and 5`),
+    check('automation_totals_quiet_check', sql`jsonb_typeof(${t.quiet}) = 'object'`),
+    check('automation_totals_figures_check', sql`jsonb_typeof(${t.figures}) = 'object'`),
+    index('automation_totals_tenant_idx').on(t.tenantId),
+    index('automation_totals_day_idx').on(t.day),
+    index('automation_totals_due_idx')
+      .on(t.dueAt)
+      .where(sql`${t.dueAt} is not null and ${t.counted} > 0`),
   ],
 );

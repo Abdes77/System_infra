@@ -2,12 +2,13 @@
 // on a tenant host the tenant state is read first, a session whose sign-in methods were switched
 // off answers `UNAUTHENTICATED` before any limit acts on it (T05S14a F1), and the tenant's request
 // bucket is charged (`rate.tenant`, design part 6, 2.8); then scope, session and membership, the
-// user's bucket (`rate.user`), tenant state (closed, the non-payment stage), feature key, the
-// access of the member (configuration, policy, record store) and grant, the quota of a procedure
-// that grows one (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base
-// context. A procedure with `meta.access: 'lazy'` (only `changes.since`) gets the way to build
-// the access instead of the access (`ctx.buildAccess`); it is charged, capped and refused by the
-// limits as any other.
+// user's bucket (`rate.user`) and whether the tenant is active; then the gate; then the oRPC
+// router with the context. The checks of the non-payment stage, the feature key, the grant and
+// the quota (`meta.quota`, `402 QUOTA_EXCEEDED`) are not here: they stand in `gate.ts`
+// (`gateProcedure`), which has the access of the member (configuration, policy, record store)
+// built between feature and grant by the callback given here. A procedure with
+// `meta.access: 'lazy'` (only `changes.since`) gets the way to build the access instead of the
+// access (`ctx.buildAccess`); it is charged, capped and refused by the limits as any other.
 // Every procedure of the contract passes through here whether or not a handler exists yet, so a
 // handler written later cannot skip a step. Every answer on a tenant host carries the
 // `RateLimit-*` headers of the bucket with the least left. Once the tenant state is known the
@@ -16,46 +17,28 @@
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
 // request's usage as `over.db.concurrent`. A transaction the tenant's database refuses because the
 // tenant is moving (`hosting.ts`, design part 30, 2.4) answers `503 TENANT_MOVING` in the same way.
-// All of these checks are `authorizeProcedure`, which a signed-in route outside `/api/rpc` calls
-// too (`routes/audit-export.ts`). A connection failure of the database is reported
-// and answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
+// All of these checks, the gate included, are `authorizeProcedure`, which a signed-in route
+// outside `/api/rpc` calls too (`routes/audit-export.ts`). A connection failure of the database
+// is reported and answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
-import {
-  getTenantDb,
-  isDbUnavailable,
-  setTenantWorkLimit,
-  TenantBusyError,
-  tenantWorkSettingsOf,
-} from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
-import { ORPCError, type Router } from '@orpc/server';
+import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { Context, MiddlewareHandler } from 'hono';
 import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
-import { holdsGrant, withAccess } from '../context.ts';
+import { withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
-import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
-import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import {
-  fail,
-  retryAfterOf,
-  serviceUnavailableError,
-  tenantBusyError,
-  tenantBusyResponse,
-} from './errors.ts';
-import {
-  hostingRefusal,
-  hostingRefusalError,
-  hostingRefusalResponse,
-  logDatabaseMismatch,
-  withRetryAfter,
-} from './hosting.ts';
+import { type AppEnv, baseContext, type RequestContext, type TenantState } from './context.ts';
+import { fail, retryAfterOf, tenantBusyResponse } from './errors.ts';
+import { gateProcedure } from './gate.ts';
+import { hostingRefusal, hostingRefusalResponse, withRetryAfter } from './hosting.ts';
+import { procedureErrors } from './procedure-errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
-import { stageRefusal } from './stage.ts';
 import type { RuntimeReader } from './tenant-state.ts';
 
 /**
@@ -71,13 +54,14 @@ async function switchedOff(
 ): Promise<boolean> {
   if (!host.tenant) return signinSwitchedOff(session, null, auth);
   if (runtime?.status !== 'active') return false;
-  return signinSwitchedOff(session, runtime.features, auth);
+  return signinSwitchedOff(session, runtime.features, auth, runtime.held);
 }
 
 export const RPC_PREFIX = '/api/rpc';
 
-// `stageRefusal` lives in stage.ts (it loads no sign-in code); callers keep importing it here.
-export { stageRefusal };
+// Callers keep importing these here; the gate (gate.ts) is what applies them.
+export { holdsAnyGrant } from './gate.ts';
+export { stageRefusal } from './stage.ts';
 
 /** The meta of every procedure of the contract by its path (`records/list`). */
 const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
@@ -136,15 +120,6 @@ export interface RpcDeps extends AuthorizeDeps {
   metas?: ReadonlyMap<string, ProcedureMeta> | undefined;
 }
 
-/**
- * Whether an error thrown inside a procedure is one to report: anything that is not one of the
- * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
- * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
- */
-function reportable(error: unknown): boolean {
-  return !(error instanceof ORPCError) || error.status >= 500;
-}
-
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
@@ -158,21 +133,6 @@ export function procedurePath(request: Request): string {
 function noStore(response: Response): Response {
   if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store');
   return response;
-}
-
-/**
- * The grant check of `meta.grant`: the one key, or any key of a list (the first held key
- * passes); an empty list refuses everyone. `ask` is asked once per key.
- */
-export async function holdsAnyGrant(
-  ctx: RequestContext,
-  grant: string | readonly string[],
-  ask: (ctx: RequestContext, grant: string) => Promise<boolean>,
-): Promise<boolean> {
-  for (const key of typeof grant === 'string' ? [grant] : grant) {
-    if (await ask(ctx, key)) return true;
-  }
-  return false;
 }
 
 /** The context of a call that passed every check, or the answer that refuses it. */
@@ -218,6 +178,7 @@ export async function authorizeProcedure(
     // The tenant's database refused it there (a move or restore): answered here too, so the
     // answer carries the `RateLimit-*` headers of the charges already made.
     if (hostingRefusal(error)) return refused(hostingRefusalResponse(c.get('requestId')));
+    // The rest is `onError`'s, a database of another region included (`404`, as an unknown host).
     throw error;
   }
 }
@@ -241,9 +202,8 @@ async function authorizeInState(
   // the front door's answer, any `over.*` count and any bucket charge. On a workspace host only
   // while the tenant is active: an inactive one answers "not found" after the session below.
   let outcome: SessionOutcome | null = null;
-  const features = runtime?.features ?? [];
   if (meta && (meta.scope === 'app') === (host.scope === 'app') && meta.scope !== 'public') {
-    outcome = await authenticate(c.req.raw, host, requestId, deps.auth, features);
+    outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
     // Also for a session refused for its network: switched off, it is absent from everywhere.
     const session = outcome.ok || outcome.status === 'NETWORK_NOT_ALLOWED' ? outcome.session : null;
     if (session && (await switchedOff(session, host, runtime, deps.auth))) {
@@ -258,7 +218,7 @@ async function authorizeInState(
   if (door?.busy) return refused(tenantBusyResponse(door.busy.retryAfterSeconds, requestId));
   if (door?.over && host.tenant) {
     const usage = usageOf(c.req.raw);
-    if (usage) over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
+    if (usage) void over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
     else void over({ tenantId: host.tenant.id }, 'db.concurrent');
   }
 
@@ -277,33 +237,23 @@ async function authorizeInState(
   const headers = new Headers(c.req.raw.headers);
   headers.set('host', new URL(c.req.raw.url).host);
   let ctx: RequestContext = {
-    requestId,
-    scope: meta.scope,
-    host: host.hostname,
-    tenant: host.tenant,
-    user: null,
-    actor: { userId: null, staffId: null, requestId },
-    headers,
-    auth: deps.auth,
-    features: [],
-    limits: {},
-    db: null,
-    session: null,
-    runtime: null,
-    config: null,
-    schema: null,
-    policy: null,
-    store: null,
-    configVersion: 0,
-    attributesHash: '',
-    grants: noGrants(),
-    usage: usageOf(c.req.raw),
-    rateStore: rateStoreOf(c.req.raw),
+    ...baseContext({
+      requestId,
+      scope: meta.scope,
+      host: host.hostname,
+      tenant: host.tenant,
+      headers,
+      auth: deps.auth,
+      usage: usageOf(c.req.raw),
+      rateStore: rateStoreOf(c.req.raw),
+    }),
+    // This path answers members only; a key is read on `/api/v1`.
+    apiKey: null,
   };
 
   if (meta.scope !== 'public') {
     // Looked up above, before the limits.
-    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth, features));
+    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth));
     if (!found.ok) {
       return refuse(found.status, 'data' in found ? found.data : undefined);
     }
@@ -321,10 +271,6 @@ async function authorizeInState(
   if (host.tenant) {
     // A switched-off session of an active tenant was refused above, before the limits.
     if (runtime?.status !== 'active') return refuse('NOT_FOUND');
-    // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
-    const code = stageRefusal(meta, runtime.billing.stage);
-    if (code) return refuse(code);
-    if (!runtime.features.includes(meta.feature)) return refuse('NOT_FOUND');
     ctx = {
       ...ctx,
       runtime,
@@ -334,35 +280,26 @@ async function authorizeInState(
     };
   }
 
-  // Item 8: configuration, schema, policy and record store of the member. A lazy procedure
-  // (`changes.since`, checked at startup to have no grant) gets the way to build them instead,
-  // the same `withAccess` with the same request and caches, run only when its handler asks.
-  const access = (base: RequestContext): Promise<RequestContext> =>
+  // The gate: stage, feature, access, grant, quota (gate.ts). The access is item 8:
+  // configuration, schema, policy and record store of the member, for the grant check and the
+  // handler alike. A lazy procedure (`changes.since`, checked at startup to have no grant) gets
+  // the way to build them instead, the same `withAccess` with the same request and caches, run
+  // only when its handler asks.
+  const build = (base: RequestContext): Promise<RequestContext> =>
     withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
-  if (meta.access === 'lazy') {
-    const base = ctx;
-    let built: Promise<RequestContext> | undefined;
-    ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
-  } else {
-    ctx = await access(ctx);
-  }
-
-  if (
-    meta.grant !== undefined &&
-    !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
-  ) {
-    return refuse('FORBIDDEN');
-  }
-
-  // A procedure that grows a quota (design part 6, 2.12) is refused while the tenant's measured
-  // amount is at or above its limit; in observe mode only `over.<key>` is counted.
-  if (meta.quota !== undefined && host.tenant) {
-    const full = await quotaRefusal(
-      { tenantId: host.tenant.id, limits: ctx.limits, usage: ctx.usage },
-      meta.quota,
-    );
-    if (full) return refuse('QUOTA_EXCEEDED', full);
-  }
+  const stopped = await gateProcedure(ctx, meta, {
+    holdsGrant: deps.holdsGrant,
+    access: async (base) => {
+      if (meta.access === 'lazy') {
+        let built: Promise<RequestContext> | undefined;
+        ctx = { ...base, buildAccess: () => (built ??= build(base)) };
+      } else {
+        ctx = { ...(await build(base)), freshAccess: () => build(base) };
+      }
+      return ctx;
+    },
+  });
+  if (stopped) return refuse(stopped.code, stopped.data);
   return { ok: true, ctx };
 }
 
@@ -379,40 +316,10 @@ export function endOfTenantRequest(c: Context<AppEnv>, answer: Headers | null): 
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   const metas = deps.metas ?? METAS;
   checkLazyAccess(metas);
-  // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
-  // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
-  // failing reporter changes no answer). A refusal of the database cap is turned into the
-  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported. A
-  // connection failure of the database is reported and becomes `SERVICE_UNAVAILABLE` (design part
-  // 31, 2.10); one inside a started transaction stays a 500.
-  const handler = new RPCHandler(deps.router as Router<never, RequestContext>, {
-    interceptors: [
-      async (options) => {
-        try {
-          return await options.next();
-        } catch (thrown) {
-          // The tenant's database refuses the request: an answer to retry, not a failure.
-          const refusal = hostingRefusal(thrown);
-          if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
-          logDatabaseMismatch(thrown);
-          let error = thrown;
-          if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
-          const report = deps.report;
-          if (report !== undefined && reportable(error)) {
-            const { requestId } = options.context;
-            try {
-              Promise.resolve(report(error, { requestId })).catch(() => {});
-            } catch {
-              // A reporter that throws at once changes no answer either.
-            }
-          }
-          if (isDbUnavailable(error)) {
-            throw serviceUnavailableError();
-          }
-          throw error;
-        }
-      },
-    ],
+  // The errors of a handler: the refusals of the tenant's database and of its cap, the reporter
+  // for a failure, `SERVICE_UNAVAILABLE` for a lost connection.
+  const handler = new RPCHandler<RequestContext>(deps.router, {
+    interceptors: [procedureErrors(deps)],
   });
   const stage = async (c: Context<AppEnv>): Promise<Response> => {
     const checked = await authorizeProcedure(c, metas.get(procedurePath(c.req.raw)), deps);

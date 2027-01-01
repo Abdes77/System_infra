@@ -5,7 +5,7 @@ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/
 import type { Plan } from '@erp/formula';
 import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type {
   Action,
   EventPayload,
@@ -17,6 +17,9 @@ import type {
   ViewRecordsQuery,
   ViewTotalsQuery,
 } from './contract.ts';
+import type { InboxAccess, InboxFile } from './inbox.ts';
+import type { MeetingsAccess } from './meetings.ts';
+import type { ModulesAccess } from './modules.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
 
@@ -30,8 +33,13 @@ export interface BlockDataError {
   fields?: string[];
   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
   reason?: string;
-  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
-  issues?: { path: string; code: string }[];
+  /**
+   * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
+   * `print_stale`); `ruleId` names the rule of the record type that did not hold. On `QUERY_LIMIT`:
+   * one issue, its code (`FILTER_NOT_INDEXED`, `FILTER_INDEX_FILLING`, `QUERY_TOO_SLOW`) at the id
+   * of the field it names, `''` without one.
+   */
+  issues?: { path: string; code: string; ruleId?: string }[];
 }
 
 export interface RecordsState {
@@ -43,7 +51,8 @@ export interface RecordsState {
   hasMore: boolean;
   /** Loads the next page (keyset cursor); does nothing when there is none. */
   loadMore(): void;
-  refetch(): void;
+  /** Asks again. A runtime may give a promise: it settles when the answer is here. */
+  refetch(): void | Promise<void>;
 }
 export interface RecordState {
   status: LoadStatus;
@@ -81,6 +90,18 @@ export interface TotalsConversion {
   /** Currencies without a rate: their amounts stay in the answer unconverted. */
   missing: string[];
 }
+/**
+ * The `advice.reason` of `records.totals`, declared here because blocks import no API contract;
+ * the runtime assigns the API's answer to it.
+ */
+export type TotalsAdviceReason =
+  | 'preparing'
+  | 'behind'
+  | 'scope'
+  | 'filter'
+  | 'group'
+  | 'measure'
+  | 'none';
 export interface TotalsState {
   status: LoadStatus;
   groups: TotalsGroupState[];
@@ -89,7 +110,16 @@ export interface TotalsState {
   conversion?: TotalsConversion;
   /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
   capped?: true;
+  /**
+   * Present on a total the server answered from stored totals: the ISO instant up to which it is
+   * complete. Absent on a total computed on the records.
+   */
+  computedAt?: string;
+  /** Present only in a builder preview: why stored totals did not answer. */
+  advice?: { reason: TotalsAdviceReason };
   error: BlockDataError | null;
+  /** Asks the server again and resolves once it has answered or failed; never rejects. */
+  refetch?(): Promise<void>;
 }
 
 /** One entity of the money context: names and the base currency, never a tax number. */
@@ -119,7 +149,8 @@ export interface MoneyContext {
 export interface MoneyRates {
   base: string;
   day: string;
-  rates: Record<string, { rate: string; stale: boolean }>;
+  /** By currency code; `day` is the day the rate is from, which may lie before the table's. */
+  rates: Record<string, { rate: string; stale: boolean; day?: string }>;
 }
 export interface MoneyState {
   status: 'loading' | 'ready' | 'error';
@@ -168,8 +199,11 @@ export interface ComputedState {
 export interface ActionRunner {
   /** Runs one of the five actions; operands resolve against the payload and the page scope. */
   run(action: Action, payload?: EventPayload): Promise<void>;
-  /** Shown at once, undone when the server refuses; rejects with a `BlockDataError`. */
-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  /**
+   * Shown at once, undone when the server refuses; rejects with a `BlockDataError`. A `null` is a
+   * field the person cleared: it stays empty, also when it has a default value.
+   */
+  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
   /** Shown at once, undone when the server refuses; on `CONFLICT` rejects with `current`. */
   updateRecord(
     typeId: string,
@@ -194,6 +228,8 @@ export interface CsvExportResult {
   rows: number;
   /** True when more rows exist than one file holds. */
   truncated: boolean;
+  /** Up to when the data reaches; present when a delayed copy answered. */
+  asOf?: string;
 }
 export interface CsvImportRequest {
   typeId: string;
@@ -211,6 +247,34 @@ export interface CsvImportResult {
   updated: number;
   failed: number;
   errors: { row: number; field: string | null; message: string }[];
+  /** The columns the import did not take, each with a short code; absent when it took all. */
+  notices?: { field: string; code: string }[];
+}
+/** An import that runs on the server, as last read. */
+export interface CsvImportJob {
+  importId: string;
+  typeId: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  rows: number;
+  done: number;
+  created: number;
+  updated: number;
+  failed: number;
+  errors: { row: number; field: string | null; message: string }[];
+  /** The last read failed; reading goes on. */
+  unreachable?: boolean;
+}
+/** The imports the user started in this browser, at most one per record type. */
+export interface CsvImportJobs {
+  /** Rejects with a `BlockDataError`. */
+  start(input: { typeId: string; mode: 'create' | 'upsert'; csv: string }): Promise<CsvImportJob>;
+  cancel(typeId: string): Promise<void>;
+  /** Forgets a finished import. */
+  dismiss(typeId: string): void;
+  /** The same object until something changed (a snapshot for `useSyncExternalStore`). */
+  current(typeId: string): CsvImportJob | null;
+  /** Calls `listener` after every change; returns the function that stops it. */
+  subscribe(listener: () => void): () => void;
 }
 /** CSV in and out of a record type, with the user's own permissions (feature `records.csv`). */
 export interface CsvTransfer {
@@ -218,6 +282,8 @@ export interface CsvTransfer {
   exportCsv(query: CsvExportQuery): Promise<CsvExportResult>;
   /** Rejects with a `BlockDataError`; `FORBIDDEN` when the user may not write the type. */
   importCsv(request: CsvImportRequest): Promise<CsvImportResult>;
+  /** Imports that go on after the dialog is closed; absent when the runtime offers none. */
+  jobs?: CsvImportJobs;
 }
 
 /** One message of a chat: what the user wrote or what the assistant answered. */
@@ -226,8 +292,9 @@ export interface AskMessage {
   content: string;
 }
 /**
- * One part of an answer (`AnswerPart` of the API contract): the text, or a component the model
- * chose. A component holds only references; every value is read again with the viewer's rights.
+ * One part of an answer (`AnswerPart` of the API contract): the text, a component the model chose,
+ * or a change it proposed. A component holds only references; every value is read again with the
+ * viewer's rights. A proposal changes nothing until the user confirms it.
  */
 export type AskPart =
   | { kind: 'text'; text: string }
@@ -239,6 +306,27 @@ export type AskPart =
       /** The totals as the API takes them: a block's query, with the values it was bound to. */
       query: TotalsQuery & { scope?: Pick<ExprScope, 'today' | 'page' | 'vars'> };
       chart: 'bar' | 'line' | 'pie';
+    }
+  | {
+      kind: 'proposal';
+      proposalId: string;
+      action: 'create' | 'update' | 'workflow';
+      state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired';
+      /** Until when it can be confirmed. */
+      expiresAt: string;
+      typeId?: string;
+      /** The record an update changes; of a create only once it is confirmed. */
+      recordId?: string;
+      workflowId?: string;
+      workflowName?: string;
+      /** The proposed values, only of fields the user may write now. */
+      values?: ValuesPatch;
+      /** The run a confirmed workflow start made. */
+      runId?: string;
+      /** Why a failed one failed. */
+      code?: string;
+      /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
+      begun?: true;
     };
 
 /**
@@ -305,14 +393,37 @@ export interface Conversation {
   messages: ConversationMessage[];
 }
 
+/** What a confirmed proposal did. */
+export interface ProposalOutcome {
+  state: 'confirmed';
+  /** The record it wrote. */
+  typeId?: string;
+  recordId?: string;
+  version?: number;
+  /** The run it started. */
+  runId?: string;
+}
+
 /**
- * Read-only questions about the records the user may read (feature `ai.chat`). The server runs
+ * Questions about the records the user may read (feature `ai.chat`). The server runs
  * the model; the last message must be the user's.
  *
  * `converse`, `list`, `get` and `remove` work on the user's stored conversations. They are all
  * present or all absent: present only with the features `ai.history` and `ai.chat`, and never in a
  * support session. Each rejects with a `BlockDataError`; its code is `HISTORY_UNAVAILABLE` when
  * this session or preview stores nothing (ask with `ask` instead).
+ *
+ * `confirm` and `dismiss` decide a change an answer proposed (an `AskPart` of the kind `proposal`).
+ * Both are present or both are absent: present only with the features `ai.actions`, `ai.history` and
+ * `ai.chat`, and never in a support session. The server performs the command it stored; the browser
+ * sends the proposal's id only, never the write. Each rejects with a `BlockDataError`:
+ * - `PROPOSAL_EXPIRED` (its hour is over), `PROPOSAL_NOT_OPEN` (it is decided already, or failed
+ *   before), `PROPOSAL_WITHHELD` (the answer drew on a record the user may no longer read),
+ *   `CONVERSATION_CLOSED` (the user's access changed), `HISTORY_UNAVAILABLE`;
+ * - `NOT_FOUND` (no such proposal of this user), `TENANT_READ_ONLY`;
+ * - `confirm` also with `PROPOSAL_LIMIT` (the month's workflow runs are used up), `QUOTA_EXCEEDED`
+ *   (no room for a new record), `FORBIDDEN`, `CONFLICT` (the record changed in the meantime) and
+ *   `VALIDATION` (a value is not valid).
  */
 export interface AskRunner {
   /** Rejects with a `BlockDataError`; its code is `DAILY_LIMIT` when the day's questions are used up. */
@@ -327,6 +438,13 @@ export interface AskRunner {
   get?(id: string): Promise<Conversation>;
   /** Deletes the conversation with its messages. */
   remove?(id: string): Promise<void>;
+  /**
+   * Performs the proposal once; a second confirm answers the same and performs nothing more. The
+   * lists, records and totals of the record's type are then read again.
+   */
+  confirm?(proposalId: string): Promise<ProposalOutcome>;
+  /** Turns the proposal down; a second dismiss does nothing more. */
+  dismiss?(proposalId: string): Promise<void>;
 }
 
 /** One member of the tenant as every member sees them: no email, no role. */
@@ -340,12 +458,47 @@ export interface PeopleState {
   status: LoadStatus;
   people: Person[];
 }
+/** The names of some members by user id, and whether they are still being asked for. */
+export interface PeopleNamesState {
+  status: LoadStatus;
+  names: Record<string, string>;
+}
 /** The tenant's people lookup; absent when the runtime's client cannot call `people.list`. */
 export interface PeopleLookup {
   /** At most 10 members a word of whose name starts with `query`; nothing for an empty query. */
   usePeople(query: string): PeopleState;
   /** The names of these user ids, by id; ids of people who are not members are left out. */
   useNames(ids: readonly string[]): Record<string, string>;
+  /** `useNames` that also says whether the names are here yet (`usePeopleNamesState`). */
+  useNamesState?(ids: readonly string[]): PeopleNamesState;
+}
+
+/** One org unit of the workspace, as the unit fields show it. */
+export interface UnitOption {
+  id: string;
+  /** The name by language. */
+  name: Record<string, string>;
+  /** The names from the top of the tree down to this unit's own, in the reader's language. */
+  path: string[];
+  /** How many units stand above it: 0 at the top. */
+  depth: number;
+  archived: boolean;
+}
+/** The units of the workspace in tree order, archived ones too (`org.unitsList`). */
+export interface UnitsState {
+  /** `error` only while there are no units to show: a failed re-read keeps the last ones. */
+  status: LoadStatus;
+  units: UnitOption[];
+  /** Asks again (after an error). */
+  refetch(): void;
+}
+/**
+ * The tenant's unit lookup; absent without the feature `org.units` or when the runtime's client
+ * cannot call `org.unitsList`.
+ */
+export interface UnitsLookup {
+  /** One request serves every component that calls it. */
+  useUnits(): UnitsState;
 }
 
 /** A member as a timeline names them. */
@@ -413,6 +566,39 @@ export interface TimelineAccess {
   edit(id: string, body: string): Promise<TimelineEntry>;
   remove(id: string): Promise<void>;
 }
+
+/**
+ * One version of a record, as `records.history` gives it: who changed which field, and when.
+ * `changes` holds only fields the reader may see now, by field id, each as `[old, new]`; null is
+ * an empty value.
+ */
+export interface HistoryEntry {
+  /** The record's version after the change; it names the entry within its record. */
+  version: number;
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: support made the change (the person is not named); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: Record<string, [FieldValue | null, FieldValue | null]>;
+  /** What made the change when it was not made on this record itself. */
+  cause?: { kind: 'link' | 'number'; typeId?: string; recordId?: string };
+}
+/** The loaded pages of a record's history, newest first. */
+export interface HistoryState {
+  entries: HistoryEntry[];
+  /** True until the first page is there or refused; a further page or a refetch leaves it false. */
+  isLoading: boolean;
+  /**
+   * Why the last read failed. The entries read before it stay, except when the user may not read
+   * the record any more or it is gone (`NOT_FOUND`, `FORBIDDEN`): then there are none.
+   */
+  error: BlockDataError | null;
+  /** True when a further page exists. */
+  hasMore: boolean;
+  /** Loads the next page; does nothing when there is none. */
+  loadMore(): void;
+  refetch(): void;
+}
 /** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
 export interface PrintPaper {
   widthMm: number;
@@ -434,7 +620,11 @@ export interface PreviewDoc {
   dir: 'ltr' | 'rtl';
   title: string;
   notices: PrintNotice[];
-  /** The hidden fields a `legal` template uses; empty otherwise. */
+  /**
+   * The fields hidden from the caller that a `legal` template uses, for a caller whose own published
+   * grants hold `config.edit.pages`. For everyone else, and for any other template, it is empty,
+   * which does not mean that nothing is hidden: whether something is, is not said.
+   */
   strictProblems: string[];
 }
 /** One file the user asked for (`PrintOutput` of the API contract). */
@@ -462,10 +652,39 @@ export interface EmailPreviewDoc {
   text: string;
 }
 /**
+ * The files the user asked for, whatever made them: a print template or a report export. Errors
+ * are `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
+ */
+export interface OutputsRuntime {
+  /**
+   * One of the user's files; polls each second while it is queued or running, at most two
+   * minutes (then status `error` with code `print_timeout`).
+   */
+  useOutput(outputId: string | null): {
+    status: LoadStatus;
+    output: PrintOutputInfo | null;
+    error: BlockDataError | null;
+  };
+  /** Opens the file's download link; rejects with a `BlockDataError`. */
+  download(outputId: string): Promise<void>;
+}
+/** Previews of e-mail templates (feature `print.emails`, with or without `print.templates`). */
+export interface EmailTemplatesRuntime {
+  /**
+   * The e-mail template for one record, in the page's language and the browser's time zone. With
+   * a null `recordId` it asks nothing, unless `withoutRecord`: a template without a record type.
+   */
+  useEmailPreview(input: { pageId: string; recordId: string | null; withoutRecord?: boolean }): {
+    status: LoadStatus;
+    email: EmailPreviewDoc | null;
+    error: BlockDataError | null;
+  };
+}
+/**
  * Print templates and the files made from them (docs/design/part-10.md 4.2 "Client"). Errors are
  * `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
  */
-export interface PrintRuntime {
+export interface PrintRuntime extends OutputsRuntime {
   /** The print templates the user has for records of `typeId`. */
   useTemplates(typeId: string): {
     status: LoadStatus;
@@ -480,17 +699,9 @@ export interface PrintRuntime {
   /** Asks for the PDF; rejects with a `BlockDataError`. */
   render(input: { pageId: string; recordId: string }): Promise<{ outputId: string }>;
   /**
-   * One of the user's files; polls each second while it is queued or running, at most two
-   * minutes (then status `error` with code `print_timeout`).
+   * `EmailTemplatesRuntime.useEmailPreview` without its error and never without a record; absent
+   * without the feature `print.emails`. Blocks use `useEmailTemplates()`.
    */
-  useOutput(outputId: string | null): {
-    status: LoadStatus;
-    output: PrintOutputInfo | null;
-    error: BlockDataError | null;
-  };
-  /** Opens the file's download link; rejects with a `BlockDataError`. */
-  download(outputId: string): Promise<void>;
-  /** The e-mail template for one record (or none); absent without the feature `print.emails`. */
   useEmailPreview?(input: { pageId: string; recordId: string | null }): {
     status: LoadStatus;
     email: EmailPreviewDoc | null;
@@ -502,7 +713,7 @@ export type ReportVarValue = string | number | boolean | null;
 /**
  * Exports of a report page (docs/design/part-10.md 4.3 "Client"). `exportPage` rejects with a
  * `BlockDataError`; a refusal keeps its `issues` (`pageId` `too_many`, `print_unavailable`, ...).
- * The file's state is read with `usePrint().useOutput(outputId)`.
+ * The file's state is read with `useOutputs().useOutput(outputId)`.
  */
 export interface ReportsRuntime {
   exportPage(input: {
@@ -510,6 +721,34 @@ export interface ReportsRuntime {
     vars: Record<string, ReportVarValue>;
     format: 'pdf' | 'xlsx';
   }): Promise<{ outputId: string }>;
+}
+
+/** A file of an `attachment` field (`files.info`). */
+export interface RecordFile extends InboxFile {
+  /** Only on a `failed` one: it is kept, but nobody could check it for malware. */
+  uncheckable?: boolean | undefined;
+}
+export interface FilesState {
+  status: LoadStatus;
+  /** In no order, and without those that are not there anymore: match them with the field's ids. */
+  files: readonly RecordFile[];
+  error: BlockDataError | null;
+  /** Asks again; does nothing while a read is under way. */
+  refetch(): void;
+}
+/** The files of a record's `attachment` fields. */
+export interface RecordFilesAccess {
+  /**
+   * A hook: the files of one field, whose value is `ids`. Asked again only when the ids change, at
+   * `refetch`, or when a field with an unchecked or a missing file is opened again. Suspends while
+   * its code is loaded; a failed load throws a `BlockChunkError`.
+   */
+  useFiles(typeId: string, recordId: string, fieldId: string, ids: readonly string[]): FilesState;
+  /**
+   * Opens one file in a new tab; call it in the press. Rejects with a `BlockDataError` when the file
+   * is refused (the tab is closed again) or the browser opens no tab.
+   */
+  open(typeId: string, recordId: string, fieldId: string, fileId: string): Promise<void>;
 }
 
 /** The rows of a data source, as `dataSources.rows` answers them (docs/design/part-09.md 4.6). */
@@ -557,6 +796,14 @@ export interface PageScope {
   setVariable(name: string, value: ScopeValue): void;
 }
 
+/** Opens records at the page of the user's app that shows their type. */
+export interface RecordOpener {
+  /** The address of the record's page; null when no page the user can open shows the type. */
+  hrefOf(typeId: string, id: string): string | null;
+  /** Opens it over what is open, which stays; does nothing when `hrefOf` is null. */
+  open(typeId: string, id: string): void;
+}
+
 /**
  * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
  * block-facing hooks of this module call them and add nothing.
@@ -569,6 +816,8 @@ export interface BlockRuntime {
    * none. A query with a `viewId` reads only a view listed here.
    */
   views?: readonly ResolvedView[];
+  /** The record types and fields the user sees, on an open page or not. */
+  recordTypes?: readonly ResolvedRecordType[];
   /**
    * The data sources of the user's configuration (`ResolvedConfig.dataSources`) and their rows;
    * absent without the feature `datasources.core` or its client.
@@ -589,6 +838,8 @@ export interface BlockRuntime {
   useLabels(typeId: string, ids: readonly string[]): LabelsState;
   useAction(): ActionRunner;
   usePageScope(): PageScope;
+  /** Opens a record at the page that shows it, on an open page or not. */
+  useRecordOpener?(): RecordOpener;
   /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
@@ -598,12 +849,30 @@ export interface BlockRuntime {
    * cannot call `money.context`.
    */
   useMoney?(opts?: { rates?: boolean }): MoneyState;
+  /** Whether the tenant has the feature `money.currencies`; absent: no. */
+  hasMoneyRates?: boolean;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
+  /** The units of the workspace (the `orgUnit` field); absent without the feature `org.units`. */
+  orgUnits?: UnitsLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
   timeline?: TimelineAccess;
+  /**
+   * Who changed which field of a record and when; absent without the feature `records.history` or
+   * its client. A null id reads nothing.
+   */
+  useRecordHistory?(typeId: string, id: string | null): HistoryState;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /**
+   * The user's made files; there with the feature `print.templates` or `reports.export` and a
+   * client that can read them. `print` has the same two members.
+   */
+  outputs?: OutputsRuntime;
+  /** Previews of e-mail templates; absent without the feature `print.emails` or its client. */
+  emails?: EmailTemplatesRuntime;
+  /** The files of a record; absent without the feature `files.attachments` or its client. */
+  recordFiles?: RecordFilesAccess;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
   reports?: ReportsRuntime;
   /**
@@ -617,6 +886,21 @@ export interface BlockRuntime {
     /** The computed values of the records `ids`; refetched while one is `stale`. */
     useComputed(typeId: string, ids: readonly string[]): ComputedState;
   };
+  /** The inbox (`useInbox`); absent without the feature `inbox.core` or its client. */
+  inbox?: InboxAccess;
+  /** The meetings (`useMeetings`); absent without the feature `schedule.core` or its client. */
+  meetings?: MeetingsAccess;
+  /**
+   * True only in the builder's preview seen as oneself, never while it shows the app as roles: a
+   * block may then name what a builder must repair. It is a hint for what to draw, not a right.
+   */
+  building?: true;
+  /**
+   * The data, operations and settings that modules name (`useModuleRows`, `useModuleRow`,
+   * `useOperation`, `useModuleSettings`); absent when the runtime's client has no `call`. It is
+   * there, or not, for as long as the runtime lives: what a person may not use is `null` in it.
+   */
+  modules?: ModulesAccess;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -656,6 +940,19 @@ export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
 export function useView(viewId: string): ResolvedView | null {
   const views = useBlockRuntime('useView').views;
   return views?.find((v) => v.id === viewId) ?? null;
+}
+const NO_RECORD_TYPES: readonly ResolvedRecordType[] = Object.freeze([]);
+/**
+ * The record types and fields the user sees, for a block that may stand outside an open page
+ * (`usePageScope` throws there); none when the runtime has none.
+ */
+export function useRecordTypes(): readonly ResolvedRecordType[] {
+  return useBlockRuntime('useRecordTypes').recordTypes ?? NO_RECORD_TYPES;
+}
+/** Opens a record at the page that shows its type; `null` when the runtime opens none. */
+export function useRecordOpener(): RecordOpener | null {
+  const runtime = useBlockRuntime('useRecordOpener');
+  return runtime.useRecordOpener ? runtime.useRecordOpener() : null;
 }
 /** A data source of the user's configuration by its id; null when the runtime has none. */
 export function useDataSource(dataSourceId: string): ResolvedDataSource | null {
@@ -705,9 +1002,28 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
   const runtime = useBlockRuntime('useMoney');
   return runtime.useMoney ? runtime.useMoney(opts) : NO_MONEY;
 }
+/**
+ * Whether the workspace has exchange rates (the feature `money.currencies`). It asks nothing of
+ * the server, so a block can decide with it before it calls `useMoney`, which always does.
+ */
+export function hasMoneyRates(): boolean {
+  return useBlockRuntime('hasMoneyRates').hasMoneyRates === true;
+}
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
+}
+/** The user's made files (state and download); `null` when the runtime offers none. */
+export function useOutputs(): OutputsRuntime | null {
+  return useBlockRuntime('useOutputs').outputs ?? null;
+}
+/** Previews of e-mail templates; `null` when the runtime offers none. */
+export function useEmailTemplates(): EmailTemplatesRuntime | null {
+  return useBlockRuntime('useEmailTemplates').emails ?? null;
+}
+/** The files of a record; `null` when the runtime offers none. */
+export function useRecordFiles(): RecordFilesAccess | null {
+  return useBlockRuntime('useRecordFiles').recordFiles ?? null;
 }
 /**
  * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The
@@ -774,9 +1090,42 @@ export function usePeopleNames(ids: readonly string[]): Record<string, string> {
   const runtime = useBlockRuntime('usePeopleNames');
   return runtime.people ? runtime.people.useNames(ids) : NO_NAMES;
 }
+/**
+ * `usePeopleNames` with a status, for a block that says something in place of a missing name: while
+ * it is `pending` the name may still come. `success` at once when the runtime cannot tell.
+ */
+export function usePeopleNamesState(ids: readonly string[]): PeopleNamesState {
+  const people = useBlockRuntime('usePeopleNamesState').people;
+  if (people?.useNamesState) return people.useNamesState(ids);
+  return { status: 'success', names: people ? people.useNames(ids) : NO_NAMES };
+}
 /** Whether the runtime can look people up (the picker of the `user` field needs it). */
 export function hasPeople(): boolean {
   return useBlockRuntime('hasPeople').people !== undefined;
+}
+const NO_UNITS: UnitsState = Object.freeze({
+  status: 'success',
+  units: [],
+  refetch: () => {},
+}) as UnitsState;
+
+/**
+ * The units of the workspace in tree order; empty when the runtime has no unit lookup. The lookup
+ * comes and goes with the feature `org.units` while blocks stay on screen, and a component must
+ * call the same hooks on every render. So one that was drawn with the lookup keeps calling it and
+ * gets no units once it is gone; one that was drawn without it gets units only when it is drawn
+ * anew: let the parent ask `hasUnits()` and draw a component of its own for each case.
+ */
+export function useUnits(): UnitsState {
+  const lookup = useBlockRuntime('useUnits').orgUnits;
+  const [first] = useState(lookup);
+  const called = first && (lookup ?? first);
+  const state = called ? called.useUnits() : NO_UNITS;
+  return lookup ? state : NO_UNITS;
+}
+/** Whether the runtime can look units up (the `orgUnit` field needs it). */
+export function hasUnits(): boolean {
+  return useBlockRuntime('hasUnits').orgUnits !== undefined;
 }
 /** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
 export type TimelineHook = TimelineState & {
@@ -832,6 +1181,18 @@ export function useTimeline(
     remove: timeline.remove,
     available: true,
   };
+}
+/**
+ * Who changed which field of a record and when, newest first, page by page; a null `id` reads
+ * nothing. `null` when the runtime offers no history (the tenant does not have `records.history`).
+ * The tenant may gain or lose that key while a block is on screen, and the hooks behind the member
+ * come and go with it: a block whose own feature is another key calls this in a component of its
+ * own, with `useBlockRuntime().useRecordHistory !== undefined` in its `key`.
+ */
+export function useRecordHistory(typeId: string, id: string | null): HistoryState | null {
+  const runtime = useBlockRuntime('useRecordHistory');
+  // The member never changes within one runtime, so its hooks run on every render or on none.
+  return runtime.useRecordHistory ? runtime.useRecordHistory(typeId, id) : null;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { isAbsolute, join } from 'node:path';
-import type { BrowserContext, Page } from '@playwright/test';
+import { type BrowserContext, expect, type Page } from '@playwright/test';
+import { newestSignInCode } from '../tools/e2e/sign-in-code.mjs';
+import { watch } from './a11y/watch';
 
 const root = join(import.meta.dirname, '..');
 const inboxDir = (): string => {
@@ -86,10 +88,10 @@ function inboxFor(email: string): { subject: string; text: string }[] {
     .filter((m) => m.to?.toLowerCase() === email.toLowerCase());
 }
 
+/** The newest sign-in code mailed to `email` after the first `before` messages. */
 async function codeFor(email: string, before: number): Promise<string> {
   for (let i = 0; i < 50; i++) {
-    const message = inboxFor(email).slice(before).at(-1);
-    const code = `${message?.subject ?? ''} ${message?.text ?? ''}`.match(/\b(\d{6})\b/)?.[1];
+    const code = newestSignInCode(inboxFor(email).slice(before));
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -112,6 +114,7 @@ export async function runCron(host = tenantHost('gallery')): Promise<void> {
 async function pageOn(pageOrContext: Page | BrowserContext, host: string) {
   const isPage = 'context' in pageOrContext && typeof pageOrContext.context === 'function';
   const page = isPage ? (pageOrContext as Page) : await (pageOrContext as BrowserContext).newPage();
+  await watch(page);
   if (new URL(page.url()).host !== host) await page.goto(`http://${host}/api/health`);
   return { page, temporary: !isPage };
 }
@@ -226,4 +229,50 @@ export async function apiSignIn(email: string, host: string): Promise<ApiSession
       return { status: res.status, data: body?.json };
     },
   };
+}
+
+/** The address of a page of the workspace `host`: `/p/<page id>` and nothing after it. */
+const pageAddress = (host: string) =>
+  new RegExp(`^http://${host.replaceAll('.', '\\.')}/p/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`);
+
+/** A page of the workspace `host` is open and drawn: where `/` leads (`landingPageOf`). */
+export async function expectLanded(page: Page, host: string, timeout = 5_000): Promise<void> {
+  await expect(page).toHaveURL(pageAddress(host), { timeout });
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+}
+
+/**
+ * The page "Today" of the workspace `host` is open, where `/` leads without a home page of a role,
+ * with the company's name in the brand, so it proves which workspace opened.
+ */
+export async function expectToday(
+  page: Page,
+  host: string,
+  company: string,
+  timeout = 5_000,
+): Promise<void> {
+  await expectLanded(page, host, timeout);
+  await expect(page.getByRole('heading', { level: 1, name: 'Today', exact: true })).toBeVisible();
+  await expect(
+    page
+      .locator('[data-slot="sidebar"], [data-slot="top-brand"]')
+      .getByText(company, { exact: true })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+}
+
+/** Opens `/settings` of the workspace `host` and follows the link `name`. */
+export async function openSettings(page: Page, host: string, name: string): Promise<void> {
+  await page.goto(`http://${host}/settings`);
+  await page.getByRole('main').getByRole('link', { name, exact: true }).click();
+}
+
+/** The names of the links on `/settings`; `[]` when it answers "Page not found". */
+export async function settingsNames(page: Page, host: string): Promise<string[]> {
+  await page.goto(`http://${host}/settings`);
+  const title = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(title).toHaveText(/^(Settings|Page not found)$/);
+  if ((await title.textContent()) === 'Page not found') return [];
+  return page.getByRole('main').locator('[data-slot="settings-label"]').allTextContents();
 }

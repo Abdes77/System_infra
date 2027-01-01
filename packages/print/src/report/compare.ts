@@ -28,7 +28,7 @@ import {
 import { comparisonRange, rangeFilter } from './range.ts';
 import type { CompareSettings } from './settings/compare.ts';
 import { compareSettingsDef } from './settings/compare.ts';
-import { ctxEnv, frame, totalsBase, varText } from './shared.ts';
+import { asOfRows, ctxEnv, frame, oldestTime, totalsBase, varText } from './shared.ts';
 
 type CompareDef = ReportDef<CompareSettings>;
 
@@ -68,7 +68,7 @@ export function compareNeeds(
 }
 
 /** One line of the comparison: a number, or the amounts of one currency. */
-interface Slot {
+export interface Slot {
   currency: string | undefined;
   now: number | null;
   before: number | null;
@@ -93,8 +93,10 @@ function slotsOf(m: MeasureColumn, current: unknown, earlier: unknown): Slot[] {
   const num = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) ? v : null;
   if (isMoneyList(current) || isMoneyList(earlier)) {
+    // A currency without records sums to 0; it has no average (as a number's `avg` is null then).
+    const none = m.measure.fn === 'avg' ? null : 0;
     const amount = (v: unknown, c: string): number | null =>
-      isMoneyList(v) ? (v.find((x) => x.currency === c)?.amount ?? 0) : null;
+      isMoneyList(v) ? (v.find((x) => x.currency === c)?.amount ?? none) : null;
     const currencies = currenciesOf([current, earlier]);
     if (currencies.length > 0) {
       return currencies.map((c) => make(c, amount(current, c), amount(earlier, c)));
@@ -106,14 +108,14 @@ function slotsOf(m: MeasureColumn, current: unknown, earlier: unknown): Slot[] {
 const firstValue = (result: { groups: { values: PrintMeasureValue[] }[] } | null) =>
   result?.groups[0]?.values[0];
 
-interface CompareModel {
+export interface CompareModel {
   label: string;
   measure: MeasureColumn;
   slots: Slot[];
   computedAt: string | undefined;
 }
 
-function compareModel(settings: CompareSettings, ctx: PrintCtx): CompareModel {
+export function compareModel(settings: CompareSettings, ctx: PrintCtx): CompareModel {
   const needs = compareNeeds(settings, ctx.scope, ctxEnv(ctx));
   const current = needs ? ctx.totals(needs.current) : null;
   const earlier = needs ? ctx.totals(needs.earlier) : null;
@@ -122,7 +124,7 @@ function compareModel(settings: CompareSettings, ctx: PrintCtx): CompareModel {
     label: settings.label ? pickText(settings.label, ctx.lang) : measureHeading(ctx, measure),
     measure,
     slots: measure.hidden ? [] : slotsOf(measure, firstValue(current), firstValue(earlier)),
-    computedAt: current?.computedAt ?? earlier?.computedAt,
+    computedAt: oldestTime(current, earlier),
   };
 }
 
@@ -141,7 +143,7 @@ function numberText(ctx: PrintCtx, settings: CompareSettings, m: MeasureColumn, 
   return ctx.format({ type: 'number' }, value);
 }
 
-function printCompare(settings: CompareSettings, ctx: PrintCtx): DocNode {
+export function printCompare(settings: CompareSettings, ctx: PrintCtx): DocNode {
   const model = compareModel(settings, ctx);
   const m = model.measure;
   const empty = ctx.format({ type: 'number' }, null);
@@ -178,7 +180,10 @@ function printCompare(settings: CompareSettings, ctx: PrintCtx): DocNode {
   return frame(ctx, '', [{ kind: 'keyValues', rows }], model.computedAt);
 }
 
-/** The row of "Figures": label, value, earlier value, change and change in per cent. */
+/**
+ * The rows of "Figures": label, value, earlier value, change and change in per cent, and after
+ * them the "as of" row when a total has a time.
+ */
 function compareRows(settings: CompareSettings, ctx: PrintCtx): XlsxCell[][] {
   const model = compareModel(settings, ctx);
   const cell = (slot: Slot, n: number | null): XlsxCell =>
@@ -187,16 +192,19 @@ function compareRows(settings: CompareSettings, ctx: PrintCtx): XlsxCell[][] {
       : slot.currency === undefined
         ? n
         : moneyCell({ currency: slot.currency, amount: n });
-  if (model.slots.length === 0) return [[model.label, null, null, null, null]];
-  return model.slots.map((s) => [
-    s.currency !== undefined && model.slots.length > 1
-      ? `${model.label} (${s.currency})`
-      : model.label,
-    cell(s, s.now),
-    cell(s, s.before),
-    cell(s, s.change),
-    s.percent,
-  ]);
+  const rows: XlsxCell[][] =
+    model.slots.length === 0
+      ? [[model.label, null, null, null, null]]
+      : model.slots.map((s) => [
+          s.currency !== undefined && model.slots.length > 1
+            ? `${model.label} (${s.currency})`
+            : model.label,
+          cell(s, s.now),
+          cell(s, s.before),
+          cell(s, s.change),
+          s.percent,
+        ]);
+  return [...rows, ...asOfRows(ctx, model.computedAt, 5)];
 }
 
 export const reportCompare = definePrint<CompareSettings, CompareDef>({

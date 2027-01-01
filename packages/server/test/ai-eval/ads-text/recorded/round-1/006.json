@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Del Rio Auto Care",
+        "Oil change in San Jose",
+        "Brake repair",
+        "Check engine light on?",
+        "Smog check in San Jose",
+        "ASE certified mechanics",
+        "Car A/C blowing warm?",
+        "Bring your car by"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Brakes, oil changes, A/C and smog checks at our shop in San Jose. Come on by!",
+        "ASE certified mechanics look at the car and tell you plainly what they find.",
+        "Warning light on the dash? Stop in and let us take a look."
+      ],
+      "primaryTexts": [],
+      "paths": ["oil-change", "brakes"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Open Saturdays 8 to 2",
+        "Auto repair near you",
+        "Squeaky brakes?",
+        "Straight talk on repairs",
+        "Time for an oil change?",
+        "Car care in San Jose",
+        "Stop by the shop",
+        "Older cars welcome"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Open Saturdays 8 to 2, so car care can wait for the weekend.",
+        "Find us near the flea market in San Jose. Pull in and tell us what the car is doing.",
+        "From brakes to A/C, we explain the work before we pick up a wrench."
+      ],
+      "primaryTexts": [],
+      "paths": ["auto-repair", "san-jose"],
+      "businessName": ""
+    }
+  ]
+}

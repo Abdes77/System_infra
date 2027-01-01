@@ -7,6 +7,7 @@ import {
   applyChoices,
   buildChoices,
   type Picks,
+  setBackUnits,
   takeOf,
 } from '../src/routes/upgrades/choices';
 import { planQuery } from '../src/routes/upgrades/queries';
@@ -26,6 +27,14 @@ const merged = (id: string, units: MergeUnit[]): ChangeItem => ({
   key: id,
   change: 'merged',
   units,
+});
+
+it('names the choices an applied upgrade set back to the tenant`s', () => {
+  const rule = { ...unit('/rules/t1/actions', 'both'), setBack: true as const };
+  expect(setBackUnits([merged('r1', [rule, unit('/rules/t1/read', 'both')])])).toEqual([
+    { objectId: 'r1', unit: '/rules/t1/actions' },
+  ]);
+  expect(setBackUnits(ITEMS)).toEqual([]);
 });
 
 const ITEMS: ChangeItem[] = [

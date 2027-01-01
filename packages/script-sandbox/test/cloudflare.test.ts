@@ -310,6 +310,44 @@ describe('cloudflare run', () => {
     expect(result.wallMs).toBeGreaterThanOrEqual(0);
   });
 
+  it('keeps its own limits for logs, calls and texts the script may have written', async () => {
+    const lines = Array.from({ length: 450 }, () => 'L'.repeat(2000));
+    fake.answer(() => ({
+      status: 200,
+      body: { ...answer, calls: 999, logs: lines, errorCode: 'x', errorMessage: 'y' },
+    }));
+    const req = request(freshName());
+    const result = await sandbox.run(req);
+    expect(result.calls).toBe(req.limits.calls);
+    expect(result.logs).toHaveLength(9);
+    expect(result.logs.at(-1)).toBe('[log truncated]');
+    expect(result.errorCode).toBeUndefined();
+    expect(result.errorMessage).toBeUndefined();
+
+    fake.answer(() => ({
+      status: 200,
+      body: {
+        ...answer,
+        status: 'error',
+        errorCode: 'E'.repeat(9000),
+        errorMessage: 'M'.repeat(9000),
+        logs: Array.from({ length: 250 }, (_, i) => String(i)),
+      },
+    }));
+    const failed = await sandbox.run(request(freshName()));
+    expect(failed.output).toBeUndefined();
+    expect(failed.errorCode).toBe('script_error');
+    expect(failed.errorMessage).toBe('M'.repeat(500));
+    expect(failed.logs).toHaveLength(201);
+    expect(failed.logs.at(-1)).toBe('[log truncated]');
+
+    fake.answer(() => ({ status: 200, body: { ...answer, output: 'x'.repeat(1_048_576) } }));
+    expect(await sandbox.run(request(freshName()))).toMatchObject({
+      status: 'limit',
+      errorCode: 'output_too_large',
+    });
+  });
+
   it('posts to <SCRIPT_DISPATCH_URL>/run when the URL has a path', async () => {
     fake.answer(() => ({ status: 200, body: answer }));
     const withPath = createCloudflareSandbox(

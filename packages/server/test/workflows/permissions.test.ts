@@ -34,6 +34,7 @@ import {
 } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { grantsOf } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -43,12 +44,8 @@ import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
-import {
-  featureIssue,
-  forbiddenOp,
-  publishCheck,
-  WORKFLOWS_FEATURE,
-} from '../../src/procedures/builder.ts';
+import { featureIssue, forbiddenOp, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { WORKFLOWS_ACTIVE_KEY } from '../../src/workflows/publish-check.ts';
@@ -74,6 +71,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  setStepRuntime(null);
+});
 
 const SCHEDULE = 'workflows.schedule';
 const INCOMING = 'workflows.incoming';
@@ -1275,7 +1279,7 @@ describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
     );
     expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
     // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
-    // (`publishCheck`) meets only the limit (configuration.md §7.14).
+    // (`publishCheck`) judges workflows by the limit only (configuration.md §7.14).
     const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
     const staffBack = await rollback(
       g.ws.db,

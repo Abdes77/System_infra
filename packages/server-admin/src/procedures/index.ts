@@ -3,7 +3,34 @@
 import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
+import {
+  feesList,
+  feesSetPlan,
+  feesSetTenant,
+  fundsAdjust,
+  fundsCompare,
+  fundsGet,
+  fundsList,
+  fundsRefund,
+} from './advertising/funds.ts';
+import {
+  advertisingManagersCheck,
+  advertisingManagersList,
+  advertisingManagersSetCredential,
+} from './advertising/managers.ts';
+import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
+import {
+  automationsDifferences,
+  automationsEvents,
+  automationsGet,
+  automationsList,
+  automationsPutBack,
+  automationsSwitch,
+  automationsTenantSwitches,
+  automationsVersions,
+  automationsWrite,
+} from './automations.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import {
@@ -25,19 +52,62 @@ import {
   creditsSetUptime,
   creditsWaive,
 } from './credits.ts';
+import { databasesList, databasesUpdate } from './databases.ts';
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
+import {
+  experimentsCreate,
+  experimentsEvents,
+  experimentsForecast,
+  experimentsGet,
+  experimentsList,
+  experimentsReport,
+  experimentsSetShares,
+  experimentsStart,
+  experimentsStop,
+  experimentsSwitch,
+} from './experiments.ts';
 import { tenantsExport } from './export.ts';
+import {
+  finderCatalogueActivate,
+  finderCatalogueList,
+  finderChangesList,
+  finderChangesUndo,
+  finderRemovalsAdd,
+  finderRemovalsList,
+} from './finder.ts';
 import {
   alertsAcknowledge,
   alertsList,
+  alertsResolve,
   fleetHealth,
   fleetOverview,
   isolationChecks,
   isolationRun,
 } from './fleet.ts';
+import {
+  intakeProfilesGet,
+  intakeProfilesList,
+  intakeProfilesOffer,
+  intakeProfilesOffers,
+  intakeProfilesPublish,
+  intakeProfilesReject,
+  intakeProfilesRename,
+  intakeProfilesRetire,
+} from './intake-profiles.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
+import {
+  lifecycleArchiveLink,
+  lifecycleArchiveRuns,
+  lifecycleArchives,
+  lifecycleCancel,
+  lifecycleCertificate,
+  lifecycleExportLink,
+  lifecycleOperations,
+  lifecycleRetention,
+  lifecycleSetRetention,
+} from './lifecycle.ts';
 import { limitsReport } from './limits.ts';
 import {
   overridesGet,
@@ -47,8 +117,22 @@ import {
   overridesSetPlan,
   overridesSetStage,
 } from './overrides.ts';
+import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
+import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
+import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  recordTypeMovesCancel,
+  recordTypeMovesConfirm,
+  recordTypeMovesList,
+  recordTypeMovesPrepare,
+  recordTypeMovesRetry,
+  recordTypeMovesSettings,
+  recordTypeMovesSettingsSet,
+} from './record-type-moves.ts';
+import { tenantsReopen } from './reopen.ts';
+import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -63,6 +147,7 @@ import {
 import {
   settingPresetsAssign,
   settingPresetsList,
+  settingPresetsModules,
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
@@ -102,6 +187,12 @@ import {
   tenantRestoreStart,
 } from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import {
+  totalsRollupsCreate,
+  totalsRollupsRebuild,
+  totalsRollupsSetEnabled,
+  totalsRollupsTenant,
+} from './totals-rollups.ts';
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
@@ -113,10 +204,27 @@ export const implemented: Tree = {
   staff: {
     me: staffMe,
     settingPresets: {
+      modules: settingPresetsModules,
       list: settingPresetsList,
       set: settingPresetsSet,
       remove: settingPresetsRemove,
       assign: settingPresetsAssign,
+    },
+    playbooks: {
+      list: playbooksList,
+      generate: playbooksGenerate,
+      publish: playbooksPublish,
+      edit: playbooksEdit,
+    },
+    intakeProfiles: {
+      offers: intakeProfilesOffers,
+      offer: intakeProfilesOffer,
+      publish: intakeProfilesPublish,
+      reject: intakeProfilesReject,
+      list: intakeProfilesList,
+      get: intakeProfilesGet,
+      rename: intakeProfilesRename,
+      retire: intakeProfilesRetire,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
@@ -132,6 +240,7 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+    reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
   },
@@ -173,6 +282,22 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  recordTypeMoves: {
+    list: recordTypeMovesList,
+    settings: recordTypeMovesSettings,
+    settingsSet: recordTypeMovesSettingsSet,
+    prepare: recordTypeMovesPrepare,
+    confirm: recordTypeMovesConfirm,
+    cancel: recordTypeMovesCancel,
+    retry: recordTypeMovesRetry,
+  },
+  totalsRollups: {
+    tenant: totalsRollupsTenant,
+    create: totalsRollupsCreate,
+    rebuild: totalsRollupsRebuild,
+    setEnabled: totalsRollupsSetEnabled,
+  },
+  reporting: { status: reportingStatus },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -217,9 +342,33 @@ export const implemented: Tree = {
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
-  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
+  databases: { list: databasesList, update: databasesUpdate },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  advertisingFunds: {
+    fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
+    funds: {
+      get: fundsGet,
+      list: fundsList,
+      adjust: fundsAdjust,
+      refund: fundsRefund,
+      compare: fundsCompare,
+    },
+  },
+  assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
+  personalSwitch: { get: personalSwitchGet, set: personalSwitchSet },
+  lifecycle: {
+    retention: lifecycleRetention,
+    setRetention: lifecycleSetRetention,
+    exportLink: lifecycleExportLink,
+    operations: lifecycleOperations,
+    cancel: lifecycleCancel,
+    certificate: lifecycleCertificate,
+    archives: lifecycleArchives,
+    archiveLink: lifecycleArchiveLink,
+    archiveRuns: lifecycleArchiveRuns,
+  },
   rollouts: {
     create: rolloutsCreate,
     list: rolloutsList,
@@ -237,6 +386,42 @@ export const implemented: Tree = {
     get: changeSetsGet,
     preview: changeSetsPreview,
     apply: changeSetsApply,
+  },
+  finder: {
+    catalogue: { list: finderCatalogueList, activate: finderCatalogueActivate },
+    changes: { list: finderChangesList, undo: finderChangesUndo },
+    removals: { list: finderRemovalsList, add: finderRemovalsAdd },
+  },
+  experiments: {
+    list: experimentsList,
+    get: experimentsGet,
+    events: experimentsEvents,
+    report: experimentsReport,
+    forecast: experimentsForecast,
+    create: experimentsCreate,
+    start: experimentsStart,
+    setShares: experimentsSetShares,
+    stop: experimentsStop,
+    switch: experimentsSwitch,
+  },
+  advertisingManagers: {
+    list: advertisingManagersList,
+    setCredential: advertisingManagersSetCredential,
+    check: advertisingManagersCheck,
+  },
+  payments: {
+    refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
+  },
+  automations: {
+    list: automationsList,
+    tenantSwitches: automationsTenantSwitches,
+    get: automationsGet,
+    versions: automationsVersions,
+    differences: automationsDifferences,
+    events: automationsEvents,
+    write: automationsWrite,
+    putBack: automationsPutBack,
+    switch: automationsSwitch,
   },
 };
 

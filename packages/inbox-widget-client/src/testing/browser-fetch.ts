@@ -2,7 +2,7 @@
 // from the page whatever the CORS headers do not show it. It reaches a server only through `handle`,
 // so it works against the fake of this folder and against the real app alike.
 
-import type { FetchPort, WidgetRequestInit, WidgetResponse } from '../ports.ts';
+import type { FetchPort, PutPort, WidgetResponse } from '../ports.ts';
 
 /** A server: the fake's `handle`, and the real app's `fetch`. */
 export type Handle = (request: Request) => Promise<Response>;
@@ -60,8 +60,16 @@ async function unlessAborted<T>(signal: AbortSignal, work: () => Promise<T>): Pr
   }
 }
 
-/** The network of one page: its preflight cache lives as long as the returned function. */
-export function browserFetch(handle: Handle, page: BrowserPage): FetchPort {
+/** What the call of a page may say here. */
+interface CallInit {
+  method: string;
+  headers: Record<string, string>;
+  body?: string | Uint8Array;
+  credentials: 'omit';
+  signal: AbortSignal;
+}
+
+function network(handle: Handle, page: BrowserPage) {
   const preflights = new Map<string, { methods: string[]; headers: string[] }>();
   const addressed = (headers: Headers): Headers => {
     if (page.address !== undefined) headers.set('x-forwarded-for', page.address);
@@ -93,11 +101,11 @@ export function browserFetch(handle: Handle, page: BrowserPage): FetchPort {
     if (refused !== undefined) throw failed(`request header ${refused} is not allowed`);
   }
 
-  async function send(url: string, init: WidgetRequestInit): Promise<WidgetResponse> {
+  async function send(url: string, init: CallInit): Promise<WidgetResponse> {
     if (init.credentials !== 'omit') throw failed('this page sends no credentials');
     const target = new URL(url);
     const cross = target.origin !== page.origin;
-    const method: string = init.method;
+    const { method } = init;
     const headers = new Headers(init.headers);
     headers.delete('origin');
     if (cross) {
@@ -112,7 +120,7 @@ export function browserFetch(handle: Handle, page: BrowserPage): FetchPort {
       method,
       headers: addressed(headers),
       signal: init.signal,
-      ...(init.body === undefined ? {} : { body: init.body }),
+      ...(init.body === undefined ? {} : { body: init.body as string | Uint8Array<ArrayBuffer> }),
     });
     const answer = await handle(request);
     if (REDIRECTS.has(answer.status)) throw failed('redirect');
@@ -132,5 +140,14 @@ export function browserFetch(handle: Handle, page: BrowserPage): FetchPort {
     };
   }
 
-  return (url, init) => unlessAborted(init.signal, () => send(url, init));
+  return (url: string, init: CallInit) => unlessAborted(init.signal, () => send(url, init));
+}
+
+/** The network of one page: its preflight cache lives as long as the returned function. */
+export const browserFetch = (handle: Handle, page: BrowserPage): FetchPort => network(handle, page);
+
+/** The same for the `PUT` of a file to its signed address, as `src/browser.ts` makes it. */
+export function browserPut(handle: Handle, page: BrowserPage): PutPort {
+  const net = network(handle, page);
+  return (url, init) => net(url, { ...init, method: 'PUT', credentials: 'omit' });
 }

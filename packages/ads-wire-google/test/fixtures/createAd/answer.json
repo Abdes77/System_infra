@@ -1,0 +1,53 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is `<ad group>~<ad>`, as in the resource name.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "name": "Roof repair ad [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/spring?city=lyon&utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd#offer",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof repair in Lyon", "Free quote in one day", "Open on Saturdays"],
+    "longHeadlines": [],
+    "descriptions": [
+      "We repair roofs in and around Lyon.",
+      "Send a photo and get a quote within one day."
+    ],
+    "primaryTexts": [],
+    "paths": ["roofs", "lyon"],
+    "callToAction": "get_quote",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00134"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "adGroupAdResult": {
+          "resourceName": "customers/1234567890/adGroupAds/222~444"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "222~444"
+    }
+  }
+}

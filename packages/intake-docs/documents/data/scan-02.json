@@ -1,0 +1,82 @@
+{
+  "id": "scan-02",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": ["customer list as a table with a grid", "low contrast", "some empty cells"],
+  "style": {
+    "look": "grid",
+    "size": "10pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -2.4
+      }
+    ],
+    "ground": {
+      "colour": [214, 214, 212],
+      "grain": 0
+    },
+    "ink": 112,
+    "paper": 214,
+    "noise": 4,
+    "grey": true,
+    "blur": 0.5,
+    "quality": 62
+  },
+  "content": [
+    {
+      "title": "Window round, north side"
+    },
+    {
+      "text": "Brightwater Window Cleaning. Copy for the van, please keep it dry."
+    },
+    {
+      "table": {
+        "name": "Window round, north side",
+        "columns": [
+          {
+            "name": "Customer",
+            "width": "27%"
+          },
+          {
+            "name": "Address",
+            "width": "31%"
+          },
+          {
+            "name": "Telephone",
+            "width": "23%"
+          },
+          {
+            "name": "Every",
+            "width": "19%"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["Mrs O. Pellew", "3 Cooper Row", "020 7946 0421", "4 weeks"],
+          ["Dr Hassan Mirza", "11 Cooper Row", "020 7946 0422", "4 weeks"],
+          ["The Old Bakery", "14 Cooper Row", "020 7946 0423", "2 weeks"],
+          ["J. and P. Stannard", "2 Mill Rise", null, "8 weeks"],
+          ["Kwame Asante", "5 Mill Rise", "020 7946 0425", "4 weeks"],
+          ["Hilltop Dental Practice", "9 Mill Rise", "020 7946 0426", "2 weeks"],
+          ["Miss Ines Carvalho", "17 Mill Rise", "020 7946 0427", "8 weeks"],
+          ["Overmarsh Library", "1 Station Green", "020 7946 0428", "6 weeks"],
+          ["Tom Birkett", "4 Station Green", null, "8 weeks"],
+          ["Green Kettle Tea Room", "6 Station Green", "020 7946 0430", "1 week"],
+          ["Prof. Lena Hoffmann", "12 Station Green", "020 7946 0431", "4 weeks"],
+          ["St Aldhelm's Hall", "20 Station Green", "020 7946 0432", "12 weeks"],
+          ["Mr and Mrs Fenn", "7 Quarry Close", "020 7946 0433", "4 weeks"],
+          ["Dev Chandra", "8 Quarry Close", "020 7946 0434", "4 weeks"],
+          ["Rowan Vet Surgery", "15 Quarry Close", "020 7946 0435", "2 weeks"],
+          ["Agnes Whitlock", "21 Quarry Close", null, "8 weeks"],
+          ["Quarry Close Nursery", "23 Quarry Close", "020 7946 0437", "2 weeks"]
+        ]
+      }
+    },
+    {
+      "text": "Ring the bell at number 21, she does not hear the telephone."
+    }
+  ]
+}

@@ -16,11 +16,11 @@ import { join } from 'node:path';
 import type { ConfigDoc, ConfigObject } from '@erp/config';
 import { type Actor, commitChange, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTemplate, templatesDir } from '../../../../../tools/seed/templates.mjs';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { modelHooks } from '../../../src/adapters/model.ts';
@@ -84,6 +84,17 @@ import {
   templateStatusFixture,
   inboundMessage as whatsappMessage,
 } from '../whatsapp/fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const APP_SECRET = `meta-app-secret-${newId()}`;
 const VERIFY_TOKEN = `verify-${newId().slice(0, 8)}`;

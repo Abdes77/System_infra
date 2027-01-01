@@ -14,6 +14,7 @@ import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
@@ -48,6 +49,12 @@ import {
   rows,
   unique,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const roleId = (key: string): string => {

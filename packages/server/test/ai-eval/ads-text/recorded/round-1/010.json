@@ -1,0 +1,32 @@
+{
+  "texts": [
+    {
+      "headlines": ["New fall denim is here", "Denim with some moxie", "Shop Delphine Denim"],
+      "longHeadlines": [],
+      "descriptions": ["Sizes 12 to 32", "In the store or online", "Jeans worth trying on"],
+      "primaryTexts": [
+        "Fall denim just landed at Magnolia & Moxie. Sizes 12 to 32, and every pair comes with attitude.",
+        "Jeans should do the fitting, not the other way around. Shop the new fall denim in Jackson or online.",
+        "Order a pair, try it on at home, dance around the kitchen. Free returns within 30 days."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "New arrivals every Thursday",
+        "A stylist with patience",
+        "Dresses, denim, workwear"
+      ],
+      "longHeadlines": [],
+      "descriptions": ["Nobody will rush you", "Shop online tonight", "Come play dress-up"],
+      "primaryTexts": [
+        "New arrivals every Thursday. Pour something nice, scroll the racks and pick a favorite outfit or a few.",
+        "Our stylist brings honest opinions, another size and zero hurry. Visit the boutique in Jackson, Mississippi.",
+        "Boardroom, brunch or front porch: we have a dress for the plan. Shop Magnolia & Moxie in the store or online."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

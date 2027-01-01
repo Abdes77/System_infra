@@ -2,8 +2,10 @@
 // holder of `config.publish` with a client for live actions, off at first; switched on, the
 // preview draws again from the live client.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { AppShell, MainAction, PageHeader } from '@erp/ui';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { Preview, type PreviewApi, type PreviewApiFor } from '../../src/index.tsx';
 import { type Mounted, mount } from '../forms/helpers.tsx';
 
@@ -72,6 +74,54 @@ async function draw(props: { apiFor?: PreviewApiFor; canGoLive?: boolean }, api 
   await mounted.render(<Preview api={api} registry={registry} pageId={PAGE} rev={1} {...props} />);
   return { host: mounted.host, api };
 }
+
+describe('the page in the preview', () => {
+  it('keeps its main button, which never lands in the page around it', async () => {
+    const own = createRegistry();
+    registerStandardBlocks(own);
+    own.register({
+      type: 'x_main',
+      version: 1,
+      feature: 'core',
+      settings: z.object({}),
+      migrate: () => ({}),
+      component: async () => ({
+        default: () => (
+          <div data-slot="x-main">
+            <MainAction>Save the deal</MainAction>
+          </div>
+        ),
+      }),
+    });
+    const api = client();
+    const drawn = structuredClone(config);
+    Object.assign(drawn.pages[0]?.root as object, { type: 'x_main', settings: {} });
+    vi.mocked(api.config.resolved).mockResolvedValue({ version: 1, config: drawn } as never);
+    mounted = mount();
+    await mounted.render(
+      <AppShell
+        nav={[]}
+        user={{ name: 'A' }}
+        toggleLabel="Toggle"
+        sidebarTitle="Sidebar"
+        sidebarDescription="Sidebar"
+        closeLabel="Close"
+      >
+        <PageHeader title="Customize" />
+        <MainAction suggested>Publish</MainAction>
+        <Preview api={api} registry={own} pageId={PAGE} rev={1} />
+      </AppShell>,
+    );
+    const { host } = mounted;
+    const button = (name: string) =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === name);
+    await vi.waitFor(() => expect(button('Save the deal')).toBeDefined());
+    expect(button('Save the deal')?.parentElement?.dataset.slot).toBe('x-main');
+    expect(button('Save the deal')?.closest('[data-slot="preview-page"]')).not.toBeNull();
+    // The page around it keeps its own.
+    expect(button('Publish')?.parentElement?.dataset.slot).toBe('page-actions-main');
+  });
+});
 
 const liveSwitch = (host: HTMLElement) => host.querySelector('[role="switch"]');
 

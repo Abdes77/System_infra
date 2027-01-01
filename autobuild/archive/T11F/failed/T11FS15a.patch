@@ -1,0 +1,1938 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index fbe12433a..d7b084c85 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,10 +12,10 @@
+     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
+   },
+   "K3": {
+-    "value": 59.9,
++    "value": 59.7,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+     "pass": true,
+-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
++    "detail": "list p95 59.7 ms, grouped total 654.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 59.7 ms; page 21 p95 56.3 ms; count and money sum by status 654.7 ms; count by month 564.9 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+@@ -193,5 +193,23 @@
+     "target": "100% of >= 12 builder cases",
+     "pass": true,
+     "detail": "12 of 12 builder cases pass; at least 12 required"
++  },
++  "KL5": {
++    "value": 565,
++    "target": "one month of 1000 tenants: 0 failed of >= 5000; longest save during the drop <= 500 ms; mismatched 0",
++    "pass": false,
++    "detail": "0 failed of 5109 requests; longest save during the drop 565 ms (24 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 36204 ms, drop 1212 ms; missed: a save took 565 ms during the drop, over 500"
++  },
++  "KL3": {
++    "value": 70.5,
++    "target": "K3 list p95 <= 300 ms while a tenant is deleted; no deletion transaction over 2 s",
++    "pass": true,
++    "detail": "list p95 70.5 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 64.1 ms, max 69.3 ms (38 reads); page 1 p95 70.5 ms, max 77.5 ms (37 reads); alone before: page 21 p95 59.2 ms, max 70 ms (100 reads); page 1 p95 63.9 ms, max 75.8 ms (100 reads)); longest deletion transaction 50 ms of 926 (498 batches, p95 14.3 ms, max 27 ms; longest per phase: check 4.9 ms, retain 22.3 ms, objects 50 ms, purge 27 ms, platform 39 ms); deleted in 3.8 s, 19.2 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
++  },
++  "KL4": {
++    "value": 13.2,
++    "target": "no slice over 15 s; manifest counts equal the database's; peak memory of a slice <= 256 MB",
++    "pass": false,
++    "detail": "longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 461.9 MB above the at most 270.8 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 132.5 s of slices, 154 MB"
+   }
+ }
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 4f33af262..ecfee314f 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1728,3 +1728,11 @@ fails unless this table has a row for that KPI.
+ | 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
++| 2026-12-22 | T11FS15a | KS2 | split of 2000000 records in 3.5 min; longest lock 15 ms | target met; 1001 tenants moved |
++| 2026-12-22 | T11FS15a | K3 | list p95 59.7 ms; total 654.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-22 | T11FS15a | KL5 | 1 failed of 5111; longest save during the drop 1950 ms (48 saves), longest audit read 56 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 38290 ms, drop 1402 ms | target missed: 1 request(s) failed; a save took 1950 ms during the drop, over 500; pnpm rehearse:archive |
++| 2026-12-22 | T11FS15a | KL3 | list p95 70.9 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 62.1 ms, max 62.6 ms (39 reads); page 1 p95 70.9 ms, max 72.2 ms (38 reads); alone before: page 21 p95 58.1 ms, max 60.2 ms (100 reads); page 1 p95 61.2 ms, max 67.2 ms (100 reads)); longest deletion transaction 72.4 ms of 926 (498 batches, p95 17.1 ms, max 29.4 ms; longest per phase: check 2.7 ms, retain 22.7 ms, objects 72.4 ms, purge 29.4 ms, platform 41.2 ms); deleted in 4.2 s, 20.9 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
++| 2026-12-22 | T11FS15a | KL4 | longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 448.9 MB above the at most 270.4 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 131.2 s of slices, 154 MB | target missed; pnpm kpi:lifecycle |
++| 2026-12-22 | T11FS15a | KL5 | 0 failed of 5109; longest save during the drop 565 ms (24 saves), longest audit read 42 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 36204 ms, drop 1212 ms | target missed: a save took 565 ms during the drop, over 500; pnpm rehearse:archive |
++| 2026-12-22 | T11FS15a | KL3 | list p95 70.5 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 64.1 ms, max 69.3 ms (38 reads); page 1 p95 70.5 ms, max 77.5 ms (37 reads); alone before: page 21 p95 59.2 ms, max 70 ms (100 reads); page 1 p95 63.9 ms, max 75.8 ms (100 reads)); longest deletion transaction 50 ms of 926 (498 batches, p95 14.3 ms, max 27 ms; longest per phase: check 4.9 ms, retain 22.3 ms, objects 50 ms, purge 27 ms, platform 39 ms); deleted in 3.8 s, 19.2 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
++| 2026-12-22 | T11FS15a | KL4 | longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 461.9 MB above the at most 270.8 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 132.5 s of slices, 154 MB | target missed; pnpm kpi:lifecycle |
+diff --git a/package.json b/package.json
+index cfa336cde..c63de97b3 100644
+--- a/package.json
++++ b/package.json
+@@ -73,6 +73,7 @@
+     "kpi:billing": "node tools/kpi/billing.mjs",
+     "kpi:fleet": "node tools/kpi/fleet.mjs",
+     "kpi:logs": "node tools/kpi/logs.mjs",
++    "kpi:lifecycle": "node tools/kpi/lifecycle.mjs",
+     "kpi:feed": "node tools/kpi/feed.mjs",
+     "kpi:rollout": "node tools/kpi/rollout.mjs",
+     "kpi:device": "node tools/kpi/device.mjs",
+diff --git a/tools/kpi/lifecycle.mjs b/tools/kpi/lifecycle.mjs
+new file mode 100644
+index 000000000..45f5506a6
+--- /dev/null
++++ b/tools/kpi/lifecycle.mjs
+@@ -0,0 +1,420 @@
++// `pnpm kpi:lifecycle [--gate] [--full] [--kl4-records <n>]`: the KPIs of the tenant lifecycle
++// (docs/design/part-11.md section 9; track T11F, Q11.89).
++//
++// KL3, a deletion beside other work: seeds a tenant of 100,000 records of the K3 type into
++// `erp_perf` (`--full`: 500,000; `pnpm perf:seed --tenant`), closes it and deletes it through its
++// `delete` operation in ticks of 20 s, while the K3 list page is read on the 2,000,000-record K3
++// tenant without pause. Target: that list's p95 at most 300 ms during the deletion, no transaction
++// of the deletion over 2 s. The duration is recorded, scaled linearly to 500,000 records.
++// KL4, an export: the K3 tenant (`--kl4-records <n>`: a seeded tenant of n records) through its
++// `export` operation, each slice with 15 s in a process of its own. Target: no slice over 15 s, the
++// manifest's counts equal the database's (and the lines in the file), at most 256 MB of memory per
++// slice above what its process held when it began. The duration and the file's size are recorded.
++// KL5, the archive under load: runs `pnpm rehearse:archive` and reads its `KL5_RESULT`.
++//
++// KL3 and KL4 are measured by tools/perf/lifecycle-run.ts. KL5 runs first, on its own database:
++// its target is the longest single wait, and the writes KL3 leaves behind (autovacuum, checkpoints)
++// would otherwise be measured with it.
++//
++// Needs the K3 data set: when `node tools/kpi/k3-ready.mjs` fails it prints `not measured: run pnpm
++// kpi:k3 first`, records nothing and exits 1. `erp_perf` is left as K3 found it: what this command
++// writes is removed at the end, on SIGINT and SIGTERM, and (after a kill) at the next start.
++// Each reading goes to autobuild/kpi.json and a row of docs/KPI_LOG.md (step tag `KL_STEP`, else
++// the current step, else `manual`). A measurement that broke records nothing for its KPI, the others
++// still run, and the command exits 1; with `--gate` it also exits 1 when a target is missed. The
++// ids KL1 to KL5 are also those of `pnpm kpi:limits` (track T06C): the target's text tells which.
++import { spawn, spawnSync } from 'node:child_process';
++import { rmSync } from 'node:fs';
++import { join } from 'node:path';
++import { psql } from '../db/lib.mjs';
++import { KL5, KL5_TARGET, kl5Row, kl5Verdict } from '../rehearse/lib.mjs';
++import { logRow, stepTag } from './k3.mjs';
++import { isMain, record, repoRoot } from './lib.mjs';
++
++/** The `reason` of the operations the harness creates: the cleanup finds them by it. */
++export const OPERATION_REASON = 'kpi:lifecycle';
++/** The tenants the command seeds, and removes. */
++export const DELETE_TENANT = 'perf-kl-delete';
++export const EXPORT_TENANT = 'perf-kl-export';
++
++export const KL3 = { records: 100_000, fullRecords: 500_000, listP95Ms: 300, transactionMs: 2000 };
++export const KL3_TARGET =
++  'K3 list p95 <= 300 ms while a tenant is deleted; no deletion transaction over 2 s';
++/**
++ * Reads of each list page during the deletion below which there is no reading: with fewer than 20
++ * a p95 is only the longest read. 100,000 records are deleted in a few seconds, about 40 reads.
++ */
++export const KL3_MIN_RUNS = 20;
++export const KL4 = { records: 2_000_000, budgetMs: 20_000, sliceMs: 15_000, peakMb: 256 };
++export const KL4_TARGET =
++  "no slice over 15 s; manifest counts equal the database's; peak memory of a slice <= 256 MB";
++
++export const NOT_READY = 'not measured: run pnpm kpi:k3 first';
++
++/** The options of the command; throws on one it does not know. */
++export function parseArgs(argv = process.argv.slice(2)) {
++  const args = { gate: false, full: false, kl4Records: null };
++  for (let i = 0; i < argv.length; i++) {
++    const [name, inline] = argv[i].split('=');
++    if (argv[i] === '--gate') args.gate = true;
++    else if (argv[i] === '--full') args.full = true;
++    else if (name === '--kl4-records') {
++      const text = inline ?? argv[++i] ?? '';
++      const n = /^[1-9]\d*$/.test(text) ? Number(text) : 0;
++      if (n < 1 || n > KL4.records) {
++        throw new Error(`--kl4-records takes a whole number from 1 to ${KL4.records}`);
++      }
++      args.kl4Records = n;
++    } else throw new Error(`unknown option ${argv[i]}`);
++  }
++  return args;
++}
++
++/** The JSON of the line that starts with `marker` and a space, or null. */
++export function resultOf(output, marker) {
++  const line = String(output)
++    .split('\n')
++    .find((l) => l.startsWith(`${marker} `));
++  if (!line) return null;
++  try {
++    const r = JSON.parse(line.slice(marker.length + 1));
++    return r && typeof r === 'object' && !Array.isArray(r) ? r : null;
++  } catch {
++    return null;
++  }
++}
++
++const finite = (...xs) => xs.every((x) => typeof x === 'number' && Number.isFinite(x));
++const count = (n) => Number(n).toLocaleString('en-US');
++const seconds = (ms) => Math.round(ms / 100) / 10;
++const listOf = (list) =>
++  Object.entries(list)
++    .map(([name, l]) => `${name} p95 ${l.p95Ms} ms, max ${l.maxMs} ms (${l.runs} reads)`)
++    .join('; ');
++
++/** Why a KL3 result cannot be recorded, or null when it can. */
++export function kl3Refusal(r, { records }) {
++  if (!r) return 'the harness printed no KL3_RESULT line';
++  if (r.records !== records) return `the deleted tenant held ${r.records} records, not ${records}`;
++  const pages = Object.entries(r.list ?? {});
++  if (pages.length !== 2) return `${pages.length} list pages were read, not 2`;
++  for (const [name, l] of pages) {
++    if (!finite(l?.p95Ms, l?.maxMs)) return `${name} has no p95`;
++    if (!(l.runs >= KL3_MIN_RUNS)) {
++      return `${name} was read ${l.runs} times during the deletion, fewer than ${KL3_MIN_RUNS}`;
++    }
++  }
++  if (!finite(r.listP95Ms, r.maxTransactionMs, r.durationMs)) return 'a time is missing';
++  // 1,000 rows a batch, records and their entries: fewer means the clock missed some.
++  const batches = Math.ceil(records / 1000) * (1 + r.indexedFields);
++  if (!(r.batches?.count >= batches)) {
++    return `${r.batches?.count} deletion batches were timed, fewer than ${batches}`;
++  }
++  const { deleted } = r;
++  if (
++    deleted?.records !== records ||
++    deleted.entries !== records * r.indexedFields ||
++    deleted.left !== 0
++  ) {
++    return `the deletion is not whole: ${JSON.stringify(deleted)}`;
++  }
++  return null;
++}
++
++/** The KL3 reading: the value is the larger p95 of the two list pages during the deletion. */
++export function kl3Reading(r) {
++  const pass = r.listP95Ms <= KL3.listP95Ms && r.maxTransactionMs <= KL3.transactionMs;
++  const scaled =
++    r.records === KL3.fullRecords
++      ? ''
++      : `, ${seconds((r.durationMs * KL3.fullRecords) / r.records)} s scaled linearly to ${count(KL3.fullRecords)}`;
++  const phases = Object.entries(r.phases)
++    .map(([name, p]) => `${name} ${p.maxMs} ms`)
++    .join(', ');
++  const detail =
++    `list p95 ${r.listP95Ms} ms on the K3 tenant while ${count(r.records)} records and ` +
++    `${count(r.deleted.entries)} index entries were deleted (${listOf(r.list)}; alone before: ` +
++    `${listOf(r.alone)}); longest deletion transaction ${r.maxTransactionMs} ms of ` +
++    `${r.transactions} (${r.batches.count} batches, p95 ${r.batches.p95Ms} ms, max ` +
++    `${r.batches.maxMs} ms; longest per phase: ${phases}); deleted in ${seconds(r.durationMs)} s` +
++    `${scaled}, ${r.ticks} tick(s) of 20 s one after the other`;
++  return { value: r.listP95Ms, target: KL3_TARGET, pass, detail };
++}
++
++/** Why a KL4 result cannot be recorded, or null when it can. */
++export function kl4Refusal(r, { records }) {
++  if (!r) return 'the harness printed no KL4_RESULT line';
++  if (r.records !== records) return `the export holds ${r.records} records, not ${records}`;
++  if (r.budgetMs !== KL4.budgetMs) return `the ticks had ${r.budgetMs} ms, not ${KL4.budgetMs}`;
++  if (!(r.slices >= 1) || r.sliceMs?.length !== r.slices || r.peakMb?.length !== r.slices) {
++    return 'a slice has no reading';
++  }
++  if (!finite(...r.sliceMs, ...r.peakMb, r.maxSliceMs, r.maxPeakMb, r.durationMs)) {
++    return 'a number is missing';
++  }
++  if (!(r.maxPeakMb > 0)) return 'no memory was measured';
++  if (!(r.bytes > 0)) return 'the file has no size';
++  if (!Array.isArray(r.differences)) return 'the counts were not compared';
++  return null;
++}
++
++/** The KL4 reading: the value is the longest slice in seconds. */
++export function kl4Reading(r) {
++  const pass =
++    r.maxSliceMs <= KL4.sliceMs && r.maxPeakMb <= KL4.peakMb && r.differences.length === 0;
++  const counts =
++    r.differences.length === 0
++      ? `the manifest's counts of ${r.tables} tables equal the database's and the lines in the file`
++      : `${r.differences.length} table(s) differ: ${r.differences.slice(0, 5).join('; ')}`;
++  const detail =
++    `longest of ${r.slices} slices ${seconds(r.maxSliceMs)} s; ${counts}; peak memory of a slice ` +
++    `${r.maxPeakMb} MB above the at most ${r.startMb} MB its process began with (each slice in a ` +
++    `process of its own); ${count(r.records)} records (${r.snapshot}) in ${seconds(r.durationMs)} s of slices, ` +
++    `${Math.round(r.bytes / 1024 / 1024)} MB`;
++  return { value: seconds(r.maxSliceMs), target: KL4_TARGET, pass, detail };
++}
++
++/** Why a KL5 result cannot be recorded, or null when it can. */
++export function kl5Refusal(r, status = 0) {
++  if (!r) return 'the rehearsal printed no KL5_RESULT line';
++  if (!finite(r.requests, r.failed, r.saveMaxMsDuringDrop, r.archiveMs, r.dropMs)) {
++    return 'a number is missing';
++  }
++  if (r.requests < KL5.minRequests) {
++    return `the rehearsal made ${r.requests} requests, fewer than ${KL5.minRequests}`;
++  }
++  if (status !== 0 && kl5Verdict(r).pass) {
++    return `the rehearsal exited ${status} although its result meets the target`;
++  }
++  return null;
++}
++
++/** The KL5 reading: the value is the longest save during the drop; `pass` is `kl5Verdict`'s. */
++export function kl5Reading(r) {
++  const verdict = kl5Verdict(r);
++  const detail =
++    `${r.failed} failed of ${r.requests} requests; longest save during the drop ` +
++    `${r.saveMaxMsDuringDrop} ms (${r.savesDuringDrop} saves); ${r.tenants} tenants, ${r.rows} rows ` +
++    `in ${r.files} files, mismatched ${r.mismatched}; archive ${r.archiveMs} ms, drop ${r.dropMs} ms` +
++    (verdict.pass ? '' : `; missed: ${verdict.reasons.join('; ')}`);
++  return { value: r.saveMaxMsDuringDrop, target: KL5_TARGET, pass: verdict.pass, detail, verdict };
++}
++
++/** The docs/KPI_LOG.md row of a KL3 or KL4 reading. */
++export function lifecycleRow(date, tag, id, reading) {
++  const detail = reading.detail.replaceAll('|', '/');
++  return `| ${date} | ${tag} | ${id} | ${detail} | ${reading.pass ? 'target met' : 'target missed'}; pnpm kpi:lifecycle |`;
++}
++
++/** 1 when a measurement broke, or (with `--gate`) when a target is missed; else 0. */
++export function exitCodeOf(outcomes, gate) {
++  if (outcomes.some((o) => o === 'broken')) return 1;
++  return gate && outcomes.some((o) => o !== 'pass') ? 1 : 0;
++}
++
++const APP = 'erp-kpi-lifecycle';
++const TENANTS = `(select id from platform.tenants
++                   where subdomain in ('${DELETE_TENANT}', '${EXPORT_TENANT}'))`;
++const OPERATIONS = `(select id from platform.tenant_operations where reason = '${OPERATION_REASON}')`;
++
++/**
++ * Removes everything this command writes into `erp_perf`, as the database superuser: its own
++ * connections first (a run that was killed), then the seeded tenants with their rows, and what the
++ * operations leave (certificate, retained files' rows, staff audit row, the operations).
++ */
++export const CLEANUP_SQL = `
++  select pg_terminate_backend(pid) from pg_stat_activity
++   where datname = 'erp_perf' and application_name = '${APP}' and pid <> pg_backend_pid();
++  select tenant_fn.purge_tenant(t.id) from platform.tenants t where t.id in ${TENANTS};
++  delete from platform.tenants where id in ${TENANTS};
++  delete from platform.staff_audit
++   where action = 'lifecycle.delete'
++     and detail ->> 'operationId' in (select id::text from ${OPERATIONS} o);
++  delete from platform.retained_archives
++   where source = 'deletion' and tenant_id in
++     (select tenant_id from platform.deletion_certificates where operation_id in ${OPERATIONS});
++  delete from platform.deletion_certificates where operation_id in ${OPERATIONS};
++  delete from platform.tenant_operations where reason = '${OPERATION_REASON}';`;
++
++// ---- the command ----
++
++/** The files of the operations: the export, retained files; removed with the rows. */
++const FILES = join(repoRoot, '.tmp', 'kpi-lifecycle');
++const HOOKS = './tools/perf/lifecycle-hooks.mjs';
++
++let child = null;
++let stopping = false;
++
++const erpPerfExists = () =>
++  psql('select datname from pg_database').split('\n').includes('erp_perf');
++
++function cleanup() {
++  if (erpPerfExists()) psql(CLEANUP_SQL, { db: 'erp_perf' });
++  rmSync(FILES, { recursive: true, force: true });
++}
++
++/** What the seed and the harness get: a name for their connections, and folders for the files. */
++const OWN_ENV = {
++  PGAPPNAME: APP,
++  OPS_DIR: join(FILES, 'ops'),
++  FILES_DIR: join(FILES, 'files'),
++};
++
++/** Runs a command in its own process group, its output shown and kept. */
++function run(cmd, args, env = {}) {
++  return new Promise((resolve) => {
++    const p = spawn(cmd, args, {
++      cwd: repoRoot,
++      detached: true,
++      stdio: ['ignore', 'pipe', 'inherit'],
++      env: { ...process.env, ...env },
++    });
++    child = p;
++    let output = '';
++    p.stdout.on('data', (chunk) => {
++      output += chunk;
++      process.stdout.write(chunk);
++    });
++    p.on('error', () => {});
++    p.on('close', (status) => {
++      if (child === p) child = null;
++      resolve({ status: status ?? 1, output });
++    });
++  });
++}
++
++const harness = (...args) =>
++  run(
++    process.execPath,
++    ['--import', 'tsx', '--import', HOOKS, 'tools/perf/lifecycle-run.ts', ...args],
++    OWN_ENV,
++  );
++
++async function stop(signal) {
++  if (stopping) return;
++  stopping = true;
++  const running = child;
++  if (running?.pid) {
++    const exited = new Promise((resolve) => running.once('close', resolve));
++    const kill = (how) => {
++      try {
++        process.kill(-running.pid, how);
++      } catch {}
++    };
++    kill('SIGTERM');
++    const timer = setTimeout(() => kill('SIGKILL'), 5000);
++    await exited;
++    clearTimeout(timer);
++  }
++  try {
++    cleanup();
++    console.error(`kpi:lifecycle: stopped by ${signal}; what it wrote is removed`);
++  } catch (e) {
++    console.error(`kpi:lifecycle: stopped by ${signal}; the cleanup failed: ${e.message}`);
++  }
++  process.exit(signal === 'SIGINT' ? 130 : 143);
++}
++
++async function seed(subdomain, records) {
++  const args = ['perf:seed', '--tenant', subdomain, '--records', String(records)];
++  const { status } = await run('pnpm', args, OWN_ENV);
++  if (status !== 0) throw new Error(`\`pnpm ${args.join(' ')}\` failed (${status})`);
++}
++
++/** The result of a harness mode, or a throw with why there is no reading. */
++async function measured(args, marker, refusal) {
++  const { status, output } = await harness(...args);
++  const why = status === 0 ? refusal(resultOf(output, marker)) : `the harness failed (${status})`;
++  if (why) throw new Error(why);
++  return resultOf(output, marker);
++}
++
++const k3Ready = () =>
++  spawnSync(process.execPath, ['tools/kpi/k3-ready.mjs'], { cwd: repoRoot, stdio: 'inherit' })
++    .status === 0;
++
++async function main() {
++  let args;
++  try {
++    args = parseArgs();
++  } catch (e) {
++    console.error(`kpi:lifecycle: ${e.message}`);
++    process.exit(2);
++  }
++  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop(signal));
++  const began = Date.now();
++  const date = new Date().toISOString().slice(0, 10);
++  const tag = stepTag(repoRoot, { K3_STEP: process.env.KL_STEP });
++
++  // The cleanup names the tables of the newest migrations (they are additive).
++  if (erpPerfExists()) {
++    const { status } = await run('pnpm', ['db:migrate', '--target', 'perf']);
++    if (status !== 0) {
++      console.error(`kpi:lifecycle: \`pnpm db:migrate --target perf\` failed (${status})`);
++      process.exit(1);
++    }
++    cleanup();
++  }
++  if (!k3Ready()) {
++    console.log(NOT_READY);
++    process.exit(1);
++  }
++
++  const parts = {
++    async KL5() {
++      const { status, output } = await run('pnpm', ['rehearse:archive']);
++      const r = resultOf(output, 'KL5_RESULT');
++      const why = kl5Refusal(r, status);
++      if (why) throw new Error(why);
++      const reading = kl5Reading(r);
++      return { reading, row: kl5Row(date, tag, r, reading.verdict) };
++    },
++    async KL3() {
++      const records = args.full ? KL3.fullRecords : KL3.records;
++      await seed(DELETE_TENANT, records);
++      const r = await measured(['kl3', DELETE_TENANT], 'KL3_RESULT', (x) =>
++        kl3Refusal(x, { records }),
++      );
++      const reading = kl3Reading(r);
++      return { reading, row: lifecycleRow(date, tag, 'KL3', reading) };
++    },
++    async KL4() {
++      const own = args.kl4Records !== null;
++      if (own) await seed(EXPORT_TENANT, args.kl4Records);
++      const r = await measured(['kl4', ...(own ? [EXPORT_TENANT] : [])], 'KL4_RESULT', (x) =>
++        kl4Refusal(x, { records: args.kl4Records ?? KL4.records }),
++      );
++      const reading = kl4Reading(r);
++      return { reading, row: lifecycleRow(date, tag, 'KL4', reading) };
++    },
++  };
++  const outcomes = [];
++  for (const [id, measure] of Object.entries(parts)) {
++    const from = Date.now();
++    try {
++      const { reading, row } = await measure();
++      if (stopping) return;
++      const { value, target, pass, detail } = reading;
++      const { verdict } = record(id, { value, target, pass, detail });
++      logRow(repoRoot, row);
++      console.log(`${id}: ${detail}; target ${pass ? 'met' : 'missed'}`);
++      outcomes.push(verdict);
++    } catch (e) {
++      if (stopping) return;
++      console.error(`kpi:lifecycle: ${id}: ${e.message}; no reading recorded`);
++      outcomes.push('broken');
++    }
++    console.log(`kpi:lifecycle: ${id} took ${Math.round((Date.now() - from) / 1000)} s`);
++  }
++  try {
++    cleanup();
++    if (!k3Ready()) throw new Error('the K3 data set is no longer ready');
++  } catch (e) {
++    console.error(`kpi:lifecycle: erp_perf is not as K3 left it: ${e.message}`);
++    outcomes.push('broken');
++  }
++  console.log(`kpi:lifecycle: all took ${Math.round((Date.now() - began) / 1000)} s`);
++  process.exit(exitCodeOf(outcomes, args.gate));
++}
++
++if (isMain(import.meta.url)) await main();
+diff --git a/tools/kpi/test/lifecycle.test.ts b/tools/kpi/test/lifecycle.test.ts
+new file mode 100644
+index 000000000..4e5a260a7
+--- /dev/null
++++ b/tools/kpi/test/lifecycle.test.ts
+@@ -0,0 +1,282 @@
++// Tests of `pnpm kpi:lifecycle` (KL3, KL4, KL5) that need no database: its options, the reading of
++// the result lines, the results it refuses to record, the verdicts, the log rows, the exit code and
++// the names its cleanup removes; and, of the harness, the reader of an export file and the
++// comparison of its counts. The measurements themselves are not run here.
++import { describe, expect, it } from 'vitest';
++import { tarEnd, tarEntry } from '../../../packages/server-admin/src/lifecycle/tar.ts';
++import { countDifferences, readArchive, TICK_BUDGET_MS } from '../../perf/lifecycle-run.ts';
++import { tenantArgs } from '../../perf/seed.ts';
++import {
++  CLEANUP_SQL,
++  DELETE_TENANT,
++  EXPORT_TENANT,
++  exitCodeOf,
++  KL3,
++  KL3_TARGET,
++  KL4,
++  KL4_TARGET,
++  kl3Reading,
++  kl3Refusal,
++  kl4Reading,
++  kl4Refusal,
++  kl5Reading,
++  kl5Refusal,
++  lifecycleRow,
++  OPERATION_REASON,
++  parseArgs,
++  resultOf,
++} from '../lifecycle.mjs';
++
++const page = (p95Ms: number, runs = 200) => ({ p95Ms, maxMs: p95Ms + 10, runs });
++
++const kl3 = (over: Record<string, unknown> = {}) => ({
++  records: 100_000,
++  indexedFields: 3,
++  deleted: { records: 100_000, entries: 300_000, left: 0 },
++  durationMs: 20_000,
++  ticks: 2,
++  tickMs: [15_000, 5_000],
++  phases: {
++    check: { ms: 10, transactions: 5, maxMs: 3 },
++    purge: { ms: 19_000, transactions: 900, maxMs: 80 },
++  },
++  batches: { count: 402, ...page(40, 402) },
++  maxTransactionMs: 80,
++  transactions: 905,
++  listP95Ms: 60,
++  list: { 'page 1': page(50), 'page 21': page(60) },
++  alone: { 'page 1': page(20), 'page 21': page(25) },
++  ...over,
++});
++
++const kl4 = (over: Record<string, unknown> = {}) => ({
++  records: 2_000_000,
++  snapshot: 'live',
++  slices: 2,
++  budgetMs: 20_000,
++  maxSliceMs: 13_000,
++  maxPeakMb: 120,
++  startMb: 180,
++  durationMs: 25_000,
++  wallMs: 30_000,
++  bytes: 200 * 1024 * 1024,
++  tables: 150,
++  differences: [],
++  sliceMs: [13_000, 12_000],
++  peakMb: [120, 100],
++  ...over,
++});
++
++const kl5 = (over: Record<string, unknown> = {}) => ({
++  requests: 6000,
++  failed: 0,
++  archiveMs: 20_000,
++  dropMs: 3000,
++  saveMaxMsDuringDrop: 200,
++  savesDuringDrop: 30,
++  auditReadMaxMsDuringDrop: 90,
++  auditReads: 5,
++  auditReadsFailed: 0,
++  tenants: 1000,
++  rows: 25_000,
++  files: 1000,
++  mismatched: 0,
++  state: 'done',
++  dropped: true,
++  changedParts: [],
++  ...over,
++});
++
++describe('the options', () => {
++  it('reads --gate, --full and --kl4-records, and refuses anything else', () => {
++    expect(parseArgs([])).toEqual({ gate: false, full: false, kl4Records: null });
++    expect(parseArgs(['--gate', '--full'])).toEqual({ gate: true, full: true, kl4Records: null });
++    expect(parseArgs(['--kl4-records', '500000']).kl4Records).toBe(500_000);
++    expect(parseArgs(['--kl4-records=1000', '--gate'])).toMatchObject({
++      gate: true,
++      kl4Records: 1000,
++    });
++    for (const bad of [['--kl4-records'], ['--kl4-records', '0'], ['--kl4-records', '2000001']]) {
++      expect(() => parseArgs(bad)).toThrow('--kl4-records takes a whole number');
++    }
++    expect(() => parseArgs(['--fast'])).toThrow('unknown option --fast');
++  });
++
++  it('reads the tenant of `pnpm perf:seed --tenant` and never takes one of the K3 data set', () => {
++    expect(tenantArgs(['--resplit'])).toBeNull();
++    expect(tenantArgs(['--tenant', DELETE_TENANT, '--records', '100000'])).toEqual({
++      subdomain: DELETE_TENANT,
++      records: 100_000,
++    });
++    for (const bad of [
++      ['--tenant', DELETE_TENANT],
++      ['--records', '10'],
++      ['--tenant', 'other', '--records', '10'],
++      ['--tenant', DELETE_TENANT, '--records', '2000001'],
++      ['--tenant', DELETE_TENANT, '--records', '1.5'],
++    ]) {
++      expect(() => tenantArgs(bad), bad.join(' ')).toThrow('usage: pnpm perf:seed --tenant');
++    }
++    for (const own of ['perf-big', 'perf-0001', 'perf-1000']) {
++      expect(() => tenantArgs(['--tenant', own, '--records', '10'])).toThrow('K3 data set');
++    }
++  });
++});
++
++describe('the result lines', () => {
++  it('reads the line of its marker only', () => {
++    const out = `seed: x\nKL3_RESULT ${JSON.stringify(kl3())}\nmore\n`;
++    expect(resultOf(out, 'KL3_RESULT')).toEqual(kl3());
++    expect(resultOf(out, 'KL4_RESULT')).toBeNull();
++    expect(resultOf('KL3_RESULT {no', 'KL3_RESULT')).toBeNull();
++    expect(resultOf('KL3_RESULT 3', 'KL3_RESULT')).toBeNull();
++  });
++});
++
++describe('KL3', () => {
++  const records = 100_000;
++
++  it('refuses a result that shows less than a whole deletion beside a read list', () => {
++    expect(kl3Refusal(kl3(), { records })).toBeNull();
++    expect(kl3Refusal(null, { records })).toContain('no KL3_RESULT');
++    expect(kl3Refusal(kl3({ records: 99 }), { records })).toContain('held 99 records');
++    expect(kl3Refusal(kl3({ list: { 'page 1': page(50) } }), { records })).toContain('1 list');
++    expect(
++      kl3Refusal(kl3({ list: { 'page 1': page(50), 'page 21': page(60, 19) } }), { records }),
++    ).toBe('page 21 was read 19 times during the deletion, fewer than 20');
++    expect(kl3Refusal(kl3({ maxTransactionMs: null }), { records })).toBe('a time is missing');
++    expect(kl3Refusal(kl3({ batches: { count: 399 } }), { records })).toBe(
++      '399 deletion batches were timed, fewer than 400',
++    );
++    for (const deleted of [
++      { records: 99_999, entries: 300_000, left: 0 },
++      { records: 100_000, entries: 299_999, left: 0 },
++      { records: 100_000, entries: 300_000, left: 1 },
++    ]) {
++      expect(kl3Refusal(kl3({ deleted }), { records })).toContain('not whole');
++    }
++  });
++
++  it('meets the target up to 300 ms and 2 s, and misses it past either', () => {
++    expect(KL3).toMatchObject({ listP95Ms: 300, transactionMs: 2000 });
++    expect(kl3Reading(kl3())).toMatchObject({ value: 60, target: KL3_TARGET, pass: true });
++    expect(kl3Reading(kl3({ listP95Ms: 300, maxTransactionMs: 2000 })).pass).toBe(true);
++    expect(kl3Reading(kl3({ listP95Ms: 300.1 })).pass).toBe(false);
++    expect(kl3Reading(kl3({ maxTransactionMs: 2000.1 })).pass).toBe(false);
++  });
++
++  it('records the duration, scaled to 500,000 records only when fewer were deleted', () => {
++    expect(kl3Reading(kl3()).detail).toContain(
++      'deleted in 20 s, 100 s scaled linearly to 500,000, 2 tick(s)',
++    );
++    const full = kl3Reading(
++      kl3({ records: 500_000, deleted: { records: 500_000, entries: 1_500_000, left: 0 } }),
++    );
++    expect(full.detail).toContain('deleted in 20 s, 2 tick(s)');
++  });
++});
++
++describe('KL4', () => {
++  const records = 2_000_000;
++
++  it('refuses a result with a slice or a number missing', () => {
++    expect(TICK_BUDGET_MS).toBe(KL4.budgetMs);
++    expect(kl4Refusal(kl4(), { records })).toBeNull();
++    expect(kl4Refusal(null, { records })).toContain('no KL4_RESULT');
++    expect(kl4Refusal(kl4({ records: 5 }), { records })).toContain('holds 5 records');
++    expect(kl4Refusal(kl4({ budgetMs: 60_000 }), { records })).toContain('60000 ms');
++    expect(kl4Refusal(kl4({ sliceMs: [1] }), { records })).toBe('a slice has no reading');
++    expect(kl4Refusal(kl4({ peakMb: [1, null] }), { records })).toBe('a number is missing');
++    expect(kl4Refusal(kl4({ maxPeakMb: 0 }), { records })).toBe('no memory was measured');
++    expect(kl4Refusal(kl4({ bytes: 0 }), { records })).toBe('the file has no size');
++    expect(kl4Refusal(kl4({ differences: undefined }), { records })).toContain('not compared');
++  });
++
++  it('meets the target at 15 s, 256 MB and equal counts, and misses it past any', () => {
++    expect(KL4).toMatchObject({ sliceMs: 15_000, peakMb: 256 });
++    expect(kl4Reading(kl4())).toMatchObject({ value: 13, target: KL4_TARGET, pass: true });
++    expect(kl4Reading(kl4({ maxSliceMs: 15_000, maxPeakMb: 256 })).pass).toBe(true);
++    expect(kl4Reading(kl4({ maxSliceMs: 15_001 })).pass).toBe(false);
++    expect(kl4Reading(kl4({ maxPeakMb: 256.1 })).pass).toBe(false);
++    const differ = kl4Reading(kl4({ differences: ['tenant.roles: manifest 1, database 2'] }));
++    expect(differ.pass).toBe(false);
++    expect(differ.detail).toContain('1 table(s) differ: tenant.roles');
++  });
++
++  it('counts the lines of every entry of an archive, however its bytes are cut', async () => {
++    const line = (n: number) => Buffer.from('{"a":"x"}\n'.repeat(n));
++    const manifest = { tenantId: 't', snapshot: 'live', counts: { 'tenant.records_v2': 130 } };
++    const tar = Buffer.concat([
++      tarEntry('tenant/records_v2/00001.jsonl', line(100), 0),
++      tarEntry('tenant/records_v2/00002.jsonl', line(30), 0),
++      tarEntry('files/0190f0a0-0000-7000-8000-000000000001', Buffer.from('a\nb\n'), 0),
++      tarEntry('platform/tenants.jsonl', line(1), 0),
++      tarEntry('auth/users.jsonl', line(0), 0),
++      tarEntry('manifest.json', Buffer.from(JSON.stringify(manifest)), 0),
++      tarEnd(),
++    ]);
++    for (const size of [1, 511, 700, tar.length]) {
++      const chunks = async function* () {
++        for (let at = 0; at < tar.length; at += size) yield tar.subarray(at, at + size);
++      };
++      const read = await readArchive(chunks());
++      expect(read.manifest).toEqual(manifest);
++      expect(read.lines).toEqual({ 'tenant.records_v2': 130, 'platform.tenants': 1 });
++    }
++    const cut = async function* () {
++      yield tar.subarray(0, 2000);
++    };
++    await expect(readArchive(cut())).rejects.toThrow('the archive has no end');
++  });
++
++  it('names a table whose count, lines or place in the manifest is wrong', () => {
++    const same = { 'tenant.a': 2, 'tenant.b': 0 };
++    expect(countDifferences(same, { 'tenant.a': 2 }, { ...same, 'tenant.c': 0 })).toEqual([]);
++    expect(countDifferences(same, { 'tenant.a': 2 }, { ...same, 'tenant.a': 3 })).toHaveLength(1);
++    expect(countDifferences(same, { 'tenant.a': 1 }, same)).toHaveLength(1);
++    expect(countDifferences(same, { 'tenant.a': 2 }, { ...same, 'tenant.c': 1 })).toEqual([
++      'tenant.c: manifest undefined, database 1, lines 0',
++    ]);
++  });
++});
++
++describe('KL5', () => {
++  it('takes the rehearsal verdict, and refuses a result that contradicts its exit code', () => {
++    expect(kl5Refusal(null)).toBe('the rehearsal printed no KL5_RESULT line');
++    expect(kl5Refusal(kl5({ requests: 4999 }))).toContain('fewer than 5000');
++    expect(kl5Refusal(kl5({ saveMaxMsDuringDrop: null }))).toBe('a number is missing');
++    expect(kl5Refusal(kl5(), 1)).toContain('exited 1 although its result meets the target');
++    expect(kl5Refusal(kl5())).toBeNull();
++    // A missed target exits 1 and is still a reading.
++    expect(kl5Refusal(kl5({ saveMaxMsDuringDrop: 501 }), 1)).toBeNull();
++    expect(kl5Reading(kl5())).toMatchObject({ value: 200, pass: true });
++    const missed = kl5Reading(kl5({ saveMaxMsDuringDrop: 501 }));
++    expect(missed).toMatchObject({ value: 501, pass: false });
++    expect(missed.detail).toContain('missed: a save took 501 ms');
++  });
++});
++
++describe('the record of a run', () => {
++  it('writes one row per reading, with its verdict', () => {
++    const row = lifecycleRow('2026-12-22', 'T11FS15a', 'KL3', kl3Reading(kl3()));
++    expect(row).toMatch(/^\| 2026-12-22 \| T11FS15a \| KL3 \| list p95 60 ms .* \| target met; /);
++    const bad = lifecycleRow('d', 't', 'KL4', { detail: 'a | b', pass: false });
++    expect(bad).toBe('| d | t | KL4 | a / b | target missed; pnpm kpi:lifecycle |');
++  });
++
++  it('exits 1 for a broken measurement always, for a missed target with --gate', () => {
++    expect(exitCodeOf(['pass', 'pass', 'pass'], true)).toBe(0);
++    expect(exitCodeOf(['pass', 'missed', 'pass'], false)).toBe(0);
++    expect(exitCodeOf(['pass', 'missed', 'pass'], true)).toBe(1);
++    expect(exitCodeOf(['pass', 'broken', 'pass'], false)).toBe(1);
++  });
++
++  it('cleans up its own tenants and operations by name, and nothing of the K3 data set', () => {
++    expect(CLEANUP_SQL).toContain(`in ('${DELETE_TENANT}', '${EXPORT_TENANT}')`);
++    expect(CLEANUP_SQL).toContain(`reason = '${OPERATION_REASON}'`);
++    expect(CLEANUP_SQL).not.toMatch(/like|perf-big|perf_seed|truncate/);
++    const statements = CLEANUP_SQL.split(';').filter((s) => /\bdelete from\b/.test(s));
++    expect(statements).toHaveLength(5);
++    for (const s of statements) expect(s).toContain('where');
++  });
++});
+diff --git a/tools/perf/k3-run.ts b/tools/perf/k3-run.ts
+index 9f4e89292..f6bf021ed 100644
+--- a/tools/perf/k3-run.ts
++++ b/tools/perf/k3-run.ts
+@@ -14,7 +14,7 @@ import { performance } from 'node:perf_hooks';
+ import { newId } from '../../packages/db/src/id.ts';
+ import { getTenantDb } from '../../packages/db/src/index.ts';
+ import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
+-import type { Expr, ListQuery, RecordStore } from '../../packages/records/src/index.ts';
++import type { Expr, RecordStore } from '../../packages/records/src/index.ts';
+ import {
+   createRecordStore,
+   indexPlanCounts,
+@@ -24,18 +24,20 @@ import {
+ import { systemPolicy } from '../../packages/records/src/system.ts';
+ import { isMain } from '../kpi/lib.mjs';
+ import {
++  K3_CURSORS as CURSORS,
+   type IndexReadiness,
+   indexReadiness,
++  k3ListQuery,
++  k3ReadCondition,
++  K3_PAGE_SIZE as PAGE_SIZE,
+   readMarker,
+   schemaOf,
+   usePerfEnv,
+   warmDataSet,
+ } from './model.ts';
+ 
+-const PAGE_SIZE = 50;
+ const RUNS = 100;
+ const WARMUP = 5;
+-const CURSORS = 20;
+ const TOTAL_RUNS = 5;
+ 
+ export class Refusal extends Error {}
+@@ -102,13 +104,8 @@ export async function main(): Promise<void> {
+   const f = state.fields;
+   const userId = state.userIds[0] as string;
+ 
+-  // A role that reads everything, with one read condition on a single-choice field. No row has
+-  // the unused option, so every row passes and the count stays the seeded count; the condition
+-  // is still compiled into every query and evaluated for every row.
+-  const condition: Expr = {
+-    v: 1,
+-    root: { op: 'ne', left: { field: f.category }, right: { value: state.unusedCategory } },
+-  };
++  // A role that reads everything, with one read condition that every row passes.
++  const condition = k3ReadCondition(state);
+   const roleFor = (when: Expr | undefined) => ({
+     id: newId(),
+     grants: {},
+@@ -149,23 +146,7 @@ export async function main(): Promise<void> {
+   }
+ 
+   // (a) list: filtered by one status and a number range, newest date first.
+-  const filter: Expr = {
+-    v: 1,
+-    root: {
+-      op: 'and',
+-      args: [
+-        { op: 'eq', left: { field: f.status }, right: { value: state.statusOptions[0] as string } },
+-        { op: 'gte', left: { field: f.amount }, right: { value: 2000 } },
+-        { op: 'lte', left: { field: f.amount }, right: { value: 6000 } },
+-      ],
+-    },
+-  };
+-  const base: ListQuery = {
+-    typeId: state.typeId,
+-    filter,
+-    sort: [{ field: f.day, dir: 'desc' }],
+-    limit: PAGE_SIZE,
+-  };
++  const base = k3ListQuery(state);
+   resetIndexPlanCounts();
+   const firstPage = await store.list(base);
+   let cursor = firstPage.nextCursor;
+diff --git a/tools/perf/lifecycle-hooks.mjs b/tools/perf/lifecycle-hooks.mjs
+new file mode 100644
+index 000000000..460b8e558
+--- /dev/null
++++ b/tools/perf/lifecycle-hooks.mjs
+@@ -0,0 +1,18 @@
++// T11FS15a: `node --import tsx --import ./tools/perf/lifecycle-hooks.mjs tools/perf/lifecycle-run.ts`
++// gives every import of the driver `postgres` the timing wrapper `lifecycle-postgres.mjs`, except
++// the wrapper's own, so KL3 times every statement and transaction of the deletion as the product
++// sends it. Nothing of the product is changed (as tools/kpi/feed-hooks.mjs does for KFD3).
++import { registerHooks } from 'node:module';
++
++const DRIVER = /\/node_modules\/postgres\/src\/index\.js$/;
++const WRAPPER = new URL('./lifecycle-postgres.mjs', import.meta.url).href;
++
++registerHooks({
++  resolve(specifier, context, nextResolve) {
++    const found = nextResolve(specifier, context);
++    if (DRIVER.test(found.url) && context.parentURL !== WRAPPER) {
++      return { ...found, url: WRAPPER, format: 'module', shortCircuit: true };
++    }
++    return found;
++  },
++});
+diff --git a/tools/perf/lifecycle-postgres.mjs b/tools/perf/lifecycle-postgres.mjs
+new file mode 100644
+index 000000000..5a46832a0
+--- /dev/null
++++ b/tools/perf/lifecycle-postgres.mjs
+@@ -0,0 +1,56 @@
++// T11FS15a: the driver `postgres` with a clock, for KL3 (loaded by lifecycle-hooks.mjs). A pool made
++// from a URL notes, for its database user, every transaction (`begin`, from the call to its commit
++// or rollback) and every statement sent outside one (`unsafe`, from its start to its result). Both
++// include the wait for a free connection, so a time here is never shorter than the transaction's.
++import { createRequire } from 'node:module';
++import { performance } from 'node:perf_hooks';
++import { pathToFileURL } from 'node:url';
++
++// The driver is a dependency of packages/db, not of the repository root.
++const require = createRequire(new URL('../../packages/db/package.json', import.meta.url));
++const { default: postgres } = await import(pathToFileURL(require.resolve('postgres')).href);
++
++/** @type {{ user: string, kind: 'transaction' | 'statement', text: string, ms: number }[]} */
++const noted = [];
++
++/** Takes what was noted so far for the database user `user`, and forgets everything else. */
++export function takeTimings(user) {
++  return noted.splice(0).filter((t) => t.user === user);
++}
++
++export default function timedPostgres(url, options) {
++  const sql = postgres(url, options);
++  if (typeof url !== 'string') return sql;
++  const user = new URL(url).username;
++  const { begin, unsafe } = sql;
++  const note = (kind, text, from) =>
++    noted.push({ user, kind, text: text.slice(0, 200), ms: performance.now() - from });
++
++  sql.begin = async (...args) => {
++    const from = performance.now();
++    try {
++      return await begin(...args);
++    } finally {
++      note('transaction', '', from);
++    }
++  };
++  sql.unsafe = (text, ...rest) => {
++    const query = unsafe(text, ...rest);
++    // A query of the driver is sent when it is first awaited: the clock starts there.
++    const then = query.then;
++    let started = false;
++    // biome-ignore lint/suspicious/noThenProperty: the driver's query is a promise already.
++    query.then = function (...handlers) {
++      if (!started) {
++        started = true;
++        const from = performance.now();
++        const settled = () => note('statement', String(text), from);
++        then.call(this, settled, settled);
++      }
++      return then.apply(this, handlers);
++    };
++    return query;
++  };
++  return sql;
++}
++Object.assign(timedPostgres, postgres);
+diff --git a/tools/perf/lifecycle-run.ts b/tools/perf/lifecycle-run.ts
+new file mode 100644
+index 000000000..8ebc9d12f
+--- /dev/null
++++ b/tools/perf/lifecycle-run.ts
+@@ -0,0 +1,525 @@
++// The KL3 and KL4 harness (docs/design/part-11.md section 9; track T11F) on database `erp_perf`,
++// run by `pnpm kpi:lifecycle` (tools/kpi/lifecycle.mjs), which seeds and removes the tenants and
++// judges the result lines. Started with the hook that times the database driver:
++//   node --import tsx --import ./tools/perf/lifecycle-hooks.mjs tools/perf/lifecycle-run.ts <mode>
++//
++// kl3 <subdomain>  closes that tenant and deletes it through its `delete` operation: ticks of 20 s
++//     (`runLifecycleTick`, which leaves the operation 15 s) one after the other, while the K3 list
++//     page (page 1 and page 21 in turn, as tools/perf/k3-run.ts reads them) is read on the K3
++//     tenant without pause, by one reader in this same process. Every transaction and statement
++//     the deletion sends is timed in the driver. Then checks that nothing of the tenant is left
++//     and that its certificate counts its records. Prints `KL3_RESULT {json}`.
++// kl4 [<subdomain>]  exports the K3 tenant (or that one) through its `export` operation, each slice
++//     in a tick of 20 s of its own (15 s for the slice) and in a child process of its own, as the
++//     cron route may run it, so a slice's peak memory is its own: the highest resident memory from
++//     its start to its end, less what the process held when the slice began. Then reads the file
++//     back: the manifest's counts and the lines of the entries against the rows in the database.
++//     Prints `KL4_RESULT {json}` and removes the file.
++// kl4-slice <operation id> <tenant id>  one such slice; prints `KL4_SLICE {json}`.
++//
++// The ticks run the operation's slice only (no hourly part, no archive slice): those would write
++// rows of other tenants into the K3 data set. Files go to the folder `OPS_DIR` names, never to a
++// bucket. Exits 1 with the reason and without a result line when it could not measure.
++import { spawn } from 'node:child_process';
++import { createReadStream } from 'node:fs';
++import { rm } from 'node:fs/promises';
++import { join, resolve } from 'node:path';
++import { performance } from 'node:perf_hooks';
++import { fileURLToPath } from 'node:url';
++import { createGunzip } from 'node:zlib';
++import { newId } from '../../packages/db/src/id.ts';
++import { authDb, getTenantDb, TRANSIENT_TABLES } from '../../packages/db/src/index.ts';
++import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
++import { createRecordStore } from '../../packages/records/src/index.ts';
++import { exportAuthRows } from '../../packages/server-admin/src/auth/tenant-data.ts';
++import {
++  createDeleteRunner,
++  type DeletePhase,
++} from '../../packages/server-admin/src/lifecycle/delete.ts';
++import {
++  DERIVED_TABLES,
++  exportKeyOf,
++  exportRunner,
++  PLATFORM_TABLES,
++} from '../../packages/server-admin/src/lifecycle/export.ts';
++import {
++  createOperation,
++  getOperation,
++  type LifecycleRunner,
++  type OperationKind,
++} from '../../packages/server-admin/src/lifecycle/operations.ts';
++import { runLifecycleTick } from '../../packages/server-admin/src/lifecycle/tick.ts';
++import { literal, psql } from '../db/lib.mjs';
++import { isMain } from '../kpi/lib.mjs';
++import { OPERATION_REASON } from '../kpi/lifecycle.mjs';
++import { takeTimings } from './lifecycle-postgres.mjs';
++import {
++  INDEXED_KEYS,
++  indexReadiness,
++  K3_CURSORS,
++  K3_PAGE_SIZE,
++  k3ListQuery,
++  k3ReadCondition,
++  type PerfState,
++  perfEnv,
++  readMarker,
++  schemaOf,
++  usePerfEnv,
++  warmDataSet,
++} from './model.ts';
++
++/** The budget of a tick: the operation's slice gets three quarters of it, 15 s. */
++export const TICK_BUDGET_MS = 20_000;
++/** More slices than any of these operations takes: a run that goes on for ever stops here. */
++const MAX_SLICES = 500;
++/** List pages read before the deletion begins: the reading to compare with. */
++const ALONE_RUNS = 100;
++const WARMUP = 5;
++const SAMPLE_MS = 20;
++
++const DB = 'erp_perf';
++const root = join(fileURLToPath(import.meta.url), '..', '..', '..');
++const round = (n: number): number => Math.round(n * 10) / 10;
++const mb = (bytes: number): number => round(bytes / 1024 / 1024);
++
++/** Variables that would send the operations to an outside service: this harness reaches none. */
++const OUTSIDE = /^(OPS_S3_|FILES_S3_|NEON_|STRIPE_|VANYRE_AWS_|SENTRY_)/;
++
++async function perfState(): Promise<PerfState> {
++  for (const name of Object.keys(process.env)) if (OUTSIDE.test(name)) delete process.env[name];
++  usePerfEnv();
++  if (!process.env.OPS_DIR || !process.env.FILES_DIR) {
++    throw new Error('OPS_DIR and FILES_DIR must name the folders of this run');
++  }
++  const state = await readMarker();
++  if (!state) throw new Error('the K3 data set is not seeded (no marker row in erp_perf)');
++  return state;
++}
++
++function tenantIdOf(subdomain: string): string {
++  const id = psql(`select id::text from platform.tenants where subdomain = ${literal(subdomain)}`, {
++    db: DB,
++  });
++  if (!id) throw new Error(`no tenant ${subdomain} in ${DB}: seed it first`);
++  return id;
++}
++
++/** One tick of the operation of `tenantId` alone, with `runner` for its kind; throws on an error. */
++async function tick(tenantId: string, kind: OperationKind, runner: LifecycleRunner) {
++  const summary = await runLifecycleTick({
++    budgetMs: TICK_BUDGET_MS,
++    seams: { tenantIds: [tenantId], runners: { [kind]: runner }, hourly: {}, perTick: [] },
++  });
++  const outcome = summary.operation?.outcome;
++  if (Object.keys(summary.errors).length > 0) {
++    throw new Error(`a tick failed: ${JSON.stringify(summary.errors)}`);
++  }
++  if (outcome !== 'more' && outcome !== 'done') {
++    throw new Error(`the ${kind} operation answered ${outcome ?? 'nothing'}`);
++  }
++  return { outcome, elapsedMs: summary.elapsedMs };
++}
++
++// ---------- KL3 ----------
++
++interface Times {
++  p95Ms: number;
++  maxMs: number;
++  runs: number;
++}
++
++function timesOf(ms: number[]): Times {
++  const sorted = [...ms].sort((a, b) => a - b);
++  const p95 = sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)] ?? Number.NaN;
++  return { p95Ms: round(p95), maxMs: round(sorted.at(-1) ?? Number.NaN), runs: ms.length };
++}
++
++/** The reader of the K3 list pages, as K3 reads them; `read` answers the time of the next page. */
++async function listReader(state: PerfState) {
++  const userId = state.userIds[0] as string;
++  const policy = buildAccessPolicy(
++    [
++      {
++        id: newId(),
++        grants: {},
++        rules: { [state.typeId]: { read: { allow: true, when: k3ReadCondition(state) } } },
++      },
++    ],
++    { id: userId },
++  );
++  const store = createRecordStore({
++    db: getTenantDb(state.bigTenantId, 'client'),
++    schema: schemaOf(state),
++    policy,
++    actor: { userId, staffId: null, requestId: 'kl3' },
++  });
++  const base = k3ListQuery(state);
++  let cursor = (await store.list(base)).nextCursor;
++  for (let i = 0; i < K3_CURSORS && cursor; i++) {
++    cursor = (await store.list({ ...base, cursor })).nextCursor;
++  }
++  if (!cursor) throw new Error(`the filtered list has fewer than ${K3_CURSORS + 1} pages`);
++  const pages = [
++    ['page 1', base],
++    [`page ${K3_CURSORS + 1}`, { ...base, cursor }],
++  ] as const;
++  let turn = 0;
++  return {
++    async read(into: Record<string, number[]>): Promise<void> {
++      const [name, query] = pages[turn++ % pages.length] as (typeof pages)[number];
++      const from = performance.now();
++      const { rows } = await store.list(query);
++      const ms = performance.now() - from;
++      if (rows.length !== K3_PAGE_SIZE) {
++        throw new Error(`${name} returned ${rows.length} rows, not ${K3_PAGE_SIZE}`);
++      }
++      into[name] = [...(into[name] ?? []), ms];
++    },
++  };
++}
++
++const eachTimes = (ms: Record<string, number[]>): Record<string, Times> =>
++  Object.fromEntries(Object.entries(ms).map(([name, list]) => [name, timesOf(list)]));
++
++interface PhaseTimes {
++  ms: number;
++  /** Transactions and statements sent outside one (each a transaction of its own). */
++  transactions: number;
++  maxMs: number;
++}
++
++/** The rows of the tenant left in the split tables, its state row and its platform row. */
++function leftOf(tenantId: string): number {
++  const id = literal(tenantId);
++  return Number(
++    psql(
++      `select (select count(*) from tenant.records_v2 where tenant_id = ${id})
++            + (select count(*) from tenant.record_index_v2 where tenant_id = ${id})
++            + (select count(*) from tenant.record_index_fields where tenant_id = ${id})
++            + (select count(*) from tenant.storage_state where tenant_id = ${id})
++            + (select count(*) from platform.tenants where id = ${id})`,
++      { db: DB },
++    ),
++  );
++}
++
++async function kl3(subdomain: string): Promise<void> {
++  const state = await perfState();
++  const tenantId = tenantIdOf(subdomain);
++  const id = literal(tenantId);
++  const records = Number(
++    psql(`select count(*) from tenant.records_v2 where tenant_id = ${id}`, { db: DB }),
++  );
++  const readiness = await indexReadiness(state);
++  await warmDataSet(readiness.tables, state.bigTenantId);
++  const reader = await listReader(state);
++  const alone: Record<string, number[]> = {};
++  for (let i = 0; i < WARMUP; i++) await reader.read({});
++  for (let i = 0; i < 2 * ALONE_RUNS; i++) await reader.read(alone);
++
++  // Closed as `tenants.close` leaves a tenant, then the operation staff would create.
++  await authDb('admin').query(
++    `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
++    [tenantId],
++  );
++  const operation = await createOperation(tenantId, 'delete', { reason: OPERATION_REASON });
++
++  const adminUser = new URL(perfEnv.ADMIN_PLATFORM_DATABASE_URL as string).username;
++  const phases: Partial<Record<DeletePhase, PhaseTimes>> = {};
++  const batches: number[] = [];
++  let phase: DeletePhase = 'check';
++  let phaseFrom = performance.now();
++  /** Ends `phase`: its time, and what the driver noted for the admin role meanwhile. */
++  const endPhase = (next: DeletePhase | null): void => {
++    const timings = takeTimings(adminUser);
++    for (const t of timings) if (t.text.includes('purge_tenant_batch(')) batches.push(t.ms);
++    phases[phase] = {
++      ms: Math.round(performance.now() - phaseFrom),
++      transactions: timings.length,
++      maxMs: round(Math.max(0, ...timings.map((t) => t.ms))),
++    };
++    phaseFrom = performance.now();
++    if (next) phase = next;
++  };
++  const runner = createDeleteRunner({ afterPhase: (next) => endPhase(next) });
++
++  const during: Record<string, number[]> = {};
++  let deleting = true;
++  const reading = (async () => {
++    while (deleting) await reader.read(during);
++  })();
++  // A failed page ends the reader; it is thrown below, once the ticks have ended.
++  reading.catch(() => {});
++  takeTimings(adminUser);
++  const slices: number[] = [];
++  const from = performance.now();
++  phaseFrom = from;
++  try {
++    for (;;) {
++      const { outcome, elapsedMs } = await tick(tenantId, 'delete', runner);
++      slices.push(Math.round(elapsedMs));
++      if (outcome === 'done') break;
++      if (slices.length >= MAX_SLICES) throw new Error(`not deleted after ${MAX_SLICES} ticks`);
++    }
++  } finally {
++    deleting = false;
++  }
++  const durationMs = Math.round(performance.now() - from);
++  endPhase(null);
++  await reading;
++
++  const certificate = JSON.parse(
++    psql(
++      `select rows from platform.deletion_certificates where operation_id = ${literal(operation.id)}`,
++      { db: DB },
++    ) || '{}',
++  ) as Record<string, number>;
++  const list = eachTimes(during);
++  console.log(
++    `KL3_RESULT ${JSON.stringify({
++      records,
++      indexedFields: INDEXED_KEYS.length,
++      deleted: {
++        records: certificate.records_v2 ?? 0,
++        entries: certificate.record_index_v2 ?? 0,
++        left: leftOf(tenantId),
++      },
++      durationMs,
++      ticks: slices.length,
++      tickMs: slices,
++      phases,
++      batches: { count: batches.length, ...timesOf(batches) },
++      maxTransactionMs: Math.max(...Object.values(phases).map((p) => p.maxMs)),
++      transactions: Object.values(phases).reduce((n, p) => n + p.transactions, 0),
++      listP95Ms: Math.max(...Object.values(list).map((l) => l.p95Ms)),
++      list,
++      alone: eachTimes(alone),
++    })}`,
++  );
++}
++
++// ---------- KL4 ----------
++
++/** One slice of the export, in this process alone. */
++async function kl4Slice(operationId: string, tenantId: string): Promise<void> {
++  await perfState();
++  const highest = (): number => process.resourceUsage().maxRSS * 1024;
++  let sliceMs = Number.NaN;
++  let startRss = 0;
++  let peakRss = 0;
++  const runner: LifecycleRunner = {
++    cleanup: (operation) => exportRunner.cleanup(operation),
++    async run(operation, ctx) {
++      if (operation.id !== operationId) throw new Error('another export was claimed');
++      const highestBefore = highest();
++      startRss = process.memoryUsage.rss();
++      peakRss = startRss;
++      const sample = (): void => {
++        peakRss = Math.max(peakRss, process.memoryUsage.rss());
++      };
++      const timer = setInterval(sample, SAMPLE_MS);
++      const from = performance.now();
++      try {
++        return await exportRunner.run(operation, ctx);
++      } finally {
++        sliceMs = performance.now() - from;
++        clearInterval(timer);
++        sample();
++        // The kernel's own high-water mark, when the slice raised it: no peak between two samples
++        // is missed.
++        if (highest() > highestBefore) peakRss = Math.max(peakRss, highest());
++      }
++    },
++  };
++  const { outcome } = await tick(tenantId, 'export', runner);
++  console.log(
++    `KL4_SLICE ${JSON.stringify({
++      outcome,
++      ms: Math.round(sliceMs),
++      startMb: mb(startRss),
++      peakMb: mb(peakRss - startRss),
++    })}`,
++  );
++}
++
++interface Slice {
++  outcome: 'more' | 'done';
++  ms: number;
++  startMb: number;
++  peakMb: number;
++}
++
++function runSliceProcess(operationId: string, tenantId: string): Promise<Slice> {
++  return new Promise((done, reject) => {
++    const child = spawn(
++      process.execPath,
++      // Without the hook that times the driver: a slice's memory is the product's alone.
++      ['--import', 'tsx', fileURLToPath(import.meta.url), 'kl4-slice', operationId, tenantId],
++      { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] },
++    );
++    let out = '';
++    child.stdout.on('data', (chunk) => {
++      out += chunk;
++    });
++    child.on('error', reject);
++    child.on('close', (status) => {
++      const line = out.split('\n').find((l) => l.startsWith('KL4_SLICE '));
++      if (status !== 0 || !line) reject(new Error(`a slice's process failed (${status})`));
++      else done(JSON.parse(line.slice('KL4_SLICE '.length)) as Slice);
++    });
++  });
++}
++
++type Counts = Record<string, number>;
++
++/** What the archive holds: the counts its manifest names, and the lines of its entries per table. */
++export async function readArchive(
++  source: AsyncIterable<Buffer>,
++): Promise<{ manifest: { tenantId?: string; snapshot?: string; counts?: Counts }; lines: Counts }> {
++  const lines: Counts = {};
++  const manifest: Buffer[] = [];
++  let head = Buffer.alloc(0);
++  let name = '';
++  /** Bytes of the entry, then of its padding, still to come. */
++  let body = 0;
++  let padding = 0;
++  let ended = false;
++  for await (const chunk of source) {
++    let at = 0;
++    while (at < chunk.length && !ended) {
++      if (body > 0) {
++        const part = chunk.subarray(at, at + body);
++        const key = /^(tenant|platform|auth)\/([^/.]+)(\/\d+)?\.jsonl$/.exec(name);
++        if (key) {
++          const table = `${key[1]}.${key[2]}`;
++          let n = 0;
++          for (let i = part.indexOf(10); i >= 0; i = part.indexOf(10, i + 1)) n++;
++          lines[table] = (lines[table] ?? 0) + n;
++        } else if (name === 'manifest.json') manifest.push(Buffer.from(part));
++        body -= part.length;
++        at += part.length;
++      } else if (padding > 0) {
++        const skipped = Math.min(padding, chunk.length - at);
++        padding -= skipped;
++        at += skipped;
++      } else {
++        const part = chunk.subarray(at, at + 512 - head.length);
++        head = Buffer.concat([head, part]);
++        at += part.length;
++        if (head.length < 512) continue;
++        if (head.every((b) => b === 0)) ended = true;
++        name = head.toString('utf8', 0, 100).replace(/\0.*$/s, '');
++        body = Number.parseInt(head.toString('ascii', 124, 135), 8) || 0;
++        padding = (512 - (body % 512)) % 512;
++        head = Buffer.alloc(0);
++      }
++    }
++  }
++  if (!ended) throw new Error('the archive has no end');
++  if (manifest.length === 0) throw new Error('the archive has no manifest');
++  return { manifest: JSON.parse(Buffer.concat(manifest).toString('utf8')), lines };
++}
++
++/**
++ * Every table whose manifest count is not the database's or not the lines of its entries, and
++ * every table that holds rows of the tenant and is not in the manifest.
++ */
++export function countDifferences(manifest: Counts, lines: Counts, live: Counts): string[] {
++  const names = [...new Set([...Object.keys(manifest), ...Object.keys(lines)])];
++  for (const [name, n] of Object.entries(live)) if (n > 0) names.push(name);
++  return [...new Set(names)]
++    .filter((t) => manifest[t] !== (live[t] ?? 0) || manifest[t] !== (lines[t] ?? 0))
++    .sort()
++    .map((t) => `${t}: manifest ${manifest[t]}, database ${live[t]}, lines ${lines[t] ?? 0}`);
++}
++
++/** The rows of the tenant in the database, by the names of the manifest. */
++async function liveCounts(tenantId: string): Promise<Counts> {
++  const id = literal(tenantId);
++  // `records` holds the rows of before the split, which the tenant no longer uses.
++  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, 'records'];
++  const tables = psql(
++    `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
++      where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
++    { db: DB },
++  )
++    .split('\n')
++    .filter((t) => !left.includes(t));
++  const selects = [
++    ...tables.map((t) => [`tenant.${t}`, `tenant."${t}" where tenant_id = ${id}`]),
++    ...PLATFORM_TABLES.map((t) => [
++      `platform.${t.table}`,
++      `platform.${t.table} where ${t.column} = ${id}`,
++    ]),
++  ].map(([name, from]) => `select '${name}|' || count(*) from ${from}`);
++  const counts: Counts = {};
++  for (const line of psql(selects.join(' union all '), { db: DB }).split('\n')) {
++    const [name, n] = line.split('|') as [string, string];
++    counts[name] = Number(n);
++  }
++  for (const [name, rows] of Object.entries(await exportAuthRows(authDb('admin'), tenantId))) {
++    counts[`auth.${name}`] = rows.length;
++  }
++  return counts;
++}
++
++async function kl4(subdomain: string | undefined): Promise<void> {
++  const state = await perfState();
++  const tenantId = subdomain ? tenantIdOf(subdomain) : state.bigTenantId;
++  const operation = await createOperation(tenantId, 'export', { reason: OPERATION_REASON });
++  const file = resolve(root, process.env.OPS_DIR as string, exportKeyOf(operation));
++  try {
++    const slices: Slice[] = [];
++    const from = performance.now();
++    for (;;) {
++      const slice = await runSliceProcess(operation.id, tenantId);
++      slices.push(slice);
++      console.error(
++        `kl4: slice ${slices.length}: ${slice.ms} ms, ${slice.peakMb} MB above ${slice.startMb} MB`,
++      );
++      if (slice.outcome === 'done') break;
++      if (slices.length >= MAX_SLICES) throw new Error(`not exported after ${MAX_SLICES} slices`);
++    }
++    const wallMs = Math.round(performance.now() - from);
++    const result = (await getOperation(operation.id))?.result ?? {};
++    const { manifest, lines } = await readArchive(createReadStream(file).pipe(createGunzip()));
++    if (manifest.tenantId !== tenantId) throw new Error('the manifest names another tenant');
++    const counts = manifest.counts ?? {};
++    const differences = countDifferences(counts, lines, await liveCounts(tenantId));
++    console.log(
++      `KL4_RESULT ${JSON.stringify({
++        records: counts['tenant.records_v2'] ?? 0,
++        snapshot: manifest.snapshot,
++        slices: slices.length,
++        budgetMs: TICK_BUDGET_MS,
++        maxSliceMs: Math.max(...slices.map((s) => s.ms)),
++        maxPeakMb: Math.max(...slices.map((s) => s.peakMb)),
++        startMb: Math.max(...slices.map((s) => s.startMb)),
++        durationMs: slices.reduce((n, s) => n + s.ms, 0),
++        wallMs,
++        bytes: Number(result.bytes ?? 0),
++        tables: Object.keys(counts).length,
++        differences,
++        sliceMs: slices.map((s) => s.ms),
++        peakMb: slices.map((s) => s.peakMb),
++      })}`,
++    );
++  } finally {
++    await rm(file, { force: true });
++    await rm(`${file}.pending`, { force: true });
++  }
++}
++
++if (isMain(import.meta.url)) {
++  const [mode, a, b] = process.argv.slice(2);
++  try {
++    if (mode === 'kl3' && a) await kl3(a);
++    else if (mode === 'kl4') await kl4(a);
++    else if (mode === 'kl4-slice' && a && b) await kl4Slice(a, b);
++    else throw new Error('usage: lifecycle-run.ts kl3 <subdomain> | kl4 [<subdomain>]');
++    process.exit(0);
++  } catch (e) {
++    console.error(`lifecycle-run: ${(e as Error).message}`);
++    process.exit(1);
++  }
++}
+diff --git a/tools/perf/model.ts b/tools/perf/model.ts
+index 7c9bddf15..a267d66ef 100644
+--- a/tools/perf/model.ts
++++ b/tools/perf/model.ts
+@@ -6,6 +6,7 @@ import type postgres from 'postgres';
+ import { localDbEnv } from '../../packages/db/src/env.ts';
+ import { connect } from '../../packages/db/src/migrate.ts';
+ import type { SchemaView } from '../../packages/records/src/contract.ts';
++import type { Expr, ListQuery } from '../../packages/records/src/index.ts';
+ 
+ export const SMALL_TENANTS = 1000;
+ export const RECORDS_PER_SMALL_TENANT = 200;
+@@ -93,6 +94,52 @@ export function schemaOf(state: PerfState): SchemaView {
+   };
+ }
+ 
++/** The rows of the K3 list page. */
++export const K3_PAGE_SIZE = 50;
++/** How many pages on the late page of the K3 list is: it is page `K3_CURSORS + 1`. */
++export const K3_CURSORS = 20;
++
++/**
++ * The read condition of the role K3 reads as, on a single-choice field. No row has the unused
++ * option, so every row passes and the count stays the seeded count; the condition is still
++ * compiled into every query and evaluated for every row.
++ */
++export function k3ReadCondition(state: PerfState): Expr {
++  return {
++    v: 1,
++    root: {
++      op: 'ne',
++      left: { field: state.fields.category },
++      right: { value: state.unusedCategory },
++    },
++  };
++}
++
++/** The K3 list page: filtered by one status and a number range, newest date first. */
++export function k3ListQuery(state: PerfState): ListQuery {
++  const f = state.fields;
++  return {
++    typeId: state.typeId,
++    filter: {
++      v: 1,
++      root: {
++        op: 'and',
++        args: [
++          {
++            op: 'eq',
++            left: { field: f.status },
++            right: { value: state.statusOptions[0] as string },
++          },
++          { op: 'gte', left: { field: f.amount }, right: { value: 2000 } },
++          { op: 'lte', left: { field: f.amount }, right: { value: 6000 } },
++        ],
++      },
++    },
++    sort: [{ field: f.day, dir: 'desc' }],
++    limit: K3_PAGE_SIZE,
++  };
++}
++
+ /** The marker row of a finished seed, or null. */
+ export async function readMarker(): Promise<PerfState | null> {
+   const sql = connect(migratorUrl());
+@@ -187,12 +234,12 @@ export function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
+ }
+ 
+ /** The storage state of a tenant: its `storage_state` row with key `records`, else the default. */
+-const LAYOUT_SQL = `select coalesce(
++export const LAYOUT_SQL = `select coalesce(
+     (select s.value from tenant.storage_state s where s.tenant_id = $1::uuid and s.key = 'records'),
+     (select d.value from storage.defaults d where d.key = 'records')) as value`;
+ 
+ /** The part of a split table that holds the tenant of the transaction: `tenant_part.<table>_pNN`. */
+-async function partOf(
++export async function partOf(
+   tx: postgres.TransactionSql,
+   table: string,
+   tenantId: string,
+diff --git a/tools/perf/seed.ts b/tools/perf/seed.ts
+index b53b33ea2..47800a21e 100644
+--- a/tools/perf/seed.ts
++++ b/tools/perf/seed.ts
+@@ -15,6 +15,14 @@
+ // `pnpm db:online --target perf` moves every tenant again. `pnpm perf:seed --resplit` does only
+ // that reset on a seeded data set (its old tables keep their rows and entries), so the next
+ // `pnpm kpi:k3` measures a split (KS2) without seeding again.
++//
++// `pnpm perf:seed --tenant <subdomain> --records <n>` (T11FS15a) adds one tenant of `n` records of
++// the K3 type to a seeded, split data set, written straight into the split tables with its index
++// entries, its ready state rows and its `tenant.storage_state` row: what the online step leaves of
++// the K3 tenant. It is put in another part of the split tables than the K3 tenant and touches no
++// row of the K3 data set or its marker. A tenant of that subdomain that is there is reported, not
++// doubled; one an interrupted seed left half written is emptied and written again.
++// `pnpm kpi:lifecycle` deletes and removes such tenants.
+ import { spawnSync } from 'node:child_process';
+ import { join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+@@ -33,10 +41,13 @@ import {
+   BATCH_ROWS,
+   BIG_TENANT_RECORDS,
+   INDEXED_KEYS,
++  LAYOUT_SQL,
+   MARKER_ID,
+   migratorUrl,
+   type PerfState,
++  partOf,
+   RECORDS_PER_SMALL_TENANT,
++  readMarker,
+   SMALL_TENANTS,
+   schemaOf,
+   USER_COUNT,
+@@ -99,8 +110,15 @@ function newState(): PerfState {
+   };
+ }
+ 
++/** The tables the seed writes: the old ones for the K3 data set, the split ones for `--tenant`. */
++export type SeedLayout = 'legacy' | 'split';
++const SEED_TABLES: Record<SeedLayout, { records: string; index: string }> = {
++  legacy: { records: 'tenant.records', index: 'tenant.record_index' },
++  split: { records: 'tenant.records_v2', index: 'tenant.record_index_v2' },
++};
++
+ /** One INSERT ... SELECT over generate_series(from, to) for the tenant of the transaction. */
+-function insertSql(state: PerfState): string {
++function insertSql(state: PerfState, layout: SeedLayout = 'legacy'): string {
+   const f = state.fields;
+   for (const id of [state.typeId, ...Object.values(f), ...state.userIds]) {
+     if (!UUID.test(id)) throw new Error(`not a UUID: ${id}`);
+@@ -112,7 +130,7 @@ function insertSql(state: PerfState): string {
+   const r = (salt: number, m: number): string =>
+     `((abs(hashtextextended(g.i::text, ${salt})) % ${m})::int)`;
+   return `
+-    insert into tenant.records
++    insert into ${SEED_TABLES[layout].records}
+       (tenant_id, id, type_id, owner_id, created_at, created_by, updated_at, updated_by, version, data)
+     select $1::uuid, gen_random_uuid(), '${state.typeId}'::uuid,
+            (${users})[1 + ${r(8, USER_COUNT)}], now(), (${users})[1 + ${r(8, USER_COUNT)}],
+@@ -141,7 +159,11 @@ const VALUE_COLUMNS = Object.keys(COLUMN_CAST) as IndexColumn[];
+  * expression and the column are the record store's (`indexValueSql`, `indexColumnOf`); a record
+  * without a value gets no entry, as `maintainIndex` writes it.
+  */
+-export function entrySql(state: PerfState, key: (typeof INDEXED_KEYS)[number]): string {
++export function entrySql(
++  state: PerfState,
++  key: (typeof INDEXED_KEYS)[number],
++  layout: SeedLayout = 'legacy',
++): string {
+   const type = schemaOf(state).types[0];
+   const field = type?.fields.find((f) => f.key === key);
+   if (!type || !field) throw new Error(`the perf type has no field ${key}`);
+@@ -150,9 +172,9 @@ export function entrySql(state: PerfState, key: (typeof INDEXED_KEYS)[number]):
+   const value = indexValueSql(type, field);
+   const values = VALUE_COLUMNS.map((c) => (c === own ? value : `null::${COLUMN_CAST[c]}`));
+   return `
+-    insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${VALUE_COLUMNS.join(', ')})
++    insert into ${SEED_TABLES[layout].index} (tenant_id, type_id, record_id, field_id, ${VALUE_COLUMNS.join(', ')})
+     select r.tenant_id, r.type_id, r.id, '${field.id}'::uuid, ${values.join(', ')}
+-      from tenant.records r
++      from ${SEED_TABLES[layout].records} r
+      where r.tenant_id = $1::uuid and r.type_id = '${type.id}'::uuid and r.deleted_at is null
+        and ${value} is not null`;
+ }
+@@ -233,7 +255,164 @@ async function resplit(): Promise<void> {
+   }
+ }
+ 
++const K3_SUBDOMAIN = /^perf-(big|\d{4})$/;
++const TENANT_USAGE = `usage: pnpm perf:seed --tenant perf-<name> --records <1..${BIG_TENANT_RECORDS}>`;
++
++/**
++ * The `--tenant <subdomain> --records <n>` options, or null without them. The subdomain starts
++ * with `perf-`, so a fresh seed of the K3 data set removes the tenant too, and is not one of the
++ * data set's own.
++ */
++export function tenantArgs(argv: string[]): { subdomain: string; records: number } | null {
++  const optionOf = (name: string): string | undefined => {
++    const i = argv.indexOf(name);
++    return i < 0 ? undefined : (argv[i + 1] ?? '');
++  };
++  const subdomain = optionOf('--tenant');
++  const count = optionOf('--records');
++  if (subdomain === undefined && count === undefined) return null;
++  const records = /^[1-9]\d*$/.test(count ?? '') ? Number(count) : 0;
++  if (records < 1 || records > BIG_TENANT_RECORDS) throw new Error(TENANT_USAGE);
++  if (!/^perf-[a-z0-9-]{0,33}[a-z0-9]$/.test(subdomain ?? '')) throw new Error(TENANT_USAGE);
++  if (K3_SUBDOMAIN.test(subdomain ?? '')) {
++    throw new Error(`${subdomain} is a tenant of the K3 data set; ${TENANT_USAGE}`);
++  }
++  return { subdomain: subdomain as string, records };
++}
++
++/** A new tenant id whose rows go to another part of the split tables than those of `other`. */
++async function idInAnotherPart(sql: postgres.Sql, other: string): Promise<string> {
++  for (;;) {
++    const id = newId();
++    const [row] = await sql.unsafe(
++      `select exists (
++         select from pg_partitioned_table p, generate_series(0, 31) as r
++          where p.partrelid = 'tenant.records_v2'::regclass
++            and satisfies_hash_partition(p.partrelid, 32, r, $1::uuid)
++            and satisfies_hash_partition(p.partrelid, 32, r, $2::uuid)) as same`,
++      [id, other],
++    );
++    if (row?.same === false) return id;
++  }
++}
++
++export interface SeededTenant {
++  tenantId: string;
++  /** The records the tenant holds. */
++  records: number;
++  /** False when a tenant of that subdomain was there already: nothing was written. */
++  created: boolean;
++}
++
++/**
++ * Adds the tenant `subdomain` with `records` records of the type of `state` in the split layout
++ * (see the top of this file). `sql` is a migrator connection to the seeded, split database. The
++ * tenant's `storage_state` row is written last: a tenant without one is a seed that was stopped.
++ */
++export async function seedTenant(
++  sql: postgres.Sql,
++  state: PerfState,
++  { subdomain, records }: { subdomain: string; records: number },
++  log: (line: string) => void = () => {},
++): Promise<SeededTenant> {
++  const inTenant = <T>(tenantId: string, fn: (tx: postgres.TransactionSql) => Promise<T>) =>
++    sql.begin(async (tx) => {
++      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++      return fn(tx);
++    }) as Promise<T>;
++
++  const layout = await inTenant(state.bigTenantId, async (tx) => {
++    const [row] = await tx.unsafe(LAYOUT_SQL, [state.bigTenantId]);
++    return String(row?.value ?? 'none');
++  });
++  if (layout !== 'split') {
++    throw new Error(`--tenant: the K3 tenant is ${layout}, not split; run pnpm kpi:k3 first`);
++  }
++
++  const [found] = await sql.unsafe<{ id: string }[]>(
++    'select id::text as id from platform.tenants where subdomain = $1',
++    [subdomain],
++  );
++  if (found) {
++    const held = await inTenant(found.id, async (tx) => {
++      const [row] = await tx.unsafe(
++        `select (select count(*)::int from tenant.records_v2 where tenant_id = $1::uuid) as n,
++                exists (select from tenant.storage_state
++                         where tenant_id = $1::uuid and key = 'records') as finished`,
++        [found.id],
++      );
++      return row?.finished ? Number(row.n) : null;
++    });
++    if (held !== null) return { tenantId: found.id, records: held, created: false };
++    log(`tenant ${subdomain} was left half written; writing it again`);
++    await sql.unsafe('select tenant_fn.purge_tenant($1::uuid)', [found.id]);
++  }
++
++  const tenantId = found?.id ?? (await idInAnotherPart(sql, state.bigTenantId));
++  if (!found) {
++    await sql.unsafe(
++      `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
++       select $1::uuid, 'Perf ' || $2::text, $2::text, 'active', t.region, t.database_id, t.plan_key
++         from platform.tenants t where t.id = $3::uuid`,
++      [tenantId, subdomain, state.bigTenantId],
++    );
++  }
++  const rowsSql = insertSql(state, 'split');
++  for (let from = 1; from <= records; from += BATCH_ROWS) {
++    const to = Math.min(from + BATCH_ROWS - 1, records);
++    await inTenant(tenantId, (tx) => tx.unsafe(rowsSql, [tenantId, from, to] as never[]));
++    log(`tenant ${subdomain} ${to}/${records}`);
++  }
++  for (const key of INDEXED_KEYS) {
++    await inTenant(tenantId, (tx) => tx.unsafe(entrySql(state, key, 'split'), [tenantId]));
++  }
++  const parts = await inTenant(tenantId, async (tx) => [
++    await partOf(tx, 'tenant.records_v2', tenantId),
++    await partOf(tx, 'tenant.record_index_v2', tenantId),
++  ]);
++  // As the seed and the K3 harness leave the tables they wrote: statistics and visibility.
++  for (const part of parts) if (part) await sql.unsafe(`vacuum (analyze) ${part}`);
++  await inTenant(tenantId, async (tx) => {
++    await tx.unsafe(stateRowsSql(state), [tenantId]);
++    await tx.unsafe(
++      `insert into tenant.storage_state (tenant_id, key, value) values ($1::uuid, 'records', 'split')`,
++      [tenantId],
++    );
++  });
++  return { tenantId, records, created: true };
++}
++
++/** `pnpm perf:seed --tenant <subdomain> --records <n>`: `seedTenant` on the seeded `erp_perf`. */
++async function addTenant(options: { subdomain: string; records: number }): Promise<void> {
++  const existing = psql('select datname from pg_database').split('\n');
++  if (!existing.includes('erp_perf')) {
++    throw new Error('--tenant: database erp_perf does not exist; run pnpm kpi:k3 first');
++  }
++  run('pnpm', ['db:migrate', '--target', 'perf']);
++  const state = await readMarker();
++  if (!state) {
++    throw new Error('--tenant: the data set is not seeded (no marker row); run pnpm kpi:k3 first');
++  }
++  const started = Date.now();
++  const sql = connect(migratorUrl());
++  try {
++    const t = await seedTenant(sql, state, options, (line) => console.log(`perf:seed: ${line}`));
++    console.log(
++      t.created
++        ? `perf:seed: tenant ${options.subdomain} (${t.tenantId}): ${t.records} records in ${Math.round((Date.now() - started) / 1000)} s`
++        : `perf:seed: tenant ${options.subdomain} (${t.tenantId}) is there already with ${t.records} records, nothing to do`,
++    );
++  } finally {
++    await sql.end({ timeout: 5 });
++  }
++}
++
+ async function main(): Promise<void> {
++  const extra = tenantArgs(process.argv.slice(2));
++  if (extra) {
++    await addTenant(extra);
++    return;
++  }
+   if (process.argv.includes('--resplit')) {
+     await resplit();
+     return;
+diff --git a/tools/perf/test/seed-tenant.test.ts b/tools/perf/test/seed-tenant.test.ts
+new file mode 100644
+index 000000000..8a047dab5
+--- /dev/null
++++ b/tools/perf/test/seed-tenant.test.ts
+@@ -0,0 +1,126 @@
++// `pnpm perf:seed --tenant` (T11FS15a): `seedTenant` adds one tenant in the split layout beside the
++// K3 data set: its records, one entry per record and indexed field, the ready state rows and its
++// `storage_state` row, in another part than the K3 tenant's. The K3 tenant's rows stay as they are,
++// a second call writes nothing, and a seed that was stopped is written again. Runs on a scratch
++// database that this file creates (platform and tenant tables in one, as `erp_perf` is) and drops.
++import { randomBytes } from 'node:crypto';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { localDbEnv } from '../../../packages/db/src/env.ts';
++import { newId } from '../../../packages/db/src/id.ts';
++import { connect, defaultMigrationsDir, migrate } from '../../../packages/db/src/migrate.ts';
++import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
++import { psql } from '../../db/lib.mjs';
++import type { PerfState } from '../model.ts';
++import { seedTenant } from '../seed.ts';
++
++const SCRATCH_TIMEOUT_MS = 180_000;
++const NAME = `erp_t11f_seed_${randomBytes(4).toString('hex')}`;
++
++const state: PerfState = {
++  bigTenantId: newId(),
++  smallTenantIds: [],
++  typeId: newId(),
++  fields: {
++    status: newId(),
++    category: newId(),
++    amount: newId(),
++    price: newId(),
++    day: newId(),
++    moment: newId(),
++    title: newId(),
++    assignee: newId(),
++  },
++  statusOptions: ['status_1', 'status_2'],
++  categoryOptions: ['category_1'],
++  unusedCategory: 'category_archived',
++  userIds: [newId()],
++  bigRecords: 1,
++  smallTenants: 0,
++  perSmallTenant: 0,
++  seededAt: new Date().toISOString(),
++};
++const tenant = { subdomain: 'perf-kl-delete', records: 250 };
++
++let sql: ReturnType<typeof connect>;
++const q = (text: string): string => psql(text, { db: NAME });
++/** Every row of the K3 tenant, as text. */
++const k3Rows = (): string =>
++  q(`select r::text from tenant.records_v2 r where tenant_id = '${state.bigTenantId}'
++     union all select s::text from tenant.storage_state s where tenant_id = '${state.bigTenantId}'
++     union all select t::text from platform.tenants t where id = '${state.bigTenantId}'`);
++const held = (id: string): string =>
++  q(`select (select count(*) from tenant.records_v2 where tenant_id = '${id}') || ' ' ||
++            (select count(*) from tenant.record_index_v2 where tenant_id = '${id}') || ' ' ||
++            (select count(*) from tenant.record_index_fields where tenant_id = '${id}' and ready)
++            || ' ' || (select value from tenant.storage_state where tenant_id = '${id}')`);
++
++beforeAll(async () => {
++  const copied = createFromScratchTemplate(NAME, (text) => psql(text));
++  if (!copied) psql(`create database "${NAME}" owner erp_migrator`);
++  const env: Record<string, string> = {};
++  for (const [key, value] of Object.entries(localDbEnv('test'))) {
++    if (!key.endsWith('URL') || typeof value !== 'string') continue;
++    const url = new URL(value);
++    url.pathname = `/${NAME}`;
++    env[key] = url.toString();
++  }
++  if (!copied) {
++    await migrate({ env, migrationsDir: defaultMigrationsDir, log: () => {}, retryPauseMs: 50 });
++  }
++  const big = state.bigTenantId;
++  psql(
++    `insert into platform.plans (key, name) values ('perf', 'Performance data set');
++     insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
++       select '${big}', 'Perf perf-big', 'perf-big', d.region, d.id, 'perf'
++         from platform.databases d where d.id = 'main';
++     insert into tenant.storage_state (tenant_id, key, value) values ('${big}', 'records', 'legacy');
++     insert into tenant.records_v2 (tenant_id, id, type_id)
++       values ('${big}', '${newId()}', '${state.typeId}');`,
++    { db: NAME },
++  );
++  sql = connect(env.MIGRATOR_PLATFORM_DATABASE_URL as string);
++}, SCRATCH_TIMEOUT_MS);
++
++afterAll(async () => {
++  await sql?.end({ timeout: 5 });
++  psql(`drop database if exists "${NAME}" with (force)`);
++});
++
++describe('one more tenant beside the K3 data set', () => {
++  it('refuses while the K3 tenant is not split', async () => {
++    await expect(seedTenant(sql, state, tenant)).rejects.toThrow('the K3 tenant is legacy');
++    expect(q('select count(*) from platform.tenants')).toBe('1');
++    q(`update tenant.storage_state set value = 'split' where tenant_id = '${state.bigTenantId}'`);
++  });
++
++  it('writes the tenant once, in the split tables of another part, and leaves the K3 rows', async () => {
++    const before = k3Rows();
++    const first = await seedTenant(sql, state, tenant);
++    expect(first).toMatchObject({ records: 250, created: true });
++    expect(held(first.tenantId)).toBe('250 750 3 split');
++    expect(q(`select count(*) from tenant.records where tenant_id = '${first.tenantId}'`)).toBe(
++      '0',
++    );
++    expect(q('select count(distinct tableoid) from tenant.records_v2')).toBe('2');
++    // The K3 type: every field of it has a value.
++    const keys = q(`select distinct k from tenant.records_v2, jsonb_object_keys(data) k
++                     where tenant_id = '${first.tenantId}' order by 1`);
++    expect(keys.split('\n')).toEqual(Object.values(state.fields).sort());
++
++    // A second call reports it, whatever number is asked for.
++    const again = await seedTenant(sql, state, { ...tenant, records: 10 });
++    expect(again).toEqual({ tenantId: first.tenantId, records: 250, created: false });
++    expect(held(first.tenantId)).toBe('250 750 3 split');
++    expect(k3Rows()).toBe(before);
++  });
++
++  it('writes a tenant again that a stopped seed left without its state row', async () => {
++    const id = q(`select id from platform.tenants where subdomain = '${tenant.subdomain}'`);
++    q(`delete from tenant.storage_state where tenant_id = '${id}'`);
++    const lines: string[] = [];
++    const t = await seedTenant(sql, state, { ...tenant, records: 40 }, (l) => lines.push(l));
++    expect(t).toEqual({ tenantId: id, records: 40, created: true });
++    expect(held(id)).toBe('40 120 3 split');
++    expect(lines[0]).toContain('half written');
++  });
++});

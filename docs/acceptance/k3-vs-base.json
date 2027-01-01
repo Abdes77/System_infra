@@ -1,46 +1,46 @@
 {
-  "step": "T12DS11",
-  "date": "2026-12-22",
+  "step": "T20DS06",
+  "date": "2026-12-29",
   "base": {
-    "commit": "ce9e5f3916827215347348ffead2104dc3481d0d",
+    "commit": "5067f0a710cb587fff01f65027bb8b93a98498b7",
     "readings": [
       {
-        "totalMs": 860,
-        "listP95Ms": 73.2
+        "totalMs": 672.4,
+        "listP95Ms": 38.3
       },
       {
-        "totalMs": 814.7,
-        "listP95Ms": 71.9
+        "totalMs": 675.5,
+        "listP95Ms": 31.1
       },
       {
-        "totalMs": 863.4,
-        "listP95Ms": 66
+        "totalMs": 669.8,
+        "listP95Ms": 38.3
       }
     ],
-    "medianTotalMs": 860,
-    "medianListP95Ms": 71.9
+    "medianTotalMs": 672.4,
+    "medianListP95Ms": 38.3
   },
   "branch": {
-    "commit": "577636ee146f7d4801d9843d67221ea90cb10bd7",
+    "commit": "41429cc7c9399709fd4a0f39cb1bf3470443a077",
     "dirty": true,
     "readings": [
       {
-        "totalMs": 824.8,
-        "listP95Ms": 68.7
+        "totalMs": 669.3,
+        "listP95Ms": 35.5
       },
       {
-        "totalMs": 880.4,
-        "listP95Ms": 70.1
+        "totalMs": 675.6,
+        "listP95Ms": 38.4
       },
       {
-        "totalMs": 820.2,
-        "listP95Ms": 64.9
+        "totalMs": 671.7,
+        "listP95Ms": 37.1
       }
     ],
-    "medianTotalMs": 824.8,
-    "medianListP95Ms": 68.7
+    "medianTotalMs": 671.7,
+    "medianListP95Ms": 37.1
   },
-  "ratio": 0.959,
+  "ratio": 0.999,
   "maxWorsePct": 5,
   "listMaxMs": null,
   "absoluteTotalMaxMs": 1000,

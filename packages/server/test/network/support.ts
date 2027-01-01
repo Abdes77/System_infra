@@ -57,13 +57,22 @@ export interface TestNetwork {
   outside: string;
 }
 
+/** The 256 `/24`s of `198.19.0.0/16` in an order of this process's own, and the next one's place. */
+const nets = Array.from({ length: 256 }, (_, i) => ({ i, at: randomInt(2 ** 40) }))
+  .sort((x, y) => x.at - y.at)
+  .map(({ i }) => i);
+let taken = 0;
+const nextNet = () => nets[taken++ % nets.length] as number;
+
 /**
  * A random network and an address in and out of it: the sign-in limits count per address and are
- * kept between runs, so no two cases may share one.
+ * kept between runs, so no two cases may share one. 128 networks in a row have nothing in common,
+ * their `outside` addresses included: a case may hold one list against another (drawn each by
+ * itself, two were the same one time in 256, and the address a case expected to be refused was in
+ * the list).
  */
 export function randomNetwork(): TestNetwork {
-  const home = randomInt(256);
-  const away = (home + 1 + randomInt(255)) % 256;
+  const [home, away] = [nextNet(), nextNet()];
   const host = () => 1 + randomInt(254);
   return {
     range: `198.19.${home}.0/24`,

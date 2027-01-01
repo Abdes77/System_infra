@@ -1,0 +1,69 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page does not say what the outer Code is when only words were refused; null and 0 both mean \"no error here\". The word is excluded already.",
+  "input": {
+    "campaignId": "9000000301",
+    "texts": ["free", "jobs"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "NegativeKeywordIds": [
+        {
+          "Ids": ["9000000801", null]
+        }
+      ],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": null,
+          "ErrorCode": null,
+          "Message": null,
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": [
+            {
+              "Index": 1,
+              "Code": 4335,
+              "ErrorCode": "CampaignServiceNegativeKeywordAlreadyExists",
+              "Message": "Duplicate negative keyword already exists in this list.",
+              "Details": null,
+              "FieldPath": null,
+              "ForwardCompatibilityMap": null,
+              "Type": "BatchError"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "free",
+        "error": null
+      },
+      {
+        "text": "jobs",
+        "error": {
+          "class": "conflict",
+          "code": "4335",
+          "message": "Duplicate negative keyword already exists in this list.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

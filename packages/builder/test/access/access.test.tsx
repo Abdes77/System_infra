@@ -49,13 +49,14 @@ const versions: VersionEntry[] = [
   },
 ];
 
-async function open(grants: Grants) {
+async function open(grants: Grants, more: readonly string[] = []) {
   const source = Object.assign(memorySource(grants), {
     versions: vi.fn(async () => structuredClone(versions)),
     rollback: vi.fn(async () => undefined),
   });
   view = mount();
-  const api = { me: { get: vi.fn(async () => ({ features: ['core', 'builder'] })) }, builder: {} };
+  const features = ['core', 'builder', ...more];
+  const api = { me: { get: vi.fn(async () => ({ features })) }, builder: {} };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
   );
@@ -71,6 +72,12 @@ async function open(grants: Grants) {
 }
 
 describe('sections by grant', () => {
+  it('the row of sections wraps, so it does not widen the page at 390 px (QU05.38)', async () => {
+    const b = await open(allGrants());
+    // jsdom has no layout: e2e/a11y/formulas.spec.ts measures the page in a browser.
+    expect(b.tabs()[0]?.parentElement?.className.split(' ')).toContain('flex-wrap');
+  });
+
   it('shows pages, navigation and versions with config.edit.pages, and no publish or discard', async () => {
     const b = await open(only('config.edit.pages'));
     expect(b.tabNames()).toEqual(['Pages', 'Navigation', 'Versions']);
@@ -113,6 +120,17 @@ describe('sections by grant', () => {
     expect(b.host.querySelector('[aria-label="Roll back to version 1"]')).toBeNull();
   });
 
+  it('shows the data sources with config.edit.workflows and the feature datasources.core', async () => {
+    const feature = ['datasources.core'];
+    const b = await open(only('config.edit.workflows'), feature);
+    expect(b.tabNames()).toEqual(['Data sources', 'Versions']);
+    expect(b.current()).toBe('Data sources');
+    expect(b.host.querySelector('[data-slot="data-source-editor"]')).not.toBeNull();
+    view?.unmount();
+    const other = await open(only('config.edit.pages', 'config.edit.data'), feature);
+    expect(other.tabNames()).not.toContain('Data sources');
+  });
+
   it('shows everything with customize and with every grant', async () => {
     for (const grants of [allGrants(), only('customize', ...GRANT_KEYS)]) {
       const b = await open(grants);
@@ -121,6 +139,107 @@ describe('sections by grant', () => {
       view?.unmount();
       view = undefined;
     }
+  });
+});
+
+describe('the section Workflows', () => {
+  const withFeatures = async (grants: Grants, features: string[]) => {
+    view = mount();
+    const api = { me: { get: vi.fn(async () => ({ features })) }, builder: {} };
+    await view.render(
+      <Builder
+        api={api as unknown as BuilderApi}
+        registry={registry}
+        source={memorySource(grants)}
+      />,
+    );
+    await settle();
+    return [...view.host.querySelectorAll('nav[aria-label="Sections"] button')].map(
+      (b) => b.textContent,
+    );
+  };
+
+  it('shows only with the grant config.edit.workflows and the feature workflows.core', async () => {
+    const on = ['core', 'builder', 'workflows.core'];
+    expect(await withFeatures(allGrants(), on)).toEqual([
+      'Pages',
+      'Navigation',
+      'Data',
+      'Roles',
+      'Workflows',
+      'Versions',
+    ]);
+    view?.unmount();
+    expect(await withFeatures(allGrants(), ['core', 'builder'])).not.toContain('Workflows');
+    view?.unmount();
+    expect(await withFeatures(only('config.edit.pages', 'config.edit.data'), on)).not.toContain(
+      'Workflows',
+    );
+  });
+});
+
+describe('the sections beside the workflows', () => {
+  /** The names of all calls while each section but "Workflows" is opened once. */
+  async function callsWith(features: string[]): Promise<string[]> {
+    const calls: string[] = [];
+    const at = (path: string[]): unknown =>
+      new Proxy(() => {}, {
+        apply: async () => {
+          calls.push(path.join('.'));
+          if (path.join('.') === 'me.get') return { features };
+          throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+        },
+        get: (_t, key) =>
+          typeof key === 'string' && key !== 'then' ? at([...path, key]) : undefined,
+      });
+    view = mount();
+    await view.render(
+      <Builder
+        api={at([]) as BuilderApi}
+        registry={registry}
+        source={Object.assign(memorySource(allGrants()), {
+          versions: vi.fn(async () => structuredClone(versions)),
+        })}
+      />,
+    );
+    await settle();
+    const { host } = view;
+    const tabs = () => [...host.querySelectorAll<HTMLElement>('nav[aria-label="Sections"] button')];
+    const names = tabs().map((b) => b.textContent);
+    expect(names.includes('Workflows')).toBe(features.includes('workflows.core'));
+    for (const name of names.filter((n) => n !== 'Workflows')) {
+      const tab = tabs().find((b) => b.textContent === name) as HTMLElement;
+      await click(tab);
+      await settle();
+    }
+    view.unmount();
+    view = undefined;
+    return calls.sort();
+  }
+
+  // What is drawn in every section (`PublishRefusal`) asks nothing before something is refused, with
+  // or without the workflows: a comparison of the two alone would not see it.
+  it('ask for no functions, no check and no configuration while nothing is refused (TUI04S17)', async () => {
+    const formulas = ['core', 'builder', 'records.formulas'];
+    for (const features of [formulas, [...formulas, 'workflows.core']]) {
+      const calls = await callsWith(features);
+      expect(calls).toContain('me.get');
+      expect(calls.filter((name) => /^(formulas\.|config\.resolved$)/.test(name))).toEqual([]);
+    }
+  });
+
+  it('ask for nothing more where the workspace has the workflows (TUI04S17)', async () => {
+    const without = await callsWith(['core', 'builder']);
+    const withThem = await callsWith([
+      'core',
+      'builder',
+      'workflows.core',
+      'workflows.approvals',
+      'workflows.incoming',
+    ]);
+    expect(withThem).toContain('me.get');
+    expect(withThem).toEqual(without);
+    expect(withThem.filter((name) => /^(workflow|approvals)/.test(name))).toEqual([]);
   });
 });
 

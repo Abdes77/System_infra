@@ -94,8 +94,11 @@ export async function dropRunCopies(tag: string, env?: RestoreKitEnv): Promise<n
 export interface RestoreKit {
   tag: string;
   source: RestoreSource;
-  /** Captures every database of the environment, named for `takenAt`; answers the captures. */
-  capture(takenAt: Date): Promise<string[]>;
+  /**
+   * Captures every database of the environment, named for `takenAt`; answers the captures.
+   * `keepSchemas`: per-test schemas of this file the capture must hold (others are left out).
+   */
+  capture(takenAt: Date, keepSchemas?: readonly string[]): Promise<string[]>;
   /** Drops every capture and run copy of the tag. */
   cleanUp(): Promise<void>;
   /** The names of the tag's captures and run copies that are left. */
@@ -113,13 +116,13 @@ export function restoreKit(tag: string, env?: RestoreKitEnv): RestoreKit {
   return {
     tag,
     source,
-    capture: async (takenAt) => {
+    capture: async (takenAt, keepSchemas) => {
       // `pg_dump` fails when a table it listed is dropped before it locks it, and test files
       // running beside this one drop their scratch tables at any time. A failed capture drops
       // what it made, so it is simply taken again (at most three times).
       for (let attempt = 1; ; attempt++) {
         try {
-          return await captureFakeSnapshot({ tag, takenAt, env });
+          return await captureFakeSnapshot({ tag, takenAt, env, keepSchemas });
         } catch (error) {
           if (attempt >= 3) throw error;
           await new Promise((resolve) => setTimeout(resolve, 250 * attempt));

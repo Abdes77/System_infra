@@ -4,7 +4,8 @@
 // holds `queued` or `running` would skip the rows whose commands were claimed after the point: the
 // swap fails it (`finished_at`, the error `restored`) and deletes its chunks. A finished import is
 // untouched, and another tenant's running import is never seen. One capture (tag
-// `admin-restore-imports`), one dry run and one real run of A, with no replay hook registered.
+// `admin-restore-imports`), one dry run and one real run of A, with no replay hook but
+// the product's own `intake.stop` and `knowledge.audience`.
 import { type JsonObject, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
@@ -16,7 +17,13 @@ import {
   type RestoreRun,
   requestRun,
 } from '../../src/restore/engine.ts';
-import { BUILT_IN_REPLAYS, IMPORTS_STOP, restoreReplays } from '../../src/restore/replay.ts';
+import {
+  BUILT_IN_REPLAYS,
+  IMPORTS_STOP,
+  restoreReplays,
+  TOTALS_REBUILD,
+  VERSIONS_RAISE,
+} from '../../src/restore/replay.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -153,9 +160,9 @@ describe('a tenant restore and the imports of the restore point', () => {
   });
 
   it(
-    'with no hook registered: a running or queued import ends failed without chunks; a done one is untouched',
+    'with no hook registered but `intake.stop`: a running or queued import ends failed without chunks; a done one is untouched',
     async () => {
-      expect(restoreReplays()).toEqual([]);
+      expect(restoreReplays().map((h) => h.name)).toEqual(['intake.stop', 'knowledge.audience']);
       const dry = await requestRun(
         { tenantId: a.tenantId, at: at.toISOString(), reason: REASON },
         staff.actor(),
@@ -195,7 +202,17 @@ describe('a tenant restore and the imports of the restore point', () => {
       expect(after.chunks).toEqual([]);
 
       const [detail] = (await appliedEntries(a.tenantId, runId)) as JsonObject[];
-      expect(detail?.replays).toEqual(['config.republish', IMPORTS_STOP]);
+      expect(detail?.replays).toEqual([
+        VERSIONS_RAISE,
+        'config.republish',
+        IMPORTS_STOP,
+        TOTALS_REBUILD,
+        'notifications.sent.keep',
+        'inbox.takeover.keep',
+        'portal.links.revoke',
+        'intake.stop',
+        'knowledge.audience',
+      ]);
       expect(detail?.imports).toEqual({ stopped: 2 });
 
       // Another tenant's running import is never seen.

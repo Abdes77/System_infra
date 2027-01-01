@@ -1,0 +1,33 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A removal names the object in the same way.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "parentId": null,
+    "status": "removed"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00184"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "campaignResult": {
+          "resourceName": "customers/1234567890/campaigns/111"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "111~777~S"
+    }
+  }
+}

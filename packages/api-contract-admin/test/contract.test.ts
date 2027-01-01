@@ -4,8 +4,12 @@ import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  ALERT_NOTE_MAX,
+  ALERT_NOTE_MIN,
   adminContract,
+  alertSchema,
   contractToJson,
+  overridesSchema,
   permissionProblems,
   procedurePaths,
   ROLE_VOCABULARY,
@@ -18,24 +22,37 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts and changeSets', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
+        'advertisingFunds',
+        'advertisingManagers',
         'alerts',
+        'assistantSwitch',
         'audit',
+        'automations',
         'billingPolicies',
         'changeSets',
         'connectorTypes',
         'credits',
+        'databases',
         'design',
         'emailOps',
+        'experiments',
+        'finder',
         'fleet',
         'isolation',
         'jobs',
+        'lifecycle',
         'limits',
         'overrides',
+        'payments',
+        'personalSwitch',
         'plans',
         'recordStorage',
+        'recordTypeMoves',
+        'totalsRollups',
+        'reporting',
         'rollouts',
         'signin',
         'staff',
@@ -123,6 +140,28 @@ describe('staff contract', () => {
     });
   });
 
+  it('the experiments procedures: five need experiments.read, five experiments.manage', () => {
+    const permissionOf = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('experiments.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'experiments.list': 'experiments.read',
+      'experiments.get': 'experiments.read',
+      'experiments.events': 'experiments.read',
+      'experiments.report': 'experiments.read',
+      'experiments.forecast': 'experiments.read',
+      'experiments.create': 'experiments.manage',
+      'experiments.start': 'experiments.manage',
+      'experiments.setShares': 'experiments.manage',
+      'experiments.stop': 'experiments.manage',
+      'experiments.switch': 'experiments.manage',
+    });
+    expect(STAFF_ROLES.support).not.toContain('experiments.manage');
+    expect(STAFF_ROLES.support).not.toContain('experiments.limits');
+  });
+
   it('every procedure names admin.core and a permission of the seeded roles', () => {
     expect(permissionProblems(adminContract)).toEqual([]);
   });
@@ -152,12 +191,15 @@ describe('staff roles', () => {
     expect([...STAFF_ROLES.owner].sort()).toEqual([...STAFF_PERMISSIONS].sort());
     expect([...STAFF_ROLES.support].sort()).toEqual(
       [
+        'advertising.read',
         'audit.read',
         'alerts.manage',
         'billing.override',
         'credits.read',
+        'experiments.read',
         'fleet.read',
         'jobs.read',
+        'recordTypeMoves.read',
         'support.signin',
         'templates.read',
         'tenants.read',
@@ -172,6 +214,114 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
   });
+
+  it('recordTypeMoves: owner holds both names, support only read', () => {
+    const both = ['recordTypeMoves.read', 'recordTypeMoves.manage'];
+    expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(both));
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(both));
+    expect(STAFF_ROLES.support).toContain('recordTypeMoves.read');
+    expect(STAFF_ROLES.support).not.toContain('recordTypeMoves.manage');
+  });
+
+  it('advertising.read is held by owner and support, advertising.manage by owner only', () => {
+    const names = ['advertising.read', 'advertising.manage'];
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(names));
+    expect(STAFF_ROLES.support).toContain('advertising.read');
+    expect(STAFF_ROLES.support).not.toContain('advertising.manage');
+  });
+
+  it('advertising.read is held by owner and support, advertising.money by owner only', () => {
+    expect(STAFF_PERMISSIONS.slice(-4)).toEqual([
+      'advertising.read',
+      'advertising.manage',
+      'advertising.money',
+      'payments.refunds',
+    ]);
+    expect(STAFF_ROLES.owner).toEqual(
+      expect.arrayContaining(['advertising.read', 'advertising.money']),
+    );
+    expect(STAFF_ROLES.support).toContain('advertising.read');
+    expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the payments group', () => {
+  it('needs payments.refunds for both, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('payments.'),
+    );
+    const meta = { feature: 'admin.core', permission: 'payments.refunds' };
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual([
+      ['payments.refunds.cancel', meta],
+      ['payments.refunds.open', meta],
+    ]);
+    expect(STAFF_ROLES.owner).toContain('payments.refunds');
+    expect(STAFF_ROLES.support).not.toContain('payments.refunds');
+  });
+});
+
+describe('the totalsRollups group', () => {
+  it('reads with tenants.read and writes with totals.manage, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('totalsRollups.'),
+    );
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual(
+      [
+        ['totalsRollups.create', 'totals.manage'],
+        ['totalsRollups.rebuild', 'totals.manage'],
+        ['totalsRollups.setEnabled', 'totals.manage'],
+        ['totalsRollups.tenant', 'tenants.read'],
+      ].map(([path, permission]) => [path, { feature: 'admin.core', permission }]),
+    );
+    expect(STAFF_ROLES.owner).toContain('totals.manage');
+    expect(STAFF_ROLES.support).not.toContain('totals.manage');
+  });
+});
+
+describe('the declarations, the preset and the versions (TUI08S02)', () => {
+  const planInput = {
+    key: 'pro',
+    name: 'Pro',
+    description: {},
+    public: true,
+    sort: 1,
+    seatMin: 1,
+    seatMax: null,
+    billingPolicy: null,
+    status: 'active',
+  };
+  const offerInput = { scope: 'plan', planKey: 'pro', days: 14, cardRequired: false };
+
+  it('staff.settingPresets.modules needs tenants.read and takes no input', () => {
+    const found = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'staff.settingPresets.modules',
+    );
+    expect(found?.meta).toEqual({ feature: 'admin.core', permission: 'tenants.read' });
+    expect(found?.input ?? null).toBeNull();
+  });
+
+  it('expectedVersion is optional text on plans.save and trials.offers.save', () => {
+    for (const [procedure, input] of [
+      [adminContract.plans.save, planInput],
+      [adminContract.trials.offers.save, offerInput],
+    ] as const) {
+      const schema = inputOf(procedure);
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.parse({ ...input, expectedVersion: 'new' })).toMatchObject({
+        expectedVersion: 'new',
+      });
+      expect(schema.safeParse({ ...input, expectedVersion: 3 }).success).toBe(false);
+      expect(schema.safeParse({ ...input, expectedVersion: null }).success).toBe(false);
+    }
+  });
+
+  it('the answer of overrides may leave settingPreset out, or give a name or null', () => {
+    const field = overridesSchema.shape.settingPreset;
+    for (const value of [undefined, null, 'winter']) {
+      expect(field.safeParse(value).success, String(value)).toBe(true);
+    }
+    expect(field.safeParse(1).success).toBe(false);
+  });
 });
 
 describe('the recordStorage group', () => {
@@ -184,6 +334,19 @@ describe('the recordStorage group', () => {
     expect(Object.keys(((json?.input ?? {}) as { properties?: object }).properties ?? {})).toEqual([
       'tenantId',
     ]);
+  });
+});
+
+describe('the reporting group', () => {
+  it('has status, with jobs.read (owner and support) and no input', () => {
+    expect(Object.keys(adminContract.reporting)).toEqual(['status']);
+    const json = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'reporting.status',
+    );
+    expect(json?.meta).toEqual({ feature: 'admin.core', permission: 'jobs.read' });
+    expect(json?.input ?? null).toBeNull();
+    expect(STAFF_ROLES.owner).toContain('jobs.read');
+    expect(STAFF_ROLES.support).toContain('jobs.read');
   });
 });
 
@@ -286,12 +449,12 @@ describe('the fleet groups (T11DS04)', () => {
 
   it('has fleet, alerts and isolation with the permissions of design 4.4', () => {
     expect(Object.keys(adminContract.fleet).sort()).toEqual(['health', 'overview']);
-    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list']);
+    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list', 'resolve']);
     expect(Object.keys(adminContract.isolation).sort()).toEqual(['checks', 'run']);
     for (const path of ['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.checks']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'fleet.read' });
     }
-    for (const path of ['alerts.acknowledge', 'isolation.run']) {
+    for (const path of ['alerts.acknowledge', 'alerts.resolve', 'isolation.run']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'alerts.manage' });
     }
   });
@@ -300,6 +463,19 @@ describe('the fleet groups (T11DS04)', () => {
     expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+  });
+
+  it('alerts.resolve takes an id and a note; an alert may say whether a person can close it', () => {
+    const resolve = inputOf(adminContract.alerts.resolve);
+    expect(resolve.safeParse({ id: 'a', note: 'refunded' }).success).toBe(true);
+    expect(resolve.safeParse({ id: 'a' }).success).toBe(false);
+    expect(resolve.safeParse({ note: 'refunded' }).success).toBe(false);
+    // Optional: an alert of a server of the release before stays valid.
+    const { resolvable } = alertSchema.shape;
+    for (const value of [true, false, undefined]) {
+      expect(resolvable.safeParse(value).success).toBe(true);
+    }
+    expect([ALERT_NOTE_MIN, ALERT_NOTE_MAX]).toEqual([3, 500]);
   });
 
   it('fleet.health takes 30 or 90 days; the lists take a limit of 1 to 100 and a cursor', () => {
@@ -327,6 +503,199 @@ describe('the fleet groups (T11DS04)', () => {
       expect(list.safeParse({ limit: 101 }).success).toBe(false);
       expect(list.safeParse({ limit: 1.5 }).success).toBe(false);
     }
+  });
+});
+
+describe('the databases group (TS6BS13)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  const input = inputOf(adminContract.databases.update);
+  const takes = (change: Record<string, unknown>) =>
+    input.safeParse({ id: 'main', ...change }).success;
+
+  it('has list (databases.read) and update (databases.manage) of design part 30, 4.2', () => {
+    expect(Object.keys(adminContract.databases).sort()).toEqual(['list', 'update']);
+    expect(meta('databases.list')).toEqual({
+      feature: 'admin.core',
+      permission: 'databases.read',
+    });
+    expect(meta('databases.update')).toEqual({
+      feature: 'admin.core',
+      permission: 'databases.manage',
+    });
+  });
+
+  it('the two names stand after fleet.read and alerts.manage and are held by owner only', () => {
+    const from = STAFF_PERMISSIONS.indexOf('fleet.read');
+    expect(STAFF_PERMISSIONS.slice(from, from + 4)).toEqual([
+      'fleet.read',
+      'alerts.manage',
+      'databases.read',
+      'databases.manage',
+    ]);
+    for (const name of ['databases.read', 'databases.manage']) {
+      expect(STAFF_ROLES.owner, name).toContain(name);
+      expect(STAFF_ROLES.support, name).not.toContain(name);
+    }
+  });
+
+  it('update takes an id and at least one change', () => {
+    expect(takes({})).toBe(false);
+    expect(takes({ note: undefined })).toBe(false);
+    expect(input.safeParse({ acceptsNew: true }).success).toBe(false);
+    expect(takes({ acceptsNew: false })).toBe(true);
+    expect(takes({ note: '' })).toBe(true);
+  });
+
+  it('update takes three states and the limits and note within their bounds', () => {
+    for (const state of ['active', 'draining', 'disabled']) expect(takes({ state })).toBe(true);
+    for (const state of ['preparing', 'retired', 'x']) expect(takes({ state })).toBe(false);
+    for (const [name, max] of [
+      ['maxTenants', 2_147_483_647],
+      ['maxBytes', Number.MAX_SAFE_INTEGER],
+    ] as const) {
+      for (const n of [1, max]) expect(takes({ [name]: n }), `${name} ${n}`).toBe(true);
+      for (const n of [0, -1, 1.5, max + 1, '5', null]) {
+        expect(takes({ [name]: n }), `${name} ${n}`).toBe(false);
+      }
+    }
+    expect(takes({ note: 'n'.repeat(500) })).toBe(true);
+    expect(takes({ note: 'n'.repeat(501) })).toBe(false);
+  });
+});
+
+describe('the lifecycle group (T11FS06)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+
+  it('has retention (tenants.read) and setRetention (tenants.write) of design part 11, 4.6', () => {
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining(['lifecycle.retention', 'lifecycle.setRetention']),
+    );
+    expect(meta('lifecycle.retention')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.read',
+    });
+    expect(meta('lifecycle.setRetention')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.write',
+    });
+  });
+
+  it('setRetention takes a tenant, a reason and the two optional numbers', () => {
+    const input = inputOf(adminContract.lifecycle.setRetention);
+    expect(input.safeParse({ tenantId: 't', reason: 'asked' }).success).toBe(true);
+    expect(
+      input.safeParse({ tenantId: 't', reason: 'r', closedKeepDays: 45, auditKeepYears: 10 })
+        .success,
+    ).toBe(true);
+    expect(input.safeParse({ tenantId: 't' }).success).toBe(false);
+    expect(input.safeParse({ tenantId: 't', reason: 'r', closedKeepDays: 1.5 }).success).toBe(
+      false,
+    );
+    expect(inputOf(adminContract.lifecycle.retention).safeParse({}).success).toBe(false);
+  });
+});
+
+describe('the export as an operation (T11FS07)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('tenants.export answers the id of its operation, no longer an opaque object', () => {
+    expect(meta('tenants.export')).toEqual({ feature: 'admin.core', permission: 'tenants.write' });
+    const output = outputOf(adminContract.tenants.export);
+    expect(output.safeParse({ operationId: 'op' }).success).toBe(true);
+    expect(output.safeParse({ contentType: 'application/gzip', stream: true }).success).toBe(false);
+  });
+
+  it('lifecycle.exportLink (tenants.write) takes an operation and answers the link of its file', () => {
+    expect(procedurePaths(adminContract)).toContain('lifecycle.exportLink');
+    expect(meta('lifecycle.exportLink')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.write',
+    });
+    const input = inputOf(adminContract.lifecycle.exportLink);
+    expect(input.safeParse({ operationId: 'op' }).success).toBe(true);
+    expect(input.safeParse({ tenantId: 't' }).success).toBe(false);
+    const output = outputOf(adminContract.lifecycle.exportLink);
+    const link = {
+      url: '/api/ops/local/token',
+      expiresAt: '2026-12-22T10:15:00.000Z',
+      bytes: 1234,
+      fileName: 'tenant-acme.tar.gz',
+    };
+    expect(output.safeParse(link).success).toBe(true);
+    expect(output.safeParse({ ...link, bytes: 1.5 }).success).toBe(false);
+    expect(output.safeParse({ url: link.url }).success).toBe(false);
+  });
+});
+
+describe('the whole lifecycle group (T11FS10)', () => {
+  const procedures = contractToJson(adminContract).procedures;
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('names the permissions of design part 11, 4.6', () => {
+    const permissions = Object.fromEntries(
+      procedures
+        .filter((p) => /^lifecycle\.|^tenants\.(export|delete)$/.test(p.path))
+        .map((p) => {
+          expect(p.meta, p.path).toMatchObject({ feature: 'admin.core' });
+          return [p.path, (p.meta as unknown as { permission: string }).permission];
+        }),
+    );
+    expect(permissions).toEqual({
+      'tenants.export': 'tenants.write',
+      'tenants.delete': 'tenants.write',
+      'lifecycle.operations': 'tenants.read',
+      'lifecycle.cancel': 'tenants.write',
+      'lifecycle.exportLink': 'tenants.write',
+      'lifecycle.retention': 'tenants.read',
+      'lifecycle.setRetention': 'tenants.write',
+      'lifecycle.certificate': 'tenants.read',
+      'lifecycle.archives': 'audit.read',
+      'lifecycle.archiveLink': 'tenants.write',
+      'lifecycle.archiveRuns': 'tenants.read',
+    });
+  });
+
+  it('bounds the pages and needs a tenant for archives and a reason for a cancel', () => {
+    const { operations, archives, archiveRuns, cancel } = adminContract.lifecycle;
+    for (const [list, base] of [
+      [operations, {}],
+      [archives, { tenantId: 't' }],
+      [archiveRuns, {}],
+    ] as const) {
+      const input = inputOf(list);
+      expect(input.safeParse(base).success).toBe(true);
+      expect(input.safeParse({ ...base, limit: 100, cursor: 'c' }).success).toBe(true);
+      for (const limit of [0, 101, 1.5]) {
+        expect(input.safeParse({ ...base, limit }).success).toBe(false);
+      }
+    }
+    expect(inputOf(archives).safeParse({}).success).toBe(false);
+    expect(inputOf(operations).safeParse({ kind: 'restore' }).success).toBe(false);
+    expect(inputOf(operations).safeParse({ state: 'copied' }).success).toBe(false);
+    expect(inputOf(cancel).safeParse({ operationId: 'op' }).success).toBe(false);
+  });
+
+  it('an archive run can be copied', () => {
+    const run = {
+      databaseId: 'main',
+      part: 'tenant_time.audit_log_v2_2025_01',
+      periodFrom: '2025-01-01T00:00:00.000Z',
+      periodTo: '2025-02-01T00:00:00.000Z',
+      state: 'copied',
+      errorCode: null,
+      finishedAt: null,
+    };
+    const output = outputOf(adminContract.lifecycle.archiveRuns);
+    expect(output.safeParse({ items: [run], nextCursor: null }).success).toBe(true);
+    expect(output.safeParse({ items: [{ ...run, state: 'gone' }], nextCursor: null }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -414,5 +783,72 @@ describe('the rollout and change set groups (T11ES04)', () => {
     expect(targets.safeParse({ rolloutId: 'r', state: 'rolled_back', wave: 0 }).success).toBe(true);
     expect(targets.safeParse({ rolloutId: 'r', state: 'done' }).success).toBe(false);
     expect(targets.safeParse({ rolloutId: 'r', wave: -1 }).success).toBe(false);
+  });
+});
+
+describe('the automations group (TSI1S10)', () => {
+  const KEY = 'knowledge.extract';
+
+  it('six reads need automations.read, three writes automations.manage, and only the owner holds them', () => {
+    const permissionOf = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('automations.'))
+        .map((p) => [p.path, p.meta]),
+    );
+    const needs = (permission: string) => ({ feature: 'admin.core', permission });
+    expect(permissionOf).toEqual({
+      'automations.list': needs('automations.read'),
+      'automations.tenantSwitches': needs('automations.read'),
+      'automations.get': needs('automations.read'),
+      'automations.versions': needs('automations.read'),
+      'automations.differences': needs('automations.read'),
+      'automations.events': needs('automations.read'),
+      'automations.write': needs('automations.manage'),
+      'automations.putBack': needs('automations.manage'),
+      'automations.switch': needs('automations.manage'),
+    });
+    for (const name of ['automations.read', 'automations.manage']) {
+      expect(STAFF_PERMISSIONS as readonly string[]).toContain(name);
+      expect(STAFF_ROLES.owner as readonly string[]).toContain(name);
+      expect(STAFF_ROLES.support as readonly string[]).not.toContain(name);
+    }
+  });
+
+  it('the lists take a limit of 1 to 100; numbers and `rev` stay within what the database holds', () => {
+    for (const list of [adminContract.automations.versions, adminContract.automations.events]) {
+      const input = inputOf(list);
+      expect(input.safeParse({ key: KEY, cursor: 'c', limit: 1 }).success).toBe(true);
+      expect(input.safeParse({ key: KEY, limit: 100 }).success).toBe(true);
+      expect(input.safeParse({ key: KEY, limit: 0 }).success).toBe(false);
+      expect(input.safeParse({ key: KEY, limit: 101 }).success).toBe(false);
+    }
+    expect(inputOf(adminContract.automations.events).safeParse({}).success).toBe(true);
+    const get = inputOf(adminContract.automations.get);
+    expect(get.safeParse({ key: KEY, number: 2 ** 31 - 1 }).success).toBe(true);
+    for (const number of [0, -1, 1.5, 2 ** 31]) {
+      expect(get.safeParse({ key: KEY, number }).success, String(number)).toBe(false);
+    }
+    const back = inputOf(adminContract.automations.putBack);
+    const input = { key: KEY, number: 1, rev: 0, reason: 'because' };
+    expect(back.safeParse(input).success).toBe(true);
+    expect(back.safeParse({ ...input, confirm: true }).success).toBe(true);
+    expect(back.safeParse({ ...input, rev: -1 }).success).toBe(false);
+    expect(back.safeParse({ ...input, rev: 2 ** 31 }).success).toBe(false);
+    const { reason: _, ...silent } = input;
+    expect(back.safeParse(silent).success).toBe(false);
+  });
+
+  it('write takes an object, and switch one of three scopes with the `rev` of its row', () => {
+    const write = inputOf(adminContract.automations.write);
+    expect(write.safeParse({ key: KEY, basedOn: 1, content: { any: 1 } }).success).toBe(true);
+    expect(write.safeParse({ key: KEY, basedOn: 1, content: 'text' }).success).toBe(false);
+    expect(write.safeParse({ key: KEY, basedOn: 1 }).success).toBe(false);
+    expect(write.safeParse({ key: KEY, content: {} }).success).toBe(false);
+    const change = inputOf(adminContract.automations.switch);
+    for (const scope of ['all', 'automation', 'tenant']) {
+      expect(change.safeParse({ scope, base: true, rev: 0 }).success, scope).toBe(true);
+    }
+    expect(change.safeParse({ scope: 'plan', base: true, rev: 0 }).success).toBe(false);
+    expect(change.safeParse({ scope: 'all', base: true }).success).toBe(false);
   });
 });

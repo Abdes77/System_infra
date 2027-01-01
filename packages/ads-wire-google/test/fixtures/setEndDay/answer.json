@@ -1,0 +1,32 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is that of the input.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupIds": ["222", "224"],
+    "endDay": "2027-03-31"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00190"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "campaignResult": {
+          "resourceName": "customers/1234567890/campaigns/111"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "111~777~S"
+    }
+  }
+}

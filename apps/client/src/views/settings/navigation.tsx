@@ -25,6 +25,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
 import { cachedMe, loadFresh } from '../../page-data';
@@ -129,6 +130,14 @@ export function NavigationSettingsPage() {
           {t('navigation.title')}
         </h1>
         <p className="text-sm text-muted-foreground">{t('navigation.intro')}</p>
+        <p className="text-sm">
+          <Link
+            to={'/settings/modules' as string}
+            className="inline-flex items-center underline max-md:min-h-11"
+          >
+            {t('moduleSettings.all')}
+          </Link>
+        </p>
       </div>
 
       {view.isError ? (
@@ -315,18 +324,15 @@ export function NavigationSettingsPage() {
   );
 }
 
-/** The route's loader: the settings, fresh, before the page shows, for the user the page lets in. */
-export async function loadNavigationSettingsPage(): Promise<void> {
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in): the settings, fresh, before
+ * the page shows, for the user the page lets in.
+ */
+export async function loadData(): Promise<void> {
   const me = cachedMe();
   if (!mayOpen(me)) return;
   await loadFresh(VIEW_KEY, () => queryClient.prefetchQuery(viewQuery()));
   if (me?.grants.manageMembers === true) {
     await loadFresh(PEOPLE_KEY, () => queryClient.prefetchQuery(peopleQuery()));
   }
-}
-
-/** The page's loading text, as the route's pending view. */
-export function NavigationSettingsPending() {
-  const { t } = useTranslation('shell');
-  return <p className="text-sm text-muted-foreground">{t('navigation.loading')}</p>;
 }

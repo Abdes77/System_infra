@@ -1,5 +1,5 @@
 // What the procedures of `signin` share (`signin.ts`, `signin-network.ts`): the issues of a
-// refused input, the stale version of a form, the contract error for it and for what the sign-in
+// refused input, the reason a support session gives, the stale version of a form, the contract error for it and for what the sign-in
 // library refused, and the step-up of design 2.7.
 import { assertFreshSignIn, MemberError, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import type { TenantContext } from '../middleware/context.ts';
@@ -9,6 +9,23 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 export interface Issue {
   path: string;
   code: string;
+}
+
+/** The longest reason, in characters. */
+const REASON_MAX = 500;
+
+/**
+ * The reason of a change as its audit row in the workspace's own log keeps it (`{}` without one), or
+ * the issue: a support session must give one when it takes a protection of the workspace away.
+ */
+export function reasonGiven(
+  t: TenantContext,
+  given: string | undefined,
+): { reason?: string } | { issue: Issue } {
+  const reason = (given ?? '').trim();
+  if (reason.length > REASON_MAX) return { issue: { path: 'reason', code: 'too_long' } };
+  if (reason !== '') return { reason };
+  return t.session.supportStaffId ? { issue: { path: 'reason', code: 'required' } } : {};
 }
 
 /** The version the caller read is no longer the stored one. */

@@ -16,6 +16,7 @@ import type {
   ResolvedPage,
 } from '@erp/config';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -187,6 +188,8 @@ export interface MountedApp {
   href(): string;
   /** Changes the address from outside (the user's back button, a typed URL). */
   go(href: string): Promise<void>;
+  /** Another configuration while the app is open, as after a publish. */
+  configure(next: ResolvedConfig): Promise<void>;
   unmount(): Promise<void>;
 }
 
@@ -202,7 +205,14 @@ export async function settle(): Promise<void> {
 export async function mountApp(
   cfg: ResolvedConfig,
   href: string,
-  options: { api?: RuntimeApi; children?: ReactNode; registry?: BlockRegistry } = {},
+  options: {
+    api?: RuntimeApi;
+    children?: ReactNode;
+    registry?: BlockRegistry;
+    queryClient?: QueryClient;
+    /** Draws something around the whole runtime, its drawer and window included. */
+    around?: (app: ReactNode) => ReactNode;
+  } = {},
 ): Promise<MountedApp> {
   const host = document.createElement('div');
   document.body.append(host);
@@ -213,7 +223,10 @@ export async function mountApp(
   let current = href;
   let setHref: (href: string) => void = () => {};
 
+  let setConfig: (next: ResolvedConfig) => void = () => {};
   function Harness() {
+    const [shown, setShown] = useState(cfg);
+    setConfig = setShown;
     const [location, setLocation] = useState(href);
     setHref = setLocation;
     current = location;
@@ -221,20 +234,20 @@ export async function mountApp(
       navigate(to);
       setLocation(to);
     }, []);
-    return (
-      <I18nextProvider i18n={i18n}>
-        <AppRuntime
-          config={cfg}
-          registry={registry}
-          api={api}
-          location={location}
-          navigate={go}
-          fallback={<p>loading</p>}
-        >
-          {options.children}
-        </AppRuntime>
-      </I18nextProvider>
+    const app = (
+      <AppRuntime
+        config={shown}
+        registry={registry}
+        api={api}
+        location={location}
+        navigate={go}
+        fallback={<p>loading</p>}
+        {...(options.queryClient ? { queryClient: options.queryClient } : {})}
+      >
+        {options.children}
+      </AppRuntime>
     );
+    return <I18nextProvider i18n={i18n}>{options.around?.(app) ?? app}</I18nextProvider>;
   }
 
   await act(async () => {
@@ -247,6 +260,10 @@ export async function mountApp(
     href: () => current,
     async go(to) {
       await act(async () => setHref(to));
+      await settle();
+    },
+    async configure(next) {
+      await act(async () => setConfig(next));
       await settle();
     },
     async unmount() {

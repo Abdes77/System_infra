@@ -1,12 +1,12 @@
 // The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
 // authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
-import type { AdminContract } from '@erp/api-contract-admin';
+import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
-import { isPlatformDesignKey } from './design';
+import { followStaff, forgetStaff } from './staff-session';
 
 const events = new EventTarget();
 
@@ -33,8 +33,19 @@ export function issuesOf(error: unknown): { path: string; code: string }[] {
   return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
 }
 
-const link = new RPCLink({
+/** What a call can say of itself, as its second argument: `{ context: { requestId } }`. */
+export interface CallContext {
+  /**
+   * The id of the request (`x-request-id`); without one the server makes it. A write that books once
+   * for each id is sent again with the id of the press before it.
+   */
+  requestId?: string;
+}
+
+const link = new RPCLink<CallContext>({
   url: () => `${window.location.origin}/api/rpc`,
+  headers: ({ context }) =>
+    context.requestId === undefined ? {} : { 'x-request-id': context.requestId },
   interceptors: [
     async ({ next }) => {
       try {
@@ -47,11 +58,29 @@ const link = new RPCLink({
   ],
 });
 
-export const api: ContractRouterClient<AdminContract> = createORPCClient(link);
+export const api: ContractRouterClient<AdminContract, CallContext> = createORPCClient(link);
 
+// No staff save is kept to be sent by itself later, by then perhaps as somebody else: by default
+// TanStack Query holds a mutation back without a connection. It fails at once and is said.
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: { retry: false, refetchOnWindowFocus: false },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of another staff member.
+    mutations: { retry: false, networkMode: 'always' },
+  },
 });
+
+followStaff(queryClient);
+
+/**
+ * Everything fetched for a staff member is dropped when the session ends; the platform default
+ * design (`['design', 'platform']`, read without a session) stays, so the sign-in page keeps its
+ * look.
+ */
+export function forgetSession(): void {
+  forgetStaff(queryClient);
+}
 
 export const PAGE_SIZE = 20;
 
@@ -64,6 +93,7 @@ export type TenantsFilter = {
   planKey?: string;
   region?: string;
   databaseId?: string;
+  health?: HealthStateValue;
   sort?: 'created_desc' | 'name_asc';
   /** The `nextCursor` of the page before; absent for the first page. */
   cursor?: string;
@@ -78,6 +108,7 @@ export const tenantsQuery = (filter: TenantsFilter) =>
       if (filter.planKey) input.planKey = filter.planKey;
       if (filter.region) input.region = filter.region;
       if (filter.databaseId) input.databaseId = filter.databaseId;
+      if (filter.health) input.health = filter.health;
       if (filter.sort) input.sort = filter.sort;
       if (filter.cursor) input.cursor = filter.cursor;
       return api.tenants.list(input);
@@ -137,14 +168,11 @@ export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
   return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
 }
 
-/**
- * Ends the session and forgets everything fetched while it lasted; the platform default design
- * (`['design', 'platform']`, read without a session) stays, so the sign-in page keeps its look.
- */
+/** Ends the session and forgets everything fetched while it lasted (`forgetSession`). */
 export async function signOut(): Promise<void> {
   try {
     await post('/api/auth/sign-out', {});
   } finally {
-    queryClient.removeQueries({ predicate: (q) => !isPlatformDesignKey(q.queryKey) });
+    forgetSession();
   }
 }

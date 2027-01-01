@@ -5,28 +5,37 @@
 //
 // The rule every function here keeps: a record is read only through the caller's own record
 // store (`store`, the request's `ctx.store`), and operational state (a thread's channel kind and
-// state, a message's delivery state, a lead's unread count) is read only for ids that store
-// returned in the same call. Every filter given to the store is built from ids the store gave
+// state, a message's delivery state and its sender's proof, a lead's unread count) is read only
+// for ids that store returned in the same call.
+// Every filter given to the store is built from ids the store gave
 // (the lead, its conversations), never from input alone, so a timeline cannot show a
 // conversation of another lead nor one the caller cannot read. `inbox_lead_state` is a copy keyed
 // by tenant, type and lead id: the `unreadOnly` page takes only ids from it and the rows from
 // `store.getMany`, which re-checks them and removes hidden fields.
 import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import {
+  type AccessPolicy,
+  type AccessRule,
   type Expr,
+  ExprError,
   type ExprNode,
   type ListQuery,
+  mayWrite,
   NotFoundError,
   type RecordRow,
   type RecordStore,
+  type SchemaView,
 } from '@erp/records';
+import { evaluate } from '@erp/records/expr';
 import { type InboxBindings, readBinding } from './binding.ts';
 import type { ChannelKind } from './channels/contract.ts';
 import { leadPeople } from './lead-scope.ts';
+import { mergedStatusOf } from './leads/binding.ts';
 import { UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
-import { INBOX_SEND_JOB } from './outbound.ts';
-import { InboxBindingError } from './records.ts';
+import { assertMaySend, INBOX_SEND_JOB, SENT_AGAIN_SQL, takeSendPlace } from './outbound.ts';
+import { InboxBindingError, inboxRecords } from './records.ts';
 import { inboxText } from './text.ts';
 
 /** The largest page of the lead list (design 13 L4) and its default. */
@@ -35,7 +44,7 @@ export const LEADS_LIMIT_MAX = 50;
 export const TIMELINE_LIMIT_MAX = 100;
 /** The most conversations of one lead a timeline reads (the store's `in` takes 200 values). */
 export const TIMELINE_CONVERSATIONS_MAX = 200;
-/** The most state rows one `unreadOnly` page of the lead list reads. */
+/** The most rows one page of `scanReturned` reads (the `unreadOnly` leads, the suggestions). */
 export const UNREAD_SCAN_MAX = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -84,6 +93,16 @@ export interface DeliveryState {
   deliveredAt: string | null;
   readAt: string | null;
   failedAt: string | null;
+}
+
+/** What is known of a message beside its record. */
+interface MessageState {
+  delivery: DeliveryState;
+  /**
+   * Of an incoming email that is stored: `inbox_messages.sender_proven`, null where the proof of its
+   * mailbox is not believed (`email/sender-proof.ts`). Null for every other message.
+   */
+  senderProven: boolean | null;
 }
 
 export interface LeadState {
@@ -136,14 +155,14 @@ export async function threadStates(
   return out;
 }
 
-/** The delivery state of each message id (ids the store returned). */
-export async function deliveryStates(
+/** What is known of each message id (ids the store returned) beside its record. */
+async function messageFacts(
   db: TenantDb,
   typeId: string,
   messageIds: readonly string[],
-): Promise<Map<string, DeliveryState>> {
+): Promise<Map<string, MessageState>> {
   const ids = [...new Set(messageIds)].filter((id) => UUID.test(id));
-  const out = new Map<string, DeliveryState>();
+  const out = new Map<string, MessageState>();
   if (ids.length === 0) return out;
   const rows = await db.read((tx) =>
     tx.query<{
@@ -155,8 +174,11 @@ export async function deliveryStates(
       delivered_at: Date | null;
       read_at: Date | null;
       failed_at: Date | null;
+      sender_proven: boolean | null;
     }>(
-      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at
+      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at,
+              case when direction = 'in' and state <> 'staged' then sender_proven end
+                as sender_proven
          from tenant.inbox_messages
         where tenant_id = $1::uuid and type_id = $2::uuid and message_id = any($3::uuid[])`,
       [tx.tenantId, typeId, ids],
@@ -164,13 +186,16 @@ export async function deliveryStates(
   );
   for (const r of rows) {
     out.set(r.message_id, {
-      direction: r.direction,
-      state: r.state,
-      errorCode: r.error_code,
-      sentAt: iso(r.sent_at),
-      deliveredAt: iso(r.delivered_at),
-      readAt: iso(r.read_at),
-      failedAt: iso(r.failed_at),
+      delivery: {
+        direction: r.direction,
+        state: r.state,
+        errorCode: r.error_code,
+        sentAt: iso(r.sent_at),
+        deliveredAt: iso(r.delivered_at),
+        readAt: iso(r.read_at),
+        failedAt: iso(r.failed_at),
+      },
+      senderProven: r.sender_proven,
     });
   }
   return out;
@@ -214,6 +239,11 @@ export interface MessageItem {
   conversationId: string;
   channel: ChannelKind | null;
   deliveryState: DeliveryState | null;
+  /**
+   * Of an incoming email that is stored: whether its sender is proven; null where nothing is known,
+   * and for a caller from whom the text of messages is hidden.
+   */
+  senderProven: boolean | null;
 }
 
 export interface LeadItem {
@@ -223,6 +253,7 @@ export interface LeadItem {
   lastChannel: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
+  /** Null, too, for a caller from whom the text of messages is hidden. */
   lastInboundAt: string | null;
 }
 
@@ -245,38 +276,82 @@ export async function conversationItems(
 }
 
 /**
+ * Whether the caller of `store` may read no message at all, or their text is hidden from them. The store
+ * decides: it refuses a question about a type the caller may not read and about a field hidden from
+ * them, whatever it holds (docs/contracts/permissions.md §3.1, §3.5). The question names an id no message
+ * has, so it is one lookup and the answer says nothing of what is stored. A caller who may read some
+ * messages only is refused nothing.
+ */
+export async function hidesText(store: RecordStore, b: InboxBindings): Promise<boolean> {
+  return hidesField(store, b.inbox_message.typeId, b.inbox_message.fields.body);
+}
+
+/** `hidesText` for the field `fieldId` of `typeId`. */
+async function hidesField(store: RecordStore, typeId: string, fieldId: string): Promise<boolean> {
+  const filter = expr({
+    op: 'and',
+    args: [eq('id', newId()), { op: 'empty', arg: { field: fieldId } }],
+  });
+  try {
+    await store.list({ typeId, filter, limit: 1 });
+    return false;
+  } catch (error) {
+    if (error instanceof ForbiddenError || error instanceof ValidationError) return true;
+    throw error;
+  }
+}
+
+/**
  * Message rows the store returned, each with its conversation, that conversation's channel kind
- * (from `channels`, the threads of conversations the store returned) and its delivery state.
+ * (from `channels`, the threads of conversations the store returned), its delivery state and
+ * whether its sender is proven. What is known of the sender goes with the text: a caller from whom it
+ * is hidden does not learn it. A row without a text may be an e-mail without one, so the store is asked
+ * then.
  */
 async function messageItems(
   db: TenantDb,
+  store: RecordStore,
   b: InboxBindings,
   rows: readonly RecordRow[],
   channels: ReadonlyMap<string, ThreadState>,
 ): Promise<MessageItem[]> {
-  const states = await deliveryStates(db, b.inbox_message.typeId, idsOf(rows));
-  const field = b.inbox_message.fields.conversation;
+  const states = await messageFacts(db, b.inbox_message.typeId, idsOf(rows));
+  const { conversation: field, body } = b.inbox_message.fields;
+  const judged = rows.find((row) => (states.get(row.id)?.senderProven ?? null) !== null);
+  const tellsSender =
+    judged !== undefined &&
+    (rows.some((row) => row.values[body] !== undefined) || !(await hidesText(store, b)));
   return rows.map((row) => {
     const conversationId = String(row.values[field] ?? '');
+    const known = states.get(row.id);
     return {
       row,
       conversationId,
       channel: channels.get(conversationId)?.channelKind ?? null,
-      deliveryState: states.get(row.id) ?? null,
+      deliveryState: known?.delivery ?? null,
+      senderProven: tellsSender ? (known?.senderProven ?? null) : null,
     };
   });
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
-/** Lead rows the store returned, with the fields the list shows and their inbox state. */
+/**
+ * Lead rows the store returned, with the fields the list shows and their inbox state. When the customer
+ * last wrote goes with the record's own time of the last message and with the text of messages: a caller
+ * from whom the text is hidden is not told it, and one from whom the time is hidden gets no list here
+ * (`listLeads`), nor the time if one ever came this way.
+ */
 async function leadItems(
   db: TenantDb,
+  store: RecordStore,
   b: InboxBindings,
   rows: readonly RecordRow[],
 ): Promise<LeadItem[]> {
   const states = await leadStates(db, b.lead.typeId, idsOf(rows));
   const f = b.lead.fields;
+  const tellsTime =
+    rows.some((row) => row.values[f.last_message_at] !== undefined) && !(await hidesText(store, b));
   return rows.map((row) => {
     const channels = row.values[f.channels];
     const state = states.get(row.id);
@@ -287,7 +362,7 @@ async function leadItems(
       lastChannel: text(row.values[f.last_channel]),
       lastMessageAt: text(row.values[f.last_message_at]),
       unreadCount: state?.unreadCount ?? 0,
-      lastInboundAt: state?.lastInboundAt ?? null,
+      lastInboundAt: (tellsTime && state?.lastInboundAt) || null,
     };
   });
 }
@@ -348,7 +423,7 @@ export async function conversationMessages(
   const rows = page.rows.filter(
     (r) => r.values[b.inbox_message.fields.conversation] === conversation.id,
   );
-  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+  return { items: await messageItems(db, store, b, rows, threads), nextCursor: page.nextCursor };
 }
 
 /** The message rows of `ids` the caller may read, as items (after a send). */
@@ -369,7 +444,7 @@ export async function messageItemOf(
   const threads = conversation
     ? await threadStates(db, b.inbox_conversation.typeId, [conversation.id])
     : new Map<string, ThreadState>();
-  const [item] = await messageItems(db, b, [row], threads);
+  const [item] = await messageItems(db, store, b, [row], threads);
   return item as MessageItem;
 }
 
@@ -404,7 +479,7 @@ async function leadConversations(
  * given (it must be readable and the lead's), else the lead's readable conversation with the
  * latest inbound message, on `channel` when given. `NotFoundError` when the lead or the given
  * conversation is not readable or not the lead's; `ValidationError` `inbox_no_channel` when the
- * lead has no readable conversation there.
+ * lead has no readable conversation there, `inbox_leads_merged` when it was merged into another.
  *
  * The one place where the server, not the member, picks a lead's conversation (every other send
  * names its own). It never picks a website chat, whose visitor may have typed the address of the
@@ -419,6 +494,17 @@ export async function replyConversation(
 ): Promise<string> {
   const lead = await readable(store, b.lead.typeId, input.leadId);
   if (!lead) throw new NotFoundError();
+  // Its conversations are the kept lead's now.
+  const merged = await mergedStatusOf(db, b.lead.typeId);
+  if (merged && lead.values[merged.fieldId] === merged.value) {
+    throw new ValidationError([
+      {
+        path: 'leadId',
+        code: 'inbox_leads_merged',
+        message: inboxText('error.inbox_leads_merged'),
+      },
+    ]);
+  }
   if (input.conversationId !== undefined) {
     const conversation = await readableConversation(store, b, input.conversationId);
     if (conversation.values[b.inbox_conversation.fields.lead] !== lead.id) {
@@ -465,37 +551,164 @@ const noChannel = (path: string) =>
     { path, code: 'inbox_no_channel', message: inboxText('error.inbox_no_channel') },
   ]);
 
+/** The parts of a member's request the functions that write use (a `TenantContext` is one). */
+export interface InboxCaller {
+  db: TenantDb;
+  actor: Actor;
+  /** The caller's own record store (`ctx.store`). */
+  store: RecordStore;
+  /** The schema and the policy that store was built with. */
+  schema: SchemaView;
+  policy: AccessPolicy;
+}
+
+/** Whether the caller's policy lets them update the record `id` of `typeId` as it is stored now. */
+export function mayUpdate(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
+  return mayWrite(
+    { db: caller.db, schema: caller.schema, policy: caller.policy, actor: caller.actor },
+    typeId,
+    id,
+    'update',
+  );
+}
+
 /**
- * Queues a `failed` outbound message again, in one `commitChange` with the send job's event.
- * `NotFoundError` unless the caller may read the message; `ValidationError` `inbox_not_failed`
- * when it is no failed outbound message.
+ * The conversation `id` when the caller may read it (`NotFoundError` otherwise) and update it
+ * (`ForbiddenError` otherwise).
+ */
+export async function updatableConversation(
+  caller: InboxCaller,
+  b: InboxBindings,
+  id: string,
+): Promise<RecordRow> {
+  const row = await readableConversation(caller.store, b, id);
+  if (!(await mayUpdate(caller, b.inbox_conversation.typeId, row.id))) throw new ForbiddenError();
+  return row;
+}
+
+/** The caller's policy with their update rule on `typeId` replaced by `rule`, for a question to the store. */
+function askedAs(caller: InboxCaller, typeId: string, rule: AccessRule): InboxCaller | null {
+  const { policy } = caller;
+  const own = policy.types[typeId] ?? policy.all;
+  if (!own) return null;
+  // The store decides a rule on a stored row for an update: here it is given the rule that is asked.
+  return {
+    ...caller,
+    policy: { ...policy, types: { ...policy.types, [typeId]: { ...own, update: rule } } },
+  };
+}
+
+/** Whether the store lets the caller's create rule on messages hold on the message as it is stored. */
+function mayHaveCreated(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
+  const rule = caller.policy.types[typeId] ?? caller.policy.all;
+  const asked = rule && askedAs(caller, typeId, rule.create);
+  return asked ? mayUpdate(asked, typeId, id) : Promise.resolve(false);
+}
+
+/** The condition that holds on no record (docs/contracts/permissions.md 2.2). */
+const NEVER: Expr = { v: 1, root: { op: 'or', args: [] } };
+
+/**
+ * Refuses (`ForbiddenError`) a caller who could not send the message `row` (as the system store gives
+ * it) with `values` as a message of theirs: `assertMaySend`, and their create rule must hold on that
+ * message, theirs and written by them, as the store asks of a new one (permissions.md 4.2): its
+ * condition, or a branch of a link rule. Every condition, also a branch's, is judged on the message as
+ * theirs; whether the caller may read, or update, the record a branch points to is the same whoever
+ * writes, so the store decides that on the message as it is stored. A condition that does not compile never allows (1.6).
+ */
+export async function assertMaySendAs(
+  caller: InboxCaller,
+  b: InboxBindings,
+  row: RecordRow,
+  values: Record<string, unknown> = {},
+): Promise<void> {
+  const { schema, policy, actor } = caller;
+  const { typeId, fields } = b.inbox_message;
+  assertMaySend(policy, b);
+  const { when, via } = (policy.types[typeId] ?? policy.all)?.create ?? {};
+  if (when === undefined && via === undefined) return;
+  const type = schema.types.find((t) => t.id === typeId);
+  if (!type || (via !== undefined && !Array.isArray(via))) throw new ForbiddenError();
+  const theirs = {
+    ...row,
+    ownerId: actor.userId,
+    createdBy: actor.userId,
+    values: {
+      ...row.values,
+      [fields.author]: 'member',
+      [fields.author_user]: actor.userId,
+      ...values,
+    } as RecordRow['values'],
+  };
+  const scope = { user: { id: actor.userId }, now: new Date().toISOString() };
+  const holds = (condition: Expr): boolean => {
+    try {
+      return evaluate(condition, { type, row: theirs }, scope);
+    } catch (error) {
+      if (error instanceof ExprError) throw new ForbiddenError();
+      throw error;
+    }
+  };
+  // All of them are judged, so one that does not compile refuses whatever the others say.
+  const own = when !== undefined && holds(when);
+  const open = (via ?? [])
+    .filter((branch) => branch.when === undefined || holds(branch.when))
+    // Its condition is judged; what it asks of the record it points to (`action`) is the store's.
+    .map(({ when: _judged, ...branch }) => branch);
+  if (own) return;
+  const linked =
+    open.length > 0 && askedAs(caller, typeId, { allow: true, when: NEVER, via: open });
+  if (!linked || !(await mayUpdate(linked, typeId, row.id))) throw new ForbiddenError();
+}
+
+/**
+ * Queues a `failed` outbound message again, in one `commitChange` with the send job's event. It makes a
+ * message leave, so it asks what `inbox.messages.send` asks (TINB4S08e), before anything is written:
+ * `NotFoundError` unless the caller may read the message, its conversation and the lead of that;
+ * `ForbiddenError` without the update right on the conversation or the right to send it as their own
+ * (`assertMaySendAs`), and when the create right has a condition that does not hold on the message as it
+ * is, somebody else's; `ValidationError` `member_required` for a
+ * session without a user, `inbox_not_failed` when it is no failed outbound message of the conversation,
+ * and `inbox_send_limit` when the channel sent all it may today: each retry counts in its day.
  */
 export async function retryMessage(
-  db: TenantDb,
-  actor: Actor,
-  store: RecordStore,
+  caller: InboxCaller,
   b: InboxBindings,
   messageId: string,
 ): Promise<{ state: string }> {
-  const row = await readable(store, b.inbox_message.typeId, messageId);
-  if (!row) throw new NotFoundError();
+  const { db, actor, store } = caller;
+  const m = b.inbox_message;
+  const row = await readable(store, m.typeId, messageId);
+  const conversationId = row?.values[m.fields.conversation];
+  if (!row || typeof conversationId !== 'string') throw new NotFoundError();
+  const conversation = await updatableConversation(caller, b, conversationId);
+  const leadId = conversation.values[b.inbox_conversation.fields.lead];
+  if (typeof leadId !== 'string' || !(await readable(store, b.lead.typeId, leadId))) {
+    throw new NotFoundError();
+  }
+  const { store: system } = await inboxRecords(db.tenantId, { requestId: actor.requestId });
+  const whole = await system.get(m.typeId, row.id);
+  if (!whole) throw new NotFoundError();
+  await assertMaySendAs(caller, b, whole);
+  if (!(await mayHaveCreated(caller, m.typeId, row.id))) throw new ForbiddenError();
+
+  if (!actor.userId) {
+    throw new ValidationError([{ path: 'messageId', code: 'member_required' }]);
+  }
   return commitChange(db, {
     actor,
     action: 'inbox.message.retry',
     object: { kind: 'inbox_message', id: row.id },
     authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const updated = await tx.query(
-        `update tenant.inbox_messages
-            set state = 'queued', error_code = null, failed_at = null, queued_at = now(),
-                updated_at = now()
+    validate: async (tx) => {
+      const [failed] = await tx.query<{ channel_id: string }>(
+        `select channel_id from tenant.inbox_messages
           where tenant_id = $1::uuid and message_id = $2::uuid and type_id = $3::uuid
-            and direction = 'out' and state = 'failed'
-          returning message_id`,
-        [tx.tenantId, row.id, b.inbox_message.typeId],
+            and conversation_id = $4::uuid and direction = 'out' and state = 'failed'
+          for update`,
+        [tx.tenantId, row.id, m.typeId, conversation.id],
       );
-      if (updated.length === 0) {
+      if (!failed) {
         throw new ValidationError([
           {
             path: 'messageId',
@@ -504,6 +717,16 @@ export async function retryMessage(
           },
         ]);
       }
+      await takeSendPlace(tx, failed.channel_id, 'messageId');
+    },
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_messages
+            set state = 'queued', error_code = null, failed_at = null,
+                sent_again = ${SENT_AGAIN_SQL}, queued_at = now(), updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, row.id],
+      );
       return { state: 'queued' };
     },
     audit: () => ({}),
@@ -519,29 +742,25 @@ export interface LeadListInput {
   limit?: number;
 }
 
-/**
- * The cursor of an `unreadOnly` page: the state row of the last lead of the page the store
- * returned (never one it did not return), where the next page starts in `inbox_lead_state`.
- */
-interface UnreadCursor {
-  v: 1;
-  u: 1;
-  /** `last_message_at` of that state row, to the microsecond (`…T…Z`). */
+/** Where a scan is: a row's time to the microsecond (`…T…Z`) and its id, newest first. */
+export interface ScanPosition {
   at: string;
   id: string;
 }
+/** Which list a scan cursor is of: `u` the `unreadOnly` leads, `s` the merge suggestions. */
+type ScanList = 'u' | 's';
 
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const invalidCursor = () => new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
 
-function encodeUnread(at: string, id: string): string {
-  return Buffer.from(JSON.stringify({ v: 1, u: 1, at, id } satisfies UnreadCursor)).toString(
-    'base64url',
-  );
+/** The cursor of `list` that names `position`. */
+function encodeScan(list: ScanList, { at, id }: ScanPosition): string {
+  return Buffer.from(JSON.stringify({ v: 1, [list]: 1, at, id })).toString('base64url');
 }
 
-function decodeUnread(cursor: string): UnreadCursor {
+/** What the cursor names. */
+function decodeScan(list: ScanList, cursor: string): ScanPosition {
   if (!BASE64URL.test(cursor) || cursor.length > 400) throw invalidCursor();
   let data: unknown;
   try {
@@ -549,12 +768,12 @@ function decodeUnread(cursor: string): UnreadCursor {
   } catch {
     throw invalidCursor();
   }
-  const c = data as Partial<UnreadCursor> | null;
+  const c = data as Record<string, unknown> | null;
   if (
     typeof c !== 'object' ||
     c === null ||
     c.v !== 1 ||
-    c.u !== 1 ||
+    c[list] !== 1 ||
     typeof c.at !== 'string' ||
     !AT.test(c.at) ||
     typeof c.id !== 'string' ||
@@ -563,13 +782,100 @@ function decodeUnread(cursor: string): UnreadCursor {
   ) {
     throw invalidCursor();
   }
-  return c as UnreadCursor;
+  return { at: c.at, id: c.id };
 }
 
-/** The record filter of the list's `channel` and `assignee`; null for none. */
-function leadFilter(b: InboxBindings, filter: LeadListInput['filter']): ExprNode | null {
+/**
+ * One page of a list whose rows the inbox keeps and whose records the caller's store re-checks:
+ * rows are read in chunks (`read`), `returned` answers the item of each row whose records the store
+ * returned, until `limit` items meet `keep`, the rows end, or `UNREAD_SCAN_MAX` rows were read. The
+ * cursor names only a row that was returned in this call (TINBS14, F-19): one the caller may not
+ * read is never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one that
+ * was returned, there is nothing the cursor may name, and the list ends there.
+ *
+ * A full page has a cursor as soon as any row follows it. With `quiet` only when a row that is
+ * returned follows (looked for up to the same `UNREAD_SCAN_MAX`), so that a cursor to an empty page
+ * does not tell of rows the caller may not read.
+ *
+ * The order and the cursor tell the time of the rows: the caller of this function lets in only who may
+ * know it.
+ */
+export async function scanReturned<P extends ScanPosition, T>(scan: {
+  list: ScanList;
+  cursor: string | undefined;
+  limit: number;
+  /** The next `count` rows after `after`, newest first. */
+  read(after: ScanPosition | null, count: number): Promise<P[]>;
+  /** The item of each row the caller may read, by the row's id. */
+  returned(rows: P[]): Promise<ReadonlyMap<string, T>>;
+  keep?(item: T): boolean;
+  quiet?: boolean;
+}): Promise<Page<T>> {
+  const { list, limit } = scan;
+  const kept: T[] = [];
+  /** Where the next chunk starts: the last row read, shown or not. */
+  let position = scan.cursor === undefined ? null : decodeScan(list, scan.cursor);
+  /** The last row that was returned: the only position a cursor may name. */
+  let anchor: ScanPosition | null = null;
+  /** Whether rows may follow `anchor` (unknown until a chunk ends short). */
+  let more = true;
+  let scanned = 0;
+  while ((kept.length < limit || scan.quiet === true) && scanned < UNREAD_SCAN_MAX) {
+    // A full page only looks for the next returned row: in large chunks, however short the page.
+    const chunk = (kept.length < limit ? limit : LEADS_LIMIT_MAX) + 1;
+    const count = Math.min(chunk, UNREAD_SCAN_MAX - scanned);
+    const rows = await scan.read(position, count);
+    scanned += rows.length;
+    const items = rows.length === 0 ? new Map<string, T>() : await scan.returned(rows);
+    let full = false;
+    let follows = false;
+    let rest = 0;
+    for (const [i, row] of rows.entries()) {
+      position = { at: row.at, id: row.id };
+      const item = items.get(row.id);
+      if (item === undefined) continue;
+      if (kept.length === limit) {
+        follows = true;
+        break;
+      }
+      anchor = position;
+      if (scan.keep && !scan.keep(item)) continue;
+      kept.push(item);
+      if (kept.length === limit && scan.quiet !== true) {
+        full = true;
+        rest = rows.length - i - 1;
+        break;
+      }
+    }
+    if (follows) break;
+    if (full) {
+      // Rows read after the last one shown, or a full chunk: more may follow.
+      more = rest > 0 || rows.length === count;
+      break;
+    }
+    if (rows.length < count) {
+      more = false;
+      break;
+    }
+  }
+  if (!more || !anchor) return { items: kept, nextCursor: null };
+  return { items: kept, nextCursor: encodeScan(list, anchor) };
+}
+
+type MergedStatus = Awaited<ReturnType<typeof mergedStatusOf>>;
+
+/** The record filter of the list's `channel` and `assignee`, without merged leads; null for none. */
+function leadFilter(
+  b: InboxBindings,
+  filter: LeadListInput['filter'],
+  merged: MergedStatus,
+): ExprNode | null {
   const f = b.lead.fields;
   const nodes: ExprNode[] = [];
+  // `ne` also holds for an empty status, that of a lead from before the field existed.
+  if (merged) {
+    nodes.push({ op: 'ne', left: { field: merged.fieldId }, right: { value: merged.value } });
+  }
   if (filter?.channel !== undefined) {
     nodes.push({ op: 'hasAny', left: { field: f.channels }, right: [{ value: filter.channel }] });
   }
@@ -578,9 +884,15 @@ function leadFilter(b: InboxBindings, filter: LeadListInput['filter']): ExprNode
   return and(nodes);
 }
 
-/** True when a row the store returned meets the list's `channel` and `assignee`. */
-function meetsFilter(b: InboxBindings, row: RecordRow, filter: LeadListInput['filter']): boolean {
+/** True when a row the store returned meets the list's `channel` and `assignee` and is not merged. */
+function meetsFilter(
+  b: InboxBindings,
+  row: RecordRow,
+  filter: LeadListInput['filter'],
+  merged: MergedStatus,
+): boolean {
   const f = b.lead.fields;
+  if (merged && row.values[merged.fieldId] === merged.value) return false;
   if (filter?.channel !== undefined) {
     const channels = row.values[f.channels];
     if (!Array.isArray(channels) || !channels.includes(filter.channel)) return false;
@@ -594,7 +906,11 @@ function meetsFilter(b: InboxBindings, row: RecordRow, filter: LeadListInput['fi
  * `inbox.leads.list` (design 13 L4): the leads the caller may read, by `last_message_at` desc,
  * through `store.list`; with `unreadOnly` a keyset page over `inbox_lead_state` whose ids go
  * through `store.getMany` (order kept, unreadable leads and those the filter does not meet
- * dropped, so the page may be short).
+ * dropped, so the page may be short). With a lead binding, leads merged into another one are left
+ * out (TINB4S04). To a caller who may not see the status the store refuses a filter on it: they get
+ * the list without that filter, less the leads the inbox itself knows to be merged. Both pages are
+ * sorted by `last_message_at`: a caller from whom it is hidden, or who may read no lead, gets the
+ * store's own refusal of the plain list for either.
  */
 export async function listLeads(
   db: TenantDb,
@@ -603,34 +919,67 @@ export async function listLeads(
   input: LeadListInput,
 ): Promise<Page<LeadItem>> {
   const limit = Math.min(Math.max(1, input.limit ?? LEADS_LIMIT_MAX), LEADS_LIMIT_MAX);
-  if (input.filter?.unreadOnly === true) return unreadLeads(db, store, b, input, limit);
-  const filter = leadFilter(b, input.filter);
-  const query: ListQuery = {
-    typeId: b.lead.typeId,
-    sort: [{ field: b.lead.fields.last_message_at, dir: 'desc' }],
-    limit,
-    ...(filter ? { filter: expr(filter) } : {}),
-    ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+  const merged = await mergedStatusOf(db, b.lead.typeId);
+  if (
+    input.filter?.unreadOnly === true &&
+    !(await hidesField(store, b.lead.typeId, b.lead.fields.last_message_at))
+  ) {
+    return unreadLeads(db, store, b, input, limit, merged);
+  }
+  const pageOf = (status: MergedStatus) => {
+    const filter = leadFilter(b, input.filter, status);
+    const query: ListQuery = {
+      typeId: b.lead.typeId,
+      sort: [{ field: b.lead.fields.last_message_at, dir: 'desc' }],
+      limit,
+      ...(filter ? { filter: expr(filter) } : {}),
+      ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+    };
+    return store.list(query);
   };
-  const page = await store.list(query);
-  return { items: await leadItems(db, b, page.rows), nextCursor: page.nextCursor };
+  try {
+    const page = await pageOf(merged);
+    return { items: await leadItems(db, store, b, page.rows), nextCursor: page.nextCursor };
+  } catch (error) {
+    if (!merged || !isUnknownField(error)) throw error;
+  }
+  // The status is hidden from the caller, or gone (or it is another field of the filter, which is
+  // refused again here).
+  const page = await pageOf(null);
+  const gone = await mergedAmong(db, idsOf(page.rows));
+  const rows = page.rows.filter((row) => !gone.has(row.id));
+  return { items: await leadItems(db, store, b, rows), nextCursor: page.nextCursor };
 }
 
-/** One row of `inbox_lead_state` as the `unreadOnly` page reads it. */
-type UnreadState = {
-  lead_id: string;
-  at: string;
-};
+const isUnknownField = (error: unknown): boolean =>
+  error instanceof ValidationError &&
+  error.issues.some((i) => i.path === 'filter' && i.code === 'unknown_field');
 
-/** The next `count` unread state rows after `after` (newest first). */
+/** Which of the leads (ids the store returned) a finished merge moved into another one. */
+async function mergedAmong(db: TenantDb, leadIds: readonly string[]): Promise<Set<string>> {
+  if (leadIds.length === 0) return new Set();
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select l.id from unnest($2::uuid[]) as l (id)
+        where exists (select 1 from tenant.inbox_merge_suggestions m
+                       where m.tenant_id = $1::uuid and m.state = 'merged'
+                         and (m.lead_id = l.id or m.other_lead_id = l.id)
+                         and m.keep_lead_id <> l.id)`,
+      [tx.tenantId, [...leadIds]],
+    ),
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
+/** The next `count` unread state rows after `after` (newest first), by lead id. */
 async function unreadStates(
   db: TenantDb,
   typeId: string,
-  after: { at: string; id: string } | null,
+  after: ScanPosition | null,
   count: number,
-): Promise<UnreadState[]> {
-  return db.read((tx) =>
-    tx.query<UnreadState>(
+): Promise<ScanPosition[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ lead_id: string; at: string }>(
       `select lead_id,
               to_char(last_message_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
          from tenant.inbox_lead_state
@@ -642,15 +991,13 @@ async function unreadStates(
       [tx.tenantId, typeId, after?.at ?? null, after?.id ?? null, count],
     ),
   );
+  return rows.map((row) => ({ at: row.at, id: row.lead_id }));
 }
 
 /**
- * The `unreadOnly` page: state rows are read in chunks, their ids re-checked by `store.getMany`
- * (which drops the leads the caller may not read and removes hidden fields), until `limit` rows
- * meet the filter, the state rows end, or `UNREAD_SCAN_MAX` rows were read. The cursor names
- * only a lead the store returned in this call (TINBS14, F-19): a lead the caller may not read is
- * never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one the store
- * returned, there is nothing the cursor may name, and the list ends there.
+ * The `unreadOnly` page (`scanReturned`): the lead ids of the state rows are re-checked by
+ * `store.getMany`, which drops the leads the caller may not read and removes hidden fields. It is
+ * sorted by the record's `last_message_at`: only for a caller from whom that is not hidden (`listLeads`).
  */
 async function unreadLeads(
   db: TenantDb,
@@ -658,59 +1005,24 @@ async function unreadLeads(
   b: InboxBindings,
   input: LeadListInput,
   limit: number,
+  merged: MergedStatus,
 ): Promise<Page<LeadItem>> {
   const typeId = b.lead.typeId;
-  const kept: RecordRow[] = [];
-  /** Where the next chunk starts: the last state row read, shown or not. */
-  let position: { at: string; id: string } | null =
-    input.cursor === undefined ? null : decodeUnread(input.cursor);
-  /** The last state row whose lead the store returned: the only position a cursor may name. */
-  let anchor: { at: string; id: string } | null = null;
-  /** Whether state rows may follow `anchor` (unknown until a chunk ends short). */
-  let more = true;
-  let scanned = 0;
-  while (kept.length < limit && scanned < UNREAD_SCAN_MAX) {
-    const count = Math.min(limit + 1, UNREAD_SCAN_MAX - scanned);
-    const states = await unreadStates(db, typeId, position, count);
-    scanned += states.length;
-    // The store re-checks the ids and removes hidden fields.
-    const rows =
-      states.length === 0
-        ? []
-        : await store.getMany(
-            typeId,
-            states.map((r) => r.lead_id),
-          );
-    const returned = new Map(rows.map((row) => [row.id, row]));
-    let full = false;
-    let rest = 0;
-    for (const [i, state] of states.entries()) {
-      position = { at: state.at, id: state.lead_id };
-      const row = returned.get(state.lead_id);
-      if (!row) continue;
-      anchor = position;
-      if (!meetsFilter(b, row, input.filter)) continue;
-      kept.push(row);
-      if (kept.length === limit) {
-        full = true;
-        rest = states.length - i - 1;
-        break;
-      }
-    }
-    if (full) {
-      // Rows read after the last one shown, or a full chunk: more may follow.
-      more = rest > 0 || states.length === count;
-      break;
-    }
-    if (states.length < count) {
-      more = false;
-      break;
-    }
-  }
-  return {
-    items: await leadItems(db, b, kept),
-    nextCursor: more && anchor ? encodeUnread(anchor.at, anchor.id) : null,
-  };
+  const page = await scanReturned({
+    list: 'u',
+    cursor: input.cursor,
+    limit,
+    read: (after, count) => unreadStates(db, typeId, after, count),
+    returned: async (states) => {
+      const rows = await store.getMany(
+        typeId,
+        states.map((state) => state.id),
+      );
+      return new Map(rows.map((row) => [row.id, row]));
+    },
+    keep: (row) => meetsFilter(b, row, input.filter, merged),
+  });
+  return { items: await leadItems(db, store, b, page.items), nextCursor: page.nextCursor };
 }
 
 /** Of the conversations `ids` (at most 200) those the caller may read that are the lead's. */
@@ -755,7 +1067,7 @@ export async function leadTimeline(
   const allowed = new Set(ids);
   const rows = page.rows.filter((r) => allowed.has(String(r.values[m.conversation])));
   const threads = await threadStates(db, b.inbox_conversation.typeId, ids);
-  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+  return { items: await messageItems(db, store, b, rows, threads), nextCursor: page.nextCursor };
 }
 
 /**

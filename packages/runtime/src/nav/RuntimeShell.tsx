@@ -1,19 +1,27 @@
-// The app's shell with the sidebar drawn from the resolved navigation of `AppRuntime`. A click on
-// a page link stays in the app: it goes through the runtime's `navigate` instead of loading the
-// document again. Which clicks stay in the app is the rule of `inAppHref` (`@erp/ui`); of those the
-// runtime opens only its own `/p/…` addresses.
+// The app's shell with the menu of `menuOf`: the resolved navigation of `AppRuntime` and the
+// entries of the modules the server answered (`me.shell`). A click on a page link stays in the app:
+// it goes through the runtime's `navigate` instead of loading the document again. Which clicks stay
+// in the app is the rule of `inAppHref` (`@erp/ui`); of those the runtime opens its own `/p/…`
+// addresses and, from the menu, the addresses of the entries.
+import type { MeShell } from '@erp/api-contract';
 import { useTranslation } from '@erp/i18n';
 import { AppShell, type AppShellProps, inAppHref } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MouseEvent, SyntheticEvent } from 'react';
+import { type OwnPageEntry, ownPageIdOf, withOwnPages } from '../personal/pages.ts';
 import { useRuntime } from '../render/context.tsx';
 import { pageIdOf } from '../render/location.ts';
+import { menuOf } from './menu.ts';
 import { prefetchPage } from './prefetch.ts';
-import { toNavItems } from './toNav.ts';
+import { useShellTexts } from './texts.ts';
 
-export type RuntimeShellProps = Omit<AppShellProps, 'nav' | 'onNavigate'> & {
+export type RuntimeShellProps = Omit<AppShellProps, 'nav' | 'onNavigate' | 'waitingLabel'> & {
+  /** `me.shell`. Without it the menu is the company's own. */
+  shell?: MeShell;
   /** The label of the sidebar group of the navigation (already translated). */
   navLabel?: string;
+  /** The user's own pages, put behind the menu (`withOwnPages`). */
+  ownPages?: readonly OwnPageEntry[];
 };
 
 const isPagePath = (path: string) => path.startsWith('/p/');
@@ -32,24 +40,28 @@ function pageLinkOf(event: SyntheticEvent<HTMLElement>): string | null {
   return href?.startsWith('/p/') ? href : null;
 }
 
-export function RuntimeShell({ navLabel, lang, ...props }: RuntimeShellProps) {
+export function RuntimeShell({ shell, navLabel, ownPages, lang, ...props }: RuntimeShellProps) {
   const rt = useRuntime('RuntimeShell');
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
   const language = lang ?? i18n.language;
-  // The sidebar's own handler: a page path opens in the app; any other path the browser loads, as
-  // the plain link would have (the sidebar holds only page paths).
+  const { t, ready } = useShellTexts(shell);
+  // The menu's own handler: a page or an entry of the menu opens in the app; any other path the
+  // browser loads, as the plain link would have.
+  const isOwn = (path: string) => ownPages?.some(({ id }) => id === ownPageIdOf(path));
   const openInApp = (path: string) => {
-    if (isPagePath(path)) rt.navigate(path);
+    if (isOwn(path)) return rt.navigate(path);
+    if (isPagePath(path) || shell?.menu.some(({ to }) => to === path)) rt.navigate(path);
     else window.location.assign(path);
   };
-  const nav = [
-    {
-      key: 'main',
-      ...(navLabel ? { label: navLabel } : {}),
-      items: toNavItems(rt.config.navigation, language, pageIdOf(rt.location.pathname)),
-    },
-  ];
+  const { pathname } = rt.location;
+  const nav = menuOf(rt.config.navigation, shell, {
+    lang: language,
+    t,
+    ready,
+    activePageId: pageIdOf(pathname),
+    pathname,
+  }).map((group) => (navLabel && group.key === 'main' ? { ...group, label: navLabel } : group));
   return (
     // A pointer resting on a page link, or focus reaching it, warms the page it leads to.
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches clicks on the links inside
@@ -66,7 +78,13 @@ export function RuntimeShell({ navLabel, lang, ...props }: RuntimeShellProps) {
         if (href) prefetchPage(rt, queryClient, href);
       }}
     >
-      <AppShell {...props} lang={language} nav={nav} onNavigate={openInApp} />
+      <AppShell
+        {...props}
+        lang={language}
+        nav={withOwnPages(nav, ownPages, pathname)}
+        waitingLabel={t('shell:navigation.waiting')}
+        onNavigate={openInApp}
+      />
     </div>
   );
 }

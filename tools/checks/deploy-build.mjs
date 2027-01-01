@@ -9,13 +9,26 @@
 // CRON_SECRET 200, the session route below 500; and for the admin once more with
 // TENANT_SECRETS_KEYS set, `/api/health` 503. An app without crons (the portal, T20AS05) is
 // asked for the cron route too and must not answer 200 (404). The portal's metafile inputs must
-// hold no file of the sign-in library or of the member path (design part 20, 5.4). Fixtures pass a folder as the first argument.
+// hold no file of the sign-in library or of the member path (design part 20, 5.4). The staff
+// workspace (apps/workspace, docs/design/part-19.md 2.35) is started with its two names: `/api/health`
+// is 200 at its own host and 404 at any other, and its metafile inputs hold no file of the four
+// staff packages. Fixtures pass a folder as the first argument.
 // The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
 // as the local superuser, migrated with the repository's migrator and dropped at the end of the
 // run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
+// `--no-database` (the self-test) makes none: a fixture never reads a database, and creating and
+// migrating one took nearly all the time of each. The repository itself refuses the flag.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { request } from 'node:http';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -35,6 +48,7 @@ const NAME = 'deploy-build';
 const args = process.argv.slice(2);
 const root = resolve(args.find((a) => !a.startsWith('--')) ?? repoRoot);
 const kpi = args.includes('--kpi');
+const noDatabase = args.includes('--no-database');
 
 /** Seconds a child may take to listen and answer every call before it is killed. */
 const CHILD_TIMEOUT_MS = 30_000;
@@ -60,6 +74,17 @@ const ALLOWED_WARNINGS = Object.freeze([]);
  */
 export const PORTAL_FORBIDDEN_INPUT =
   /(^|\/)node_modules\/(\.pnpm\/[^/]*\/node_modules\/)?(better-auth(\/|$)|@better-auth\/)|(^|\/)packages\/server\/src\/(auth|billing|procedures)\//;
+/**
+ * Files the function of the staff workspace must never bundle (CLAUDE.md, the four staff packages):
+ * it is the client API at an address of its own, and its blocks are browser code.
+ */
+export const WORKSPACE_FORBIDDEN_INPUT =
+  /^(packages\/(blocks-staff|api-contract-admin|server-admin)|apps\/admin)\//;
+/** What an app's bundle may not hold: the files, and what the finding calls them. */
+const FORBIDDEN_INPUTS = Object.freeze({
+  portal: [PORTAL_FORBIDDEN_INPUT, 'the sign-in library or the member path'],
+  workspace: [WORKSPACE_FORBIDDEN_INPUT, 'a staff package'],
+});
 const TS_SPECIFIER = /\.(ts|tsx|mts|cts)(\?.*)?$/;
 
 // `<runtime>` is esbuild's own helper module, always inlined into the bundle.
@@ -99,14 +124,11 @@ function scan(app, out) {
       add(`external outside the allowed list: ${i.path}`);
     }
   }
-  if (app === 'portal') {
+  const [forbidden, named] = FORBIDDEN_INPUTS[app] ?? [];
+  if (forbidden) {
     // Reported once per file: the first is enough to name the import chain's entry.
-    const file = Object.keys(out.metafile.inputs).find((f) => PORTAL_FORBIDDEN_INPUT.test(f));
-    if (file) {
-      problems.push(
-        `apps/${app}: the bundle holds a file of the sign-in library or the member path: ${file}`,
-      );
-    }
+    const file = Object.keys(out.metafile.inputs).find((f) => forbidden.test(f));
+    if (file) problems.push(`apps/${app}: the bundle holds a file of ${named}: ${file}`);
   }
   for (const w of out.warnings) {
     const bundling = BUNDLE_WARNING_IDS.has(w.id) || BUNDLE_WARNING_TEXT.test(w.text);
@@ -277,7 +299,8 @@ async function serve({ app, funcCopy, harness, cwd, env, calls }) {
       stderr += chunk;
     });
     child.on('error', reject);
-    exited.then(({ code, signal }) =>
+    // `exited` only resolves; its end is told through `reject`.
+    void exited.then(({ code, signal }) =>
       reject(
         new Error(
           `does not start under plain node: ${firstErrorLine(stderr)} (exit ${code ?? signal})`,
@@ -338,6 +361,9 @@ const isOkBody = (body) => {
 };
 
 const errors = [];
+if (noDatabase && realpathSync(root) === realpathSync(repoRoot)) {
+  finish(NAME, ['--no-database is for the fixtures: the functions of the repository need one'], '');
+}
 const apps = hostedApps(root);
 const details = {};
 let passed = 0;
@@ -346,8 +372,11 @@ if (apps.length === 0) errors.push(`no apps/*/vercel.json under ${root}`);
 const baseEnv = testEnv();
 const domain = baseEnv.APP_DOMAIN ?? 'localhost';
 const started = Date.now();
-/** The scratch database of this run, made before the first function is served; null until then. */
-let scratch = null;
+/**
+ * The scratch database of this run, made before the first function is served; null until then.
+ * With `--no-database` it has no name, so the URLs of the functions lead to no database.
+ */
+let scratch = noDatabase ? { name: null, error: null } : null;
 let scratchMs = null;
 /** The `.env.test` variables with every database URL pointed at the scratch database. */
 function scratchEnv() {
@@ -410,7 +439,11 @@ try {
       };
       delete env.DISPATCH_TENANT_DATABASE_URL;
       if (app === 'admin') delete env.TENANT_SECRETS_KEYS;
-      const host = `${app === 'admin' ? 'admin' : 'app'}.${domain}`;
+      const host = `${{ admin: 'admin', workspace: 'work' }[app] ?? 'app'}.${domain}`;
+      if (app === 'workspace') {
+        env.WORKSPACE_HOST = host;
+        env.WORKSPACE_TENANT_HOST = `acme.${env.TENANT_DOMAIN || domain}`;
+      }
 
       const t0 = Date.now();
       errors.push(
@@ -433,6 +466,20 @@ try {
                 stderr,
               ),
             );
+            if (app === 'workspace') {
+              // The workspace it stands for has its own address, and this function never answers there.
+              for (const other of [env.WORKSPACE_TENANT_HOST, `app.${domain}`]) {
+                found.push(
+                  ...expectCall(
+                    app,
+                    `GET /api/health at another host (${other})`,
+                    await call(port, '/api/health', { host: other }),
+                    (r) => r.status === 404,
+                    stderr,
+                  ),
+                );
+              }
+            }
             const cron = await call(port, '/api/internal/cron', {
               host,
               authorization: `Bearer ${cronSecret}`,

@@ -1,0 +1,32 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/submitgeneratereport?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page allows 40 characters. A report may be on its way: outcome unknown.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ReportRequestId": "30000000000000901_{a}/b+c=\"d\";é:123456789"
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "retryAfterMs": null,
+      "field": "ReportRequestId",
+      "outcome": "unknown"
+    }
+  }
+}

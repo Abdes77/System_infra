@@ -1,16 +1,16 @@
 // No staff procedure returns the records of a tenant (docs/ARCHITECTURE.md section 13). A tenant
 // holds one record whose every text value contains a sentinel string; every procedure of the staff
 // contract is called for that tenant and the sentinel appears in no answer, whatever the status.
-// The one exception is `tenants.export`, whose archive holds the tenant's records by design: it is
-// called too, and must contain the sentinel, which shows that the sentinel would be seen. The
-// tenant is closed and deleted last. Every call that changed something left its
-// `platform.staff_audit` row, and no read left one.
-// `templates.versions` and `upgrades.candidates` read the published configuration of every active
-// tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
-// file running at the same time (about 500 under the full suite): the case's run time grew with
-// them past its 5 s limit (TFX2S01). Their list of active tenants is narrowed to this file's own
-// tenant (`owned`): the list is still the answer of the real query, and every read of tenant data
-// stays real.
+// The first exception is the archive of `tenants.export`, which holds the tenant's records by design:
+// since T11FS07 the procedure answers the id of its operation and `lifecycle.exportLink` a link to
+// the file; both answers carry no record data (a link is accepted as such), and the file behind
+// the link, read through the ops store's local route, must contain the sentinel, which shows that
+// the sentinel would be seen. The tenant is closed and deleted last. The second exception is a
+// retained file of the audit log: the deletion writes one with the sentinel, `lifecycle.archives`
+// and `lifecycle.certificate` name it without a value and `lifecycle.archiveLink` answers a link to
+// it. Every call that changed something left its `platform.staff_audit` row, and no read left one.
+// `templates.versions` and `upgrades.candidates` see this file's own tenant alone among the active
+// ones of the shared test database (`../own-tenants.ts`).
 import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
 import { commitChange, getTenantDb } from '@erp/db';
@@ -20,50 +20,38 @@ import { testApp } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething } from '../../src/audit.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { owned } from '../own-tenants.ts';
+import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
-const owned = vi.hoisted(() => ({
-  ids: new Set<string>(),
-  /** The lists of active tenants narrowed so far. */
-  narrowed: 0,
-}));
-
-/** The query of the active tenants of `templates.versions` and `upgrades.candidates`. */
-const ACTIVE_TENANTS =
-  /^\s*select id::text as id\b[\s\S]*\bfrom platform\.tenants\s+where status = 'active'/;
-
-vi.mock('@erp/db', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db')>();
-  return {
-    ...real,
-    authDb(...args: Parameters<typeof real.authDb>) {
-      const db = real.authDb(...args);
-      const query: typeof db.query = async <R extends Record<string, unknown>>(
-        text: string,
-        params?: readonly unknown[],
-      ) => {
-        const rows = await db.query<R>(text, params);
-        if (!ACTIVE_TENANTS.test(text)) return rows;
-        owned.narrowed += 1;
-        return rows.filter((r) => owned.ids.has(String(r.id)));
-      };
-      return { ...db, query };
-    },
-  };
-});
+vi.mock('@erp/db', async (importOriginal) =>
+  (await import('../own-tenants.ts')).withOwnTenants(await importOriginal()),
+);
 
 const SENTINEL = 'zq9sentinel7x4k';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
 const EXPORT = 'tenants.export';
+/** Answers the link to that archive: called with the export's operation, after the others. */
+const LINK = 'lifecycle.exportLink';
+/** Answers the link to a retained file of the audit log: called once the deletion wrote one. */
+const ARCHIVE_LINK = 'lifecycle.archiveLink';
 /** Called after every other procedure, in this order: they end the tenant. */
 const LAST = ['tenants.close', 'tenants.delete'];
+
+/** A playbook with a price outside its price norms, which no write accepts. */
+const PRICED_PLAYBOOK = {
+  ...ROOFING_PLAYBOOK,
+  seasonalPatterns: ['A winter check costs $450.'],
+};
 
 const staff = staffApp();
 let ws: Workspace;
@@ -161,6 +149,8 @@ describe('no record data in a staff answer', () => {
       'tenants.plans': undefined,
       'tenants.create': { name: 'Other', planKey: 'standard', ...other },
       'tenants.close': { tenantId },
+      // Called before the tenant is closed: refused, nothing is opened.
+      'tenants.reopen': { tenantId, reason: 'sentinel test', expectedClosedAt: null },
       'tenants.delete': { tenantId, confirmSubdomain: ws.host.split('.')[0] },
       'templates.list': undefined,
       'templates.get': { templateId },
@@ -191,17 +181,54 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
+      // The moves of large record types: no tenant and no type of these ids, so nothing is asked
+      // for; the settings are refused, so the shared row other files assert is never written here.
+      'recordTypeMoves.list': { tenantId },
+      'recordTypeMoves.settings': undefined,
+      'recordTypeMoves.settingsSet': REFUSED_SETTINGS,
+      'recordTypeMoves.prepare': { tenantId: newId(), typeId: newId() },
+      'recordTypeMoves.confirm': { tenantId, typeId: newId() },
+      'recordTypeMoves.cancel': { tenantId, typeId: newId() },
+      'recordTypeMoves.retry': { tenantId, typeId: newId() },
+      // Writes refused without a write: no record type of that id, no rollup of those ids.
+      // Refused: the tenant is not closed.
+      'payments.refunds.open': { tenantId },
+      'payments.refunds.cancel': { tenantId, refundId: newId(), reason: 'x' },
+      'totalsRollups.tenant': { tenantId },
+      'totalsRollups.create': {
+        tenantId,
+        typeId: newId(),
+        dateField: null,
+        dims: [],
+        measures: [],
+      },
+      'totalsRollups.rebuild': { tenantId, rollupId: newId() },
+      'totalsRollups.setEnabled': { tenantId, rollupId: newId(), enabled: false },
+      'reporting.status': undefined,
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
-      'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'support.start': {
+        tenantId,
+        userId: member.members[0]?.userId,
+        reason: 'sentinel test',
+        staffId: owner.staffId,
+      },
       'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
       'jobs.retry': { id: newId() },
       'jobs.discard': { id: newId() },
+      'lifecycle.retention': { tenantId },
+      'lifecycle.setRetention': { tenantId, reason: 'sentinel test' },
+      'lifecycle.operations': { tenantId },
+      // No operation of that id; the certificate comes with the deletion (both called again below).
+      'lifecycle.cancel': { operationId: newId(), reason: 'sentinel test' },
+      'lifecycle.certificate': { tenantId },
+      'lifecycle.archives': { tenantId },
+      'lifecycle.archiveRuns': {},
       // Month 2014-01 has no figure, so no credits write succeeds here.
       'credits.months': {},
       'credits.month': { month: '2014-01' },
@@ -257,20 +284,44 @@ describe('no record data in a staff answer', () => {
         readonlyFeatures: null,
         expectedUpdatedAt: 'not a date',
       },
-      // The fleet: the tenant's health and alerts, the checks; no alert of that id to acknowledge.
+      // The fleet: the tenant's health and alerts, the checks; no alert of that id to
+      // acknowledge or close.
       'fleet.overview': undefined,
       'fleet.health': { tenantId, days: 90 },
       'alerts.list': { tenantId, state: 'all' },
       'alerts.acknowledge': { id: newId() },
+      'alerts.resolve': { id: newId(), note: 'sentinel test' },
       'isolation.checks': { limit: 5 },
       'isolation.run': undefined,
+      // The registry of databases holds no tenant data; the change is refused (an unknown id).
+      'databases.list': undefined,
+      'databases.update': { id: 'nr-no-such-database', acceptsNew: false },
       // The platform default is read; the change is refused (an unknown key), so the shared row
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // The switch of the assistant is read; the change is refused (a reason too short), for the
+      // same reason.
+      'assistantSwitch.get': undefined,
+      'assistantSwitch.set': { mode: 'on', reason: 'no' },
+      // Our manager credentials: refused inputs (an unknown platform), so the platform rows other
+      // files hold a lock for are never written here.
+      'advertisingManagers.list': undefined,
+      'advertisingManagers.setCredential': {
+        platform: 'nr-no-such-platform',
+        externalId: '1',
+        billingId: null,
+        refreshToken: 'x',
+      },
+      'advertisingManagers.check': { platform: 'nr-no-such-platform' },
+      // The stop of the personal layer is read; the change is refused (a reason too short) and
+      // names the seeded values, so the one row every test file shares is never written here.
+      'personalSwitch.get': undefined,
+      'personalSwitch.set': { layout: true, fields: true, pages: true, share: true, reason: 'no' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
+      'staff.settingPresets.modules': undefined,
       'staff.settingPresets.list': { preset: 'sentinel-test' },
       'staff.settingPresets.set': {
         preset: 'sentinel-test',
@@ -284,6 +335,42 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Fees hold no record data; `setPlan` is refused (an unknown plan), so no shared plan gets a
+      // fee here, and `setTenant` succeeds.
+      'advertisingFunds.fees.list': {},
+      'advertisingFunds.fees.setPlan': { planKey: 'nr-no-such-plan', feeBp: 1 },
+      'advertisingFunds.fees.setTenant': { tenantId, feeBp: null },
+      // The money of a tenant that never set a budget: the reads and the refund (of nothing) succeed,
+      // the correction is refused, since no currency is known.
+      'advertisingFunds.funds.get': { tenantId },
+      'advertisingFunds.funds.list': { tenantId },
+      'advertisingFunds.funds.adjust': { tenantId, mediaMinor: 1, reason: 'sentinel test' },
+      'advertisingFunds.funds.refund': { tenantId },
+      'advertisingFunds.funds.compare': {
+        lines: [
+          { tenantId, accountId: 'act_1', month: '2026-12', invoicedMinor: 0, currency: 'EUR' },
+        ],
+      },
+      // Playbooks are platform content; every write is refused before a row is written: no model
+      // to research with, a document that breaks a rule (a price outside the norms), no version.
+      'staff.playbooks.list': { segment: 'sentinel-test' },
+      'staff.playbooks.generate': { segment: 'sentinel-test', name: 'Sentinel test' },
+      'staff.playbooks.edit': { segment: 'sentinel-test', document: PRICED_PLAYBOOK },
+      'staff.playbooks.publish': { segment: 'sentinel-test', version: 1 },
+      // Learned import profiles hold headers and keys, no record; the lists are read, and every
+      // other call names an id that does not exist, so nothing is written here.
+      'staff.intakeProfiles.offers': {},
+      'staff.intakeProfiles.offer': { offerId: newId() },
+      'staff.intakeProfiles.publish': {
+        offerId: newId(),
+        name: 'No such system',
+        confirmHeaders: [],
+      },
+      'staff.intakeProfiles.reject': { offerId: newId(), reason: 'duplicate' },
+      'staff.intakeProfiles.list': {},
+      'staff.intakeProfiles.get': { profileId: newId() },
+      'staff.intakeProfiles.rename': { profileId: newId(), name: 'No such system' },
+      'staff.intakeProfiles.retire': { profileId: newId() },
       // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
       // every write is refused (an unpublished version, no rollout or change set of that id, an op
       // `draftOpSchema` refuses), so nothing is created here.
@@ -301,9 +388,55 @@ describe('no record data in a staff answer', () => {
       'changeSets.get': { changeSetId: newId() },
       'changeSets.preview': { changeSetId: newId(), templateIds: [newId()] },
       'changeSets.apply': { changeSetId: newId(), templateIds: [newId()] },
+      // The tests with real visitors hold their own content, never a record: the lists are read, a
+      // test of that id does not exist, and create and the switch are refused, so nothing is written.
+      'experiments.list': { tenantId },
+      'experiments.get': { testId: newId(), tenantId },
+      'experiments.events': { testId: newId(), tenantId },
+      'experiments.report': { testId: newId(), tenantId },
+      'experiments.forecast': { testId: newId(), tenantId },
+      'experiments.create': {
+        kind: 'sentinel.none',
+        subject: 'sentinel test',
+        name: 'sentinel test',
+        versions: [],
+        shares: {},
+        minDays: 1,
+        maxDays: 1,
+      },
+      'experiments.start': { testId: newId(), rev: 1 },
+      'experiments.setShares': { testId: newId(), tenantId, shares: {} },
+      'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
+      'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // Lead finding: public data and changes of the platform; both writes are refused (no release
+      // of that day, no change of that id), so the catalogue every file shares stays as it is.
+      'finder.catalogue.list': {},
+      'finder.catalogue.activate': {
+        release: '2000-01-01.0',
+        content: '0'.repeat(32),
+        reason: 'sentinel test',
+      },
+      'finder.changes.list': {},
+      'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
+      'finder.removals.list': {},
+      // Refused too: a dataset without the id in it.
+      'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
+      // Automations are platform content; `tenantSwitches` names the tenant and its switches. Every
+      // write is refused: nobody has this automation.
+      'automations.list': undefined,
+      'automations.tenantSwitches': { tenantId },
+      'automations.get': { key: 'nr.no_such' },
+      'automations.versions': { key: 'nr.no_such' },
+      'automations.differences': { key: 'nr.no_such', number: 1 },
+      'automations.events': { limit: 5 },
+      'automations.write': { key: 'nr.no_such', basedOn: 1, content: {} },
+      'automations.putBack': { key: 'nr.no_such', number: 1, rev: 0, reason: 'sentinel test' },
+      'automations.switch': { scope: 'tenant', tenantId, key: 'nr.no_such', base: true, rev: 0 },
     };
     // A procedure added to the contract must be listed here.
-    const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
+    const paths = procedurePaths(adminContract).filter(
+      (p) => ![EXPORT, LINK, ARCHIVE_LINK].includes(p),
+    );
     expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
 
     const succeeded: string[] = [];
@@ -369,12 +502,17 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('until', 'not_future'),
     });
+    expect(refusal('tenants.reopen')).toMatchObject({
+      status: 409,
+      data: { reason: 'stale' },
+    });
     expect(refusal('billingPolicies.save')).toMatchObject({
       status: 422,
       data: issue('expectedUpdatedAt', 'invalid_date'),
     });
-    // The fleet's write without an alert answers NOT_FOUND; the check (fake probe) succeeded.
+    // The fleet's writes without an alert answer NOT_FOUND; the check (fake probe) succeeded.
     expect(refusal('alerts.acknowledge')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('alerts.resolve')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(succeeded).toEqual(
       expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
     );
@@ -397,32 +535,138 @@ describe('no record data in a staff answer', () => {
     ]) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['staff.intakeProfiles.offers', 'staff.intakeProfiles.list']),
+    );
+    for (const name of ['offer', 'publish', 'reject', 'get', 'rename', 'retire']) {
+      expect(refusal(`staff.intakeProfiles.${name}`), name).toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
+    }
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
+    // Of the tests the tenant's list succeeded; every write was refused.
+    expect(succeeded).toContain('experiments.list');
+    for (const name of ['get', 'events', 'report', 'forecast', 'start', 'setShares', 'stop']) {
+      expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
+    }
+    expect(refusal('experiments.create')).toMatchObject({
+      status: 422,
+      data: issue('kind', 'unknown_kind'),
+    });
+    expect(refusal('experiments.switch')).toMatchObject({
+      status: 422,
+      data: issue('scope', 'format'),
+    });
     expect(refusal('design.platformSet')).toMatchObject({
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
-
-    // The export is the one answer with record data: the archive holds the sentinel.
-    const exported = await staff.fetch(
-      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: `https://${ADMIN_TEST_HOST}`,
-          cookie: owner.cookie,
-        },
-        body: JSON.stringify({ json: { tenantId } }),
-      }),
+    expect(refusal('assistantSwitch.set')).toMatchObject({ status: 400 });
+    for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
+      expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(refusal('finder.removals.add')).toMatchObject({
+      status: 422,
+      data: issue('recordId', 'required'),
+    });
+    expect(succeeded).toEqual(
+      expect.arrayContaining([
+        'finder.catalogue.list',
+        'finder.changes.list',
+        'finder.removals.list',
+      ]),
     );
-    expect(exported.status).toBe(200);
-    const archive = gunzipSync(Buffer.from(await exported.arrayBuffer())).toString('utf8');
-    expect(archive).toContain(SENTINEL);
+    expect(succeeded).toContain('personalSwitch.get');
+    expect(refusal('personalSwitch.set')).toMatchObject({ status: 400 });
+
+    // No move was asked for and the settings stay: only the two reads succeeded.
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['recordTypeMoves.list', 'recordTypeMoves.settings']),
+    );
+    expect(refusal('recordTypeMoves.settingsSet')).toMatchObject({ status: 400 });
+    expect(refusal('recordTypeMoves.prepare')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    for (const name of ['confirm', 'cancel', 'retry']) {
+      expect(refusal(`recordTypeMoves.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('state', 'invalid_state'),
+      });
+    }
+
+    // No playbook was written: each write was refused for the reason pinned by its input.
+    expect(succeeded).toContain('staff.playbooks.list');
+    expect(refusal('staff.playbooks.generate')).toMatchObject({
+      status: 422,
+      data: issue('segment', 'playbook_search_unavailable'),
+    });
+    expect(refusal('staff.playbooks.edit')).toMatchObject({
+      status: 422,
+      data: issue('seasonalPatterns[0]', 'money_outside_price_norms'),
+    });
+    expect(refusal('staff.playbooks.publish')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+
+    // The export is the one way to record data: its answer and its link carry none, the archive
+    // behind the link holds the sentinel.
+    const exported = await staff.call(EXPORT, { tenantId }, owner.cookie);
+    expect(exported.status, JSON.stringify(exported.data)).toBe(200);
+    expect(JSON.stringify(exported.data).toLowerCase()).not.toContain(SENTINEL);
+    const { operationId } = exported.data as { operationId: string };
+    let state: string | null = null;
+    for (let i = 0; i < 20 && state !== 'done'; i++)
+      state = await runOperationInline(operationId, 20_000);
+    expect(state).toBe('done');
     succeeded.push(EXPORT);
+    const link = await staff.call(LINK, { operationId }, owner.cookie);
+    expect(link.status, JSON.stringify(link.data)).toBe(200);
+    expect(JSON.stringify(link.data).toLowerCase()).not.toContain(SENTINEL);
+    succeeded.push(LINK);
+    const file = await staff.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}${(link.data as { url: string }).url}`),
+    );
+    expect(file.status).toBe(200);
+    const archive = gunzipSync(Buffer.from(await file.arrayBuffer())).toString('utf8');
+    expect(archive).toContain(SENTINEL);
 
     for (const name of LAST) await callOne(name);
     expect(succeeded).toEqual(expect.arrayContaining(['tenants.close', 'tenants.delete']));
+
+    // The deletion runs to its end; what staff read of it holds no value.
+    const deleted = answers.get('tenants.delete')?.data as { operationId: string };
+    const deletion = deleted.operationId;
+    state = null;
+    for (let i = 0; i < 20 && state !== 'done'; i++)
+      state = await runOperationInline(deletion, 20_000);
+    expect(state).toBe('done');
+    for (const name of [
+      'lifecycle.operations',
+      'lifecycle.certificate',
+      'lifecycle.archives',
+      'lifecycle.archiveRuns',
+    ]) {
+      await callOne(name);
+      expect(answers.get(name)?.status, name).toBe(200);
+    }
+    const operations = answers.get('lifecycle.operations')?.data as { items: { id: string }[] };
+    expect(operations.items.map((o) => o.id).sort()).toEqual([operationId, deletion].sort());
+
+    // The audit log the deletion kept holds the sentinel, behind an audited link only.
+    const kept = answers.get('lifecycle.archives')?.data as { items: { id: string }[] };
+    expect(kept.items.length).toBeGreaterThan(0);
+    const retained: string[] = [];
+    for (const { id } of kept.items) {
+      const res = await staff.call(ARCHIVE_LINK, { archiveId: id }, owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(Object.keys(res.data as object).sort()).toEqual(['expiresAt', 'url']);
+      expect(JSON.stringify(res.data).toLowerCase()).not.toContain(SENTINEL);
+      const got = await staff.fetch(
+        new Request(`https://${ADMIN_TEST_HOST}${(res.data as { url: string }).url}`),
+      );
+      expect(got.status).toBe(200);
+      retained.push(gunzipSync(Buffer.from(await got.arrayBuffer())).toString('utf8'));
+    }
+    expect(retained.join('')).toContain(SENTINEL);
+    succeeded.push(ARCHIVE_LINK);
 
     // Every success that changed something left its audit row; no read left one.
     const actions = new Set(

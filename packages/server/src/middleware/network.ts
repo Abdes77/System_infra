@@ -10,7 +10,6 @@ import type { BeforeLibrary } from '../auth/router.ts';
 import { networkRefuses } from '../network-policy.ts';
 import type { HostInfo } from './context.ts';
 import { previewAllowed, previewTenantOf } from './host.ts';
-import type { RuntimeReader } from './runtime.ts';
 
 /** Never checked: leaving is always allowed, and Stripe's events carry no session. */
 const PASSES: ReadonlySet<string> = new Set<AuthRoute>(['POST /sign-out', 'POST /stripe/webhook']);
@@ -40,8 +39,6 @@ function refusal(): Response {
 }
 
 export interface NetworkGateDeps {
-  /** The app's tenant-state reader: features come from its cache. */
-  runtime: RuntimeReader;
   auth?: ClientAuth | undefined;
 }
 
@@ -86,11 +83,10 @@ export function networkGate(deps: NetworkGateDeps, host: HostInfo): BeforeLibrar
     const auth = deps.auth ?? createAuth();
     const tenantId = await tenantIdOf(request, host, auth);
     if (tenantId === null) return null;
-    const features = (await deps.runtime.get(tenantId))?.features ?? [];
     const refuses = (supportStaffId: string | null) =>
-      networkRefuses({ tenantId, features, request, supportStaffId });
+      networkRefuses({ tenantId, request, supportStaffId });
 
-    // From inside, and without the feature or a list, no session is read.
+    // From inside, and without a list, no session is read.
     if (!(await refuses(null))) return null;
     if (SIGNS_IN.has(route)) return refusal();
     const held = await heldSession(request, auth);

@@ -1,0 +1,63 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The form alone is refused; nothing was made. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "campaignId": "112~778~P",
+    "leadFormId": "666",
+    "phone": null
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00161"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "assetLinkError": "CUSTOMER_NOT_VERIFIED"
+              },
+              "message": "Customer is not verified.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00161"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "assetLinkError.CUSTOMER_NOT_VERIFIED",
+      "message": "Customer is not verified.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_asset_operation.create",
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -2,26 +2,37 @@
 // state seeded from their `initial` values), the scope expressions and operands read, and the
 // actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
 import { type PageScope, useBlockRuntime } from '@erp/blocks';
-import type { PageVariable, ResolvedPage } from '@erp/config';
+import type { ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { text as pickText, useTranslation } from '@erp/i18n';
+import { useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
-import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
+import { ownCache } from '../data/cache.ts';
+import { browserTimeZone, RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
-import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
+import { askedThrough, askFor } from '../data/own.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
+import { awaitsPeriods, loadPeriods, periodsFor } from './periods.ts';
 
-/** The variables of a page as they start: `initial`, else null. */
-export function initialVars(vars: readonly PageVariable[]): Record<string, ScopeValue> {
+/**
+ * The variables of a page as they start: `initial`, else null; then the initial period of each
+ * period of its report parameters, for the day it is in `timeZone` at `now` (ISO). The page and its
+ * prefetch both start here, so a report asks its first figures under one key. A page that
+ * `awaitsPeriods` needs `loadPeriods()` first, and throws without it.
+ */
+export function initialVars(
+  page: Pick<ResolvedPage, 'vars' | 'root'>,
+  { now, timeZone }: { now: string; timeZone: string },
+): Record<string, ScopeValue> {
   const out: Record<string, ScopeValue> = {};
-  for (const v of vars) out[v.name] = v.initial ?? null;
-  return out;
+  for (const v of page.vars) out[v.name] = v.initial ?? null;
+  const periods = periodsFor(page.root);
+  return periods?.withInitialPeriods(page.root, out, periods.dayIn(now, timeZone)) ?? out;
 }
 
 /** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
@@ -55,13 +66,28 @@ export interface OpenPageProviderProps {
   children: ReactNode;
 }
 
-/** Key it by page id: a page opened anew starts with fresh variables. */
-export function OpenPageProvider({
-  page,
-  params,
-  drawer = false,
-  children,
-}: OpenPageProviderProps) {
+/**
+ * Key it by page id: a page opened anew starts with fresh variables. A report page opened before the
+ * code of its periods is there shows nothing of itself, and asks nothing, until it is; when that
+ * cannot be loaded the page fails as one whose code is missing.
+ */
+export function OpenPageProvider(props: OpenPageProviderProps) {
+  // Asked once: a page that gets such a bar while it is open keeps the variables it has.
+  const [waits, setWaits] = useState(() => awaitsPeriods(props.page.root));
+  useEffect(() => {
+    if (!waits) return;
+    loadPeriods().then(
+      () => setWaits(false),
+      (error: unknown) =>
+        setWaits(() => {
+          throw error;
+        }),
+    );
+  }, [waits]);
+  return waits ? <div data-slot="page-loading" aria-busy="true" /> : <StartedPage {...props} />;
+}
+
+function StartedPage({ page, params, drawer = false, children }: OpenPageProviderProps) {
   const rt = useRuntime('an open page');
   const { userId, tenantId } = useMe();
   const queryClient = useQueryClient();
@@ -71,7 +97,12 @@ export function OpenPageProvider({
   const lang = i18n.language;
   const { t: tw } = useTranslation('workflows');
   const starting = useRef(false);
-  const [vars, setVars] = useState(() => initialVars(page.vars));
+  const [vars, setVars] = useState(() =>
+    initialVars(page, {
+      now: new Date().toISOString(),
+      timeZone: browserTimeZone() ?? 'UTC',
+    }),
+  );
 
   const paramsKey = JSON.stringify(params);
   // The parameters count as changed when their JSON does.
@@ -82,16 +113,18 @@ export function OpenPageProvider({
     [userId, stableParams, vars],
   );
 
-  const setVariable = useCallback(
-    (name: string, value: ScopeValue) => {
-      if (!page.vars.some((v) => v.name === name)) {
-        console.warn(`setVariable ignored: page "${page.key}" has no variable "${name}"`);
-        return;
-      }
-      setVars((prev) => (Object.is(prev[name], value) ? prev : { ...prev, [name]: value }));
-    },
-    [page],
-  );
+  // One function for as long as the page is open, also when its configuration changes meanwhile:
+  // blocks keep by it what they know of the open page (the start values of the report parameters).
+  const pageNow = useRef(page);
+  pageNow.current = page;
+  const setVariable = useCallback((name: string, value: ScopeValue) => {
+    const { key, vars: declared } = pageNow.current;
+    if (!declared.some((v) => v.name === name)) {
+      console.warn(`setVariable ignored: page "${key}" has no variable "${name}"`);
+      return;
+    }
+    setVars((prev) => (Object.is(prev[name], value) ? prev : { ...prev, [name]: value }));
+  }, []);
 
   const { api, location, navigate, config } = rt;
   const runner = useMemo(() => {
@@ -138,20 +171,26 @@ export function OpenPageProvider({
     if (!features.includes('records.pdf')) return base;
     // The PDF of the open page, through the block print renderer (feature `records.pdf`).
     const printPage = () => {
-      const title = pickText(page.title, lang) || page.key;
-      makePagePdf({
+      // A page of this user's records is no file of the next one's, and what it still reads is not
+      // asked in their name (`ownCache`).
+      const own = ownCache(queryClient);
+      const { mine } = own;
+      const env = {
         page,
-        title,
         registry: rt.registry,
-        api,
+        api: askedThrough(api, askFor(own)),
         features,
         scope: { ...scope, now: new Date().toISOString() },
         recordTypes: config.recordTypes,
         lang,
-        t: (key) => t(key),
-      })
-        .then((blob) => downloadBlob(blob, pdfFilename(title)))
-        .catch((error: unknown) => console.warn('the PDF could not be made', error));
+        t: (key: string) => t(key),
+      };
+      // Loaded with the first print: no page needs it to be drawn.
+      import('../print/printPage.ts')
+        .then(({ savePagePdf }) => savePagePdf(env, mine))
+        .catch((error: unknown) => {
+          if (mine()) console.warn('the PDF could not be made', error);
+        });
     };
     return { ...base, printPage };
   }, [

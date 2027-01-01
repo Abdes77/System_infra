@@ -1,0 +1,1893 @@
+{
+  "version": 1,
+  "project": "erp-final-TADG",
+  "branch": "claude/final-build-tadg",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2pyKuECfmqtrWKvp9",
+  "requirements": {
+    "Q41.601": "docs/research/advertising-wire-google.md records Google's pages per operation and answers the named open points",
+    "Q41.602": "The pure package @erp/ads-wire-google with two dependencies, no connection, clock or random value, proven by imports.test.ts",
+    "Q41.603": "src/wire.ts is the fixed contract file (hash tested); index.ts exports wire with exactly the listed operations, WIRE_NOTES and googleAds",
+    "Q41.604": "Every request: method, JSON, placeholder of the credential, login-customer-id rules, checked ids, the gate's body limit",
+    "Q41.605": "Our opaque ids for campaigns, groups, ads, keywords, assets and targets are made and read by src/ids.ts only",
+    "Q41.606": "What Google cannot do or is not safe is refused: a harmless read is built and parse answers the refusal, class invalid, not_applied",
+    "Q41.607": "Errors of Google Ads and Data Manager become WireError by a table that is data",
+    "Q41.608": "accountOf reads the account a finished request acts on from the request alone and throws when two differ",
+    "Q41.609": "Micros by whole-number arithmetic, days in the account's zone, one place that writes values into GAQL",
+    "Q41.610": "getAccount and listAccounts, the latter in turns over accessible customers and managers",
+    "Q41.611": "listObjects, getObject and findByMarker for campaigns, ad groups, asset groups, ads and keywords, all campaign kinds included",
+    "Q41.612": "findTargets for places and interests; other facets refused",
+    "Q41.613": "createCampaign: one atomic request with own budget, paused campaign and criteria; refusals for everything unsafe or unsupported",
+    "Q41.614": "createAdGroup, createAd, and the side operations createAssetGroup and linkCampaignAssets for Performance Max",
+    "Q41.615": "uploadImage by bytes within IMAGE_LIMITS",
+    "Q41.616": "setStatus, setBudget, setEndDay and setBid change only the named fields; setBudget ties the campaign to its budget",
+    "Q41.617": "createKeywords and addNegativeKeywords: at most 100, one entry per input in order",
+    "Q41.618": "readFigures: one day per row on five levels, up to 100 days, removed objects included",
+    "Q41.619": "readSearchTerms added up by term, campaign and ad group",
+    "Q41.620": "listLeadForms and createLeadForm with the fields Google has; message refused",
+    "Q41.621": "listLeads for at most 60 days back, times in UTC, ids in our forms",
+    "Q41.622": "leadHook: verify by google_key in constant time, read the form and lead ids; neither throws",
+    "Q41.623": "listConversions and createConversion of type UPLOAD_CLICKS",
+    "Q41.624": "sendResults over the Data Manager API with refusals per result, consent never claimed; maxResults measured against the gate's body limit (CHAIN_E difference 11)",
+    "Q41.625": "E-mail and phone leave only normalised and hashed; plain values appear in no request",
+    "Q41.626": "createAccount, findAccounts; closeAccount and setAccountCap refuse; accountCapFor and readAccountBudget as side operations",
+    "Q41.627": "Documents: research, architecture, how to raise the version, build report, KPI log, decisions, TADG-1 to TADG-3 of the owner's list",
+    "Q41.628": "Fixtures with page and date written before the code by another agent, and one conformance test over every operation"
+  },
+  "kpis": [
+    {
+      "id": "KAD14",
+      "name": "Operations with a build, an answer and an error fixture, each naming page and date",
+      "target": "100 % (33 of 33)",
+      "how": "pnpm test packages/ads-wire-google prints the KAD14 table; one row in docs/KPI_LOG.md (not in autobuild/kpi.json: every wire track uses the id)",
+      "step": "TADGS16a"
+    },
+    {
+      "id": "KAD14-PII",
+      "name": "Plain e-mail or phone in a built request",
+      "target": "0",
+      "how": "the same command: the generated test \"personal data: no plain e-mail or phone in a built request\"",
+      "step": "TADGS16a"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than on main (no app imports the package); at target with --gate",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TADGS16a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Google's pages, the package, values"
+    },
+    {
+      "id": "M2",
+      "title": "Fixture tools, first fixtures and the frame"
+    },
+    {
+      "id": "M3",
+      "title": "Reading an account; fixtures of creating"
+    },
+    {
+      "id": "M4",
+      "title": "Creating"
+    },
+    {
+      "id": "M5",
+      "title": "Changing; pages and fixtures of the second half"
+    },
+    {
+      "id": "M6",
+      "title": "Figures and leads"
+    },
+    {
+      "id": "M7",
+      "title": "Results and the manager account"
+    },
+    {
+      "id": "M8",
+      "title": "The whole: conformance, attacks, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADGS01a",
+      "title": "Google's pages: accounts, structure, creating, changing, errors",
+      "milestone": "M1",
+      "kind": "docs",
+      "model": "opus",
+      "effort": "high",
+      "why": "Judging vendor pages that contradict each other needs opus; every shape is copied from here, so a second opus agent opens the pages again (medium is enough to compare). Documents only, so no full verify.",
+      "depends_on": [],
+      "covers": [
+        "Q41.601"
+      ],
+      "checks": [
+        "node -e \"const t=require('fs').readFileSync('docs/research/advertising-wire-google.md','utf8');const L=t.split('\\n');const bad=[];for(const h of ['## 1. How to read this','## 2. What exists and is used','## 3. Operations','## 4. Errors','## 5. Open points','## 6. Corrections to the spec','## 7. Not confirmed'])if(L.filter((x)=>x===h).length!==1)bad.push('heading '+h);const part=(h)=>{const i=L.indexOf('### '+h);if(i<0)return null;let j=i+1;while(j<L.length&&!/^##+ /.test(L[j]))j++;return L.slice(i+1,j)};for(const o of process.argv.slice(2)){const s=part(o);if(!s){bad.push('no ### '+o);continue}for(const k of ['Page:','Read:','Confirmed:','Request:','Sent:','Answer:','Limits:','Errors:','Note:'])if(!s.some((x)=>x.replace(/^[-* ]*/,'').replaceAll('*','').startsWith(k)))bad.push(o+' lacks '+k)}for(const n of process.argv[1].split(',')){const s=part('OP'+n)||L.reduce((a,x,i)=>a||(new RegExp('^### OP'+n+'(?![0-9])').test(x)?L.slice(i+1,i+4):null),null);if(!s||!s.join('').trim())bad.push('OP'+n+' has no answer')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" 1,2,3,4,5,6,7,8,9,11,12,14,15,17,18,19 listAccounts getAccount listObjects getObject findByMarker findTargets createCampaign createAdGroup createAd createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid uploadImage googleAds.createAssetGroup googleAds.linkCampaignAssets",
+        "awk '/^## 1[.] /{s=1;next} /^## /{s=0} s' docs/research/advertising-wire-google.md | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' || { echo 'section 1 names no end day of the version'; exit 1; }",
+        "awk '/^## Final build, track TADG$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -q '^- TADGS01a:' || { echo 'docs/DECISIONS.md has no - TADGS01a: line under the heading of track TADG'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS02",
+      "title": "Package and contract file",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Wiring after a named pattern plus a copied file; hash, layout, dependency rules, frozen lock file and package shape are proven by commands, so sonnet suffices; opus reads imports.test.ts, which proves for good that the package opens no connection.",
+      "depends_on": [],
+      "covers": [
+        "Q41.602",
+        "Q41.603"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/index.ts src/wire.ts test/imports.test.ts test/wire-copy.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "cmp autobuild/specs/part-41/wire.ts.txt packages/ads-wire-google/src/wire.ts",
+        "node -e \"const p=require('./packages/ads-wire-google/package.json');const s=(o)=>JSON.stringify(Object.entries(o||{}).sort());const bad=[];if(p.name!=='@erp/ads-wire-google')bad.push('name');if(p.private!==true||p.type!=='module'||p.sideEffects!==false)bad.push('private, type or sideEffects');if(s(p.exports)!==s({'.':'./src/index.ts'}))bad.push('exports');if(s(p.dependencies)!==s({'@noble/hashes':'catalog:','libphonenumber-js':'catalog:'}))bad.push('dependencies');if(s(p.devDependencies)!==s({typescript:'catalog:',vitest:'catalog:'}))bad.push('devDependencies');if(bad.length){console.error('package.json: '+bad.join(', '));process.exit(1)}\"",
+        "node -e \"const c=require('./.dependency-cruiser.cjs');const n=new Set(c.forbidden.map((r)=>r.name));const bad=[];if(!c.folders.includes('packages/ads-wire-google'))bad.push('not in folders');for(const f of c.folders){const s=f.split('/')[1];if(s==='ads-wire-google'||s==='script-sdk')continue;if(!n.has('not-allowed:ads-wire-google->'+s))bad.push('may import '+s)}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "pnpm install --frozen-lockfile",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS02.md || { echo 'autobuild/reports/TADGS02.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks/no-crm-code.mjs",
+        "tools/checks/egress-allow.json",
+        "tools/checks/run.mjs",
+        "tools/checks/index.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS04a",
+      "title": "Ids, amounts, days, query text, cursors",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Small pure functions with exact rules and edge cases that tests prove, so sonnet builds them; an independent opus review at high looks for an id or a text that escapes and an amount that is wrong.",
+      "depends_on": [
+        "TADGS01a",
+        "TADGS02"
+      ],
+      "covers": [
+        "Q41.605",
+        "Q41.609"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/ids.ts src/money.ts src/time.ts src/gaql.ts src/cursor.ts test/ids.test.ts test/money.test.ts test/time.test.ts test/gaql.test.ts test/cursor.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS04a.md autobuild/reports/TADGS04a.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS04a.md || { echo 'autobuild/reports/TADGS04a.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS03a",
+      "title": "Fixture tools",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The comparison every later step is judged by; a tool that compares too little lets wrong requests pass, so opus writes it with wrong cases for each address and a second opus agent attacks it.",
+      "depends_on": [
+        "TADGS02",
+        "TADGS04a"
+      ],
+      "covers": [
+        "Q41.628"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in test/fixtures.ts test/fields.ts test/extract-fields.mjs test/fixtures.test.ts test/tools.test.ts test/fixtures/v26-fields.json; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "test $(wc -c < packages/ads-wire-google/test/fixtures/v26-fields.json) -le 400000 || { echo 'v26-fields.json is over 400 kB'; exit 1; }",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS03a.md || { echo 'autobuild/reports/TADGS03a.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS03b",
+      "title": "Fixtures of errors and reading",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Expected shapes written from vendor pages before the code are the specification of the later steps, so opus writes them and a second opus agent compares them with the pages.",
+      "depends_on": [
+        "TADGS01a",
+        "TADGS03a"
+      ],
+      "covers": [
+        "Q41.628"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "node -e \"const fs=require('fs');const bad=[];for(const o of process.argv.slice(1)){const d='packages/ads-wire-google/test/fixtures/'+o;const n=fs.existsSync(d)?fs.readdirSync(d):[];for(const k of ['build','answer','error'])if(!n.some((f)=>f.startsWith(k)&&f.endsWith('.json')))bad.push(o+': no '+k+' fixture')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" listAccounts getAccount listObjects getObject findByMarker findTargets",
+        "node -e \"const fs=require('fs');const bad=[];for(const o of process.argv.slice(1)){const d='packages/ads-wire-google/test/fixtures/'+o;const n=fs.existsSync(d)?fs.readdirSync(d):[];for(const k of ['error'])if(!n.some((f)=>f.startsWith(k)&&f.endsWith('.json')))bad.push(o+': no '+k+' fixture')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" errors",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts packages/ads-wire-google/test/extract-fields.mjs packages/ads-wire-google/test/fixtures/v26-fields.json | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS03b.md autobuild/reports/TADGS03b.review.md || { echo \"$f changed, but the report does not name it\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS03b.md || { echo 'autobuild/reports/TADGS03b.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS04b",
+      "title": "Request frame, reading answers, errors, accountOf",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The credential's placeholder and the account check are the package's security boundary and need judgment; reviewed by an independent opus agent at high (Fable owed: credentials in a request, isolation).",
+      "depends_on": [
+        "TADGS03b",
+        "TADGS04a"
+      ],
+      "covers": [
+        "Q41.604",
+        "Q41.606",
+        "Q41.607",
+        "Q41.608"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/request.ts src/read.ts src/refuse.ts src/operation.ts src/errors.ts src/account-of.ts test/request.test.ts test/operation.test.ts test/errors.test.ts test/account-of.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS04b.md autobuild/reports/TADGS04b.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS04b.md || { echo 'autobuild/reports/TADGS04b.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS05",
+      "title": "Accounts and targets",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "First operations on the frame and the exemplar the next steps copy; the walk over managers in turns is a small state machine. Read-only and checked by fixtures, so the review runs at medium; accountOf was reviewed at high in TADGS04b.",
+      "depends_on": [
+        "TADGS04b"
+      ],
+      "covers": [
+        "Q41.610",
+        "Q41.612"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/accounts.ts src/targets.ts test/accounts.test.ts test/targets.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS05.md autobuild/reports/TADGS05.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS05.md || { echo 'autobuild/reports/TADGS05.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS06",
+      "title": "Structure, and finding by marker",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two object models become one and a missed campaign is unseen spending, so judgment is needed beyond the fixtures.",
+      "depends_on": [
+        "TADGS05"
+      ],
+      "covers": [
+        "Q41.611"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/create/address.ts test/objects.test.ts test/address.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS06.md autobuild/reports/TADGS06.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS06.md || { echo 'autobuild/reports/TADGS06.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS03c",
+      "title": "Fixtures of creating and changing",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "These requests spend money; split from TADGS03b because both together would be some seventy files for one agent. Not the builder of TADGS07 to TADGS10; a second opus agent opens the pages.",
+      "depends_on": [
+        "TADGS01a",
+        "TADGS03b"
+      ],
+      "covers": [
+        "Q41.628"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "node -e \"const fs=require('fs');const bad=[];for(const o of process.argv.slice(1)){const d='packages/ads-wire-google/test/fixtures/'+o;const n=fs.existsSync(d)?fs.readdirSync(d):[];for(const k of ['build','answer','error'])if(!n.some((f)=>f.startsWith(k)&&f.endsWith('.json')))bad.push(o+': no '+k+' fixture')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" createCampaign createAdGroup createAd googleAds.createAssetGroup googleAds.linkCampaignAssets uploadImage createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts packages/ads-wire-google/test/extract-fields.mjs packages/ads-wire-google/test/fixtures/v26-fields.json | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS03c.md autobuild/reports/TADGS03c.review.md || { echo \"$f changed, but the report does not name it\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS03c.md || { echo 'autobuild/reports/TADGS03c.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS07",
+      "title": "Creating a campaign",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides what a customer's money is spent on; many refusals with an order; reviewed by an independent opus agent at high (Fable owed: money).",
+      "depends_on": [
+        "TADGS03c",
+        "TADGS05"
+      ],
+      "covers": [
+        "Q41.613"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/create/campaign.ts src/create/criteria.ts src/create/settings.ts src/create/bid.ts src/vendor/languages.json test/create-campaign.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS07.md autobuild/reports/TADGS07.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS07.md || { echo 'autobuild/reports/TADGS07.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS08",
+      "title": "Ad groups, ads, images",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Partly applied requests need a careful reading of the answer; the shapes themselves are given by the fixtures.",
+      "depends_on": [
+        "TADGS06",
+        "TADGS07"
+      ],
+      "covers": [
+        "Q41.614",
+        "Q41.615"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/create/ad-group.ts src/create/ad.ts src/create/links.ts src/media.ts test/create-ad.test.ts test/media.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS08.md autobuild/reports/TADGS08.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS08.md || { echo 'autobuild/reports/TADGS08.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS09",
+      "title": "Performance Max: asset group and links",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "TADGS07 is the exemplar of an atomic request, but here up to some forty objects refer to each other by temporary id and a half-made group would run; opus stays because this creates what spends money.",
+      "depends_on": [
+        "TADGS08"
+      ],
+      "covers": [
+        "Q41.614"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/create/asset-group.ts src/create/campaign-links.ts test/asset-group.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS09.md autobuild/reports/TADGS09.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS09.md || { echo 'autobuild/reports/TADGS09.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS10",
+      "title": "Changes and keywords",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A budget change is money, and errors of partly applied keyword requests must land on their own input, which the fixtures show only in part; reviewed by an independent opus agent at high (Fable owed: money).",
+      "depends_on": [
+        "TADGS03c",
+        "TADGS07"
+      ],
+      "covers": [
+        "Q41.616",
+        "Q41.617"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/change.ts src/keywords.ts test/change.test.ts test/keywords.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS10.md autobuild/reports/TADGS10.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS10.md || { echo 'autobuild/reports/TADGS10.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS01b",
+      "title": "Google's pages: figures, leads, results, the manager account",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "opus",
+      "effort": "high",
+      "why": "The second half of the reading, split off because one agent would carry 33 operations and all pages in its context; only TADGS11 and later need it. Compared with the pages by a second opus agent.",
+      "depends_on": [
+        "TADGS01a"
+      ],
+      "covers": [
+        "Q41.601"
+      ],
+      "checks": [
+        "node -e \"const t=require('fs').readFileSync('docs/research/advertising-wire-google.md','utf8');const L=t.split('\\n');const bad=[];for(const h of ['## 1. How to read this','## 2. What exists and is used','## 3. Operations','## 4. Errors','## 5. Open points','## 6. Corrections to the spec','## 7. Not confirmed'])if(L.filter((x)=>x===h).length!==1)bad.push('heading '+h);const part=(h)=>{const i=L.indexOf('### '+h);if(i<0)return null;let j=i+1;while(j<L.length&&!/^##+ /.test(L[j]))j++;return L.slice(i+1,j)};for(const o of process.argv.slice(2)){const s=part(o);if(!s){bad.push('no ### '+o);continue}for(const k of ['Page:','Read:','Confirmed:','Request:','Sent:','Answer:','Limits:','Errors:','Note:'])if(!s.some((x)=>x.replace(/^[-* ]*/,'').replaceAll('*','').startsWith(k)))bad.push(o+' lacks '+k)}for(const n of process.argv[1].split(',')){const s=part('OP'+n)||L.reduce((a,x,i)=>a||(new RegExp('^### OP'+n+'(?![0-9])').test(x)?L.slice(i+1,i+4):null),null);if(!s||!s.join('').trim())bad.push('OP'+n+' has no answer')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 listAccounts getAccount listObjects getObject findByMarker findTargets readFigures readSearchTerms createCampaign createAdGroup createAd createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid setAccountCap uploadImage listLeadForms createLeadForm listLeads listConversions createConversion sendResults manager.createAccount manager.findAccounts manager.closeAccount leadHook googleAds.createAssetGroup googleAds.linkCampaignAssets googleAds.accountCapFor googleAds.readAccountBudget",
+        "awk '/^## 1[.] /{s=1;next} /^## /{s=0} s' docs/research/advertising-wire-google.md | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' || { echo 'section 1 names no end day of the version'; exit 1; }",
+        "awk '/^## Final build, track TADG$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -q '^- TADGS01b:' || { echo 'docs/DECISIONS.md has no - TADGS01b: line under the heading of track TADG'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS11",
+      "title": "Fixtures of figures, leads, results and the manager account",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Expected shapes and hashes from vendor pages, written before the code by an agent that does not write it; a second opus agent opens the pages.",
+      "depends_on": [
+        "TADGS01b",
+        "TADGS03b"
+      ],
+      "covers": [
+        "Q41.628"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "node -e \"const fs=require('fs');const bad=[];for(const o of process.argv.slice(1)){const d='packages/ads-wire-google/test/fixtures/'+o;const n=fs.existsSync(d)?fs.readdirSync(d):[];for(const k of ['build','answer','error'])if(!n.some((f)=>f.startsWith(k)&&f.endsWith('.json')))bad.push(o+': no '+k+' fixture')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" readFigures readSearchTerms listLeadForms createLeadForm listLeads leadHook listConversions createConversion sendResults setAccountCap manager.createAccount manager.findAccounts manager.closeAccount googleAds.accountCapFor googleAds.readAccountBudget",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts packages/ads-wire-google/test/extract-fields.mjs packages/ads-wire-google/test/fixtures/v26-fields.json | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS11.md autobuild/reports/TADGS11.review.md || { echo \"$f changed, but the report does not name it\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS11.md || { echo 'autobuild/reports/TADGS11.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS12a",
+      "title": "Figures and search terms",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The spending guard and the invoice rest on these numbers, over two stages with paging; split from the leads because the risks have nothing in common; reviewed by an independent opus agent at high.",
+      "depends_on": [
+        "TADGS05",
+        "TADGS11"
+      ],
+      "covers": [
+        "Q41.618",
+        "Q41.619"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/figures.ts test/figures.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS12a.md autobuild/reports/TADGS12a.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS12a.md || { echo 'autobuild/reports/TADGS12a.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS12b",
+      "title": "Lead forms, leads, notifications",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The notification is input from outside checked by a key; reviewed by an independent opus agent at high (Fable owed: the key of a notification).",
+      "depends_on": [
+        "TADGS05",
+        "TADGS11"
+      ],
+      "covers": [
+        "Q41.620",
+        "Q41.621",
+        "Q41.622"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/leads.ts src/lead-hook.ts test/leads.test.ts test/lead-hook.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS12b.md autobuild/reports/TADGS12b.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS12b.md || { echo 'autobuild/reports/TADGS12b.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS13",
+      "title": "Conversions and results, hashing",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only place where personal data leaves; reviewed by an independent opus agent at high (Fable owed: personal data).",
+      "depends_on": [
+        "TADGS04b",
+        "TADGS11"
+      ],
+      "covers": [
+        "Q41.623",
+        "Q41.624",
+        "Q41.625"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/conversions.ts src/results.ts src/hash.ts test/results.test.ts test/hash.test.ts test/conversions.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS13.md autobuild/reports/TADGS13.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS13.md || { echo 'autobuild/reports/TADGS13.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }",
+        "grep -qF 'measured: the largest sendResults body fits the gate' packages/ads-wire-google/test/results.test.ts && grep -q 'maxResults:' autobuild/reports/TADGS13.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS14",
+      "title": "Our manager account and the account cap",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Requests with our own manager's rights and a spending limit that only ever may be set as asked; few lines, but each is money, so opus stays; reviewed by an independent opus agent at high (Fable owed: money).",
+      "depends_on": [
+        "TADGS05",
+        "TADGS11"
+      ],
+      "covers": [
+        "Q41.626"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/manager.ts src/cap.ts test/manager.test.ts test/cap.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS14.md autobuild/reports/TADGS14.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS14.md || { echo 'autobuild/reports/TADGS14.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS15a",
+      "title": "The whole package and its conformance test",
+      "milestone": "M8",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins ten steps into one export and writes the test that holds for every operation; judgment across all seams, then an opus reader who breaks it on purpose.",
+      "depends_on": [
+        "TADGS09",
+        "TADGS10",
+        "TADGS12a",
+        "TADGS12b",
+        "TADGS13",
+        "TADGS14"
+      ],
+      "covers": [
+        "Q41.603",
+        "Q41.628"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in src/notes.ts test/conformance.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS15a.md autobuild/reports/TADGS15a.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS15a.md || { echo 'autobuild/reports/TADGS15a.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/ads-wire-google/test/conformance.test.ts --reporter=default > .tmp/tadg-kad14.log 2>&1; grep -qF 'KAD14 33 of 33 operations (100 %)' .tmp/tadg-kad14.log || { tail -n 40 .tmp/tadg-kad14.log; exit 1; }",
+          "timeout_s": 300
+        },
+        "node -e \"import('./packages/ads-wire-google/src/index.ts').then((m)=>{const s=(a)=>JSON.stringify([...a].sort());const bad=[];if(s(Object.keys(m))!==s(['wire','WIRE_NOTES','googleAds','IMAGE_LIMITS']))bad.push('exports '+Object.keys(m).join(','));const w=m.wire;const ops=process.argv.slice(1);const o=ops.filter((x)=>!/[.]|^leadHook$/.test(x));if(s(Object.keys(w.operations))!==s(o))bad.push('operations '+Object.keys(w.operations).join(','));if(s(Object.keys(w.manager))!==s(['createAccount','findAccounts','closeAccount']))bad.push('manager');if(s(Object.keys(m.googleAds))!==s(['createAssetGroup','linkCampaignAssets','accountCapFor','readAccountBudget']))bad.push('googleAds');if(s(Object.keys(m.WIRE_NOTES))!==s(ops))bad.push('WIRE_NOTES');if(w.platform!=='google'||w.apiVersion!=='v26'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(w.apiVersionSunset)||!require('fs').readFileSync('docs/research/advertising-wire-google.md','utf8').split('## 2. ')[0].includes(w.apiVersionSunset)||w.mediaBy!=='bytes'||w.maxResults%50!==0||w.maxResults<50||w.maxResults>2000||!w.leadHook||s(w.hosts)!==s(['googleads.googleapis.com','datamanager.googleapis.com']))bad.push('constants');const sn=String((m.WIRE_NOTES.sendResults||{}).note);if(!sn.includes(String(w.maxResults))||!sn.includes('measured: the largest sendResults body fits the gate'))bad.push('the note of sendResults lacks the measured maxResults or its test');if(bad.length){console.error(bad.join('; '));process.exit(1)}}).catch((e)=>{console.error(e);process.exit(1)})\" listAccounts getAccount listObjects getObject findByMarker findTargets readFigures readSearchTerms createCampaign createAdGroup createAd createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid setAccountCap uploadImage listLeadForms createLeadForm listLeads listConversions createConversion sendResults manager.createAccount manager.findAccounts manager.closeAccount leadHook googleAds.createAssetGroup googleAds.linkCampaignAssets googleAds.accountCapFor googleAds.readAccountBudget"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS15b",
+      "title": "Harden: attacks by someone who did not build it",
+      "milestone": "M8",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment, by an agent that did not see the work; split from TADGS15a so that it is a different agent; its repairs get an independent opus review.",
+      "depends_on": [
+        "TADGS15a"
+      ],
+      "covers": [
+        "Q41.604",
+        "Q41.605",
+        "Q41.606",
+        "Q41.607",
+        "Q41.608",
+        "Q41.609",
+        "Q41.610",
+        "Q41.611",
+        "Q41.612",
+        "Q41.613",
+        "Q41.614",
+        "Q41.615",
+        "Q41.616",
+        "Q41.617",
+        "Q41.618",
+        "Q41.619",
+        "Q41.620",
+        "Q41.621",
+        "Q41.622",
+        "Q41.623",
+        "Q41.624",
+        "Q41.625",
+        "Q41.626"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in test/attacks.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS15b.md autobuild/reports/TADGS15b.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS15b.md || { echo 'autobuild/reports/TADGS15b.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/ads-wire-google/test/conformance.test.ts --reporter=default > .tmp/tadg-kad14.log 2>&1; grep -qF 'KAD14 33 of 33 operations (100 %)' .tmp/tadg-kad14.log || { tail -n 40 .tmp/tadg-kad14.log; exit 1; }",
+          "timeout_s": 300
+        },
+        "node -e \"import('./packages/ads-wire-google/src/index.ts').then((m)=>{const s=(a)=>JSON.stringify([...a].sort());const bad=[];if(s(Object.keys(m))!==s(['wire','WIRE_NOTES','googleAds','IMAGE_LIMITS']))bad.push('exports '+Object.keys(m).join(','));const w=m.wire;const ops=process.argv.slice(1);const o=ops.filter((x)=>!/[.]|^leadHook$/.test(x));if(s(Object.keys(w.operations))!==s(o))bad.push('operations '+Object.keys(w.operations).join(','));if(s(Object.keys(w.manager))!==s(['createAccount','findAccounts','closeAccount']))bad.push('manager');if(s(Object.keys(m.googleAds))!==s(['createAssetGroup','linkCampaignAssets','accountCapFor','readAccountBudget']))bad.push('googleAds');if(s(Object.keys(m.WIRE_NOTES))!==s(ops))bad.push('WIRE_NOTES');if(w.platform!=='google'||w.apiVersion!=='v26'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(w.apiVersionSunset)||!require('fs').readFileSync('docs/research/advertising-wire-google.md','utf8').split('## 2. ')[0].includes(w.apiVersionSunset)||w.mediaBy!=='bytes'||w.maxResults%50!==0||w.maxResults<50||w.maxResults>2000||!w.leadHook||s(w.hosts)!==s(['googleads.googleapis.com','datamanager.googleapis.com']))bad.push('constants');const sn=String((m.WIRE_NOTES.sendResults||{}).note);if(!sn.includes(String(w.maxResults))||!sn.includes('measured: the largest sendResults body fits the gate'))bad.push('the note of sendResults lacks the measured maxResults or its test');if(bad.length){console.error(bad.join('; '));process.exit(1)}}).catch((e)=>{console.error(e);process.exit(1)})\" listAccounts getAccount listObjects getObject findByMarker findTargets readFigures readSearchTerms createCampaign createAdGroup createAd createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid setAccountCap uploadImage listLeadForms createLeadForm listLeads listConversions createConversion sendResults manager.createAccount manager.findAccounts manager.closeAccount leadHook googleAds.createAssetGroup googleAds.linkCampaignAssets googleAds.accountCapFor googleAds.readAccountBudget",
+        "grep -q 'Findings' autobuild/reports/TADGS15b.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS16a",
+      "title": "Acceptance: licences, KPI readings, the full verify",
+      "milestone": "M8",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and writes down their readings; every claim is a command of this gate, so no review. The full pnpm verify is the builder's and stands as a report line (CHAIN_C differences 5 and 8): as a gate it ends at its 1,000 s here.",
+      "depends_on": [
+        "TADGS15b"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/ads-wire-google/test/conformance.test.ts --reporter=default > .tmp/tadg-kad14.log 2>&1; grep -qF 'KAD14 33 of 33 operations (100 %)' .tmp/tadg-kad14.log || { tail -n 40 .tmp/tadg-kad14.log; exit 1; }",
+          "timeout_s": 300
+        },
+        "node -e \"import('./packages/ads-wire-google/src/index.ts').then((m)=>{const s=(a)=>JSON.stringify([...a].sort());const bad=[];if(s(Object.keys(m))!==s(['wire','WIRE_NOTES','googleAds','IMAGE_LIMITS']))bad.push('exports '+Object.keys(m).join(','));const w=m.wire;const ops=process.argv.slice(1);const o=ops.filter((x)=>!/[.]|^leadHook$/.test(x));if(s(Object.keys(w.operations))!==s(o))bad.push('operations '+Object.keys(w.operations).join(','));if(s(Object.keys(w.manager))!==s(['createAccount','findAccounts','closeAccount']))bad.push('manager');if(s(Object.keys(m.googleAds))!==s(['createAssetGroup','linkCampaignAssets','accountCapFor','readAccountBudget']))bad.push('googleAds');if(s(Object.keys(m.WIRE_NOTES))!==s(ops))bad.push('WIRE_NOTES');if(w.platform!=='google'||w.apiVersion!=='v26'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(w.apiVersionSunset)||!require('fs').readFileSync('docs/research/advertising-wire-google.md','utf8').split('## 2. ')[0].includes(w.apiVersionSunset)||w.mediaBy!=='bytes'||w.maxResults%50!==0||w.maxResults<50||w.maxResults>2000||!w.leadHook||s(w.hosts)!==s(['googleads.googleapis.com','datamanager.googleapis.com']))bad.push('constants');const sn=String((m.WIRE_NOTES.sendResults||{}).note);if(!sn.includes(String(w.maxResults))||!sn.includes('measured: the largest sendResults body fits the gate'))bad.push('the note of sendResults lacks the measured maxResults or its test');if(bad.length){console.error(bad.join('; '));process.exit(1)}}).catch((e)=>{console.error(e);process.exit(1)})\" listAccounts getAccount listObjects getObject findByMarker findTargets readFigures readSearchTerms createCampaign createAdGroup createAd createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid setAccountCap uploadImage listLeadForms createLeadForm listLeads listConversions createConversion sendResults manager.createAccount manager.findAccounts manager.closeAccount leadHook googleAds.createAssetGroup googleAds.linkCampaignAssets googleAds.accountCapFor googleAds.readAccountBudget",
+        "cmp autobuild/specs/part-41/wire.ts.txt packages/ads-wire-google/src/wire.ts",
+        "pnpm check:licences",
+        "node tools/checks/kpi-log.mjs KAD14 && test \"$(grep -c '| TADGS16a | KAD14 |' docs/KPI_LOG.md)\" = 1",
+        "for l in 'KAD14:' 'maxResults:' 'Personal data:' 'K6:' 'Licences:' 'Exports:' 'Packages importing @erp/ads-wire-google:' 'Deploy: nothing' 'Deleted files:' 'Not confirmed:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TADGS16a.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "! git grep -n -I '@erp/ads-wire-google' -- apps packages ':!packages/ads-wire-google'",
+        "git fetch -q origin main && d=$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive') && test -z \"$d\" || { echo \"deleted files, or the comparison failed: $d\"; exit 1; }",
+        "node -e \"const since=new Date(require('child_process').execSync('git log -1 --format=%cI').toString().trim());const l=require('./docs/acceptance/suites.json');const bad=[];for(const id of ['check:selftest','frozen:reviewed','e2e-gate:reviewed']){const e=l.find((x)=>x.id===id);if(!e||e.result!=='pass'||new Date(e.at)<since)bad.push(id+': '+(e?e.result+' at '+e.at:'missing'))}if(bad.length){console.error('docs/acceptance/suites.json, results of this step: '+bad.join('; '));process.exit(1)}\"",
+        "node -e \"const k=require('./autobuild/kpi.json').K6;const r=require('fs').readFileSync('autobuild/reports/TADGS16a.md','utf8').split('\\n').filter((x)=>x.includes('K6:')).join(' ');const log=require('fs').readFileSync('docs/KPI_LOG.md','utf8');const bad=[];if(k.pass!==true)bad.push('K6 misses its target');for(const v of [k.value.navP95Ms,k.value.shellKb])if(!r.includes(String(v)))bad.push('the K6 line of the report lacks '+v);if(!log.includes('| TADGS16a | K6 | navigation p95 '+k.value.navP95Ms+' ms'))bad.push('docs/KPI_LOG.md has no K6 row of this step with this reading');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "awk '/^## Final build, track TADG$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -q '^- TADGS16a:' || { echo 'docs/DECISIONS.md has no - TADGS16a: line under the heading of track TADG'; exit 1; }",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS16a.md || { echo 'autobuild/reports/TADGS16a.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }"
+      ],
+      "review": null,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-google/test"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS15c",
+      "title": "The time a huge error answer takes (TADG-F1)",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A timing test of this package failed once under load; the cause is in how errors are read, where a wrong shortcut would turn a failure into a success. Independent review.",
+      "depends_on": [
+        "TADGS16a"
+      ],
+      "covers": [
+        "Q41.607"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-google",
+          "timeout_s": 300
+        },
+        "for f in test/attacks.test.ts; do test -s packages/ads-wire-google/$f || { echo \"packages/ads-wire-google/$f is missing\"; exit 1; }; done",
+        "for f in $(git status --porcelain -uall -- packages/ads-wire-google/test/fixtures packages/ads-wire-google/test/fixtures.ts packages/ads-wire-google/test/fields.ts packages/ads-wire-google/test/fixtures.test.ts | cut -c4-); do grep -qsF \"$f\" autobuild/reports/TADGS15c.md autobuild/reports/TADGS15c.review.md || { echo \"$f changed, but the report does not name it under Fixture corrections\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0\\b' autobuild/reports/TADGS15c.md || { echo 'autobuild/reports/TADGS15c.md lacks the line \"Verify: exit 0 in <s> s\" of a full pnpm verify run to its end'; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/ads-wire-google/test/conformance.test.ts --reporter=default > .tmp/tadg-kad14.log 2>&1; grep -qF 'KAD14 33 of 33 operations (100 %)' .tmp/tadg-kad14.log || { tail -n 40 .tmp/tadg-kad14.log; exit 1; }",
+          "timeout_s": 300
+        },
+        "node -e \"import('./packages/ads-wire-google/src/index.ts').then((m)=>{const s=(a)=>JSON.stringify([...a].sort());const bad=[];if(s(Object.keys(m))!==s(['wire','WIRE_NOTES','googleAds','IMAGE_LIMITS']))bad.push('exports '+Object.keys(m).join(','));const w=m.wire;const ops=process.argv.slice(1);const o=ops.filter((x)=>!/[.]|^leadHook$/.test(x));if(s(Object.keys(w.operations))!==s(o))bad.push('operations '+Object.keys(w.operations).join(','));if(s(Object.keys(w.manager))!==s(['createAccount','findAccounts','closeAccount']))bad.push('manager');if(s(Object.keys(m.googleAds))!==s(['createAssetGroup','linkCampaignAssets','accountCapFor','readAccountBudget']))bad.push('googleAds');if(s(Object.keys(m.WIRE_NOTES))!==s(ops))bad.push('WIRE_NOTES');if(w.platform!=='google'||w.apiVersion!=='v26'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(w.apiVersionSunset)||!require('fs').readFileSync('docs/research/advertising-wire-google.md','utf8').split('## 2. ')[0].includes(w.apiVersionSunset)||w.mediaBy!=='bytes'||w.maxResults%50!==0||w.maxResults<50||w.maxResults>2000||!w.leadHook||s(w.hosts)!==s(['googleads.googleapis.com','datamanager.googleapis.com']))bad.push('constants');const sn=String((m.WIRE_NOTES.sendResults||{}).note);if(!sn.includes(String(w.maxResults))||!sn.includes('measured: the largest sendResults body fits the gate'))bad.push('the note of sendResults lacks the measured maxResults or its test');if(bad.length){console.error(bad.join('; '));process.exit(1)}}).catch((e)=>{console.error(e);process.exit(1)})\" listAccounts getAccount listObjects getObject findByMarker findTargets readFigures readSearchTerms createCampaign createAdGroup createAd createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid setAccountCap uploadImage listLeadForms createLeadForm listLeads listConversions createConversion sendResults manager.createAccount manager.findAccounts manager.closeAccount leadHook googleAds.createAssetGroup googleAds.linkCampaignAssets googleAds.accountCapFor googleAds.readAccountBudget",
+        "grep -qE '^Under load: 20 of 20\\b' autobuild/reports/TADGS15c.md || { echo 'autobuild/reports/TADGS15c.md lacks the line \"Under load: 20 of 20\"'; exit 1; }",
+        "test \"$(git show 38047f232:packages/ads-wire-google/test/attacks.test.ts | grep -E '^const LONGEST_MS')\" = \"$(grep -E '^const LONGEST_MS' packages/ads-wire-google/test/attacks.test.ts)\""
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src/index.ts",
+        "packages/ads-wire-google/test/fixtures"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADGS16b",
+      "title": "Documents describe the wire package as built",
+      "milestone": "M8",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines written from the code and from TADGS16a's readings; commands check headings and that nothing was removed, a second agent checks each statement against the code (the spec's choice).",
+      "depends_on": [
+        "TADGS16a",
+        "TADGS15c"
+      ],
+      "covers": [
+        "Q41.627"
+      ],
+      "checks": [
+        "base=$(git log -1 --format=%H --grep='^TADGS16a: '); test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "test \"$(grep -cE '^## 6[a-z]+\\. Google Ads wire \\(track TADG\\)$' docs/ARCHITECTURE.md)\" = 1 && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^ads-wire-google +-> \\(none\\)'",
+        "for w in accountOf createAssetGroup linkCampaignAssets accountCapFor readAccountBudget WIRE_NOTES IMAGE_LIMITS KAD14 not_applied; do awk '/^## 6[a-z]+\\. Google Ads wire/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE section lacks $w\"; exit 1; }; done",
+        "test \"$(grep -c '^## Raise the Google Ads API version$' docs/HOWTO.md)\" = 1 && for w in extract-fields.mjs apiVersionSunset 'pnpm test packages/ads-wire-google'; do awk '/^## Raise the Google Ads API version$/{s=1;next} /^## /{s=0} s' docs/HOWTO.md | grep -qF \"$w\" || { echo \"HOWTO section lacks $w\"; exit 1; }; done",
+        "for w in 'TADG-1' 'TADG-2' 'TADG-3' 'node tools/ads/live-google.mjs' 'November 2027'; do awk '/^## Google Ads wire \\(track TADG\\)$/{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -qF \"$w\" || { echo \"HUMAN_TODO section lacks $w\"; exit 1; }; done",
+        "for w in KAD14 K6 K1 K2 'pnpm verify' 'pnpm kpi:k6 --gate' 'Not verified' TADGS01a TADGS16b; do awk '/^## Final build, track TADG$/{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT section lacks $w\"; exit 1; }; done",
+        "test \"$(awk '/^## Final build, track TADG$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- TADGS16b:')\" -ge 9",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/egress",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/config",
+        "packages/money",
+        "packages/stock",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-google/package.json",
+        "packages/ads-wire-google/tsconfig.json",
+        "packages/ads-wire-google/src/wire.ts",
+        "packages/ads-wire-google/test/imports.test.ts",
+        "packages/ads-wire-google/test/wire-copy.test.ts",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-google/test",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "autobuild/kpi.json"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

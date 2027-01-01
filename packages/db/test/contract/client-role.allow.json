@@ -88,6 +88,8 @@
   "EXECUTE on platform_api.signin_sessions_end_weak",
   "EXECUTE on platform_api.signin_sessions_end_in_tenant",
   "EXECUTE on platform_api.signin_sessions_apply_policy",
+  "EXECUTE on platform_api.signin_sessions_end_method",
+  "EXECUTE on platform_api.signin_sessions_sso_required",
   "EXECUTE on platform_api.signin_handoff_create",
   "EXECUTE on platform_api.signin_handoff_proof",
   "EXECUTE on platform_api.signin_invitation_open",

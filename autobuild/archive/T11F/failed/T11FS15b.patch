@@ -1,0 +1,597 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index ca80cc00d..a4a97628f 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,10 +12,10 @@
+     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
+   },
+   "K3": {
+-    "value": 59.7,
++    "value": 71.8,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+-    "pass": true,
+-    "detail": "list p95 59.7 ms, grouped total 654.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 59.7 ms; page 21 p95 56.3 ms; count and money sum by status 654.7 ms; count by month 564.9 ms; pages found by walk1 231)"
++    "pass": false,
++    "detail": "list p95 71.8 ms, grouped total 1201.2 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 65 ms; page 21 p95 71.8 ms; count and money sum by status 1201.2 ms; count by month 887.5 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+@@ -51,10 +51,10 @@
+     "notBuilt": "S065"
+   },
+   "KF1": {
+-    "value": 19.7,
++    "value": 40,
+     "target": "p95 <= 200 ms at 5,000 tenants",
+     "pass": true,
+-    "detail": "p95 at 5,000: first page 3.2 ms, search 19.7 ms, filtered next page 4.6 ms, health next page 7.4 ms; at 50,000 (no target): first page 5.7 ms, search 138 ms, filtered next page 10.2 ms, health next page 21.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
++    "detail": "p95 at 5,000: first page 6.3 ms, search 40 ms, filtered next page 7.5 ms, health next page 9.4 ms; at 50,000 (no target): first page 11 ms, search 260.1 ms, filtered next page 16.4 ms, health next page 31.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 35 at 5,000; page 50"
+   },
+   "KJ1": {
+     "value": {
+@@ -142,7 +142,7 @@
+     "value": 2,
+     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
+     "pass": true,
+-    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
++    "detail": "4500 of 4500 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6089.7 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 319 ms (part 352.2 ms, 1 database(s)); pages per tick 27/18, rows per tick 2700/1800; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version"
+   },
+   "KX1": {
+     "value": 100,
+@@ -186,7 +186,7 @@
+     "value": 0,
+     "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
+     "pass": true,
+-    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s"
++    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 4.8 s (1 tick), run 0.8 s (1 tick), resume 7.2 s (1 tick); rollout total 13.2 s; slowest tick 3 (resume) 7129.9 ms; command wall 36.2 s"
+   },
+   "KX7": {
+     "value": 100,
+@@ -195,21 +195,21 @@
+     "detail": "12 of 12 builder cases pass; at least 12 required"
+   },
+   "T11F-KL5": {
+-    "value": 882,
++    "value": 768,
+     "target": "one month of 1000 tenants: 0 failed of >= 5000; longest save during the drop <= 500 ms; mismatched 0",
+     "pass": false,
+-    "detail": "3 of 8 runs in a row on the reviewed code met it (longest saves 580, 882, 627, 528, 813, 282, 367, 376 ms; failed requests 1, 0, 0, 0, 0, 0, 0, 0); before the review's fix 6 of 8; the worst: 0 failed of 5105 requests; longest save during the drop 882 ms (27 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 43560 ms, drop 1296 ms; missed: a save took 882 ms during the drop, over 500"
++    "detail": "0 failed of 5114 requests; longest save during the drop 768 ms (27 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 48708 ms, drop 1344 ms; missed: a save took 768 ms during the drop, over 500"
+   },
+   "T11F-KL3": {
+-    "value": 73.5,
++    "value": 76.7,
+     "target": "K3 list p95 <= 300 ms while a tenant is deleted; no deletion transaction over 2 s",
+     "pass": true,
+-    "detail": "list p95 73.5 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 67.8 ms, max 70.2 ms (40 reads); page 1 p95 73.5 ms, max 76.7 ms (39 reads); alone before: page 21 p95 61.1 ms, max 69 ms (100 reads); page 1 p95 66.8 ms, max 76.9 ms (100 reads)); longest deletion transaction 54.6 ms of 926 (498 batches, p95 16.9 ms, max 28.9 ms; longest per phase: check 4.4 ms, retain 32.4 ms, objects 54.6 ms, purge 28.9 ms, platform 52.2 ms); deleted in 4.3 s, 21.5 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
++    "detail": "list p95 76.7 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 74.2 ms, max 79 ms (40 reads); page 1 p95 76.7 ms, max 81 ms (40 reads); alone before: page 21 p95 70.5 ms, max 75.8 ms (100 reads); page 1 p95 66 ms, max 69.8 ms (100 reads)); longest deletion transaction 104.1 ms of 926 (498 batches, p95 12.8 ms, max 104.1 ms; longest per phase: check 6 ms, retain 22.3 ms, objects 49.3 ms, purge 104.1 ms, platform 46 ms); deleted in 4.8 s, 23.9 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
+   },
+   "T11F-KL4": {
+-    "value": 12.9,
++    "value": 13.2,
+     "target": "no slice over 15 s; manifest counts equal the database's; peak memory of a slice <= 256 MB",
+     "pass": true,
+-    "detail": "longest of 7 slices 12.9 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 96.5 MB above the at most 269.6 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 88.7 s of slices, 154 MB"
++    "detail": "longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 100.7 MB above the at most 274.3 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 131.6 s of slices, 154 MB"
+   }
+ }
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index a8bb4e4d7..4d8e5d282 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1769,3 +1769,18 @@ fails unless this table has a row for that KPI.
+ | 2026-12-23 | T11FS15ac | T11F-KL5 | 0 failed of 5108; longest save during the drop 282 ms (15 saves), longest audit read 26 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 47596 ms, drop 800 ms | target met; pnpm rehearse:archive |
+ | 2026-12-23 | T11FS15ac | T11F-KL5 | 0 failed of 5115; longest save during the drop 367 ms (18 saves), longest audit read 28 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 36619 ms, drop 932 ms | target met; pnpm rehearse:archive |
+ | 2026-12-23 | T11FS15ac | T11F-KL5 | 0 failed of 5116; longest save during the drop 376 ms (15 saves), longest audit read 27 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 46249 ms, drop 812 ms | target met; pnpm rehearse:archive |
++| 2026-12-23 | T11BS05 | KF1 | max p95 40 ms at 5,000 tenants | target met; p95 at 5,000: first page 6.3 ms, search 40 ms, filtered next page 7.5 ms, health next page 9.4 ms; at 50,000 (no target): first page 11 ms, search 260.1 ms, filtered next page 16.4 ms, health next page 31.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
++| 2026-12-23 | T11DS05b | KF2 | 2 ticks of one minute at 5,000 tenants | target met; 4500 of 4500 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6089.7 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 319 ms (part 352.2 ms, 1 database(s)); pages per tick 27/18, rows per tick 2700/1800; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version |
++| 2026-12-23 | T11ES05b | KF3 | 0 conditions broken at 1,000 tenants | target met; 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 4.8 s (1 tick), run 0.8 s (1 tick), resume 7.2 s (1 tick); rollout total 13.2 s; slowest tick 3 (resume) 7129.9 ms; command wall 36.2 s |
++| 2026-12-23 | T11FS15b | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
++| 2026-12-23 | T11FS15b | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
++| 2026-12-23 | T11FS15b | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
++| 2026-12-23 | T11FS15b | KS2 | split of 2000000 records in 3.9 min; longest lock 8 ms | target met; 1001 tenants moved |
++| 2026-12-23 | T11FS15b | K3 | list p95 81.8 ms; total 1295.6 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-23 | T11FS15b | T11F-KL5 | 0 failed of 5117; longest save during the drop 743 ms (27 saves), longest audit read 52 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 58956 ms, drop 1391 ms | target missed: a save took 743 ms during the drop, over 500; pnpm rehearse:archive |
++| 2026-12-23 | T11FS15b | T11F-KL3 | list p95 82.2 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 82.2 ms, max 84.3 ms (36 reads); page 1 p95 80.6 ms, max 81.7 ms (36 reads); alone before: page 21 p95 73.7 ms, max 82.3 ms (100 reads); page 1 p95 70.8 ms, max 83.5 ms (100 reads)); longest deletion transaction 53.7 ms of 926 (498 batches, p95 13.7 ms, max 29.8 ms; longest per phase: check 7.1 ms, retain 26.8 ms, objects 53.7 ms, purge 29.8 ms, platform 43.7 ms); deleted in 4.8 s, 23.8 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS15b | T11F-KL4 | longest of 11 slices 13.3 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 46.7 MB above the at most 269.5 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 130.9 s of slices, 154 MB | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS15b | T11F-KL5 | 0 failed of 5114; longest save during the drop 768 ms (27 saves), longest audit read 65 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 48708 ms, drop 1344 ms | target missed: a save took 768 ms during the drop, over 500; pnpm rehearse:archive |
++| 2026-12-23 | T11FS15b | T11F-KL3 | list p95 76.7 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 74.2 ms, max 79 ms (40 reads); page 1 p95 76.7 ms, max 81 ms (40 reads); alone before: page 21 p95 70.5 ms, max 75.8 ms (100 reads); page 1 p95 66 ms, max 69.8 ms (100 reads)); longest deletion transaction 104.1 ms of 926 (498 batches, p95 12.8 ms, max 104.1 ms; longest per phase: check 6 ms, retain 22.3 ms, objects 49.3 ms, purge 104.1 ms, platform 46 ms); deleted in 4.8 s, 23.9 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS15b | T11F-KL4 | longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 100.7 MB above the at most 274.3 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 131.6 s of slices, 154 MB | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS15b | K3 | list p95 71.8 ms; total 1201.2 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index 0ae234dda..ddd4e0bef 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -46,9 +46,9 @@
+     "command": "pnpm test:pwa",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 29.8,
+-    "at": "2026-12-09T17:06:36.525Z",
+-    "tail": "[WebServer] ✓ built in 50ms\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app (production build) listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.ws.localhost:3000  admin http://localhost:3001\n\nRunning 9 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/pwa/pwa.spec.ts:30:1 › the build names the builder chunk apart from the main chunk (5ms)\n  ✓  2 [chromium] › e2e/pwa/pwa.spec.ts:51:1 › the browser finds no reason why the app cannot be installed (1.0s)\n  ✓  3 [chromium] › e2e/pwa/pwa.spec.ts:83:1 › after one online visit the shell and a block not yet opened load offline, /api is never cached (1.2s)\n  ✓  4 [chromium] › e2e/pwa/pwa.spec.ts:146:1 › the start page comes from the network when there is one (736ms)\n  ✓  5 [chromium] › e2e/pwa/pwa.spec.ts:161:1 › the prompt appears when the server requires a newer build, and its button reloads (624ms)\n  ✓  6 [chromium] › e2e/pwa/pwa.spec.ts:193:1 › a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder (2.1s)\n  ✓  7 [chromium] › e2e/pwa/pwa.spec.ts:233:1 › sales never loads the builder chunk; the admin does when opening Customize (5.9s)\n  ✓  8 [chromium] › e2e/pwa/pwa.spec.ts:285:1 › the manifest of a host carries its tenant's name and icons, and the app stays installable (1.5s)\n  ✓  9 [chromium] › e2e/pwa/pwa.spec.ts:380:1 › on the app host the manifest and the page keep the defaults, and the app is installable (1.0s)\n\n  9 passed (23.8s)"
++    "seconds": 47.9,
++    "at": "2026-12-23T14:08:02.454Z",
++    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a33a-68ef-7513-a727-6f4ec8b4bf4d\",\"key\":\"db.concurrent\"}\n  ✓  7 [chromium] › e2e/pwa/pwa.spec.ts:238:1 › sales never loads the builder chunk; the admin does when opening Customize (6.6s)\n  ✓  8 [chromium] › e2e/pwa/pwa.spec.ts:290:1 › the manifest of a host carries its tenant's name and icons, and the app stays installable (2.1s)\n  ✓  9 [chromium] › e2e/pwa/pwa.spec.ts:385:1 › on the app host the manifest and the page keep the defaults, and the app is installable (1.1s)\n\n  9 passed (34.6s)"
+   },
+   {
+     "id": "test:split",
+@@ -73,9 +73,9 @@
+     "command": "pnpm rehearse:restore",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 7.7,
+-    "at": "2026-12-08T10:46:10.922Z",
+-    "tail": "seed: staff support@staff.test (support) with its test authenticator\nseed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (44 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (44 tables, 714 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (20 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_fields)\nrehearse:restore ok   manifest matches the live counts (14 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
++    "seconds": 45.4,
++    "at": "2026-12-23T14:08:47.850Z",
++    "tail": "rehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (187 tables, 3987 rows)\ntenant 01a2a33b-25d5-74c3-a294-e77c658b2624: epoch 2\ntenant 01a2a33b-2dfc-7417-ad38-65044c94075e: epoch 2\ntenant 01a2a33b-3503-700d-8f8f-c4d6e1e71b81: epoch 2\nfeed:reset 3 tenants\nrehearse:restore ok   feed epoch of every tenant of the copy above the source (3 tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export operation done (done, 1 runs, 928 ms)\nrehearse:restore ok   export file in the ops store (exports/01a2a33b-25d5-74c3-a294-e77c658b2624/01a2a33b-823c-73d2-b2ea-fd59bd78607c.tar.gz)\nrehearse:restore ok   export has a manifest of acme, format 2 (25 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_v2, record_index_fields, records_copy_dirty)\nrehearse:restore ok   manifest matches the live counts (95 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
+   },
+   {
+     "id": "kpi:k1",
+@@ -150,10 +150,12 @@
+   {
+     "id": "kpi:k1:selftest",
+     "command": "pnpm kpi:k1:selftest",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 53.9,
+-    "tail": "k1-selftest: no fault: 343 cases, 0 failed -> green\nk1-selftest: policy: 343 cases, 213 failed -> red\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\n    cross-cutting: A's draft and preview asked for with B's ids give nothing of B\n    platform function billing_set_past_due: argument 1 is B's memberRowId in place of A's tenantId\nk1-selftest: membership: 343 cases, 8 failed -> red\n    tenant procedure ai.ask: a user signed in on B's host who is no member of B\n    tenant procedure billing.status: a user signed in on B's host who is no member of B\n    tenant procedure config.resolved: a user signed in on B's host who is no member of B\n    tenant procedure me.get: a user signed in on B's host who is no member of B\n    tenant procedure records.labels: a user signed in on B's host who is no member of B\nk1-selftest: handoff: 343 cases, 6 failed -> red\n    cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent\n    cross-cutting: the cookie of a member of both tenants, from A, is refused on B\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\nk1-selftest ok: green without a fault, red for each of the three"
++    "result": "fail",
++    "exitCode": null,
++    "seconds": 300.1,
++    "at": "2026-12-23T14:15:32.678Z",
++    "timedOut": true,
++    "tail": "> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-o30hN5/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.0 s (closed 4, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 300 s"
+   },
+   {
+     "id": "pending:none",
+@@ -168,7 +170,8 @@
+     "command": "node tools/checks/findings.mjs --schema",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 0,
++    "seconds": 0.1,
++    "at": "2026-12-23T14:17:56.560Z",
+     "tail": "findings ok: docs/security/findings.json, docs/security/findings.lock.json and docs/THREAT_MODEL.md agree"
+   },
+   {
+@@ -177,6 +180,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
++    "at": "2026-12-23T14:17:56.614Z",
+     "tail": "findings ok: every finding of S089 is closed by its test"
+   },
+   {
+@@ -185,6 +189,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
++    "at": "2026-12-23T14:17:56.656Z",
+     "tail": "findings ok: every finding of S090 is closed by its test"
+   },
+   {
+@@ -215,16 +220,18 @@
+     "command": "pnpm test packages/builder/test/puck",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 5.8,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/builder/test/puck\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  4 passed (4)\n      Tests  134 passed (134)\n   Start at  08:36:44\n   Duration  5.34s (tests 60%, import 23%, environment 10%, transform 8%)"
++    "seconds": 8.3,
++    "at": "2026-12-23T13:59:53.754Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/builder/test/puck\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  4 passed (4)\n      Tests  137 passed (137)\n   Start at  13:59:46\n   Duration  6.94s (tests 44%, import 32%, transform 12%, environment 12%)"
+   },
+   {
+     "id": "S093:test:e2e-e2e/extras/puck.spec.ts",
+     "command": "pnpm test:e2e e2e/extras/puck.spec.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 20,
+-    "tail": "[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 2 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/extras/puck.spec.ts:43:1 › drag a text block above the first block of the dashboard, publish: sales sees the new order (9.1s)\n  ✓  2 [chromium] › e2e/extras/puck.spec.ts:160:1 › a tenant without the feature sees no visual mode and downloads no Puck chunk (1.4s)\n\n  2 passed (16.0s)"
++    "seconds": 107,
++    "at": "2026-12-23T14:01:40.798Z",
++    "tail": "[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] worker.started {\"id\":\"01a2a334-02ab-73f9-a9cc-422bb5dbf7fe\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"connections.oauth.refresh\",\"files.sweep\",\"inbox.email.poll\",\"inbox.routes.reconcile\",\"inbox.sweep\",\"lifecycle.sweep\",\"limits.measure\",\"notifications.cleanup\",\"notifications.digest\",\"print.outputs.cleanup\",\"records.commands.sweep\",\"records.counts\",\"records.import.sweep\",\"records.index.fill\",\"schedule.calendly.sync\",\"schedule.holds.sweep\",\"workflows.cleanup\"],\"claimed\":17,\"sent\":27,\"waiting\":0}\n[WebServer] worker.started {\"id\":\"01a2a334-03f1-736d-950b-18d5fd1f7ad7\",\"kind\":\"staff\",\"queues\":[\"staff\"],\"dispatch\":false,\"build\":null,\"databases\":[\"main\"]}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a333-acbf-726e-8715-8a97c1f122ca\",\"key\":\"db.concurrent\"}\n  ✓  1 [chromium] › e2e/extras/puck.spec.ts:45:1 › drag a text block above the first block of the dashboard, publish: sales sees the new order (16.0s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\"],\"claimed\":1,\"sent\":0,\"waiting\":0}\n  ✓  2 [chromium] › e2e/extras/puck.spec.ts:162:1 › a tenant without the feature sees no visual mode and downloads no Puck chunk (1.0m)\n\n  2 passed (1.6m)"
+   },
+   {
+     "id": "S093:check",
+@@ -239,16 +246,18 @@
+     "command": "pnpm test packages/server-admin/test/audit-usage",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 2.8,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server-admin/test/audit-usage\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  08:38:23\n   Duration  2.25s (import 45%, tests 42%, transform 13%)"
++    "seconds": 12.8,
++    "at": "2026-12-23T14:01:53.566Z",
++    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server-admin/test/audit-usage\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  14:01:42\n   Duration  11.35s (import 50%, transform 31%, tests 18%)"
+   },
+   {
+     "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
+     "command": "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 10.7,
+-    "tail": "[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n\nRunning 2 tests using 1 worker\n\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n  ✓  1 [chromium] › e2e/extras/admin-audit-usage.spec.ts:40:1 › the audit tab lists the tenant audit log and opens the detail of an entry (1.4s)\n  ✓  2 [chromium] › e2e/extras/admin-audit-usage.spec.ts:64:1 › the usage tab shows the API calls, seats and records per day (975ms)\n\n  2 passed (6.9s)"
++    "seconds": 31.2,
++    "at": "2026-12-23T14:02:24.727Z",
++    "tail": "[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.ws.localhost:3000  admin http://localhost:3001\n\nRunning 2 tests using 1 worker\n\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] worker.started {\"id\":\"01a2a335-c93a-7714-86c7-ec6129e170a1\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"connections.oauth.refresh\",\"files.sweep\",\"inbox.email.poll\",\"inbox.routes.reconcile\",\"inbox.sweep\",\"lifecycle.sweep\",\"limits.measure\",\"notifications.cleanup\",\"notifications.digest\",\"print.outputs.cleanup\",\"records.commands.sweep\",\"records.counts\",\"records.import.sweep\",\"records.index.fill\",\"schedule.calendly.sync\",\"schedule.holds.sweep\",\"workflows.cleanup\"],\"claimed\":17,\"sent\":36,\"waiting\":0}\n[WebServer] worker.started {\"id\":\"01a2a335-cb94-70d0-a55d-c020dc98e863\",\"kind\":\"staff\",\"queues\":[\"staff\"],\"dispatch\":false,\"build\":null,\"databases\":[\"main\"]}\n  ✓  1 [chromium] › e2e/extras/admin-audit-usage.spec.ts:40:1 › the audit tab lists the tenant audit log and opens the detail of an entry (3.8s)\n  ✓  2 [chromium] › e2e/extras/admin-audit-usage.spec.ts:64:1 › the usage tab shows the API calls, seats and records per day (2.8s)\n\n  2 passed (19.0s)"
+   },
+   {
+     "id": "S094:check",
+@@ -263,16 +272,18 @@
+     "command": "pnpm test packages/server/test/csv",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 5.2,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/csv\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  18 passed (18)\n   Start at  08:39:47\n   Duration  4.68s (tests 78%, import 17%, transform 4%)"
++    "seconds": 15.4,
++    "at": "2026-12-23T14:02:40.166Z",
++    "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  7 passed (7)\n      Tests  43 passed (43)\n   Start at  14:02:26\n   Duration  14.10s (tests 47%, import 37%, transform 16%)"
+   },
+   {
+     "id": "S095:test:e2e-e2e/extras/csv.spec.ts",
+     "command": "pnpm test:e2e e2e/extras/csv.spec.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 16,
+-    "tail": "[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 3 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/extras/csv.spec.ts:65:1 › export gives the file of the user own permissions and neutralises a formula (3.6s)\n  ✓  2 [chromium] › e2e/extras/csv.spec.ts:107:1 › import checks the file first and writes only after the confirmation (1.8s)\n  ✓  3 [chromium] › e2e/extras/csv.spec.ts:155:1 › a workspace without the feature has no CSV entries and the API says not found (1.4s)\n\n  3 passed (12.2s)"
++    "seconds": 94.6,
++    "at": "2026-12-23T14:04:14.763Z",
++    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3d70-7721-a9a1-f4f90509ec47\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\"],\"claimed\":1,\"sent\":0,\"waiting\":0}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a336-3778-74fe-af0e-f2225f3b70bf\",\"key\":\"db.concurrent\"}\n  ✓  3 [chromium] › e2e/extras/csv.spec.ts:157:1 › a workspace without the feature has no CSV entries and the API says not found (1.0m)\n\n  3 passed (1.4m)"
+   },
+   {
+     "id": "S095:check",
+@@ -287,16 +298,18 @@
+     "command": "pnpm test packages/server/test/ai",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 6.7,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/ai\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  21 passed (21)\n   Start at  08:41:16\n   Duration  6.12s (tests 79%, import 17%, transform 3%)"
++    "seconds": 41.2,
++    "at": "2026-12-23T14:04:55.966Z",
++    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  14 passed (14)\n      Tests  359 passed (359)\n   Start at  14:04:16\n   Duration  39.76s (tests 69%, import 28%, transform 4%)"
+   },
+   {
+     "id": "S096:test-packages/blocks/test/chat",
+     "command": "pnpm test packages/blocks/test/chat",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 2.7,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  08:41:23\n   Duration  2.21s (tests 79%, environment 9%, import 8%, transform 4%)"
++    "seconds": 4.2,
++    "at": "2026-12-23T14:05:00.208Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  14:04:57\n   Duration  2.96s (tests 69%, import 12%, transform 11%, environment 8%)"
+   },
+   {
+     "id": "S096:check",
+@@ -323,8 +336,9 @@
+     "command": "pnpm test packages/server/test/domains",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 4.9,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/domains\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  38 passed (38)\n   Start at  08:42:35\n   Duration  4.38s (tests 75%, import 19%, transform 5%)"
++    "seconds": 18,
++    "at": "2026-12-23T14:05:18.225Z",
++    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.0 s (closed 3, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  5 passed (5)\n      Tests  50 passed (50)\n   Start at  14:05:01\n   Duration  16.68s (import 44%, tests 40%, transform 15%)"
+   },
+   {
+     "id": "S097:kpi:k1",
+@@ -363,16 +377,18 @@
+     "command": "pnpm test packages/blocks/test/print",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/print\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  08:44:08\n   Duration  505ms (environment 51%, import 24%, transform 20%, tests 5%, worker 1%)"
++    "seconds": 2.1,
++    "at": "2026-12-23T14:05:20.283Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/print\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  14:05:19\n   Duration  830ms (transform 36%, import 30%, environment 30%, tests 4%)"
+   },
+   {
+     "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
+     "command": "pnpm test:e2e e2e/extras/pdf.spec.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 17.3,
+-    "tail": "[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 3 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/extras/pdf.spec.ts:48:1 › the company page gives a PDF with the name and the field labels (3.2s)\n  ✓  2 [chromium] › e2e/extras/pdf.spec.ts:61:1 › a viewer may download it too, from what the viewer sees (1.8s)\n  ✓  3 [chromium] › e2e/extras/pdf.spec.ts:69:1 › a workspace without the feature has no PDF button (1.5s)\n\n  3 passed (13.2s)"
++    "seconds": 95.8,
++    "at": "2026-12-23T14:06:56.104Z",
++    "tail": "[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.ws.localhost:3000  admin http://localhost:3001\n\nRunning 3 tests using 1 worker\n\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] worker.started {\"id\":\"01a2a338-f12b-77f3-91f7-058f9b3b5f7f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"connections.oauth.refresh\",\"files.sweep\",\"inbox.email.poll\",\"inbox.routes.reconcile\",\"inbox.sweep\",\"lifecycle.sweep\",\"limits.measure\",\"notifications.cleanup\",\"notifications.digest\",\"print.outputs.cleanup\",\"records.commands.sweep\",\"records.counts\",\"records.import.sweep\",\"records.index.fill\",\"schedule.calendly.sync\",\"schedule.holds.sweep\",\"workflows.cleanup\"],\"claimed\":17,\"sent\":27,\"waiting\":0}\n[WebServer] worker.started {\"id\":\"01a2a338-f2b7-740b-b734-6298093e3b3d\",\"kind\":\"staff\",\"queues\":[\"staff\"],\"dispatch\":false,\"build\":null,\"databases\":[\"main\"]}\n  ✓  1 [chromium] › e2e/extras/pdf.spec.ts:50:1 › the company page gives a PDF with the name and the field labels (6.3s)\n  ✓  2 [chromium] › e2e/extras/pdf.spec.ts:63:1 › a viewer may download it too, from what the viewer sees (3.3s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a338-af7d-772d-9ae1-6b04eed5ac3a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a338-af7d-772d-9ae1-6b04eed5ac3a\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\"],\"claimed\":1,\"sent\":0,\"waiting\":0}\n  ✓  3 [chromium] › e2e/extras/pdf.spec.ts:71:1 › a workspace without the feature has no PDF button (1.0m)\n\n  3 passed (1.4m)"
+   },
+   {
+     "id": "S098:check",
+@@ -387,8 +403,9 @@
+     "command": "pnpm test packages/server/test/search",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 5.8,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/search\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)\n   Start at  08:45:37\n   Duration  5.28s (tests 77%, import 19%, transform 5%)"
++    "seconds": 17.9,
++    "at": "2026-12-23T14:07:14.047Z",
++    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/search\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.5 s (closed 2, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)\n   Start at  14:06:57\n   Duration  16.43s (tests 59%, import 25%, transform 15%)"
+   },
+   {
+     "id": "S099:kpi:k1",
+@@ -479,19 +496,19 @@
+     "command": "pnpm test packages/workflow",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 6,
+-    "at": "2026-12-18T11:29:02.365Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/workflow\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  18 passed (18)\n      Tests  491 passed (491)\n   Start at  11:28:57\n   Duration  5.31s (tests 66%, environment 25%, import 8%, transform 1%)"
++    "seconds": 11.4,
++    "at": "2026-12-23T14:18:35.317Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/workflow\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  18 passed (18)\n      Tests  514 passed (514)\n   Start at  14:18:25\n   Duration  10.16s (tests 69%, environment 23%, import 7%, transform 1%)"
+   },
+   {
+     "id": "kpi:fleet",
+     "command": "pnpm kpi:fleet",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 18.5,
+-    "at": "2026-12-08T11:19:01.988Z",
++    "seconds": 68.1,
++    "at": "2026-12-23T14:09:55.953Z",
+     "kpi": "KF1",
+-    "tail": "> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 3999 fleet tenants added, 5000 tenants in all (241 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 5000 tenants: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 50000\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 45000 fleet tenants added, 50000 tenants in all (2597 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 50000 tenants: first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms\nKF1: p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50; target met"
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 5000 tenants: first page 6.3 ms, search 40 ms, filtered next page 7.5 ms, health next page 9.4 ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: KF2 4500 of 4500 refreshed in 2 ticks\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 50000\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 45000 fleet tenants added, 50000 tenants in all, 45000 configurations copied (5686 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 50000 tenants: first page 11 ms, search 260.1 ms, filtered next page 16.4 ms, health next page 31.7 ms\nKF1: p95 at 5,000: first page 6.3 ms, search 40 ms, filtered next page 7.5 ms, health next page 9.4 ms; at 50,000 (no target): first page 11 ms, search 260.1 ms, filtered next page 16.4 ms, health next page 31.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 35 at 5,000; page 50; target met\nKF2: 4500 of 4500 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6089.7 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 319 ms (part 352.2 ms, 1 database(s)); pages per tick 27/18, rows per tick 2700/1800; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version; target met"
+   },
+   {
+     "id": "kpi:jobs",
+@@ -516,9 +533,9 @@
+     "command": "pnpm test packages/permissions/test/org/units.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 5.8,
+-    "at": "2026-12-12T09:13:20.676Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  47 passed (47)\n   Start at  09:13:15\n   Duration  5.32s (tests 96%, import 3%, transform 1%)"
++    "seconds": 15.7,
++    "at": "2026-12-23T14:17:20.267Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.3 s (closed 2, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  47 passed (47)\n   Start at  14:17:05\n   Duration  14.36s (tests 94%, import 4%, transform 2%)"
+   },
+   {
+     "id": "egress:attacks",
+@@ -534,9 +551,9 @@
+     "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 19.7,
+-    "at": "2026-12-18T09:14:30.651Z",
+-    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  09:14:11\n   Duration  8.91s (tests 67%, import 23%, transform 10%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
++    "seconds": 16.3,
++    "at": "2026-12-23T14:17:56.498Z",
++    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/connectors/leak.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.0 s (closed 8, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  14:17:41\n   Duration  14.82s (tests 62%, import 24%, transform 14%)"
+   },
+   {
+     "id": "findings:closed:T01AS01",
+@@ -561,9 +578,9 @@
+     "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 8.7,
+-    "at": "2026-12-09T03:33:52.352Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/billing-stage/matrix.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  19 passed (19)\n   Start at  03:33:44\n   Duration  7.98s (tests 79%, import 17%, transform 5%)"
++    "seconds": 27.3,
++    "at": "2026-12-23T14:18:23.939Z",
++    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/billing-stage/matrix.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.8 s (closed 7, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  19 passed (19)\n   Start at  14:17:57\n   Duration  26.04s (tests 83%, import 12%, transform 6%)"
+   },
+   {
+     "id": "kpi:device",
+@@ -597,9 +614,9 @@
+     "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 14.1,
+-    "at": "2026-12-12T09:19:04.397Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  3 passed (3)\n      Tests  21 passed (21)\n   Start at  09:18:50\n   Duration  13.57s (tests 91%, import 7%, transform 3%)"
++    "seconds": 63.4,
++    "at": "2026-12-23T14:16:36.058Z",
++    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.4 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  3 passed (3)\n      Tests  21 passed (21)\n   Start at  14:15:33\n   Duration  62.15s (tests 93%, import 5%, transform 2%)"
+   },
+   {
+     "id": "rehearse:split",
+@@ -615,9 +632,9 @@
+     "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 8.6,
+-    "at": "2026-12-12T12:03:01.588Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  13 passed (13)\n      Tests  365 passed | 1 skipped (366)\n   Start at  12:02:53\n   Duration  8.08s (tests 78%, import 16%, transform 5%)"
++    "seconds": 19.9,
++    "at": "2026-12-23T14:17:40.186Z",
++    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.2 s (closed 5, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  13 passed (13)\n      Tests  365 passed | 1 skipped (366)\n   Start at  14:17:21\n   Duration  18.64s (tests 78%, import 16%, transform 6%)"
+   },
+   {
+     "id": "workflow-engine",
+@@ -652,9 +669,9 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 36.6,
+-    "at": "2026-12-21T23:09:35.963Z",
++    "at": "2026-12-23T14:10:32.581Z",
+     "kpi": "KF3",
+-    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 1000 --template kf3_rollout@1\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 1000 fleet tenants added, 1000 fleet tenants, 999 configurations copied (318 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKF3: 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s; target met"
++    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 1000 --template kf3_rollout@1\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 1000 fleet tenants added, 1000 fleet tenants, 999 configurations copied (266 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKF3: 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 4.8 s (1 tick), run 0.8 s (1 tick), resume 7.2 s (1 tick); rollout total 13.2 s; slowest tick 3 (resume) 7129.9 ms; command wall 36.2 s; target met"
+   },
+   {
+     "id": "script-sandbox:compile",
+@@ -734,9 +751,9 @@
+     "command": "pnpm kpi:ai --gate",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 19.6,
+-    "at": "2026-12-22T06:30:20.624Z",
+-    "tail": "> erp@ kpi:ai /home/user/System_infra\n> node tools/kpi/ai.mjs --gate\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/ai-eval/eval.test.ts --reporter=json --outputFile=/tmp/kpi-suite-e8e3lk/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.3 s (closed 2247, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-e8e3lk/report.json\nKX1: 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required); target met\nKX2: 100 % (19 of 19 quality cases pass; at least 10 required); target met\nKX7: 100 % (12 of 12 builder cases pass; at least 12 required); target met"
++    "seconds": 16.5,
++    "at": "2026-12-23T14:16:52.528Z",
++    "tail": "> erp@ kpi:ai /home/user/System_infra\n> node tools/kpi/ai.mjs --gate\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/ai-eval/eval.test.ts --reporter=json --outputFile=/tmp/kpi-suite-1aDGbK/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 12, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-1aDGbK/report.json\nKX1: 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required); target met\nKX2: 100 % (19 of 19 quality cases pass; at least 10 required); target met\nKX7: 100 % (12 of 12 builder cases pass; at least 12 required); target met"
+   },
+   {
+     "id": "portal:domains",
+@@ -746,5 +763,23 @@
+     "seconds": 9.9,
+     "at": "2026-12-22T00:59:07.820Z",
+     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
++  },
++  {
++    "id": "kpi:lifecycle",
++    "command": "pnpm kpi:lifecycle --gate",
++    "result": "fail",
++    "exitCode": 1,
++    "seconds": 451.2,
++    "at": "2026-12-23T15:04:21.776Z",
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 5: 12663 ms, 19.2 MB above 265.7 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 6: 12847 ms, 19.2 MB above 264.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 7: 12978 ms, 19.4 MB above 271.9 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 8: 13120 ms, 97.1 MB above 267 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 9: 12728 ms, 14.1 MB above 274.3 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 10: 13200 ms, 18.3 MB above 264.5 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 11: 2996 ms, 47.4 MB above 267.2 MB\nKL4_RESULT {\"records\":2000000,\"snapshot\":\"live\",\"slices\":11,\"budgetMs\":20000,\"maxSliceMs\":13200,\"maxPeakMb\":100.7,\"startMb\":274.3,\"durationMs\":131577,\"wallMs\":169755,\"bytes\":161416943,\"tables\":100,\"differences\":[],\"sliceMs\":[12844,12806,12821,12574,12663,12847,12978,13120,12728,13200,2996],\"peakMb\":[96.1,21.7,100.7,19.3,19.2,19.2,19.4,97.1,14.1,18.3,47.4]}\nT11F-KL4: longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 100.7 MB above the at most 274.3 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 131.6 s of slices, 154 MB; target met\nkpi:lifecycle: KL4 took 185 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 451 s\n ELIFECYCLE  Command failed with exit code 1."
++  },
++  {
++    "id": "lifecycle:slow",
++    "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
++    "result": "pass",
++    "exitCode": 0,
++    "seconds": 24.7,
++    "at": "2026-12-23T15:04:46.469Z",
++    "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.4 s (closed 3, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  5 passed (5)\n      Tests  21 passed (21)\n   Start at  15:04:22\n   Duration  23.45s (tests 73%, import 20%, transform 7%)"
+   }
+ ]
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index f90d03826..1f5772b4d 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -76,7 +76,7 @@
+       "id": "test:org-closure",
+       "command": "pnpm test packages/permissions/test/org/units.test.ts",
+       "step": "T12BS02",
+-      "timeout": 60
++      "timeout": 40
+     },
+     {
+       "id": "access-scopes",
+@@ -156,7 +156,7 @@
+       "id": "kpi:rollout",
+       "command": "pnpm kpi:rollout --gate",
+       "step": "T11ES05b",
+-      "timeout": 180,
++      "timeout": 80,
+       "kpi": "KF3"
+     },
+     {
+@@ -199,25 +199,25 @@
+       "id": "connectors:leak",
+       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+       "step": "T08AS16",
+-      "timeout": 80
++      "timeout": 50
+     },
+     {
+       "id": "findings:schema",
+       "command": "node tools/checks/findings.mjs --schema",
+       "step": "S087",
+-      "timeout": 60
++      "timeout": 20
+     },
+     {
+       "id": "findings:closed:S089",
+       "command": "node tools/checks/findings.mjs --closed S089",
+       "step": "S089",
+-      "timeout": 60
++      "timeout": 20
+     },
+     {
+       "id": "findings:closed:S090",
+       "command": "node tools/checks/findings.mjs --closed S090",
+       "step": "S090",
+-      "timeout": 60
++      "timeout": 20
+     },
+     {
+       "id": "live:email",
+@@ -243,7 +243,7 @@
+       "id": "S093:test-packages/builder/test/puck",
+       "command": "pnpm test packages/builder/test/puck",
+       "step": "S093",
+-      "timeout": 120,
++      "timeout": 40,
+       "extras": true
+     },
+     {
+@@ -264,7 +264,7 @@
+       "id": "S094:test-packages/server-admin/test/audit-usage",
+       "command": "pnpm test packages/server-admin/test/audit-usage",
+       "step": "S094",
+-      "timeout": 120,
++      "timeout": 40,
+       "extras": true
+     },
+     {
+@@ -285,7 +285,7 @@
+       "id": "S095:test-packages/server/test/csv",
+       "command": "pnpm test packages/server/test/csv",
+       "step": "S095",
+-      "timeout": 120,
++      "timeout": 50,
+       "extras": true
+     },
+     {
+@@ -313,7 +313,7 @@
+       "id": "S096:test-packages/blocks/test/chat",
+       "command": "pnpm test packages/blocks/test/chat",
+       "step": "S096",
+-      "timeout": 120,
++      "timeout": 30,
+       "extras": true
+     },
+     {
+@@ -335,7 +335,7 @@
+       "id": "S097:test-packages/server/test/domains",
+       "command": "pnpm test packages/server/test/domains",
+       "step": "S097",
+-      "timeout": 120,
++      "timeout": 50,
+       "extras": true
+     },
+     {
+@@ -371,7 +371,7 @@
+       "id": "S098:test-packages/blocks/test/print",
+       "command": "pnpm test packages/blocks/test/print",
+       "step": "S098",
+-      "timeout": 120,
++      "timeout": 30,
+       "extras": true
+     },
+     {
+@@ -392,7 +392,7 @@
+       "id": "S099:test-packages/server/test/search",
+       "command": "pnpm test packages/server/test/search",
+       "step": "S099",
+-      "timeout": 120,
++      "timeout": 50,
+       "extras": true
+     },
+     {
+@@ -461,7 +461,7 @@
+       "id": "workflow-format",
+       "command": "pnpm test packages/workflow",
+       "step": "T08BS07",
+-      "timeout": 60
++      "timeout": 40
+     },
+     {
+       "id": "rehearse:split",
+@@ -576,7 +576,19 @@
+       "id": "kpi:ai",
+       "command": "pnpm kpi:ai --gate",
+       "step": "T13CS07",
+-      "timeout": 120
++      "timeout": 45
++    },
++    {
++      "id": "kpi:lifecycle",
++      "command": "pnpm kpi:lifecycle --gate",
++      "step": "T11FS15b",
++      "timeout": 720
++    },
++    {
++      "id": "lifecycle:slow",
++      "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
++      "step": "T11FS15b",
++      "timeout": 75
+     }
+   ]
+ }

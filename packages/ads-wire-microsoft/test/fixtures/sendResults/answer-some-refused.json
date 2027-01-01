@@ -1,0 +1,189 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/applyofflineconversions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Index counts in the list that was sent: 2 is the third one sent and the sixth of the input.",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-2",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a02"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-3",
+        "kind": "lost",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a03"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-4",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a04"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-5",
+        "kind": "won",
+        "at": "2026-10-06T14:59:59Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a05"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-6",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a06"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-7",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a07"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": [
+        {
+          "Index": 2,
+          "Code": 5604,
+          "ErrorCode": "OfflineConversionMicrosoftClickIdInvalid",
+          "Message": "The Microsoft Click Id of the offline conversion is invalid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-1",
+        "error": {
+          "class": "invalid",
+          "code": "no_consent",
+          "retryAfterMs": null,
+          "field": "consent",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-2",
+        "error": null
+      },
+      {
+        "key": "result-3",
+        "error": {
+          "class": "invalid",
+          "code": "not_supported",
+          "retryAfterMs": null,
+          "field": "kind",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-4",
+        "error": null
+      },
+      {
+        "key": "result-5",
+        "error": {
+          "class": "invalid",
+          "code": "too_old",
+          "retryAfterMs": null,
+          "field": "at",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-6",
+        "error": {
+          "class": "invalid",
+          "code": "5604",
+          "message": "The Microsoft Click Id of the offline conversion is invalid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-7",
+        "error": null
+      }
+    ]
+  }
+}

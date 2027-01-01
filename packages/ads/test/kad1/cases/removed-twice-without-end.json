@@ -1,0 +1,163 @@
+{
+  "name": "a campaign is removed, the answer is lost, and the second request is refused because it is gone already",
+  "wrong": "packages/ads/test/kad1/pipeline.ts, `failed`: the stand-in looked at once after the refusal; the list did not show the removal yet, so it sent the removal again at the same instant, without end (Q41.129, 6).",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2026-12-20T06:00:00.000Z",
+    "endAt": "2027-01-29T06:00:00.000Z",
+    "hasWatchdog": true,
+    "widerDays": 0,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "KWD",
+      "limitMinor": 16370
+    },
+    "funds": {
+      "currency": "USD",
+      "receivedMinor": 5320
+    },
+    "rates": {
+      "USD": {
+        "2026-12": "0.30769231",
+        "2027-01": "0.30769231",
+        "2027-02": "0.30769231",
+        "2027-03": "0.30769231",
+        "2027-04": "0.30769231",
+        "2027-05": "0.30769231"
+      }
+    },
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "managed",
+        "currency": "USD",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 5320,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "lost",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-20T06:00:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": 4351
+      },
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T20:00:00.000Z",
+        "kind": "no_figures",
+        "accountId": "a1",
+        "hours": 27
+      },
+      {
+        "at": "2026-12-20T21:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": null
+      },
+      {
+        "at": "2026-12-20T22:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": 5320
+      },
+      {
+        "at": "2026-12-22T23:16:48.000Z",
+        "kind": "status",
+        "accountId": "a1",
+        "campaign": 0,
+        "status": "removed"
+      },
+      {
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "end_day",
+        "accountId": "a1",
+        "campaign": 0,
+        "days": 0
+      },
+      {
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "crash",
+        "point": "before_claim",
+        "minutes": 0
+      }
+    ]
+  }
+}

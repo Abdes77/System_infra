@@ -44,6 +44,28 @@ export function expectedParts(now: Date): ExpectedPart[] {
   return out;
 }
 
+declare module 'vitest' {
+  export interface ProvidedContext {
+    /** `Date.now()` just before the global setup migrated the test databases. */
+    migrationsStartedAt: number;
+  }
+}
+
+/**
+ * The parts among `made` (by an owner run that ended at `now`) that the migrations at `migratedAt`
+ * should have made already, and those no run makes at all. Empty is what "the owner run after
+ * `db:migrate` has nothing left to do" means also for a test run that passes midnight UTC: the day
+ * (or month) that became due since then is the only one left to it. Throws without a valid
+ * `migratedAt` (a run without the global setup): every part due today would then pass.
+ */
+export function madeTooLate(made: (string | null)[], migratedAt: Date, now: Date): string[] {
+  if (Number.isNaN(migratedAt.getTime())) throw new Error('madeTooLate: no time of the migrations');
+  const names = (at: Date) => new Set<string | null>(expectedParts(at).map((p) => p.part));
+  const then = names(migratedAt);
+  const today = names(now);
+  return made.filter((part) => then.has(part) || !today.has(part)).map(String);
+}
+
 /** `20261208` of a time, in UTC. */
 export const dayName = (t: Date): string =>
   `${t.getUTCFullYear()}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}`;

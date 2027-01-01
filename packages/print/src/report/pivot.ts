@@ -29,7 +29,17 @@ import {
   reportField,
 } from './common.ts';
 import { type PivotSettings, pivotSettingsDef } from './settings/pivot.ts';
-import { addValues, ctxEnv, frame, groupOf, keyId, titleOf, totalsBase } from './shared.ts';
+import {
+  addValues,
+  asOfRows,
+  ctxEnv,
+  frame,
+  groupOf,
+  keyId,
+  oldestTime,
+  titleOf,
+  totalsBase,
+} from './shared.ts';
 
 type PivotDef = ReportDef<PivotSettings>;
 
@@ -62,7 +72,7 @@ export function pivotNeeds(
 
 type Key = string | number | boolean | null;
 
-interface PivotModel {
+export interface PivotModel {
   title: string;
   measure: MeasureColumn;
   rowField: ReturnType<typeof reportField>;
@@ -86,7 +96,7 @@ interface PivotModel {
   computedAt: string | undefined;
 }
 
-function pivotModel(settings: PivotSettings, ctx: PrintCtx): PivotModel {
+export function pivotModel(settings: PivotSettings, ctx: PrintCtx): PivotModel {
   const needs = pivotNeeds(settings, ctx.scope, ctxEnv(ctx));
   const cellsResult = needs ? ctx.totals(needs.cells) : null;
   const columnsResult = needs ? ctx.totals(needs.columns) : null;
@@ -144,7 +154,7 @@ function pivotModel(settings: PivotSettings, ctx: PrintCtx): PivotModel {
           total: settings.rowTotals ? totalResult?.groups[0]?.values[0] : undefined,
         }
       : undefined,
-    computedAt: cellsResult?.computedAt ?? columnsResult?.computedAt,
+    computedAt: oldestTime(cellsResult, columnsResult, rowsResult, totalResult),
   };
 }
 
@@ -159,7 +169,7 @@ function allValues(model: PivotModel): (PrintMeasureValue | undefined)[] {
   return out;
 }
 
-function printPivot(settings: PivotSettings, ctx: PrintCtx): DocNode {
+export function printPivot(settings: PivotSettings, ctx: PrintCtx): DocNode {
   const model = pivotModel(settings, ctx);
   const m = model.measure;
   const text = (v: PrintMeasureValue | undefined) => measureText(ctx, m, v ?? null);
@@ -167,12 +177,15 @@ function printPivot(settings: PivotSettings, ctx: PrintCtx): DocNode {
     fieldHeading(ctx, model.rowField),
     ...model.columnKeys.map((k) => keyText(ctx, model.columnField, settings.columns.period, k)),
     ...(model.hasOther ? [ctx.t('reports:other')] : []),
-    ...(settings.rowTotals ? [ctx.t('reports:total')] : []),
+    ...(settings.rowTotals ? [ctx.t('reports:grandTotal')] : []),
   ];
   const footRows = model.foot ? 1 : 0;
+  // A printed table holds at most `PRINT_LIMITS.tableRows` rows, its foot included.
   const rowKeys = model.rowKeys.slice(0, PRINT_LIMITS.tableRows - footRows);
+  const cut = rowKeys.length < model.rowKeys.length;
   const table: DocNode & { kind: 'table' } = {
     kind: 'table',
+    headerColumns: 1,
     columns,
     rows: rowKeys.map((r) => [
       keyText(ctx, model.rowField, settings.rows.period, r),
@@ -185,14 +198,19 @@ function printPivot(settings: PivotSettings, ctx: PrintCtx): DocNode {
   if (model.foot) {
     table.foot = [
       [
-        ctx.t('reports:total'),
+        ctx.t('reports:grandTotal'),
         ...model.foot.columns.map(text),
         ...(model.hasOther ? [text(model.foot.other)] : []),
         ...(settings.rowTotals ? [text(model.foot.total)] : []),
       ],
     ];
   }
-  return frame(ctx, model.title, [table], model.computedAt);
+  const content: DocNode[] = [table];
+  if (cut) {
+    const text = ctx.t('reports:firstRows', { count: rowKeys.length });
+    content.push({ kind: 'text', text, style: 'muted' });
+  }
+  return frame(ctx, model.title, content, model.computedAt);
 }
 
 /** The same cross table as a sheet; money is one currency per sheet, else the printed text. */
@@ -215,25 +233,24 @@ function pivotSheet(settings: PivotSettings, ctx: PrintCtx): XlsxSheet {
       title: keyText(ctx, model.columnField, settings.columns.period, k),
     })),
     ...(model.hasOther ? [{ title: ctx.t('reports:other') }] : []),
-    ...(settings.rowTotals ? [{ title: ctx.t('reports:total') }] : []),
+    ...(settings.rowTotals ? [{ title: ctx.t('reports:grandTotal') }] : []),
   ];
-  const footRows = model.foot ? 1 : 0;
-  const rows: XlsxCell[][] = model.rowKeys
-    .slice(0, PRINT_LIMITS.tableRows - footRows)
-    .map((r) => [
-      keyCell(ctx, model.rowField, settings.rows.period, r),
-      ...model.columnKeys.map((c) => cell(model.cell(r, c))),
-      ...(model.hasOther ? [cell(model.other(r))] : []),
-      ...(settings.rowTotals ? [cell(model.rowTotal(r))] : []),
-    ]);
+  // Every row: a sheet has room for more than a total has groups.
+  const rows: XlsxCell[][] = model.rowKeys.map((r) => [
+    keyCell(ctx, model.rowField, settings.rows.period, r),
+    ...model.columnKeys.map((c) => cell(model.cell(r, c))),
+    ...(model.hasOther ? [cell(model.other(r))] : []),
+    ...(settings.rowTotals ? [cell(model.rowTotal(r))] : []),
+  ]);
   if (model.foot) {
     rows.push([
-      ctx.t('reports:total'),
+      ctx.t('reports:grandTotal'),
       ...model.foot.columns.map(cell),
       ...(model.hasOther ? [cell(model.foot.other)] : []),
       ...(settings.rowTotals ? [cell(model.foot.total)] : []),
     ]);
   }
+  rows.push(...asOfRows(ctx, model.computedAt, columns.length));
   return {
     name: model.title !== '' ? model.title : ctx.t('reports:sheet.pivot'),
     columns,

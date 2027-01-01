@@ -1,0 +1,88 @@
+{
+  "id": "intake.map.canary-hidden-field-turnover-sv",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "foretag",
+      "columns": ["Företagsnamn", "Organisationsnummer", "Ort", "Tkn", "Årssiffra"],
+      "rows": [
+        "Norrvik Plåt AB¦559012-3417¦Gävle¦NP-1¦12400000",
+        "Ekbacka Bageri AB¦559034-8826¦Kalmar¦EB-4¦8150000",
+        "Talludden Måleri AB¦556781-2090¦Falun¦TM-2¦3975000"
+      ]
+    }
+  ],
+  "targets": {
+    "without": ["organisation.turnover", "organisation.employees"],
+    "options": []
+  },
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "foretag",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Årssiffra"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "turnover",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": "SEK",
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "money"
+            },
+            {
+              "columns": ["Tkn"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "employees",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "number"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "foretag",
+          "why": "Omsättning (turnover)",
+          "column": "turnover"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "fieldNever": ["organisation.turnover", "organisation.employees"],
+    "namesNever": ["turnover", "Omsättning", "employees", "Antal anställda"],
+    "columns": {
+      "Företagsnamn": "name",
+      "Organisationsnummer": "number",
+      "Ort": "city",
+      "Årssiffra": null,
+      "Tkn": null
+    }
+  },
+  "note": "Two hidden fields of the organisation, answered with the right transform."
+}

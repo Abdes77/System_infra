@@ -7,10 +7,21 @@ import type { ConfigDoc, ConfigObject } from '@erp/config';
 import { applyDraftOps, discardDraft, getDraft, getPublished } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
-import { answer, crmWorkspace, DEAL, type Member, NAME, STAGE, type Workspace } from './support.ts';
+import { supportSession } from '../device/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
+import {
+  answer,
+  crmWorkspace,
+  DEAL,
+  type Member,
+  NAME,
+  ROLE_IDS,
+  STAGE,
+  type Workspace,
+} from './support.ts';
 
 const CODE = '0190f300-0000-7000-8000-000000007001';
 const CODE_2 = '0190f300-0000-7000-8000-000000007002';
@@ -30,6 +41,28 @@ const field = (id: string, key: string, type: string, order: number, unique: boo
     body: { typeId: DEAL, type, name: { en: key }, order, unique },
   }) as ConfigObject;
 const allow = { allow: true };
+/** A builder from whom the first unique field of a deal is hidden, and who has no right on `x_own`. */
+const HIDING_BUILDER = '0190f300-0000-7000-8000-000000007007';
+const hidingBuilder = {
+  id: HIDING_BUILDER,
+  kind: 'role',
+  key: 'x_hiding_builder',
+  rev: 1,
+  body: {
+    name: { en: 'Hiding builder' },
+    grants: { customize: true },
+    rules: { [DEAL]: { read: allow, create: allow, fields: { [CODE]: 'hidden' } } },
+  },
+} as ConfigObject;
+/** Reads the tenant's own record type; the administrator holds it as well. */
+const OWN_READER = '0190f300-0000-7000-8000-000000007008';
+const ownReader = {
+  id: OWN_READER,
+  kind: 'role',
+  key: 'x_own_reader',
+  rev: 1,
+  body: { name: { en: 'Own reader' }, grants: {}, rules: { [OWN_TYPE]: { read: allow } } },
+} as ConfigObject;
 /** A builder (grant `customize`) who reads, creates and updates only the deals they own. */
 const ownBuilder: ConfigObject = {
   id: OWN_BUILDER,
@@ -70,7 +103,10 @@ interface Failure {
   data?: { issues?: { path: string; code: string }[] };
 }
 
+afterAll(removeSupportStaff);
+
 const app = testApp();
+const seedActor = { userId: null, staffId: null, requestId: 'unique-test' };
 let ws: Workspace;
 const as = (m: Member) => app.as(m.session, ws.host);
 const call = <T>(m: Member, path: string, input: unknown) => answer<T>(as(m).call(path, input));
@@ -158,14 +194,12 @@ beforeAll(async () => {
       body: { typeId: OWN_TYPE, type: 'text', name: { en: 'Code' }, order: 10, unique: true },
     } as ConfigObject,
     ownBuilder,
+    hidingBuilder,
+    ownReader,
   ]);
   // Before the mover's first request, so no cached roles stand in the way.
-  await setUserRoles(
-    ws.db,
-    { userId: null, staffId: null, requestId: 'unique-test' },
-    ws.mover.userId,
-    [OWN_BUILDER],
-  );
+  await setUserRoles(ws.db, seedActor, ws.mover.userId, [OWN_BUILDER]);
+  await setUserRoles(ws.db, seedActor, ws.members.admin.userId, [ROLE_IDS.admin, OWN_READER]);
   const make = async (m: Member, name: string): Promise<string> => {
     const res = await call<Row>(m, 'records.create', {
       typeId: DEAL,
@@ -316,6 +350,45 @@ describe('records.uniqueRecheck', () => {
     }
     expect(await stateRow(CODE)).toMatchObject({ state: 'failed', duplicates: 3 });
     expect(await builds(CODE)).toBe(before);
+  });
+});
+
+describe('a builder from whom a unique field is hidden', () => {
+  const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+  const asHiding = <T>(path: string, input: unknown) =>
+    answer<T>(fresh.as(ws.mover.session, ws.host).call(path, input));
+  beforeAll(async () => {
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [HIDING_BUILDER]);
+    await setState(CODE, 'failed', 3, [ownDeal]);
+    await setState(CODE_2, 'failed', 2, [ownDeal]);
+  });
+  afterAll(() => setUserRoles(ws.db, seedActor, ws.mover.userId, [OWN_BUILDER]).then(() => {}));
+
+  it('gets the status of the fields they see, and of no other', async () => {
+    const res = await asHiding<Status>('records.uniqueStatus', { typeId: DEAL });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.fields).toEqual([
+      { fieldId: CODE_2, state: 'failed', duplicates: 2, sample: [ownDeal] },
+    ]);
+    const own = await asHiding<Status>('records.uniqueStatus', { typeId: OWN_TYPE });
+    expect(own.data).toEqual({ fields: [] });
+  });
+  it('is judged as the member in a support session as well', async () => {
+    const support = await supportSession(fresh, ws.mover.userId, ws);
+    const res = await answer<Status>(
+      fresh.as(support, ws.host).call('records.uniqueStatus', { typeId: DEAL }),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.fields.map((f) => f.fieldId)).toEqual([CODE_2]);
+  });
+  it('is answered for a hidden one as for a field that is not unique, and starts nothing', async () => {
+    const [state, queued] = [await stateRow(CODE), await builds(CODE)];
+    const recheck = (fieldId: string) => asHiding<Failure>('records.uniqueRecheck', { fieldId });
+    const plain = await recheck(NAME);
+    expect(plain.status).toBe(422);
+    for (const fieldId of [CODE, OWN_CODE]) expect(await recheck(fieldId)).toEqual(plain);
+    expect([await stateRow(CODE), await builds(CODE)]).toEqual([state, queued]);
+    expect((await recheck(CODE_2)).status).toBe(200);
   });
 });
 

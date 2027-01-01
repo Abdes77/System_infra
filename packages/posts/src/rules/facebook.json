@@ -1,0 +1,227 @@
+{
+  "network": "facebook",
+  "rev": 1,
+  "text": {
+    "max": 63206,
+    "count": "utf16",
+    "advised": null,
+    "hashtags": null,
+    "mentions": null,
+    "refused": []
+  },
+  "title": null,
+  "link": {
+    "text": "field",
+    "picture": "in_text",
+    "pictures": "in_text",
+    "video": "in_text"
+  },
+  "linkTitle": null,
+  "pictures": {
+    "max": 10,
+    "formats": ["jpeg"],
+    "bytes": 10000000,
+    "minBytes": null,
+    "minWidth": null,
+    "minHeight": null,
+    "maxWidth": null,
+    "maxPixels": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "oneRatio": false,
+    "altMax": null,
+    "by": "address"
+  },
+  "video": {
+    "formats": ["mp4"],
+    "codecs": null,
+    "bytes": null,
+    "secondsFrom": 3,
+    "secondsTo": 90,
+    "minWidth": 540,
+    "minHeight": 960,
+    "ratioFrom": 0.5625,
+    "ratioTo": 0.5625,
+    "parts": null,
+    "by": "address"
+  },
+  "mediaNeeded": false,
+  "aiMark": {
+    "picture": "line_if_photographic",
+    "video": "field"
+  },
+  "automatic": "allowed",
+  "planAhead": true,
+  "once": {
+    "text": "look",
+    "picture": "look",
+    "pictures": "look",
+    "video": "two_step"
+  },
+  "edit": "text",
+  "remove": "api",
+  "comments": "inbox",
+  "commentTextHours": null,
+  "commentNameHours": null,
+  "figures": ["shown", "reached", "clicks"],
+  "figureDays": null,
+  "perDay": {
+    "text": null,
+    "picture": null,
+    "pictures": null,
+    "video": 30
+  },
+  "perDayOf": "account",
+  "phoneInText": true,
+  "price": null,
+  "choices": [],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://developers.facebook.com/docs/pages-api/posts",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the pages name no number; 63,206 is built"
+    },
+    {
+      "what": "text.count",
+      "page": "https://developers.facebook.com/docs/pages-api/posts",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page names no way of counting; UTF-16 never counts less than characters"
+    },
+    {
+      "what": "link",
+      "page": "https://developers.facebook.com/docs/pages-api/posts",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://developers.facebook.com/docs/pages-api/posts",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "edit",
+      "page": "https://developers.facebook.com/docs/pages-api/posts",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.max",
+      "page": "https://developers.facebook.com/docs/graph-api/reference/page/photos",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the page says several; 10 is built"
+    },
+    {
+      "what": "pictures.bytes",
+      "page": "https://developers.facebook.com/docs/graph-api/reference/page/photos",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.by",
+      "page": "https://developers.facebook.com/docs/graph-api/reference/page/photos",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.secondsFrom",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.secondsTo",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.minWidth",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.minHeight",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.ratioFrom",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.ratioTo",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.by",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once.video",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.video",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "perDay.video",
+      "page": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.picture",
+      "page": "https://transparency.meta.com/enforcement/taking-action/transparency-for-ai-generated-media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "remove",
+      "page": "https://developers.facebook.com/docs/graph-api/reference/page-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "another page says that only select developers may delete"
+    },
+    {
+      "what": "comments",
+      "page": "https://developers.facebook.com/docs/graph-api/webhooks/reference/page",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    }
+  ]
+}

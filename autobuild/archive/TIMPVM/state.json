@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T16:28:03Z",
+  "runner": "01Mqro94uQMohiEqPsdmG2dS",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPVMS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:41:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVMS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:57:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVMS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:06:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVMS04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T18:26:42Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVMS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:26:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVMS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:23:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVMS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:45:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVMS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:07:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVMS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:22:44Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPVMS01",
+    "TIMPVMS02",
+    "TIMPVMS03",
+    "TIMPVMS04",
+    "TIMPVMS05",
+    "TIMPVMS06",
+    "TIMPVMS07",
+    "TIMPVMS08",
+    "TIMPVMS09"
+  ],
+  "watchdog": "trig_01JoanCvuroXgBYcSaFYYTM7",
+  "runner_started_at": "2026-12-23T16:28:05Z",
+  "finished_at": "2026-12-24T03:22:55Z"
+}

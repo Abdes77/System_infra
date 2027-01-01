@@ -21,6 +21,33 @@ import {
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * The schemas test files make for themselves in the shared test databases, and drop at any time.
+ * `pg_dump` lists the tables first and locks them one by one, so a schema dropped in between fails
+ * the whole dump ("schema ... does not exist"): a capture leaves them out. Each entry is a whole
+ * name as a regular expression, and is given to `pg_dump` as a pattern as it stands: no `.`, `*`,
+ * `?` or `$`, which mean something else there. Only names no migration may make
+ * (tools/tenant-restore/capture.test.ts); every other schema is copied.
+ */
+export const PER_TEST_SCHEMAS = [
+  // `scratchQueue` of @erp/db/testing
+  'pgboss_t_[0-9]+_[0-9a-f]+',
+  // packages/db/test/migrate/support.ts and registry/sealed-path.test.ts
+  'meta_t_[0-9a-f]{8}',
+  't_[0-9a-f]{8}',
+  // tools/domains/test/backfill.test.ts
+  'meta_td_[0-9a-f]{8}',
+  // packages/server-admin/test/restore/guards.test.ts, which keeps its own (`keepSchemas`)
+  't_rstguards_[0-9a-f]{10}',
+  // packages/db/test/isolation-probe.test.ts and server-admin/test/fleet/stack.slow.test.ts
+  'tenant_selftest',
+] as const;
+
+/** The per-test patterns a capture leaves out: all but those that match a schema to be kept. */
+export function excludedSchemas(keep: readonly string[] = []): string[] {
+  return PER_TEST_SCHEMAS.filter((p) => !keep.some((name) => new RegExp(`^(${p})$`).test(name)));
+}
+
 export interface CaptureOptions {
   /** The caller tag: `default` for the command, the file name for a test. */
   tag: string;
@@ -28,6 +55,8 @@ export interface CaptureOptions {
   env?: Env;
   /** The moment the capture is named for; default the time just before `pg_dump` starts. */
   takenAt?: Date;
+  /** Per-test schemas (`PER_TEST_SCHEMAS`) of the caller itself, which the capture must hold. */
+  keepSchemas?: readonly string[];
 }
 
 /** The environment of a client program: no stray PG* variable, then those of `database`. */
@@ -40,12 +69,25 @@ function childEnv(database: string, env: Env): Record<string, string> {
 }
 
 /** `pg_dump -Fc` of `source` piped into `pg_restore` of `capture`; rejects on any failure. */
-function dumpInto(source: string, capture: string, env: Env): Promise<void> {
+function dumpInto(
+  source: string,
+  capture: string,
+  env: Env,
+  excluded: readonly string[],
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    const dump = spawn('pg_dump', ['--format=custom', '--no-password'], {
-      env: childEnv(source, env),
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    // Not compressed: the archive goes straight into `pg_restore` beside it, and packing and unpacking
+    // it took ten times the processor time of the dump itself.
+    const dump = spawn(
+      'pg_dump',
+      [
+        '--format=custom',
+        '--compress=0',
+        '--no-password',
+        ...excluded.map((p) => `--exclude-schema=${p}`),
+      ],
+      { env: childEnv(source, env), stdio: ['ignore', 'pipe', 'pipe'] },
+    );
     const restore = spawn(
       'pg_restore',
       ['--exit-on-error', '--single-transaction', '--no-password', `--dbname=${capture}`],
@@ -90,13 +132,14 @@ export async function captureFakeSnapshot(opts: CaptureOptions): Promise<string[
   const env = opts.env ?? process.env;
   const { tag } = opts;
   const databases = fakeSnapshotDatabases(env);
+  const excluded = excludedSchemas(opts.keepSchemas);
   const takenAt = opts.takenAt ?? new Date();
   const made: string[] = [];
   try {
     for (const db of databases) {
       const name = await createFakeCapture({ tag, dbTag: db.dbTag, takenAt, env });
       made.push(name);
-      await dumpInto(db.source, name, env);
+      await dumpInto(db.source, name, env, excluded);
       await finishFakeCapture(name, { tag, env });
     }
   } catch (error) {

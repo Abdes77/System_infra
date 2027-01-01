@@ -62,6 +62,36 @@ const ENVS: Env[] = [
     DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
   },
   { DISPATCH_TENANT_DATABASE_URL: '', TENANT_DATABASE_URL: u('t'), PLATFORM_DATABASE_URL: u('p') },
+  // TS7BS02: a regional deployment names no main tenant database; `eu` and an empty value are the
+  // control plane's, an unfit value is regional.
+  { APP_REGION: 'na' },
+  { APP_REGION: 'na', PLATFORM_DATABASE_URL: u('p') },
+  { APP_REGION: 'na', TENANT_DATABASE_URL_NA1: u('na1') },
+  {
+    APP_REGION: ' NA ',
+    CLIENT_PLATFORM_DATABASE_URL: u('cp'),
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL_B: u('tb'),
+    CLIENT_TENANT_DATABASE_URL_B: u('ctb'),
+    TENANT_DATABASE_URL: '',
+    DISPATCH_TENANT_DATABASE_URL: '',
+    DISPATCH_TENANT_DATABASE_URL_B: u('dtb'),
+  },
+  {
+    APP_REGION: 'na',
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL_MAIN: u('tmain'),
+    DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
+  },
+  {
+    APP_REGION: 'na',
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL: u('t'),
+    DISPATCH_TENANT_DATABASE_URL: u('dt'),
+  },
+  { APP_REGION: 'xx', PLATFORM_DATABASE_URL: u('p'), DISPATCH_TENANT_DATABASE_URL_B: u('dtb') },
+  { APP_REGION: '', PLATFORM_DATABASE_URL: u('p'), DISPATCH_TENANT_DATABASE_URL_B: u('dtb') },
+  { APP_REGION: 'eu', PLATFORM_DATABASE_URL: u('p'), TENANT_DATABASE_URL_B: u('tb') },
 ];
 
 describe('database URLs read by name', () => {
@@ -83,13 +113,14 @@ describe('database URLs read by name', () => {
   });
 
   it('see a change of process.env at the next call', () => {
-    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_ZZ', '');
-    expect(tenantUrlOf('client', 'zz')).toBeUndefined();
-    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_ZZ', u('zz'));
-    expect(tenantUrlOf('client', 'zz')).toBe(u('zz'));
-    expect(tenantPool('zz', 'client')).toBeDefined();
-    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_ZZ', '');
-    expect(() => tenantPool('zz', 'client')).toThrow('no tenant database "zz" is configured');
+    // `tenantPool` as the admin: the client needs the region of `zz` first (TS7BS12).
+    vi.stubEnv('ADMIN_TENANT_DATABASE_URL_ZZ', '');
+    expect(tenantUrlOf('admin', 'zz')).toBeUndefined();
+    vi.stubEnv('ADMIN_TENANT_DATABASE_URL_ZZ', u('zz'));
+    expect(tenantUrlOf('admin', 'zz')).toBe(u('zz'));
+    expect(tenantPool('zz', 'admin')).toBeDefined();
+    vi.stubEnv('ADMIN_TENANT_DATABASE_URL_ZZ', '');
+    expect(() => tenantPool('zz', 'admin')).toThrow('no tenant database "zz" is configured');
     const before = platformUrlOf('client');
     vi.stubEnv('CLIENT_PLATFORM_DATABASE_URL', u('moved'));
     expect(platformUrlOf('client')).toBe(u('moved'));

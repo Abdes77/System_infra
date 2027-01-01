@@ -6,10 +6,18 @@
 // from the row, `REDACTED_INPUT` of ../audit.ts). A tenant only reads the result: the server's
 // reader (`createModuleSettingsReader` of @erp/server) reads the preset rows per request, so a
 // change reaches a tenant on its next request. A value is validated against the setting's
-// declaration before it is stored; the reader validates it again when it resolves.
+// declaration before it is stored; the reader validates it again when it resolves. `modules`
+// answers those declarations, from the registry in the code, so a staff form can be drawn from them.
+import type { SettingDeclarationInfo } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
 import { moduleSettingsRegistry } from '@erp/server';
-import { KEY_PATTERN, MODULE_PATTERN, validateSetting } from '@erp/settings-registry';
+import {
+  KEY_PATTERN,
+  MODULE_PATTERN,
+  type SettingDeclaration,
+  validateSetting,
+} from '@erp/settings-registry';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,6 +67,26 @@ function readCursor(errors: unknown, cursor: string): [string, string] {
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value);
 const iso = (value: unknown): string => new Date(value as string | Date).toISOString();
+
+/** A field description as plain JSON (no `undefined` members), as `settings.module.get` gives it. */
+const fieldJson = (field: SettingDeclaration['field']): SettingDeclarationInfo['field'] =>
+  JSON.parse(JSON.stringify(field.description));
+
+export const settingPresetsModules = impl.staff.settingPresets.modules.handler(async () => ({
+  modules: moduleSettingsRegistry()
+    .modules()
+    .map(({ module, settings }) => ({
+      module,
+      settings: settings.map((declaration) => ({
+        key: declaration.key,
+        labelKey: declaration.labelKey,
+        helpKey: declaration.helpKey,
+        field: fieldJson(declaration.field),
+        default: declaration.default,
+        scopes: [...declaration.scopes],
+      })),
+    })),
+}));
 
 export const settingPresetsList = impl.staff.settingPresets.list.handler(
   async ({ input, errors }) => {
@@ -176,10 +204,9 @@ export const settingPresetsAssign = impl.staff.settingPresets.assign.handler(
       if (!NAMED_PRESET.test(input.preset)) invalid(errors, 'preset', 'invalid_preset');
     }
     await authDb('admin').transaction(async (tx) => {
-      const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
-        input.tenantId,
-      ]);
-      if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+      if (!(await lockTenant(tx, input.tenantId, 'no key update'))) {
+        throw (errors as Raise).NOT_FOUND?.();
+      }
       await tx.query(
         `insert into platform.tenant_overrides (tenant_id, setting_preset) values ($1::uuid, $2)
          on conflict (tenant_id) do update set setting_preset = excluded.setting_preset`,

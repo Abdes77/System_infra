@@ -9,7 +9,8 @@
 // and the driver's own `CONNECT_TIMEOUT`; the SQLSTATEs `57P01` (terminated by the administrator)
 // and `57P03` (cannot connect now); `42501` and `28000` only with severity `FATAL`, which the
 // server gives them while a connection is being opened (a privilege missing for a statement is an
-// `ERROR` and stays an internal error). Never mapped: any error the transaction helpers marked as
+// `ERROR` and stays an internal error); and this package's own `NoAnswerError` and `PlatformTimeout`,
+// a database that took too long to answer. Never mapped: any error the transaction helpers marked as
 // raised inside a transaction that had started (`markInTransaction`), so a write that may be half
 // done or committed is never presented as "try again later". Only the error itself is looked at,
 // never its `cause`: an error a caller wrapped is not this classifier's to judge.
@@ -32,6 +33,8 @@ const DRIVER_POOL_ENDED = 'CONNECTION_ENDED';
 const CANNOT_CONNECT_NOW = '57P03';
 /** SQLSTATE of a missing privilege: with severity `FATAL`, that of `CONNECT`. */
 const NO_PRIVILEGE = '42501';
+/** The errors of this package for a database that did not answer in time. */
+const NO_ANSWER_CODES: ReadonlySet<string> = new Set(['NO_ANSWER', 'PLATFORM_TIMEOUT']);
 /** SQLSTATEs of a server that ends or refuses connections, whatever their severity. */
 const SERVER_CODES: ReadonlySet<string> = new Set(['57P01', CANNOT_CONNECT_NOW]);
 /** SQLSTATEs that mean a refused connection only while connecting (severity `FATAL`). */
@@ -167,9 +170,32 @@ export function isDbUnavailable(error: unknown): boolean {
   if (error instanceof AggregateError) return everyAddressFailed(error);
   if (SOCKET_CODES.has(code)) return typeof syscall === 'string';
   if (UNREACHABLE_CODES.has(code)) return syscall === 'connect';
-  if (code === DRIVER_CONNECT_TIMEOUT) return true;
+  if (code === DRIVER_CONNECT_TIMEOUT || NO_ANSWER_CODES.has(code)) return true;
   // A SQLSTATE comes from the server, always with a severity.
   if (typeof severity !== 'string') return false;
   if (SERVER_CODES.has(code)) return true;
   return CONNECT_CODES.has(code) && severity === 'FATAL';
+}
+
+/** The errors of a write that ended while it waited for the tenant's locks (`markHeldUp`). */
+const HELD_UP = Symbol.for('erp.db.writeHeldUp');
+function heldUpErrors(): WeakSet<object> {
+  const holder = globalThis as { [HELD_UP]?: WeakSet<object> };
+  holder[HELD_UP] ??= new WeakSet<object>();
+  return holder[HELD_UP];
+}
+
+/** Marks `error` as the end of a write that waited too long for the locks before its first work. */
+export function markHeldUp(error: unknown): void {
+  if (isObject(error)) heldUpErrors().add(error);
+}
+
+/**
+ * Whether `error` ended a write of an app role that ran out of time waiting for the tenant's locks
+ * (its records lock or the hosting lock: the swap of a tenant restore, the records' move). Nothing
+ * of that change had run. A request that had saved another change before it is no different from one
+ * refused by the cap on database work (`TenantBusyError`).
+ */
+export function isWriteHeldUp(error: unknown): boolean {
+  return isObject(error) && heldUpErrors().has(error);
 }

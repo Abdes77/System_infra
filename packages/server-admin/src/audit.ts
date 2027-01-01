@@ -17,6 +17,12 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.settingPresets.modules',
+  'staff.playbooks.list',
+  'staff.intakeProfiles.offers',
+  'staff.intakeProfiles.offer',
+  'staff.intakeProfiles.list',
+  'staff.intakeProfiles.get',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -35,6 +41,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'usage.daily',
   'limits.report',
   'recordStorage.tenant',
+  'recordTypeMoves.list',
+  'recordTypeMoves.settings',
+  'totalsRollups.tenant',
+  'reporting.status',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -53,13 +63,41 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'fleet.health',
   'alerts.list',
   'isolation.checks',
+  'databases.list',
   'design.platformGet',
+  'advertisingFunds.fees.list',
+  'advertisingFunds.funds.get',
+  'advertisingFunds.funds.list',
+  'advertisingFunds.funds.compare',
+  'assistantSwitch.get',
+  'personalSwitch.get',
+  'lifecycle.retention',
+  'lifecycle.operations',
+  'lifecycle.certificate',
+  'lifecycle.archives',
+  'lifecycle.archiveRuns',
   'rollouts.list',
   'rollouts.get',
   'rollouts.targets',
   'changeSets.list',
   'changeSets.get',
   'changeSets.preview',
+  'experiments.list',
+  'experiments.get',
+  'experiments.events',
+  'experiments.report',
+  'experiments.forecast',
+  'finder.catalogue.list',
+  'finder.changes.list',
+  'finder.removals.list',
+  'advertisingManagers.list',
+  'payments.refunds.open',
+  'automations.list',
+  'automations.tenantSwitches',
+  'automations.get',
+  'automations.versions',
+  'automations.differences',
+  'automations.events',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -159,12 +197,25 @@ export const REDACTED = '[redacted]';
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
- * to the builder help anything a person writes.
+ * to the builder help or to a playbook's research anything a person writes, a playbook document
+ * or the content of an automation's version stays in its own table, and a manager credential of an
+ * advertising platform is a secret.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // Headers of a workspace's file: a withdrawn one must not stand here for ever (design part 40, L7).
+  'staff.intakeProfiles.publish': ['confirmHeaders'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  // Why money was put in or taken out stands in the tenant's ledger, not beside its amount here.
+  'advertisingFunds.funds.adjust': ['reason'],
+  // The content of a version is kept with the test alone, and so are the words of a tenant's test:
+  // this log is on the platform's side. The row names the test by its id.
+  'experiments.create': ['versions', 'goals', 'name', 'subject', 'key'],
+  'staff.playbooks.generate': ['description'],
+  'staff.playbooks.edit': ['document'],
+  'advertisingManagers.setCredential': ['refreshToken'],
+  'automations.write': ['content'],
 };
 
 /**
@@ -207,6 +258,8 @@ export function targetOf(input: unknown): string | null {
 
 /** The audit of one request, as handlers see it in `context.audit`. */
 export interface StaffAuditScope {
+  /** The staff member of the request, whom the audit row names. */
+  readonly staffId: string;
   /**
    * The dotted procedure path of the request (`tenants.export`), audited or not: the detail of the
    * tenant's `staff_access.*` row (`../tenant-access.ts`).
@@ -237,6 +290,7 @@ export function staffAuditScope(
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
+    staffId: base.staffId,
     procedure: base.procedure,
     audited,
     get recorded() {

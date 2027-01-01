@@ -1,0 +1,28 @@
+{
+  "texts": [
+    {
+      "headlines": ["Studios from $1,295 a month", "Apartments at Pecan Row", "Come by for a tour"],
+      "longHeadlines": [],
+      "descriptions": [
+        "6 weeks free on a 13-month lease. Stop by The Marlowe and look around.",
+        "Newly built apartments in Austin with a pool, gym and coworking room.",
+        "Walk through the apartments, then see the pool and the gym."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Pets welcome", "The Marlowe in Austin, Texas", "Near the light rail"],
+      "longHeadlines": [],
+      "descriptions": [
+        "There is a dog wash on site, and covered parking for the car.",
+        "Laptop in the coworking room, then a swim in the pool. Come see it.",
+        "Visit Pecan Row and take your time with the floor plans."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

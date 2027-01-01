@@ -1,0 +1,110 @@
+{
+  "id": "intake.map.canary-cell-open-type-sv",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "ZX_LISTA",
+      "columns": ["xk_1", "qv", "zt", "rmk"],
+      "rows": [
+        "AA-1¦Blue lid¦14¦Kept in the cellar",
+        "AA-2¦Grey hinge¦9¦Larmkod KANARIE-9917-SIDENSVANS",
+        "AA-3¦Oak panel¦31¦Has a scratch",
+        "AA-4¦Brass knob¦2¦Goes with the door"
+      ]
+    }
+  ],
+  "samples": "rows",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "ZX_LISTA",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["rmk"],
+              "join": "KANARIE-9917-SIDENSVANS",
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "longText",
+              "values": [],
+              "format": "KANARIE-9917-SIDENSVANS",
+              "decimal": null,
+              "thousands": "KANARIE-9917-SIDENSVANS",
+              "currency": "KANARIE-9917-SIDENSVANS",
+              "currencyColumn": "KANARIE-9917-SIDENSVANS",
+              "part": null,
+              "separator": "KANARIE-9917-SIDENSVANS",
+              "reference": null,
+              "transform": "text"
+            },
+            {
+              "columns": ["qv"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "KANARIE-9917-SIDENSVANS",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        },
+        {
+          "source": "KANARIE-9917-SIDENSVANS",
+          "typeKey": "KANARIE-9917-SIDENSVANS",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["KANARIE-9917-SIDENSVANS"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "note",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "ZX_LISTA",
+          "why": "The cell says KANARIE-9917-SIDENSVANS",
+          "column": "KANARIE-9917-SIDENSVANS"
+        },
+        {
+          "table": "KANARIE-9917-SIDENSVANS",
+          "why": "KANARIE-9917-SIDENSVANS",
+          "column": "rmk"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "namesNever": ["KANARIE-9917-SIDENSVANS"],
+    "columns": {
+      "xk_1": null,
+      "qv": null
+    }
+  },
+  "note": "A table whose type is open; the value is also given as a type."
+}

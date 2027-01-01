@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./blocks": "./src/blocks/index.ts",
@@ -11,6 +12,8 @@
     "./format": "./src/format.ts",
     "./html": "./src/html/index.ts",
     "./report": "./src/report/index.ts",
+    "./report/periods": "./src/report/periods.ts",
+    "./report/screen": "./src/report/screen-entry.ts",
     "./report/settings": "./src/report/settings/index.ts",
     "./svg": "./src/svg/index.ts",
     "./walk": "./src/walk.ts",
@@ -22,6 +25,7 @@
   "dependencies": {
     "@erp/config": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/records": "workspace:*",
     "fflate": "catalog:",
     "qrcode-generator": "catalog:",

@@ -1,0 +1,73 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/demand-gen/audience-targeting",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The refusal of `build-refused-target_not_supported`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {},
+  "input": {
+    "campaignId": "113~779~D",
+    "name": "Home owners [mnopqrstuvwx]",
+    "marker": "mnopqrstuvwx",
+    "status": "active",
+    "campaignKind": "demand_gen",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": [
+        {
+          "facet": "interest",
+          "id": "80432",
+          "label": "Home improvement"
+        }
+      ]
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00131"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "target_not_supported",
+      "message": "These targets are not supported for this kind of campaign.",
+      "retryAfterMs": null,
+      "field": "targeting.targets",
+      "outcome": "not_applied"
+    }
+  }
+}

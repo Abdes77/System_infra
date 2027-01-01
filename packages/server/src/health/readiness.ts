@@ -11,8 +11,13 @@ export const READINESS_CODES = [
   'queue-lag',
   'jobs-dead',
   'configuration-missing',
+  'client-address-missing',
+  'mail-missing',
 ] as const;
 export type ReadinessCode = (typeof READINESS_CODES)[number];
+
+/** What readiness says beside its codes; neither makes a deployment not ready (TS6BS14c). */
+export type ReadinessNote = 'jobs-by-cron' | 'dispatch-login-left';
 
 export interface ReadinessFacts {
   /** 'ok' when the client role is safe and the database answered. */
@@ -25,6 +30,15 @@ export interface ReadinessFacts {
   deadJobs: number | null;
   /** Names of required settings that are missing (never values); [] when complete. */
   missingConfiguration: readonly string[];
+  /** A sign-in request without a client address is being counted: all such share one count; null when unknown. */
+  signInWithoutAddress: boolean | null;
+  /**
+   * Names of the settings (never values) without which no emailed sign-in code reaches anybody; []
+   * when complete; null where this process signs nobody in by such a code.
+   */
+  missingMailSettings: readonly string[] | null;
+  /** What is worth saying and no fault; left out when there is nothing (`jobQueueState`). */
+  notes?: readonly ReadinessNote[];
 }
 
 export interface ReadinessLimits {
@@ -36,6 +50,8 @@ export const READINESS_LIMITS: Readonly<ReadinessLimits> = { queueLagSeconds: 60
 export interface ReadinessVerdict {
   ready: boolean;
   codes: ReadinessCode[];
+  /** Only when there is something to say. */
+  notes?: readonly ReadinessNote[];
 }
 
 /** Any failing fact makes the deployment not ready; a null fact gives no code. */
@@ -54,8 +70,44 @@ export function readinessVerdict(
   }
   if (facts.deadJobs !== null && facts.deadJobs > limits.deadJobs) failing.add('jobs-dead');
   if (facts.missingConfiguration.length > 0) failing.add('configuration-missing');
+  if (facts.signInWithoutAddress === true) failing.add('client-address-missing');
+  if (facts.missingMailSettings !== null && facts.missingMailSettings.length > 0) {
+    failing.add('mail-missing');
+  }
   const codes = READINESS_CODES.filter((code) => failing.has(code));
-  return { ready: codes.length === 0, codes };
+  const notes = facts.notes ?? [];
+  return { ready: codes.length === 0, codes, ...(notes.length > 0 ? { notes } : {}) };
+}
+
+/** A worker not seen for this long runs nobody's jobs: the project needs the queue's login. */
+export const WORKER_GONE_SECONDS = 86_400;
+/** A worker seen within this window is alive (as the alert `worker_down` has it). */
+export const WORKER_ALIVE_SECONDS = 300;
+
+/**
+ * Who runs the jobs of a production, from whether the project holds the queue's login and from the
+ * workers' heartbeats on the databases it serves.
+ *
+ * `workerSeen` has an entry per database: the seconds since a worker was seen there, null when none
+ * ever was, undefined when that is not known. It is undefined itself when the databases are not
+ * known. The queue is a missing setting only when for certain nobody runs jobs: no login, and on no
+ * database a worker in the last 24 hours. The cron stands in while a database has no live worker;
+ * the login may go once every one of them has. The key ring of the queue's credentials (`ring`) may
+ * go at once: no client project ever needs it, whoever runs the jobs.
+ */
+export function jobQueueState(
+  login: { drains: boolean; held: boolean; ring?: boolean },
+  workerSeen: readonly (number | null | undefined)[] | undefined,
+): { missing: boolean; notes: ReadinessNote[] } {
+  const seen = workerSeen ?? [undefined];
+  const within = (limit: number) => (s: number | null | undefined) =>
+    s !== undefined && s !== null && s <= limit;
+  const known = seen.every((s) => s !== undefined);
+  const notes: ReadinessNote[] = [];
+  const alive = seen.length > 0 && seen.every(within(WORKER_ALIVE_SECONDS));
+  if (login.drains && known && !alive) notes.push('jobs-by-cron');
+  if ((login.held && alive) || login.ring) notes.push('dispatch-login-left');
+  return { missing: !login.drains && known && !seen.some(within(WORKER_GONE_SECONDS)), notes };
 }
 
 /** How long one evaluation answers every call of this process. */

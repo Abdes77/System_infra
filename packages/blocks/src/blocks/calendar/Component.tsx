@@ -12,9 +12,16 @@
 // says so and reloads the source, any other refusal shows the store's message. Where moving is
 // not offered, Enter on an entry emits `open`.
 //
+// Without an action bound to `open` (`BlockProps.leads`) an entry that cannot be moved is plain
+// text, and the menu of one that can holds "Move to…" alone and also opens by a click. Without one
+// bound to `create` the days keep their focus and keys, and a click or Enter on them does nothing.
+//
 // A drop lands on the cell under the pointer when the button is released (`dropIdAt`): the drag
 // context's `over` is the collision of the last pointer move it rendered, which on a busy page
 // can be a cell the pointer only passed on its way.
+//
+// On a phone (`usePhone`) the month fits the screen: a day shows a dot and the number of its
+// entries, and a press on it lists them under the day's week (`PhoneDay`).
 import {
   type Announcements,
   DndContext,
@@ -29,11 +36,12 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { text as pickText, useTranslation } from '@erp/i18n';
-import { Button, cn } from '@erp/ui';
+import { Button, Card, cn } from '@erp/ui';
 import {
   type ComponentProps,
   type CSSProperties,
   type FocusEvent,
+  Fragment,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -87,6 +95,7 @@ import {
   parseDropId,
   placeOf,
 } from './move.ts';
+import { usePhone } from './phone.ts';
 import {
   CALENDAR_MAX_PAGES,
   CALENDAR_PAGE_SIZE,
@@ -203,6 +212,8 @@ function useFormats(lang: string, timeZone: string) {
       new Intl.DateTimeFormat(lang, { timeZone: 'UTC', ...options });
     const weekday = make({ weekday: 'short' });
     const weekdayLong = make({ weekday: 'long' });
+    const weekdayNarrow = make({ weekday: 'narrow' });
+    const count = new Intl.NumberFormat(lang);
     const dayNumber = make({ day: 'numeric' });
     const full = make({ dateStyle: 'full' });
     const month = make({ month: 'long', year: 'numeric' });
@@ -213,6 +224,9 @@ function useFormats(lang: string, timeZone: string) {
       timeZone,
       weekday: (day: Day) => weekday.format(dateOf(day)),
       weekdayLong: (day: Day) => weekdayLong.format(dateOf(day)),
+      /** The shortest name of a weekday: one letter in most languages. */
+      weekdayNarrow: (day: Day) => weekdayNarrow.format(dateOf(day)),
+      count: (n: number) => count.format(n),
       dayNumber: (day: Day) => dayNumber.format(dateOf(day)),
       full: (day: Day) => full.format(dateOf(day)),
       /** A wall-clock time, from minutes after midnight. */
@@ -227,7 +241,25 @@ function useFormats(lang: string, timeZone: string) {
 }
 type Formats = ReturnType<typeof useFormats>;
 
-function Calendar({ id, settings, emit, sources }: CalendarProps) {
+/** The arrow of Previous or Next, turned round where the text runs from right to left. */
+function Chevron({ path }: { path: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="size-4 rtl:-scale-x-100"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+function Calendar({ id, settings, emit, leads, sources }: CalendarProps) {
   const { t, i18n } = useTranslation('calendar');
   const lang = i18n.language;
   const { scope } = usePageScope();
@@ -266,9 +298,15 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
     if (!inRange(day) || (page && view === 'month')) setAnchor(day);
   };
 
-  const create = (day: Day, minutes: number) =>
-    emit('create', { date: day, start: instantOf(day, minutes, timeZone) });
-  const open = (entry: CalendarEntry) => emit('open', { id: entry.id, typeId: entry.typeId });
+  const create =
+    leads?.('create') === false
+      ? undefined
+      : (day: Day, minutes: number) =>
+          emit('create', { date: day, start: instantOf(day, minutes, timeZone) });
+  const open =
+    leads?.('open') === false
+      ? undefined
+      : (entry: CalendarEntry) => emit('open', { id: entry.id, typeId: entry.typeId });
   const label = settings.label ? pickText(settings.label, lang) : '';
 
   return (
@@ -278,71 +316,84 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
       data-view={view}
       className="flex flex-col gap-3"
     >
-      <header className="flex flex-wrap items-center gap-2">
-        {label ? <h2 className="text-base font-semibold">{label}</h2> : null}
-        <p data-slot="calendar-range" aria-live="polite" className="font-medium">
-          {rangeLabel}
-        </p>
-        <fieldset className="ms-auto flex min-w-0 gap-1 border-0 p-0">
-          <legend className="sr-only">{t('navigation')}</legend>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-previous"
-            onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}
-          >
-            {t('previous')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-today"
-            onClick={() => {
-              setAnchor(today);
-              setFocused(today);
-            }}
-          >
-            {t('today')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-next"
-            onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}
-          >
-            {t('next')}
-          </Button>
-        </fieldset>
-        <fieldset className="flex min-w-0 gap-1 border-0 p-0">
-          <legend className="sr-only">{t('views.label')}</legend>
-          {VIEWS.map((v) => (
+      <header className="flex flex-wrap items-center justify-between gap-2.5">
+        {label ? <h2 className="w-full wrap-anywhere text-base font-bold">{label}</h2> : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <fieldset className="flex min-w-0 gap-1 border-0 p-0">
+            <legend className="sr-only">{t('navigation')}</legend>
             <Button
-              key={v}
               type="button"
-              size="sm"
-              variant={v === view ? 'secondary' : 'ghost'}
-              aria-pressed={v === view}
-              data-view={v}
-              onClick={() => setView(v)}
+              variant="outline"
+              size="icon"
+              className="bg-card"
+              data-slot="calendar-previous"
+              onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}
             >
-              {t(`views.${v}`)}
+              <Chevron path="m15 18-6-6 6-6" />
+              <span className="sr-only">{t('previous')}</span>
             </Button>
-          ))}
-        </fieldset>
-        {printPage ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="calendar-pdf"
-            onClick={() => printPage()}
-          >
-            {t('pdf')}
-          </Button>
-        ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="bg-card font-semibold"
+              data-slot="calendar-today"
+              onClick={() => {
+                setAnchor(today);
+                setFocused(today);
+              }}
+            >
+              {t('today')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="bg-card"
+              data-slot="calendar-next"
+              onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}
+            >
+              <Chevron path="m9 18 6-6-6-6" />
+              <span className="sr-only">{t('next')}</span>
+            </Button>
+          </fieldset>
+          <p data-slot="calendar-range" aria-live="polite" className="font-bold text-lg">
+            {rangeLabel}
+          </p>
+        </div>
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <fieldset className="flex min-w-0 flex-wrap gap-0.5 rounded-lg border-0 bg-muted p-1 sm:min-h-9">
+            <legend className="sr-only">{t('views.label')}</legend>
+            {VIEWS.map((v) => (
+              <Button
+                key={v}
+                type="button"
+                variant="ghost"
+                aria-pressed={v === view}
+                data-view={v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'h-9 px-3 font-semibold text-[13px] sm:h-7',
+                  v === view
+                    ? 'bg-card text-foreground shadow-sm hover:bg-card'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {t(`views.${v}`)}
+              </Button>
+            ))}
+          </fieldset>
+          {printPage ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="bg-card font-semibold"
+              data-slot="calendar-pdf"
+              onClick={() => printPage()}
+            >
+              {t('pdf')}
+            </Button>
+          ) : null}
+        </div>
       </header>
       <SourceChain sources={sources} queries={queries} index={0} loaded={[]}>
         {(loaded) => (
@@ -394,8 +445,10 @@ interface BodyProps {
   /** The grid's accessible name: the block label with the range, else the range. */
   gridLabel: string;
   fmt: Formats;
-  open(entry: CalendarEntry): void;
-  create(day: Day, minutes: number): void;
+  /** Undefined when opening an entry leads nowhere. */
+  open: ((entry: CalendarEntry) => void) | undefined;
+  /** Undefined when creating on a day leads nowhere. */
+  create: ((day: Day, minutes: number) => void) | undefined;
   allowMove: boolean;
 }
 
@@ -431,7 +484,7 @@ function focusBack(place: EntryPlace, root: Element | null) {
 
 function Body(props: BodyProps) {
   const { t } = useTranslation('calendar');
-  const { loaded, range, fmt, allowMove } = props;
+  const { loaded, range, fmt, allowMove, open } = props;
   const { updateRecord } = useAction();
   const entries = loaded.flatMap((l) => l.entries);
   const placements = placeEntries(entries, range, fmt.timeZone);
@@ -604,7 +657,7 @@ function Body(props: BodyProps) {
       <p
         role="alert"
         data-slot="calendar-message"
-        className="text-destructive text-sm empty:hidden"
+        className="wrap-anywhere text-destructive text-sm empty:hidden"
       >
         {message}
       </p>
@@ -627,7 +680,8 @@ function Body(props: BodyProps) {
         collisionDetection={pointerWithin}
         accessibility={{
           announcements,
-          screenReaderInstructions: { draggable: t('instructions') },
+          // The first text names "open this entry": where that leads nowhere it would tell of it.
+          screenReaderInstructions: { draggable: t(open ? 'instructions' : 'instructionsMove') },
         }}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
@@ -659,10 +713,13 @@ function Body(props: BodyProps) {
           busy={busy.has(menu.entry.key)}
           top={menu.top}
           start={menu.start}
-          onOpen={() => {
-            closeMenu(true);
-            props.open(menu.entry);
-          }}
+          onOpen={
+            open &&
+            (() => {
+              closeMenu(true);
+              open(menu.entry);
+            })
+          }
           onMove={() => {
             setMenu(null);
             setDialog(menu);
@@ -685,13 +742,16 @@ function Body(props: BodyProps) {
   );
 }
 
-/** The small menu of a movable entry: "Open" and "Move to…", arrow keys between them. */
+/**
+ * The small menu of a movable entry: "Open" (when that leads anywhere) and "Move to…", arrow keys
+ * between them.
+ */
 function EntryMenu(props: {
   title: string;
   busy: boolean;
   top: number;
   start: number;
-  onOpen(): void;
+  onOpen: (() => void) | undefined;
   onMove(): void;
   onClose(refocus: boolean): void;
 }) {
@@ -747,16 +807,18 @@ function EntryMenu(props: {
       className="fixed z-50 flex min-w-32 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       style={{ top: props.top, insetInlineStart: props.start }}
     >
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        data-slot="calendar-menu-open"
-        className={item}
-        onClick={props.onOpen}
-      >
-        {t('menu.open')}
-      </button>
+      {props.onOpen ? (
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          data-slot="calendar-menu-open"
+          className={item}
+          onClick={props.onOpen}
+        >
+          {t('menu.open')}
+        </button>
+      ) : null}
       <button
         type="button"
         role="menuitem"
@@ -829,7 +891,7 @@ function DropCell({
 
 // ---------- entries ----------
 
-function EntryButton({
+function Entry({
   placement,
   time,
   bySource,
@@ -843,7 +905,7 @@ function EntryButton({
   placement: Placement;
   time: string;
   bySource: ReadonlyMap<number, VisibleSource>;
-  open(entry: CalendarEntry): void;
+  open: BodyProps['open'];
   moving: Moving;
   /** The droppable id of the place the entry is shown in. */
   origin: string;
@@ -859,12 +921,45 @@ function EntryButton({
   const busy = moving.busy(entry);
   const canDrag = draggable && movable && !busy;
   const drag = useDraggable({ id: dragId(entry.key, origin), disabled: !canDrag });
+  const look =
+    'flex w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border-s-4 bg-secondary px-1.5 py-0.5 text-start text-secondary-foreground text-xs';
+  const colours = { borderInlineStartColor: colorOf(entry), ...style };
+  const body = (
+    <>
+      {/* The time stays first in the entry's name; on the screen the title leads. */}
+      {time ? (
+        <span className="order-last min-w-0 truncate text-muted-foreground tabular-nums">
+          {time}
+        </span>
+      ) : null}
+      <span className="max-w-full shrink-0 truncate font-bold">{entry.title || t('untitled')}</span>
+      {colour ? <span className="sr-only">{colour}</span> : null}
+    </>
+  );
+  if (!movable && !open) {
+    return (
+      <div
+        data-slot="calendar-entry"
+        data-entry-key={entry.key}
+        data-start-minutes={placement.allDay ? undefined : placement.startMinutes}
+        data-end-minutes={placement.allDay ? undefined : placement.endMinutes}
+        className={cn(look, 'cursor-default', className)}
+        style={colours}
+      >
+        {body}
+      </div>
+    );
+  }
+  const openMenu = (anchor: HTMLElement) => {
+    // While a move is saved "Move to…" is off: a menu of it alone would have nothing to focus.
+    if (open || !busy) moving.openMenu(entry, anchor, placement.day);
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'Enter' && !(movable && e.key === ' ')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (movable) moving.openMenu(entry, e.currentTarget, placement.day);
-    else open(entry);
+    if (movable) openMenu(e.currentTarget);
+    else open?.(entry);
   };
   return (
     <button
@@ -881,20 +976,19 @@ function EntryButton({
       aria-expanded={movable ? moving.menuOpen(entry, placement.day) : undefined}
       aria-describedby={canDrag ? drag.attributes['aria-describedby'] : undefined}
       {...(canDrag ? drag.listeners : {})}
-      onClick={() => open(entry)}
+      onClick={(e) => (open ? open(entry) : openMenu(e.currentTarget))}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1 rounded-sm border-s-4 bg-muted/60 px-1 text-start text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
+        look,
+        'hover:bg-secondary/80 focus-visible:outline-2 focus-visible:outline-ring',
         canDrag && 'cursor-grab',
         busy && 'opacity-60',
         drag.isDragging && 'opacity-40',
         className,
       )}
-      style={{ borderInlineStartColor: colorOf(entry), ...style }}
+      style={colours}
     >
-      {time ? <span className="shrink-0 tabular-nums">{time}</span> : null}
-      <span className="truncate">{entry.title || t('untitled')}</span>
-      {colour ? <span className="sr-only">{colour}</span> : null}
+      {body}
     </button>
   );
 }
@@ -912,6 +1006,7 @@ const startTime = (p: Placement, fmt: Formats) =>
  * it from its column header and its hour from its row header.
  */
 function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean) {
+  const { create } = props;
   return {
     role: 'gridcell',
     'data-day': day,
@@ -922,15 +1017,18 @@ function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean
     onFocus: (e: FocusEvent<HTMLElement>) => {
       if (e.target === e.currentTarget) props.onFocusDay(day);
     },
-    onClick: (e: MouseEvent<HTMLElement>) => {
-      if ((e.target as HTMLElement).closest('button')) return;
-      props.create(day, minutes);
-    },
-    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
-      e.preventDefault();
-      props.create(day, minutes);
-    },
+    ...(create && {
+      onClick: (e: MouseEvent<HTMLElement>) => {
+        // An entry is no empty part of the day, also when it is no button.
+        if ((e.target as HTMLElement).closest('button, [data-slot="calendar-entry"]')) return;
+        create(day, minutes);
+      },
+      onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+        if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
+        e.preventDefault();
+        create(day, minutes);
+      },
+    }),
   };
 }
 
@@ -974,16 +1072,19 @@ function useGridKeys(props: ViewProps) {
 /**
  * The column headers. In the week view (`dated`) a column is one day: its header is named by the
  * full date, which a screen reader announces with each cell of the column (the cells carry no
- * label of their own, so their entries stay part of their name).
+ * label of their own, so their entries stay part of their name). `narrow` (the month on a phone)
+ * shows the shortest weekday name and keeps the long one for the screen reader.
  */
 function WeekdayHeaders({
   days,
   fmt,
   dated = false,
+  narrow = false,
 }: {
   days: readonly Day[];
   fmt: Formats;
   dated?: boolean;
+  narrow?: boolean;
 }) {
   return (
     <>
@@ -992,12 +1093,15 @@ function WeekdayHeaders({
           key={day}
           scope="col"
           abbr={dated ? fmt.full(day) : fmt.weekdayLong(day)}
-          className="px-1 py-1 text-center font-normal text-muted-foreground text-xs"
+          className={cn(
+            'border-e border-b px-2.5 py-2 text-start font-bold text-muted-foreground text-xs uppercase tracking-wider last:border-e-0',
+            narrow && 'px-0 text-center',
+          )}
         >
-          {dated ? (
+          {dated || narrow ? (
             <>
-              <span aria-hidden="true">{fmt.weekday(day)}</span>
-              <span className="sr-only">{fmt.full(day)}</span>
+              <span aria-hidden="true">{narrow ? fmt.weekdayNarrow(day) : fmt.weekday(day)}</span>
+              <span className="sr-only">{narrow ? fmt.weekdayLong(day) : fmt.full(day)}</span>
             </>
           ) : (
             fmt.weekday(day)
@@ -1008,88 +1112,198 @@ function WeekdayHeaders({
   );
 }
 
-const CELL = 'border p-1 align-top focus-visible:outline-2 focus-visible:outline-ring';
+/** A cell's lines are inside the grid only: the card around the grid draws its edge. */
+const CELL =
+  'border-e border-b p-1.5 align-top last:border-e-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * The card around a grid: a grid wider than it scrolls inside it, the page does not. `relative`
+ * keeps the hidden texts of the cells, which are positioned, inside the scroll.
+ */
+const GRID_CARD = 'relative block overflow-auto py-0 shadow-none';
+
+/** The grid keeps a readable width on a narrow screen and drops the lines of its last row. */
+const GRID = 'w-full min-w-160 table-fixed border-collapse [&_tbody_tr:last-child>*]:border-b-0';
+
+/** A day's number; today's stands in a filled circle. */
+const dayNumberClass = (today: boolean) =>
+  cn(
+    'flex h-6 min-w-6 items-center justify-center text-xs tabular-nums',
+    today
+      ? 'w-6 rounded-full bg-primary font-bold text-primary-foreground'
+      : 'w-fit px-1 font-semibold',
+  );
+
+/**
+ * The entries of a day in the month on a phone: a dot and their number, 36 px high. A press on it
+ * shows and hides the day's titles (`PhoneDay`, `controls` is its id).
+ */
+function PhoneDayCount(props: {
+  count: number;
+  fmt: Formats;
+  open: boolean;
+  controls: string;
+  onToggle(): void;
+}) {
+  const { t } = useTranslation('common');
+  return (
+    <button
+      type="button"
+      data-slot="calendar-more"
+      aria-expanded={props.open}
+      aria-controls={props.open ? props.controls : undefined}
+      onClick={props.onToggle}
+      className={cn(
+        'flex h-9 w-full items-center justify-center gap-1 rounded-md font-semibold text-foreground text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-ring',
+        props.open && 'bg-secondary text-secondary-foreground',
+      )}
+    >
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+      <span aria-hidden="true">{props.fmt.count(props.count)}</span>
+      <span className="sr-only">{t('items', { count: props.count })}</span>
+    </button>
+  );
+}
+
+/**
+ * The row under a week of the month on a phone: the open day, named, and its entries over the
+ * whole width. It is brought into view when it opens, also for another day of the same week.
+ */
+function PhoneDay({ id, day, view }: { id: string; day: Day; view: ViewProps }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [day]);
+  return (
+    <tr>
+      <td colSpan={7} className="border-b p-2">
+        <section ref={ref} id={id} aria-labelledby={`${id}-name`} data-slot="calendar-day">
+          <h3 id={`${id}-name`} className="font-medium text-sm">
+            {view.fmt.full(day)}
+          </h3>
+          <ul className="mt-1 flex flex-col gap-1">
+            {(view.placements.get(day) ?? []).map((p) => (
+              <li key={p.entry.key}>
+                <Entry
+                  placement={p}
+                  time={startTime(p, view.fmt)}
+                  bySource={view.bySource}
+                  open={view.open}
+                  moving={view.moving}
+                  origin={dayDropId(day)}
+                  className="min-h-9 text-sm"
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      </td>
+    </tr>
+  );
+}
 
 function MonthGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
   const { range, placements, fmt, anchor } = props;
   const [expanded, setExpanded] = useState<Day | null>(null);
   const keys = useGridKeys(props);
+  const phone = usePhone();
+  const dayId = useId();
   const month = startOfMonth(anchor).slice(0, 7);
   return (
-    <table
-      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days (arrow keys move between cells, T10CS05)
-      role="grid"
-      aria-label={props.gridLabel}
-      ref={keys.ref}
-      onKeyDown={keys.onKeyDown}
-      data-slot="calendar-month"
-      className="w-full table-fixed border-collapse"
-    >
-      <thead>
-        <tr>
-          <WeekdayHeaders days={range.weeks[0] ?? []} fmt={fmt} />
-        </tr>
-      </thead>
-      <tbody>
-        {range.weeks.map((week) => (
-          <tr key={week[0]}>
-            {week.map((day) => {
-              const list = placements.get(day) ?? [];
-              const open = expanded === day;
-              const shown = open ? list : list.slice(0, MONTH_SHOWN);
-              const hidden = list.length - shown.length;
-              const outside = day.slice(0, 7) !== month;
-              return (
-                <DropCell
-                  key={day}
-                  dropId={dayDropId(day)}
-                  droppable={props.moving.canDrop}
-                  {...dayCell(props, day, 0, true)}
-                  data-outside={outside ? '' : undefined}
-                  className={cn(CELL, 'h-24', outside && 'bg-muted/30 text-muted-foreground')}
-                >
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="sr-only">{fmt.full(day)}</span>
-                    <span
-                      aria-hidden="true"
+    <Card className={GRID_CARD}>
+      <table
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days (arrow keys move between cells, T10CS05)
+        role="grid"
+        aria-label={props.gridLabel}
+        ref={keys.ref}
+        onKeyDown={keys.onKeyDown}
+        data-slot="calendar-month"
+        className={cn(GRID, phone && 'min-w-0')}
+      >
+        <thead className="bg-muted">
+          <tr>
+            <WeekdayHeaders days={range.weeks[0] ?? []} fmt={fmt} narrow={phone} />
+          </tr>
+        </thead>
+        <tbody>
+          {range.weeks.map((week) => (
+            <Fragment key={week[0]}>
+              <tr>
+                {week.map((day) => {
+                  const list = placements.get(day) ?? [];
+                  const open = expanded === day;
+                  const shown = phone ? [] : open ? list : list.slice(0, MONTH_SHOWN);
+                  const hidden = list.length - shown.length;
+                  const outside = day.slice(0, 7) !== month;
+                  return (
+                    <DropCell
+                      key={day}
+                      dropId={dayDropId(day)}
+                      droppable={props.moving.canDrop}
+                      {...dayCell(props, day, 0, true)}
+                      data-outside={outside ? '' : undefined}
                       className={cn(
-                        'self-end px-1 text-xs tabular-nums',
-                        day === props.today && 'rounded-full bg-primary text-primary-foreground',
+                        CELL,
+                        phone ? 'h-18 p-1' : 'h-26',
+                        outside && 'bg-muted text-muted-foreground',
                       )}
                     >
-                      {fmt.dayNumber(day)}
-                    </span>
-                    {shown.map((p) => (
-                      <EntryButton
-                        key={p.entry.key}
-                        placement={p}
-                        time={startTime(p, fmt)}
-                        bySource={props.bySource}
-                        open={props.open}
-                        moving={props.moving}
-                        origin={dayDropId(day)}
-                      />
-                    ))}
-                    {hidden > 0 || open ? (
-                      <button
-                        type="button"
-                        data-slot="calendar-more"
-                        aria-expanded={open}
-                        onClick={() => setExpanded(open ? null : day)}
-                        className="self-start px-1 text-muted-foreground text-xs hover:underline"
-                      >
-                        {open ? t('less') : t('more', { count: hidden })}
-                      </button>
-                    ) : null}
-                  </div>
-                </DropCell>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+                      <div className="flex min-w-0 flex-col gap-[3px]">
+                        <span className="sr-only">{fmt.full(day)}</span>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            phone ? 'self-center' : 'self-start',
+                            dayNumberClass(day === props.today),
+                          )}
+                        >
+                          {fmt.dayNumber(day)}
+                        </span>
+                        {shown.map((p) => (
+                          <Entry
+                            key={p.entry.key}
+                            placement={p}
+                            time={startTime(p, fmt)}
+                            bySource={props.bySource}
+                            open={props.open}
+                            moving={props.moving}
+                            origin={dayDropId(day)}
+                          />
+                        ))}
+                        {phone && list.length > 0 ? (
+                          <PhoneDayCount
+                            count={list.length}
+                            fmt={fmt}
+                            open={open}
+                            controls={dayId}
+                            onToggle={() => setExpanded(open ? null : day)}
+                          />
+                        ) : null}
+                        {!phone && (hidden > 0 || open) ? (
+                          <button
+                            type="button"
+                            data-slot="calendar-more"
+                            aria-expanded={open}
+                            onClick={() => setExpanded(open ? null : day)}
+                            className="self-start px-1 text-muted-foreground text-xs hover:underline"
+                          >
+                            {open ? t('less') : t('more', { count: hidden })}
+                          </button>
+                        ) : null}
+                      </div>
+                    </DropCell>
+                  );
+                })}
+              </tr>
+              {phone && expanded && week.includes(expanded) && placements.get(expanded)?.length ? (
+                <PhoneDay id={dayId} day={expanded} view={props} />
+              ) : null}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 
@@ -1109,9 +1323,10 @@ function WeekGrid(props: ViewProps) {
     }
     byHour.set(day, hours);
   }
-  const rowHeader = 'w-16 border px-1 text-end align-top font-normal text-muted-foreground text-xs';
+  const rowHeader =
+    'w-16 border-e border-b px-1 text-end align-top font-normal text-muted-foreground text-xs';
   return (
-    <div className="max-h-160 overflow-y-auto">
+    <Card className={cn(GRID_CARD, 'max-h-160')}>
       <table
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days and hours
         role="grid"
@@ -1119,20 +1334,20 @@ function WeekGrid(props: ViewProps) {
         ref={keys.ref}
         onKeyDown={keys.onKeyDown}
         data-slot="calendar-week"
-        className="w-full table-fixed border-collapse"
+        className={GRID}
       >
-        <thead className="sticky top-0 z-10 bg-background">
+        <thead className="sticky top-0 z-10 bg-muted">
           <tr>
-            <td className="w-16 border">
+            <td className="w-16 border-e border-b">
               <span className="sr-only">{t('hour')}</span>
             </td>
             <WeekdayHeaders days={days} fmt={fmt} dated />
           </tr>
           <tr data-slot="calendar-day-numbers">
-            <td className="w-16 border" />
+            <td className="w-16 border-e border-b" />
             {days.map((day) => (
-              <td key={day} className="border text-center text-xs tabular-nums">
-                {fmt.dayNumber(day)}
+              <td key={day} className="border-e border-b px-1.5 py-1 last:border-e-0">
+                <span className={dayNumberClass(day === props.today)}>{fmt.dayNumber(day)}</span>
               </td>
             ))}
           </tr>
@@ -1154,7 +1369,7 @@ function WeekGrid(props: ViewProps) {
                   {(placements.get(day) ?? [])
                     .filter((p) => p.allDay)
                     .map((p) => (
-                      <EntryButton
+                      <Entry
                         key={p.entry.key}
                         placement={p}
                         time=""
@@ -1185,7 +1400,7 @@ function WeekGrid(props: ViewProps) {
                     className={cn(CELL, 'relative h-12 p-0')}
                   >
                     {starting.map((p, i) => (
-                      <EntryButton
+                      <Entry
                         key={p.entry.key}
                         placement={p}
                         time={startTime(p, fmt)}
@@ -1193,7 +1408,7 @@ function WeekGrid(props: ViewProps) {
                         open={props.open}
                         moving={props.moving}
                         origin={hourDropId(day, h)}
-                        className="absolute z-[1] items-start overflow-hidden"
+                        className="absolute z-[1] items-start overflow-hidden py-0"
                         style={{
                           top: `${((p.startMinutes % 60) / 60) * 100}%`,
                           height: `${Math.max(25, ((p.endMinutes - p.startMinutes) / 60) * 100)}%`,
@@ -1209,7 +1424,7 @@ function WeekGrid(props: ViewProps) {
           ))}
         </tbody>
       </table>
-    </div>
+    </Card>
   );
 }
 
@@ -1236,7 +1451,7 @@ function Agenda(props: ViewProps) {
           <ul className="mt-1 flex flex-col gap-1">
             {list.map((p) => (
               <li key={p.entry.key}>
-                <EntryButton
+                <Entry
                   placement={p}
                   time={timeOf(p)}
                   bySource={props.bySource}

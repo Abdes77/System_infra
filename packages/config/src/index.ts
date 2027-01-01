@@ -10,8 +10,12 @@
 // checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names. The delegation
 // rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`. The kind
 // `data_source` (part 9, T09FS01) is checked by `dataSourceObjectBodySchema`; what its input and
-// pointers are read with is in `./data-source`, who is given one is `dataSourceKept`.
+// pointers are read with is in `./data-source`, who is given one is `dataSourceKept`. Who may hold a
+// role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
+// The role variables and the check of a role condition, for the browser code that may not import
+// `@erp/permissions` itself (the condition editor of the builder, TUI02).
+export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
@@ -23,9 +27,11 @@ export {
 } from './delegation-check.ts';
 export { planUpgrade } from './diff.ts';
 export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
-export * from './features.ts';
+export * from './feature-keys.ts';
+export { FEATURES, type FeatureInfo } from './features.ts';
 export {
   changeIssues,
+  conditionFields,
   dataSourceObjectBodySchema,
   effectiveConfig,
   isPatchEntry,
@@ -40,12 +46,27 @@ export {
   viewObjectBodySchema,
   workflowObjectBodySchema,
 } from './format/index.ts';
+export { nodesOf } from './format/refs.ts';
+export { INTAKE_LIMITS, type IntakeLimits, intakeLimitsOf } from './intake-limits.ts';
 export {
   CONFIG_LIMIT_KEYS,
   type ConfigLimits,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  limitOr,
 } from './limits.ts';
+export { lockedModules, type ModuleLock } from './locked-modules.ts';
+export {
+  type AnswerBlock,
+  type AnswerInline,
+  type Inline,
+  isSafeHref,
+  type MarkdownBlock,
+  type MarkdownOptions,
+  parseInline,
+  parseMarkdown,
+} from './markdown.ts';
 export {
   applyPatch,
   diffBody,
@@ -54,9 +75,32 @@ export {
   materialize,
   rebasePatch,
 } from './merge.ts';
+export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export { appIds } from './personal/ids.ts';
+export { PERSONAL_LIMITS } from './personal/limits.ts';
+export type { PersonalOwn } from './personal/own.ts';
+export {
+  isMemberRole,
+  isPortalRole,
+  PORTAL_BLOCK_FEATURES,
+  PORTAL_LINK_MAX_DAYS_DEFAULT,
+  PORTAL_LINK_MAX_DAYS_KEY,
+  PORTAL_ROLES_PER_USER_DEFAULT,
+  PORTAL_ROLES_PER_USER_KEY,
+  portalLinkMaxDays,
+  portalRolesPerUserLimit,
+  type RoleAudience,
+} from './portal.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
-export { dataSourceKept, previewsDraftSources, resolveConfig } from './resolve.ts';
+export {
+  dataSourceKept,
+  type ProposedInput,
+  previewsDraftSources,
+  resolveConfig,
+  resolveProposed,
+  resolveRecordTypes,
+} from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 export {
   expandedRoleDef,
@@ -65,8 +109,11 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
+export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
+  PERSON_FIELD,
   resetWorkflowCheckCache,
   WORKFLOW_CHECK_CACHE_MAX,
   WORKFLOW_PURPOSE_RULES,
@@ -76,4 +123,10 @@ export {
   workflowFormulaEnv,
   workflowFormulaIssues,
   workflowFormulaReads,
+  workflowPersonReads,
 } from './workflow-check.ts';
+export {
+  DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_LIMIT_KEYS,
+  type WorkflowLimits,
+} from './workflow-limits.ts';

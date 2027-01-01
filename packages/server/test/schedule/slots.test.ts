@@ -4,12 +4,20 @@
 import { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ScheduleBindings } from '../../src/schedule/binding.ts';
 import { type ScheduleRecords, scheduleRecords } from '../../src/schedule/records.ts';
 import { readScheduleSettings } from '../../src/schedule/settings.ts';
 import { scheduleRulesOf, scheduleSlots } from '../../src/schedule/slots.ts';
 import { type ScheduleTenant, scheduleTenant, setRules, testRules } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: ScheduleTenant;
 let sys: ScheduleRecords;
@@ -32,6 +40,7 @@ async function slots(input: { from?: Date; days?: number; now?: Date } = {}) {
     bindings,
     settings,
     now: input.now ?? NOW,
+    calendarBusy: [],
     ...(input.from ? { from: input.from } : {}),
     ...(input.days !== undefined ? { days: input.days } : {}),
   });

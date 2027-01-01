@@ -9,6 +9,7 @@
 // names, subdomains, versions, counts and codes, never record data.
 import { ConfigConflictError } from '@erp/config';
 import { type Actor, authDb, ValidationError } from '@erp/db';
+import { withNotices } from '../config/upgrade.ts';
 import {
   cancelRollout,
   createRollout,
@@ -21,9 +22,11 @@ import {
   resumeRollout,
   rollbackRollout,
   rolloutOf,
+  type StoredTargetSummary,
   startRollout,
   type TargetState,
 } from '../fleet/rollouts/index.ts';
+import { MICRO_TIME, microTimeExists } from '../keyset.ts';
 import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
@@ -80,19 +83,10 @@ async function guarded<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 
 // ---- cursors (the scheme of `fleet/alerts.ts`: base64url JSON, refused when not ours) ----
 
-const CREATED_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
-
-/** True when the cursor's time exists (no month 13, no 30 February), so the query can read it. */
-const timeExists = (key: string): boolean => {
-  const ms = key.slice(0, 23);
-  const at = new Date(`${ms}Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 23) === ms;
-};
-
-const encode = (value: unknown): string =>
+export const encodeCursor = (value: unknown): string =>
   Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
-function decode(text: string): Record<string, unknown> | null {
+export function decodeCursor(text: string): Record<string, unknown> | null {
   try {
     const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as unknown;
     return value && typeof value === 'object' && !Array.isArray(value)
@@ -103,14 +97,14 @@ function decode(text: string): Record<string, unknown> | null {
   }
 }
 
-/** The cursor of `rollouts.list` (`c` created_at to the microsecond, `i` id), or null. */
-function listCursor(text: string): { c: string; i: string } | null {
-  const c = decode(text);
+/** The cursor of a list by time, as `rollouts.list` (`c` created_at to the microsecond, `i` id), or null. */
+export function listCursor(text: string): { c: string; i: string } | null {
+  const c = decodeCursor(text);
   if (
     c &&
     typeof c.c === 'string' &&
-    CREATED_KEY.test(c.c) &&
-    timeExists(c.c) &&
+    MICRO_TIME.test(c.c) &&
+    microTimeExists(c.c) &&
     typeof c.i === 'string' &&
     UUID.test(c.i)
   ) {
@@ -121,7 +115,7 @@ function listCursor(text: string): { c: string; i: string } | null {
 
 /** The cursor of `rollouts.targets` (`t` the last tenant id), or null. */
 function targetCursor(text: string): { t: string } | null {
-  const c = decode(text);
+  const c = decodeCursor(text);
   return c && typeof c.t === 'string' && UUID.test(c.t) ? { t: c.t } : null;
 }
 
@@ -159,7 +153,7 @@ export const rolloutsList = impl.rollouts.list.handler(async ({ input, errors })
     items: page.map(rolloutOf),
     nextCursor:
       rows.length > limit && last
-        ? encode({ c: String(last.created_key), i: String(last.id) })
+        ? encodeCursor({ c: String(last.created_key), i: String(last.id) })
         : null,
   };
 });
@@ -230,7 +224,7 @@ type TargetRow = {
   wave: number | null;
   state: TargetState;
   from_version: number | null;
-  summary: RolloutTargetSummary | string | null;
+  summary: StoredTargetSummary | string | null;
   issues: unknown[] | string | null;
   error_code: string | null;
   error_message: string | null;
@@ -239,6 +233,18 @@ type TargetRow = {
 
 const jsonOf = <T>(value: T | string | null): T | null =>
   typeof value === 'string' ? (JSON.parse(value) as T) : value;
+
+/**
+ * The counts and the notices a target's `summary` holds. A `failed` target was not upgraded, so
+ * those it was planned with say nothing of it.
+ */
+function summaryParts(r: TargetRow) {
+  const { notices = [], ...counts } = jsonOf(r.summary) ?? {};
+  return {
+    summary: Object.keys(counts).length > 0 ? (counts as RolloutTargetSummary) : null,
+    ...withNotices(r.state === 'failed' ? [] : notices),
+  };
+}
 
 export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, errors }) => {
   const cursor = input.cursor === undefined ? null : targetCursor(input.cursor);
@@ -286,13 +292,13 @@ export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, err
       wave: r.wave === null ? null : Number(r.wave),
       state: r.state,
       fromVersion: r.from_version === null ? null : Number(r.from_version),
-      summary: jsonOf(r.summary),
+      ...summaryParts(r),
       issues: (jsonOf(r.issues) ?? []) as { path: string; code: string; message?: string }[],
       errorCode: r.error_code,
       errorMessage: r.error_message,
       appliedAt: r.applied_at,
     })),
-    nextCursor: rows.length > limit && last ? encode({ t: last.tenant_id }) : null,
+    nextCursor: rows.length > limit && last ? encodeCursor({ t: last.tenant_id }) : null,
   };
 });
 

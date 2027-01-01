@@ -3,15 +3,26 @@
 // sign-in functions of `@erp/server/auth`, never the `auth` tables) and the pinned template
 // versions of the published configuration. `create` is a paid signup made by staff: it finds or
 // creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
-// `paid` at once) and runs the same `provision` as a paid signup. `close` ends a tenant.
+// `paid` at once), stores its region and runs the same `provision` as a paid signup. `close` ends a
+// tenant; `reopen` (./reopen.ts) opens it again.
 import { getPublished } from '@erp/config/server';
-import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
+import {
+  authDb,
+  CONTROL_PLANE_REGION,
+  getTenantDb,
+  isReservedSubdomain,
+  PlatformApiError,
+  platformApi,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
+import { isPlatformSubdomain, ProvisionError, provision, regionsOffered } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
+import { subscriptionEnd } from '../auth/subscription-end.ts';
+import { neverPaid } from '../auth/tenant-data.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
+import { removalBegun } from './reopen.ts';
 import { workspaceOrigin } from './support.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -224,12 +235,15 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       plan_name: string;
       created_at: Date;
       closed_at: Date | null;
+      had_trial: boolean;
       grace_days: number | null;
       shut_days: number | null;
     }
   >(
     `select t.id::text as id, t.name, t.subdomain, t.status, t.plan_key, p.name as plan_name,
-            t.created_at, t.closed_at, o.grace_days, o.shut_days
+            t.created_at, t.closed_at, o.grace_days, o.shut_days,
+            exists (select 1 from platform.tenant_billing b
+                     where b.tenant_id = t.id and b.trial_ends_at is not null) as had_trial
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -248,6 +262,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     graceDays: row.grace_days,
     shutDays: row.shut_days,
   });
+  const subscription = await subscriptionEnd(id);
   const members = await listTenantMembers(id);
   const published = await getPublished(getTenantDb(id, 'admin'));
   const templates = published?.pins.length
@@ -262,6 +277,13 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     planName: row.plan_name,
     createdAt: iso(row.created_at) as string,
     closedAt: iso(row.closed_at),
+    reopen:
+      row.status === 'closed'
+        ? {
+            needsUntil: row.had_trial && (await neverPaid(db, id)),
+            deletionStarted: await removalBegun(db, id),
+          }
+        : null,
     hostnames: domains.map((d) => ({ ...d, url: workspaceOrigin(d.hostname) })),
     billing: {
       pastDueSince: iso(runtime?.pastDueSince),
@@ -269,6 +291,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       graceUntil: iso(runtime?.graceUntil),
       locked: stage === 'shut',
       billingUserId: runtime?.billingUserId ?? null,
+      ...(subscription ? { subscription } : {}),
     },
     features: runtime?.features ?? [],
     limits: runtime?.limits ?? {},
@@ -304,6 +327,11 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
     issues.push({ path: 'subdomain', code: 'reserved_subdomain' });
   if (!EMAIL.test(email)) issues.push({ path: 'ownerEmail', code: 'invalid_email' });
   if (planKey === '') issues.push({ path: 'planKey', code: 'required' });
+  const region = input.region?.trim().toLowerCase() ?? CONTROL_PLANE_REGION;
+  const platform = platformApi('admin');
+  if (input.region !== undefined && !(await regionsOffered(platform)).includes(region)) {
+    issues.push({ path: 'region', code: 'region_closed' });
+  }
   if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
 
   // Checked before the owner user is made, so that a refusal leaves nothing behind.
@@ -326,7 +354,7 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
   const userId = await findOrCreateUser(email);
   let signupId: string;
   try {
-    const signup = await platformApi('admin').signup_create_staff({
+    const signup = await platform.signup_create_staff({
       id: newId(),
       email,
       userId,
@@ -345,7 +373,29 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
     }
     throw error;
   }
-  const provisioned = await provision(signupId);
+  // The signup this call made is `paid` already: left behind without a tenant it would hold the
+  // name. Nobody else knows its id, so it is never one a customer paid for.
+  const dropSignup = () =>
+    db.query(
+      `delete from platform.signups where id = $1::uuid and status = 'paid' and tenant_id is null`,
+      [signupId],
+    );
+  if (region !== CONTROL_PLANE_REGION) {
+    try {
+      await platform.signup_set_region(signupId, region);
+    } catch (error) {
+      await dropSignup();
+      if (error instanceof PlatformApiError && error.code === 'REGION_CLOSED') {
+        throw errors.VALIDATION({ data: { issues: [{ path: 'region', code: 'region_closed' }] } });
+      }
+      throw error;
+    }
+  }
+  const provisioned = await provision(signupId).catch(async (error: unknown) => {
+    // The last database of the region closed since the check above: no tenant row exists.
+    if (error instanceof PlatformApiError && error.code === 'NO_DATABASE') await dropSignup();
+    throw error;
+  });
   const [row] = await db.query<TenantRow>(
     `select id::text as id, name, subdomain, status, plan_key from platform.tenants
       where id = $1::uuid`,
@@ -362,7 +412,9 @@ export const tenantsClose = impl.tenants.close.handler(async ({ input, context, 
   const row = await authDb('admin').transaction(async (tx) => {
     const [found] = await tx.query<TenantRow>(
       `update platform.tenants
-          set status = 'closed', closed_at = coalesce(closed_at, now())
+          set status = 'closed',
+              -- "closed since" (T11FS06): kept while already closed, else now.
+              closed_at = case when status = 'closed' then coalesce(closed_at, now()) else now() end
         where id = $1::uuid
       returning id::text as id, name, subdomain, status, plan_key`,
       [input.tenantId],

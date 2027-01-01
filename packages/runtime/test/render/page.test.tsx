@@ -1,10 +1,13 @@
+import { type BlockDefinition, createRegistry, registerStandardBlocks } from '@erp/blocks';
 import type { Expr } from '@erp/records/expr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openablePages, pageHref, parseHref, readParams } from '../../src/index.ts';
+import { meOf } from '../data/helpers.tsx';
 import {
   button,
   click,
   config,
+  fakeApi,
   h1,
   type MountedApp,
   mountApp,
@@ -12,6 +15,7 @@ import {
   node,
   page,
   scopeOf,
+  testRegistry,
 } from './helpers.tsx';
 
 let app: MountedApp | undefined;
@@ -57,6 +61,14 @@ describe('pages', () => {
     // A changed address gives the page its new parameters.
     await app.go('/p/search?n=x&flag=no&rid=NOT-AN-ID');
     expect(scopeOf('s').page).toMatchObject({ n: null, flag: null, rid: null, q: null });
+  });
+
+  it('sets a block under another block apart from it, whatever gap the upper one has', async () => {
+    const root = node('stack', {}, { id: 'root', children: [node('scope', {}, { id: 's' })] });
+    app = await mountApp(config([page('p', 'P', root)], [nav('i', 'P', 'p')]), '/p/p');
+    expect(document.querySelector('[data-slot="page"]')?.className).toContain(
+      '[&_[data-block-id]>[data-block-id]]:mt-4',
+    );
   });
 
   it('seeds variables from their defaults; setVariable changes what visibleWhen shows', async () => {
@@ -107,6 +119,55 @@ describe('pages', () => {
 
     await click(button('Pick'));
     expect(scopeOf('s').vars).toEqual({ tab: 'b', count: 7 });
+  });
+
+  it('"Reset" of a parameter bar that is drawn again after a publish puts back the start', async () => {
+    const isOpen: Expr = {
+      v: 1,
+      root: { op: 'eq', left: { var: 'vars.tab' }, right: { value: 'bar' } },
+    };
+    const go = (tab: string) =>
+      node(
+        'button',
+        { label: tab },
+        { on: { press: { do: 'setVariable', name: 'tab', value: { value: tab } } } },
+      );
+    /** The same page in another configuration: a new object, as after a publish. */
+    const conf = () => {
+      const bar = node(
+        'report.params',
+        { items: [{ kind: 'text', var: 'word', label: { en: 'Word' } }] },
+        { visibleWhen: isOpen },
+      );
+      const write = node(
+        'button',
+        { label: 'write' },
+        { on: { press: { do: 'setVariable', name: 'word', value: { value: 'mine' } } } },
+      );
+      const children = [bar, write, go('bar'), go('other'), node('scope', {}, { id: 's' })];
+      const p = page('report', 'Report', node('stack', { testId: 'root' }, { children }), {
+        vars: [
+          { name: 'tab', type: 'text', initial: 'bar' },
+          { name: 'word', type: 'text', initial: 'start' },
+        ],
+      });
+      return config([p], [nav('i', 'Report', 'report')]);
+    };
+    const standard = createRegistry();
+    registerStandardBlocks(standard);
+    const registry = testRegistry();
+    registry.register(standard.get('report.params') as BlockDefinition<unknown>);
+    const { api: client, me } = fakeApi();
+    me.mockImplementation(async () => ({ ...meOf(), features: ['core', 'reports.pages'] }));
+    app = await mountApp(conf(), '/p/report', { registry, api: client });
+    await vi.waitFor(() => expect(document.querySelector('search')).not.toBeNull());
+    await click(button('write'));
+    await click(button('other'));
+    await app.configure(conf());
+    await click(button('bar'));
+    expect(scopeOf('s').vars).toMatchObject({ word: 'mine' });
+    await click(button('Reset'));
+    expect(scopeOf('s').vars).toMatchObject({ word: 'start' });
   });
 
   it('renders children and named slots, and a placeholder for an unknown block type', async () => {

@@ -4,17 +4,19 @@
 // published through the template store) and tenants pinned to them, made once; every rollout is
 // restricted to the file's tenants with the selector `tenantIds`, and cancelled before the next
 // one of the template is created. Everything written is deleted afterwards.
-import type { DraftOp } from '@erp/config';
-import { applyDraftOps, commitVersion, publish } from '@erp/config/server';
+import { type DraftOp, effectiveConfig, toSchemaView } from '@erp/config';
+import { applyDraftOps, commitVersion, loadConfigInput, publish } from '@erp/config/server';
 import { getTenantDb, type SqlRunner, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { createRecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createTemplate,
   publishTemplateVersion,
   saveTemplateDraft,
 } from '../../src/config/template-store.ts';
+import { applyUpgrade } from '../../src/config/upgrade.ts';
 import {
   type CreateRolloutInput,
   createRollout,
@@ -47,6 +49,7 @@ const platform = <R extends Record<string, unknown>>(text: string, params: unkno
 
 let templateId = '';
 let otherTemplateId = '';
+let retypedTemplateId = '';
 const all: string[] = [];
 /** Seven tenants on version 1 that plan cleanly; `planned[0]` has the feature `staff`. */
 const planned: string[] = [];
@@ -145,10 +148,10 @@ afterAll(async () => {
   await platform(
     `delete from platform.rollout_targets
       where rollout_id in (select id from platform.rollouts where template_id = any($1::uuid[]))`,
-    [[templateId, otherTemplateId]],
+    [[templateId, otherTemplateId, retypedTemplateId || templateId]],
   );
   await platform('delete from platform.rollouts where template_id = any($1::uuid[])', [
-    [templateId, otherTemplateId],
+    [templateId, otherTemplateId, retypedTemplateId || templateId],
   ]);
   await platform('delete from platform.tenant_health where tenant_id = any($1::uuid[])', [all]);
   await platform('delete from platform.tenant_overrides where tenant_id = any($1::uuid[])', [all]);
@@ -482,4 +485,58 @@ describe('planRolloutPage', () => {
     const next = await create({ selector: { tenantIds: [unprovisioned] } });
     await cancel(next.id);
   });
+});
+
+it('a tenant whose records hold old values of a field that comes back with another type is blocked (type_changed)', async () => {
+  const [type, code] = [newId(), newId()];
+  const codeAs = (as: string) =>
+    add(code, 'field', 'code', { typeId: type, name: { en: 'Code' }, type: as, order: 10 });
+  await withConn('admin', 'platform', async (conn: SqlRunner) => {
+    const made = await createTemplate(conn, staff, { key: `t11e_plr_${SUFFIX}`, name: 'Retyped' });
+    retypedTemplateId = made.id;
+    const thing = {
+      name: { en: 'Thing' },
+      pluralName: { en: 'Things' },
+      storage: 'json',
+    };
+    for (const ops of [
+      [add(type, 'record_type', 'thing', thing), codeAs('text')],
+      [{ op: 'remove', id: code } as DraftOp],
+      [codeAs('number')],
+    ]) {
+      await saveTemplateDraft(conn, staff, retypedTemplateId, ops);
+      await publishTemplateVersion(conn, staff, retypedTemplateId);
+    }
+  });
+  const at = (version: number) => ({ templateId: retypedTemplateId, version });
+  const holds = await tenant([at(1)]);
+  const empty = await tenant([at(1)]);
+  const allow = { allow: true } as const;
+  await createRecordStore({
+    db: getTenantDb(holds),
+    schema: toSchemaView(effectiveConfig(await loadConfigInput(holds))),
+    policy: {
+      types: {},
+      all: { read: allow, create: allow, update: allow, delete: allow, hidden: [], readonly: [] },
+    },
+    actor: staff,
+  }).create(type, { values: { [code]: 'abc' } });
+  expect(await applyUpgrade([holds, empty], at(2), staff)).toMatchObject([
+    { ok: true },
+    { ok: true },
+  ]);
+
+  const rollout = await create({
+    templateId: retypedTemplateId,
+    version: 3,
+    selector: { tenantIds: [holds, empty] },
+  });
+  expect(await planAll(rollout.id)).toMatchObject({ planned: 1, blocked: 1, skipped: 0 });
+  const rows = new Map((await targets(rollout.id)).map((r) => [r.tenant_id, r]));
+  expect(rows.get(empty)).toMatchObject({ state: 'planned', issues: null });
+  expect(rows.get(holds)).toMatchObject({
+    state: 'blocked',
+    issues: [{ path: `objects.${code}`, code: 'type_changed' }],
+  });
+  await cancel(rollout.id);
 });

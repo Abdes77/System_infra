@@ -79,11 +79,12 @@ export async function openapiDocument(root, mod) {
   const m = mod ?? (await tenantContractModule(root));
   const contract = m.publicContract(m.contract);
   // Named components used by `$ref`: the recursive schemas (a `z.lazy` has no other finite
-  // form), the record row and the `data` of the error codes (each would otherwise be repeated in
-  // every operation). One that no public schema reaches is dropped again below.
+  // form), the record row, money and the `data` of the error codes (each would otherwise be
+  // repeated in every operation). One that no public schema reaches is dropped again below.
   const common = {
     ExprNode: m.schemas.exprNodeSchema,
     Json: m.schemas.jsonSchema,
+    Money: m.schemas.moneySchema,
     RecordRow: m.schemas.recordRowSchema,
     ...Object.fromEntries(
       Object.entries(m.ERRORS)
@@ -91,24 +92,35 @@ export async function openapiDocument(root, mod) {
         .map(([code, e]) => [`${pascal(code)}Data`, e.data]),
     ),
   };
+  // Named for answers: the generator matches a component by its strategy too, and these schemas'
+  // answer form is not their request form. `publicApi.schema` holds the access of a record type
+  // four times, each with the condition it may carry.
+  const answers = {
+    ExprNodeResult: m.schemas.exprNodeSchema,
+    ResolvedAccess: m.schemas.resolvedAccessSchema,
+  };
   const generator = new OpenAPIGenerator({ schemaConverters: [new ZodToJsonSchemaConverter()] });
   const doc = await generator.generate(contract, {
     info: { title: 'Workspace API', version: '1' },
     servers: [
       {
         url: 'https://{workspace}/api/v1',
-        variables: { workspace: { default: 'example.vanyreapp.com' } },
+        variables: { workspace: { default: 'example.vanyre.app' } },
       },
     ],
     security: [{ [SECURITY_SCHEME]: [] }],
     components: {
       securitySchemes: { [SECURITY_SCHEME]: { type: 'http', scheme: 'bearer' } },
     },
-    commonSchemas: Object.fromEntries(
-      Object.entries(common).map(([name, schema]) => [name, { schema }]),
-    ),
+    commonSchemas: Object.fromEntries([
+      ...Object.entries(common).map(([name, schema]) => [name, { schema }]),
+      ...Object.entries(answers).map(([name, schema]) => [name, { schema, strategy: 'output' }]),
+      // The generator's own entry for the error without a code of errors.ts, which every error
+      // response of every operation allows.
+      ['UndefinedError', { error: 'UndefinedError' }],
+    ]),
   });
-  dropUnusedSchemas(doc, Object.keys(common));
+  dropUnusedSchemas(doc, [...Object.keys(common), ...Object.keys(answers)]);
 
   // `x-feature`: the feature key of each operation (`operationId` is the dotted path).
   const features = new Map(

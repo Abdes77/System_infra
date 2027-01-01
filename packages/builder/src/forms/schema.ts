@@ -10,12 +10,17 @@ export type WidgetKind =
   | 'select'
   | 'localizedText'
   | 'markdown'
+  | 'longText'
   | 'recordType'
+  | 'dataSource'
   | 'field'
   | 'fieldList'
+  | 'recordPanelList'
   | 'page'
+  | 'view'
   | 'expression'
   | 'operand'
+  | 'union'
   | 'action'
   | 'object'
   | 'list'
@@ -55,6 +60,62 @@ export function operandBranches(schema: Schema): { kind: string; schema: Schema 
   return out;
 }
 
+/** A union of objects told apart by the text of one member (`by`), such as `kind`. */
+export interface Union {
+  by: string;
+  /** Each text the member may have with the branch it stands for; a branch may have several. */
+  kinds: { kind: string; schema: Schema }[];
+}
+
+/** The texts a `const` or an `enum` of texts allows; none for any other schema. */
+function textsOf(schema: Schema | undefined): string[] {
+  const all = Array.isArray(schema?.enum) ? schema.enum : [schema?.const];
+  return all.every((v): v is string => typeof v === 'string') ? all : [];
+}
+
+/** The kinds of a union whose branches share a member that names them, no text twice. */
+export function unionOf(schema: Schema): Union | undefined {
+  const all = schema.anyOf ?? schema.oneOf;
+  const branches = schemasOf(all);
+  const [first] = branches;
+  if (!first || branches.length < 2 || branches.length !== (all as unknown[]).length)
+    return undefined;
+  if (!branches.every((b) => typeOf(b) === 'object')) return undefined;
+  for (const { name: by } of propertiesOf(first)) {
+    const texts = branches.map((b) => textsOf(memberOf(b, by)));
+    const kinds = branches.flatMap((b, i) =>
+      (texts[i] as string[]).map((kind) => ({ kind, schema: b })),
+    );
+    if (texts.every((t) => t.length > 0) && new Set(kinds.map((k) => k.kind)).size === kinds.length)
+      return { by, kinds };
+  }
+  return undefined;
+}
+
+/**
+ * The value of a union with another kind chosen: what a new one of that kind starts with, and the
+ * members of the old value the new kind has too, where both kinds edit them with the same widget.
+ */
+export function withKind(
+  union: Union,
+  value: Record<string, unknown>,
+  kind: string,
+): Record<string, unknown> {
+  const { by, kinds } = union;
+  const to = kinds.find((k) => k.kind === kind);
+  if (!to) return value;
+  const from = kinds.find((k) => k.kind === value[by]);
+  // One branch for both kinds: nothing but the name changes.
+  if (from?.schema === to.schema) return { ...value, [by]: kind };
+  const out = defaultValueOf(to.schema) as Record<string, unknown>;
+  for (const p of propertiesOf(to.schema)) {
+    if (value[p.name] === undefined) continue;
+    const before = from && memberOf(from.schema, p.name);
+    if (!before || widgetOf(before) === widgetOf(p.schema)) out[p.name] = value[p.name];
+  }
+  return { ...out, [by]: kind };
+}
+
 export function itemsOf(schema: Schema): Schema | undefined {
   return isSchema(schema.items) ? schema.items : undefined;
 }
@@ -65,7 +126,10 @@ export function widgetOf(schema: Schema): WidgetKind {
   const type = typeOf(schema);
   const items = itemsOf(schema);
   if (hint === 'recordType' && type === 'string') return 'recordType';
+  // A data source (a text), the values of its parameters (an object) or its columns (a list).
+  if (hint === 'dataSource') return 'dataSource';
   if (hint === 'page' && type === 'string') return 'page';
+  if (hint === 'view' && type === 'string') return 'view';
   if (hint === 'field' && type === 'string') return 'field';
   if (hint === 'field' && type === 'array' && items && typeOf(items) === 'string')
     return 'fieldList';
@@ -73,7 +137,13 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (hint === 'action') return 'action';
   if (hint === 'operand' && operandBranches(schema)) return 'operand';
   if (hint === 'markdown' && isLanguageMap(schema)) return 'markdown';
-  if (Array.isArray(schema.enum) && schema.enum.every((v) => typeof v === 'string'))
+  // Markdown in one language: a text of several lines.
+  if (hint === 'markdown' && type === 'string') return 'longText';
+  if (
+    Array.isArray(schema.enum) &&
+    (schema.enum.every((v) => typeof v === 'string') ||
+      schema.enum.every((v) => typeof v === 'number'))
+  )
     return 'select';
   if (type === 'string') return 'text';
   if (type === 'number' || type === 'integer') return 'number';
@@ -82,9 +152,11 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (type === 'object' && isSchema(schema.properties)) return 'object';
   if (type === 'array' && items) {
     if (items['x-widget'] === 'field' && typeOf(items) === 'string') return 'fieldList';
+    if (items['x-widget'] === 'recordPanel' && typeOf(items) === 'string') return 'recordPanelList';
     return 'list';
   }
   if (operandBranches(schema)) return 'operand';
+  if (unionOf(schema)) return 'union';
   return 'json';
 }
 
@@ -101,6 +173,11 @@ export function propertiesOf(
     .map(([name, s]) => ({ name, schema: s, required: required.has(name) }));
 }
 
+/** One property of an object schema. */
+export function memberOf(schema: Schema, name: string): Schema | undefined {
+  return propertiesOf(schema).find((p) => p.name === name)?.schema;
+}
+
 /** The value a new item or a newly chosen branch starts with: defaults, else the emptiest valid-looking value. */
 export function defaultValueOf(schema: Schema): unknown {
   if (schema.default !== undefined) return structuredClone(schema.default);
@@ -114,6 +191,7 @@ export function defaultValueOf(schema: Schema): unknown {
     }
     case 'list':
     case 'fieldList':
+    case 'recordPanelList':
       return [];
     case 'localizedText':
     case 'markdown':
@@ -123,10 +201,14 @@ export function defaultValueOf(schema: Schema): unknown {
     case 'switch':
       return false;
     case 'select':
-      return (schema.enum as string[])[0];
+      return (schema.enum as (string | number)[])[0];
     case 'operand': {
       const first = operandBranches(schema)?.[0];
       return first ? { [first.kind]: defaultValueOf(first.schema) } : {};
+    }
+    case 'union': {
+      const union = unionOf(schema);
+      return union ? withKind(union, {}, union.kinds[0]?.kind ?? '') : {};
     }
     default:
       return typeOf(schema) === 'string' || widgetOf(schema) !== 'json' ? '' : null;

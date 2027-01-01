@@ -2,11 +2,13 @@
 // Inbound attachments (TINB2S08b): the poll writes each kept attachment (`selectAttachments`) with
 // `storeSystemAttachment`, the one writer of system files (`keepAttachments`), and the message
 // carries it as a reference `{ type: 'storage', fileId }`; `inbox.media.fetch` adds it to the
-// message record. One the writer refuses (a type the inbox does not keep) is a catalog note in
+// message record. One the writer refuses (a type the inbox does not keep), or for which the
+// workspace has no room under its storage limit (`inboundRoom`, TINB4S08g), is a catalog note in
 // the text. The kind is `media` when the email has only attachments.
 import type { Actor, TenantDb } from '@erp/db';
 import { storeSystemAttachment } from '../../files/system-file.ts';
 import type { AttachmentKind, InboundAttachment, NormalizedInbound } from '../channels/contract.ts';
+import { inboundRoom } from '../storage.ts';
 import { inboxText } from '../text.ts';
 import type { CleanedBody } from './body/clean.ts';
 import type { ParsedAddress, ParsedAttachment, ParsedEmail } from './mime/parse.ts';
@@ -61,7 +63,8 @@ export interface KeptAttachments {
 
 /**
  * Writes each kept attachment of an email (`selectAttachments`) with `storeSystemAttachment` in
- * the tenant of `db`, its scan queued; answers their references and the number refused.
+ * the tenant of `db`, its scan queued; answers their references and the number refused, those past
+ * the workspace's storage limit among them. The limit is read only when there is one to keep.
  */
 export async function keepAttachments(
   db: TenantDb,
@@ -70,7 +73,12 @@ export async function keepAttachments(
 ): Promise<KeptAttachments> {
   const attachments: InboundAttachment[] = [];
   let notStored = 0;
+  const hasRoom = inboundRoom(db);
   for (const attachment of kept.slice(0, MAX_ATTACHMENTS)) {
+    if (!(await hasRoom(attachment.bytes.byteLength))) {
+      notStored += 1;
+      continue;
+    }
     const stored = await storeSystemAttachment(db, actor, {
       bytes: attachment.bytes,
       name: attachment.fileName ?? '',
@@ -102,7 +110,7 @@ export interface InboundEmailInput {
   readonly body: CleanedBody;
   /** The kept attachments as stored (`keepAttachments`): references to their files. */
   readonly attachments: readonly InboundAttachment[];
-  /** How many kept attachments the writer refused; each is a note in the text. */
+  /** How many kept attachments were not stored; each is a note in the text. */
   readonly notStored?: number;
   /** When the provider received it; used when the Date header is missing or unreadable. */
   readonly receivedAt: Date;

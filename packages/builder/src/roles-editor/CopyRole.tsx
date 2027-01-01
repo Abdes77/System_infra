@@ -104,8 +104,12 @@ export function CopyRole({ role, onCopied }: CopyRoleProps) {
             <DialogDescription>{t('roles.copy.description', { name: roleName })}</DialogDescription>
           </DialogHeader>
           <LocalizedTextEditor label={t('roles.copy.name')} value={name} onChange={setName} />
-          <ul data-slot="role-copy-notes" className="m-0 flex flex-col gap-1 ps-5 text-sm">
+          <ul
+            data-slot="role-copy-notes"
+            className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm"
+          >
             <li>{t('roles.copy.takes')}</li>
+            {role.body.audience === 'portal' ? <li>{t('roles.portal.copy')}</li> : null}
             {pages ? (
               <li>{t('roles.copy.pages', { count: plan.updated })}</li>
             ) : (

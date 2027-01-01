@@ -11,9 +11,12 @@ import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
  */
 export const BUILT_METHODS: string[] = ['password', 'totp', 'passkey', 'google', 'microsoft'];
 
-/** The names `SIGNIN_METHODS` may hold: the first factors but the emailed code, and `totp`. */
+/**
+ * The names `SIGNIN_METHODS` may hold: the first factors but the emailed code, and `totp`. `sso` is
+ * no deployment switch either: a workspace's active connection offers it (./signin-policy.ts).
+ */
 export const SWITCHABLE_METHODS: readonly string[] = [
-  ...SIGNIN_FIRST_FACTORS.filter((m) => m !== 'email-code'),
+  ...SIGNIN_FIRST_FACTORS.filter((m) => m !== 'email-code' && m !== 'sso'),
   'totp',
 ];
 

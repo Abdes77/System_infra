@@ -1,0 +1,25 @@
+{
+  "page": "https://docs.cloud.google.com/tasks/docs/reference/rpc/google.rpc",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 400,
+        "message": "Invented words.",
+        "status": "INVALID_ARGUMENT",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "invalid",
+    "retryAfterMs": null
+  }
+}

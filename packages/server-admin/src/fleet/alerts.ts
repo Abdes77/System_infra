@@ -15,6 +15,11 @@
 // another rule's alert, and reconcile resolves only rows of the evaluated rule (column `rule`),
 // within the restriction of the evaluation.
 //
+// Three alerts are written by the payment events, not by a rule (migrations 5980 and 5981), and end
+// by a person's decision made outside (a refund in Stripe). `resolveAlertByHand` closes those and no
+// other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
+// condition from opening it again (migration 5982); one that ended by itself carries no mark.
+//
 // Email: a newly opened `critical` or `warning` alert goes once to each address of `ALERT_EMAILS`
 // as platform mail (`sendEmail`, `platform: true`, never a `tenantId`, so no `emails_sent` row),
 // after its row is committed, with the idempotency key `alert:<alert id>:<address index>`.
@@ -22,7 +27,7 @@
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { scrubError, sendEmail } from '@erp/server/adapters';
 import { platformNoticeMessage, plausibleAddress } from '@erp/server/emails';
 import { staffFallbackBaseUrl } from '../auth/instance.ts';
@@ -38,6 +43,7 @@ export type AlertParamKind =
   | 'count'
   | 'number'
   | 'databaseId'
+  | 'code' // a code somebody else chose, a vendor say: letters, digits and _ only
   | readonly string[]; // a closed list of codes
 export type AlertParam = number | string;
 
@@ -56,7 +62,12 @@ export interface AlertRuleContext {
   workerIds?: readonly string[];
   /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
   rolloutIds?: readonly string[];
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
+  /**
+   * For a rule of subject kind `database` that could not ask this database: its conditions of the
+   * other databases count, and the open alerts of this one are left as they are.
+   */
+  notReached?: (databaseId: string) => void;
 }
 
 export interface AlertRule {
@@ -85,6 +96,8 @@ export interface Alert {
   notifiedAt: string | null;
   title: string;
   body: string;
+  /** True when `resolveAlertByHand` closes it as it stands: open, and of `CLOSED_BY_PERSON`. */
+  resolvable: boolean;
 }
 
 export interface AlertDeps {
@@ -102,7 +115,7 @@ export interface EvaluateRulesOptions {
   rolloutIds?: readonly string[];
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   deps?: AlertDeps;
 }
 
@@ -122,7 +135,16 @@ const SUBJECT_KINDS: readonly AlertSubjectKind[] = [
   'rollout',
   'operation',
 ];
-const NAMED_KINDS = ['uuid', 'day', 'month', 'time', 'count', 'number', 'databaseId'] as const;
+const NAMED_KINDS = [
+  'uuid',
+  'day',
+  'month',
+  'time',
+  'count',
+  'number',
+  'databaseId',
+  'code',
+] as const;
 
 /** A rule or alert code; also a code of a closed list and a param name (camelCase allowed). */
 const CODE = /^[a-z][a-z0-9_]{0,59}$/;
@@ -177,6 +199,8 @@ export function fitsParamKind(kind: AlertParamKind, value: unknown): boolean {
       return typeof value === 'number' && Number.isFinite(value);
     case 'databaseId':
       return typeof value === 'string' && DATABASE_ID.test(value);
+    case 'code':
+      return typeof value === 'string' && LIST_CODE.test(value);
     default:
       return false;
   }
@@ -318,6 +342,31 @@ const COLUMNS = `id::text as id, key, rule, severity, code, subject_kind, subjec
 const iso = (v: Date | string): string => new Date(v).toISOString();
 const isoOrNull = (v: Date | string | null): string | null => (v === null ? null : iso(v));
 
+/**
+ * The alerts a person closes, by code: the rule that writes each and, where only one state of it is
+ * a person's to settle, the param and value that say so. Everything else ends by itself, a code
+ * that is not listed here included, so nobody closes an isolation or health alert by hand.
+ */
+const CLOSED_BY_PERSON: ReadonlyMap<
+  string,
+  { rule: string; when?: readonly [param: string, value: string] }
+> = new Map([
+  ['billing_duplicate', { rule: 'billing_duplicate', when: ['state', 'cancelled'] }],
+  ['billing_duplicate_late', { rule: 'billing_duplicate', when: ['state', 'cancelled'] }],
+  ['billing_unattached', { rule: 'billing_unattached' }],
+  ['billing_unprovisioned', { rule: 'billing_unprovisioned', when: ['reason', 'address_taken'] }],
+  ['billing_unmatched', { rule: 'billing_unmatched' }],
+]);
+
+/** True when an open alert of this rule, code and params is one a person closes. */
+export function closedByPerson(
+  alert: Pick<Alert, 'rule' | 'code'> & { params: Readonly<Record<string, unknown>> },
+): boolean {
+  const entry = CLOSED_BY_PERSON.get(alert.code);
+  if (!entry || entry.rule !== alert.rule) return false;
+  return !entry.when || alert.params[entry.when[0]] === entry.when[1];
+}
+
 function alertOf(row: AlertRow): Alert {
   const params = (typeof row.params === 'string' ? JSON.parse(row.params) : row.params) as Record<
     string,
@@ -341,6 +390,7 @@ function alertOf(row: AlertRow): Alert {
     notifiedAt: isoOrNull(row.notified_at),
     title,
     body,
+    resolvable: row.resolved_at === null && closedByPerson({ ...row, params }),
   };
 }
 
@@ -428,6 +478,41 @@ export async function acknowledgeAlert(
     [id, staffId, opts.now.toISOString()],
   );
   return row ? alertOf(row) : getAlert(id);
+}
+
+export type ResolveByHandResult =
+  | { outcome: 'resolved'; alert: Alert }
+  | { outcome: 'not_found' | 'already_resolved' | 'not_allowed' };
+
+/**
+ * Closes an alert that only a person can settle (`CLOSED_BY_PERSON`). It is read under the lock that
+ * writes it, so of two calls at once one closes it, and an alert whose state changed meanwhile is
+ * judged by the new state. `audit` runs in the same transaction: when it throws, the alert stays open.
+ */
+export async function resolveAlertByHand(
+  id: string,
+  opts: { now: Date; audit: (tx: SqlRunner, alert: Alert) => Promise<void> },
+): Promise<ResolveByHandResult> {
+  if (!isUuid(id)) return { outcome: 'not_found' };
+  return authDb('admin').transaction(async (tx): Promise<ResolveByHandResult> => {
+    const [found] = await tx.query<AlertRow>(
+      `select ${COLUMNS} from platform.alerts where id = $1::uuid for update`,
+      [id],
+    );
+    if (!found) return { outcome: 'not_found' };
+    if (found.resolved_at !== null) return { outcome: 'already_resolved' };
+    if (!alertOf(found).resolvable) return { outcome: 'not_allowed' };
+    const [row] = await tx.query<AlertRow>(
+      `update platform.alerts set resolved_at = $2::timestamptz,
+              params = params || '{"resolvedBy": "staff"}'::jsonb
+        where id = $1::uuid
+        returning ${COLUMNS}`,
+      [id, opts.now.toISOString()],
+    );
+    const alert = alertOf(row as AlertRow);
+    await opts.audit(tx, alert);
+    return { outcome: 'resolved', alert };
+  });
 }
 
 /** One alert by id; null when there is none. */
@@ -681,7 +766,8 @@ function scopeOf(
  * Evaluates `rules` and reconciles their alerts (design 2.21): each condition returned is opened
  * or updated, and the open alerts of the rule (within the restriction) whose key it did not return
  * are resolved. A rule that throws, or returns a condition that does not fit it, writes nothing and
- * resolves nothing. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
+ * resolves nothing; one that names a database it could not ask (`notReached`) resolves nothing of
+ * that database. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
  * `tenant` rule runs only with `tenantIds` and reconciles only alerts about those tenants, a
  * `database` rule only with `databaseIds` and those databases, a `rollout` rule only with
  * `rolloutIds` and those rollouts, a `platform` rule only with `includePlatform`, and any other
@@ -703,8 +789,12 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     const { runs, subjects } = scopeOf(rule, opts);
     if (!runs) continue;
     let checked: CheckedCondition[];
+    const notReached = new Set<string>();
     try {
-      const conditions = await rule.evaluate(ctx);
+      const conditions = await rule.evaluate({
+        ...ctx,
+        notReached: (databaseId) => void notReached.add(databaseId),
+      });
       if (!Array.isArray(conditions)) throw new TypeError('alerts: a rule returns an array');
       const byKey = new Map<string, CheckedCondition>();
       for (const condition of conditions) {
@@ -732,6 +822,10 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
       if (subjects !== null) {
         params.push([...subjects]);
         scope = 'and subject_id = any($4::text[])';
+      }
+      if (notReached.size > 0) {
+        params.push([...notReached]);
+        scope += ` and not (coalesce(subject_id, '') = any($${params.length}::text[]))`;
       }
       const resolved = await db().query(
         `update platform.alerts set resolved_at = $3::timestamptz

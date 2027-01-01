@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "types": {
+    "company": {
+      "name": ["organisation.name", "record.name"],
+      "website": ["organisation.website"],
+      "phone": ["person.phone"],
+      "email": ["person.email"],
+      "industry": ["organisation.industry"],
+      "size": ["organisation.employees"],
+      "address": ["address.full", "address.street"],
+      "owner": ["record.owner", "record.owner_email"]
+    },
+    "contact": {
+      "first_name": ["person.first_name"],
+      "last_name": ["person.last_name"],
+      "email": ["person.email"],
+      "phone": ["person.phone"],
+      "job_title": ["person.job_title"],
+      "company": ["organisation.name"],
+      "owner": ["record.owner", "record.owner_email"],
+      "tags": ["record.tags"],
+      "last_contacted": ["record.last_activity_at"]
+    },
+    "deal": {
+      "name": ["record.name", "record.subject"],
+      "company": ["organisation.name"],
+      "contact": ["person.full_name"],
+      "amount": ["money.amount"],
+      "stage": ["record.stage"],
+      "expected_close": ["record.closed_at"],
+      "probability": ["record.probability"],
+      "owner": ["record.owner", "record.owner_email"],
+      "description": ["record.description"]
+    },
+    "lead": {
+      "name": ["person.full_name", "record.name"],
+      "email": ["person.email"],
+      "phone": ["person.phone"],
+      "assignee": ["record.owner", "record.owner_email"]
+    },
+    "interaction": {
+      "kind": ["record.type"],
+      "subject": ["record.subject"],
+      "happened_at": ["record.start_at"],
+      "ends_at": ["record.end_at"],
+      "body": ["record.note", "record.description"],
+      "company": ["organisation.name"],
+      "contact": ["person.full_name"],
+      "deal": ["record.name"]
+    },
+    "note": {
+      "body": ["record.note", "record.description"],
+      "author": ["record.owner", "record.owner_email"],
+      "company": ["organisation.name"],
+      "contact": ["person.full_name"],
+      "deal": ["record.name"]
+    },
+    "task": {
+      "title": ["record.subject"],
+      "due": ["record.due_at"],
+      "assignee": ["record.owner", "record.owner_email"],
+      "priority": ["record.priority"],
+      "contact": ["person.full_name"]
+    }
+  }
+}

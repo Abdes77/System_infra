@@ -3,7 +3,8 @@
 // Q1.11, docs/RUNBOOK.md "Come back at another host from the nightly copy").
 // Every refusal comes before the first statement that changes the target, and exits 1:
 //  - the target is a database that is being copied (host, port and name equal those of an entry of
-//    BACKUP_DATABASES): TARGET_IS_SOURCE;
+//    BACKUP_DATABASES, or of the registry when that says `registry`): TARGET_IS_SOURCE. When the
+//    platform database cannot be read, `--name` is needed and only BACKUP_PLATFORM_URL is compared;
 //  - the role of the target neither is a superuser nor has BYPASSRLS (the tenant tables force
 //    row-level security, so it would restore and count no tenant rows): TARGET_ROLE;
 //  - the dump differs in size or sha256 from its sidecar: BAD_COPY;
@@ -20,8 +21,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
+import { backupSecrets, backupSources, secretsOf } from './databases.mjs';
 import { pgChildEnv, pgEnv } from './pg.mjs';
-import { cleaner, parseDatabases } from './run.mjs';
+import { cleaner } from './run.mjs';
 import { latestCopy, openStore, StoreError } from './store.mjs';
 
 /** A refused or failed restore; its message is clean of secrets. */
@@ -36,32 +38,9 @@ export class RestoreError extends Error {
   }
 }
 
-// ---- Secrets ----
+export { secretsOf };
 
-/**
- * The texts of a connection URL (or, with `address`, of a heartbeat address) that must never be
- * printed: the URL, its password as written and decoded and, for an address, host and path.
- */
-export function secretsOf(url, { address = false } = {}) {
-  if (!url) return [];
-  const out = [url];
-  try {
-    const u = new URL(url);
-    for (const p of [u.password, u.searchParams.get('password')]) {
-      if (!p) continue;
-      out.push(p);
-      try {
-        out.push(decodeURIComponent(p));
-      } catch {
-        // not percent-encoded
-      }
-    }
-    if (address) out.push(`${u.host}${u.pathname}${u.search}`, `${u.host}${u.pathname}`);
-  } catch {
-    // not a URL: the text itself is the secret
-  }
-  return out;
-}
+// ---- Secrets ----
 
 /** A copy of an error with a clean message and no cause, stack or other properties to leak. */
 export function cleanError(e, clean) {
@@ -462,17 +441,45 @@ function parseArgs(argv) {
 }
 
 /** The command; resolves to the exit code. */
-export async function runRestore({ argv = [], env = process.env, log = console.log } = {}) {
-  const raw = String(env.BACKUP_DATABASES ?? '');
-  const clean = cleaner([
-    ...raw.split(',').flatMap((entry) => secretsOf(entry.slice(entry.indexOf('=') + 1).trim())),
+export async function runRestore({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  sources = backupSources,
+} = {}) {
+  const secrets = [
+    ...backupSecrets(env),
     ...argv.flatMap((a) => (a.startsWith('--to=') ? secretsOf(a.slice(5)) : [])),
     ...argv.flatMap((a, i) => (argv[i - 1] === '--to' ? secretsOf(a) : [])),
-  ]);
+  ];
+  let clean = cleaner(secrets);
+  const say = (line) => log(clean(line));
   try {
     const args = parseArgs(argv);
     if (!args.to) throw new RestoreError('FAILED', `--to <url> is needed; ${USAGE}`);
-    const databases = raw.trim() ? parseDatabases(raw) : [];
+    let found;
+    try {
+      found = await sources(env, { optional: true });
+    } catch (e) {
+      // A lost platform is when a restore is needed: go on, comparing with its address only.
+      if (e?.code !== 'PLATFORM_UNREADABLE') throw e;
+      if (!args.name) {
+        throw new RestoreError(
+          'FAILED',
+          `--name <name> is needed while the platform cannot be read: ${e.message}`,
+        );
+      }
+      say(
+        `restore: sources could not be checked (${e.message}); ` +
+          'the target is compared with BACKUP_PLATFORM_URL only',
+      );
+      found = {
+        databases: [{ name: 'platform', url: env.BACKUP_PLATFORM_URL.trim() }],
+        secrets: [],
+      };
+    }
+    clean = cleaner([...secrets, ...found.secrets]);
+    const { databases } = found;
     let name = args.name;
     if (!name) {
       if (databases.length !== 1) {
@@ -490,10 +497,23 @@ export async function runRestore({ argv = [], env = process.env, log = console.l
       env.BACKUP_STORE,
       env.BACKUP_REGION ? { region: env.BACKUP_REGION } : {},
     );
-    await restoreCopy({ store, name, date: args.date, to: args.to, databases, log });
-    return 0;
+    // A source without an address cannot be compared with the target. The restore goes on (the
+    // target must be empty anyway, and a lost database is when a restore is needed), but exits 1.
+    const unknown = databases.filter((d) => d.error !== undefined);
+    for (const d of unknown) {
+      say(`restore: FAILED: cannot compare the target with ${d.name}: ${d.error}`);
+    }
+    await restoreCopy({
+      store,
+      name,
+      date: args.date,
+      to: args.to,
+      databases: databases.filter((d) => d.error === undefined),
+      log: say,
+    });
+    return unknown.length > 0 ? 1 : 0;
   } catch (e) {
-    log(clean(`restore: FAILED: ${e instanceof Error ? e.message : String(e)}`));
+    say(`restore: FAILED: ${e instanceof Error ? e.message : String(e)}`);
     return 1;
   }
 }

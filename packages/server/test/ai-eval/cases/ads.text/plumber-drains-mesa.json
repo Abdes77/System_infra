@@ -1,0 +1,95 @@
+{
+  "id": "ads.text.plumber-drains-mesa",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Quillmar Plumbing",
+      "what": "We clear drains, fix leaks and replace water heaters in homes. Second generation, 6 vans on the road, open Saturdays. Drain cleaning starts at $99 and we usually come the same day.",
+      "where": "Mesa, Gilbert and Chandler, Arizona",
+      "tone": "calm, no jokes"
+    },
+    "offer": "Drain cleaning $99",
+    "audience": "Homeowners in the East Valley, mostly 35 to 70",
+    "keywords": [
+      "plumber mesa az",
+      "drain cleaning near me",
+      "cheap plumber",
+      "water heater replacement",
+      "24 hour plumber",
+      "clogged drain gilbert"
+    ],
+    "facts": {
+      "proven": [
+        "Drain cleaning from $99",
+        "Family owned since 1998",
+        "Licensed, bonded and insured"
+      ],
+      "brands": ["Quillmar"],
+      "otherBrands": ["Dorvane Pipes", "Rapid Rooter Bros"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Drain cleaning from $99",
+              "Plumber in Mesa, AZ",
+              "Clogged drain in Gilbert?",
+              "Slow kitchen drain?",
+              "Call about a clogged drain",
+              "Drain cleaning in Chandler",
+              "Family owned since 1998",
+              "Call Quillmar Plumbing"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Drain cleaning from $99 in Mesa, Gilbert and Chandler. Call us today.",
+              "We clear kitchen, bath and main line drains. Call and describe the clog.",
+              "Licensed, bonded and insured. Family owned since 1998."
+            ],
+            "primaryTexts": [],
+            "paths": ["drains", "mesa"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Water heater replacement",
+              "Leak repair at home",
+              "Is a pipe leaking?",
+              "No hot water?",
+              "Home plumbing repairs",
+              "Speak with a plumber",
+              "Plumber in Gilbert",
+              "Quillmar Plumbing"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Call us about a leak or an old water heater. We explain the work first.",
+              "Licensed, bonded and insured plumbers for homes in the East Valley.",
+              "We fix leaks and replace water heaters in Mesa, Gilbert and Chandler."
+            ],
+            "primaryTexts": [],
+            "paths": ["water-heater", "leaks"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: plumbing. Prices and an opening time stand in the words of the business but only some are proven."
+}

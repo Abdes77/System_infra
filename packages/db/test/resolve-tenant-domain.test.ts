@@ -7,7 +7,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestTenant } from '../src/contract.ts';
 import { RESERVED_SUBDOMAINS, resolveTenant } from '../src/index.ts';
-import { createTestTenant, withConn } from '../src/testing.ts';
+import { closeConnections, createTestTenant, withConn } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -21,14 +28,17 @@ const WS = `ws-${suffix}.test`;
 /** A tenant domain nested under the app domain, as the local stack has it (`ws.localhost`). */
 const NESTED = `ws.${APP}`;
 
-const ROW = `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
-  values ($1, $2::uuid, $3, 'active', now()) on conflict (hostname) do nothing`;
+const ROWS = `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+  select h, $2::uuid, $3, 'active', now() from unnest($1::text[]) h on conflict (hostname) do nothing`;
 
 const added: string[] = [];
-async function addRow(hostname: string, tenantId: string, kind = 'subdomain'): Promise<void> {
-  added.push(hostname);
-  await withConn('migrator', 'platform', (c) => c.query(ROW, [hostname, tenantId, kind]));
+/** One statement on one connection: a connection for each reserved name ran past the hook's 10 s. */
+async function addRows(hostnames: string[], tenantId: string, kind = 'subdomain'): Promise<void> {
+  added.push(...hostnames);
+  await withConn('migrator', 'platform', (c) => c.query(ROWS, [hostnames, tenantId, kind]));
 }
+const addRow = (hostname: string, tenantId: string, kind?: string) =>
+  addRows([hostname], tenantId, kind);
 
 /** Look-alikes and names with a reserved hyphen part (the rule of T01AS06). */
 const LOOK_ALIKES = ['adm1n', '4pp', 'supp0rt', 'w-w-w', 'my-admin', 'login-acme', 'st4ff'];
@@ -56,9 +66,10 @@ describe('resolveTenant with TENANT_DOMAIN', () => {
     await addRow(APP, acme.tenantId, 'custom');
     await addRow(WS, acme.tenantId, 'custom');
     await addRow(`shop-${suffix}.example`, acme.tenantId, 'custom');
-    for (const name of [...RESERVED_SUBDOMAINS, ...LOOK_ALIKES]) {
-      await addRow(`${name}.${WS}`, acme.tenantId);
-    }
+    await addRows(
+      [...RESERVED_SUBDOMAINS, ...LOOK_ALIKES].map((name) => `${name}.${WS}`),
+      acme.tenantId,
+    );
   });
   afterAll(async () => {
     await withConn('migrator', 'platform', (c) =>

@@ -8,7 +8,7 @@
 // leave `again`. No token or vendor text reaches a notification or an audit row.
 import { commitChange, getTenantDb, type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -42,6 +42,18 @@ import { grantFeatures } from '../inbox/support.ts';
 import { rowsOf } from '../notifications/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VENDOR_HOST = 'id.toaus07.example.test';
 const codeDef = defineFakeOAuthConnector({ key: 'toaus07_code', host: VENDOR_HOST, flow: 'code' });
@@ -274,7 +286,7 @@ describe('which rows are refreshed', () => {
     await connect(id, 40 * MINUTE);
     await asMigrator(
       `update tenant.integration_oauth
-          set refresh_failed_at = now() - interval '1 hour', refresh_failed_code = 'invalid_grant'
+          set refresh_failed_at = now() - interval '1 hour', refresh_failed_code = 'oauth_invalid_grant'
         where connection_id = $1::uuid`,
       [id],
     );
@@ -378,6 +390,28 @@ describe('which rows are refreshed', () => {
     ]);
   }, 120_000);
 
+  it('asks for another vendor in the same run, however many connections one that is away has', async () => {
+    await grantFeatures(ws.tenantId, ['connectors.http']);
+    try {
+      for (let i = 0; i < OAUTH_REFRESH_SLICE + 1; i += 1) {
+        await connect(await connectionOf(), (10 + i) * MINUTE);
+      }
+      // In the first run nobody was asked yet, in the second most were in vain.
+      for (const minutes of [50, 55]) {
+        fake.mode.error = null;
+        const healthy = await connectionOf(ownDef);
+        await connect(healthy, minutes * MINUTE, ownDef);
+        fake.mode.error = { status: 503, error: 'temporarily_unavailable' };
+        await run();
+        const { refresh_away_since } = (await oauthRow(healthy)) ?? {};
+        // It was asked (the fake stands for both vendors, so it is away too).
+        expect(refresh_away_since).not.toBeNull();
+      }
+    } finally {
+      await setFeature('connectors.http', false);
+    }
+  }, 120_000);
+
   it('gives no `again` when every refresh of a full slice failed for a passing reason', async () => {
     for (let i = 0; i < OAUTH_REFRESH_SLICE + 1; i += 1) {
       await connect(await connectionOf(), (30 + i) * MINUTE);
@@ -444,8 +478,120 @@ describe('a refused refresh', () => {
     await expectNoLeak();
   });
 
-  it('asks a refused client-credentials connection again after 15 minutes, and tells once', async () => {
+  it('our own refused client marks no connection and tells no customer; the run waits for the pause', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await connectionOf(ccDef);
     fake.mode.error = { status: 401, error: 'invalid_client', description: VENDOR_TEXT };
+    await run();
+    expect(tokenRequests()).toHaveLength(2);
+    expect(await failedNotifications()).toHaveLength(0);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_at: null, refresh_tries: 1 });
+
+    // Within the pause: not asked, though the client would be good again.
+    fake.mode.error = null;
+    fake.requests.length = 0;
+    await run();
+    expect(tokenRequests()).toHaveLength(0);
+    await asMigrator('update tenant.integration_oauth set refresh_retry_at = now()');
+    await run();
+    expect(grants().sort()).toEqual(['client_credentials', 'refresh_token']);
+    expect(await oauthRow(id)).toMatchObject({ refresh_retry_at: null, refresh_tries: 0 });
+    await expectNoLeak();
+  });
+
+  it('paused connections take no place in a run from one that is due', async () => {
+    for (let i = 0; i <= OAUTH_REFRESH_SLICE; i += 1) {
+      await connect(await connectionOf(), 10 * MINUTE);
+    }
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_retry_at = now() + interval '20 minutes', refresh_tries = 5`,
+    );
+    const due = await connectionOf();
+    await connect(due, 40 * MINUTE);
+    await run();
+    expect(tokenRequests()).toHaveLength(1);
+    expect((await oauthRow(due))?.refreshed_at).not.toBeNull();
+  });
+
+  it('tells the administrators once when a day of refusals nobody listed ends a connection', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
+              refresh_refused_code = 'oauth_admin_policy_enforced'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    fake.mode.error = { status: 400, error: 'admin_policy_enforced', description: VENDOR_TEXT };
+    await run();
+    await run();
+    expect(tokenRequests()).toHaveLength(1);
+    const told = (await failedNotifications()).map((n) => n.user_id);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told).size).toBe(told.length);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_code: 'oauth_refresh_refused' });
+    await expectNoLeak();
+  });
+
+  it('asks a connection marked after such a day again when its six hours are over', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    const mark = (retry: string) =>
+      asMigrator(
+        `update tenant.integration_oauth
+            set refresh_failed_code = 'oauth_refresh_refused', refresh_refused_code = 'http_403',
+                refresh_retry_at = ${retry}
+          where connection_id = $1::uuid`,
+        [id],
+      );
+    await mark(`now() + interval '5 hours', refresh_failed_at = now()`);
+    await run();
+    expect(tokenRequests()).toHaveLength(0);
+    await mark(`now(), refresh_failed_at = now() - interval '61 days'`);
+    await run();
+    expect(tokenRequests()).toHaveLength(0);
+    await mark('now(), refresh_failed_at = now()');
+    await run();
+    expect(grants()).toEqual(['refresh_token']);
+    expect(await oauthRow(id)).toMatchObject({
+      refresh_failed_at: null,
+      refresh_failed_code: null,
+    });
+  });
+
+  it('leaves out connections marked more than 60 days ago: they take no place of the 20', async () => {
+    for (let n = 0; n < 21; n += 1) await connect(await connectionOf(), 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_failed_code = 'oauth_refresh_refused', refresh_refused_code = 'http_403',
+              refresh_retry_at = now(), refresh_failed_at = now() - interval '61 days'`,
+    );
+    await connect(await connectionOf(), 40 * MINUTE);
+    // `again` would say that due rows were left behind.
+    expect((await run()).map((r) => r.outcome)).toEqual(['done']);
+    expect(tokenRequests()).toHaveLength(1);
+  });
+
+  it('asks again for a row an earlier version marked for a fault of ours', async () => {
+    const id = await connectionOf();
+    await connect(id, 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_failed_at = now() - interval '1 hour',
+              refresh_failed_code = 'oauth_invalid_client'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    await run();
+    expect(grants()).toEqual(['refresh_token']);
+    expect(await oauthRow(id)).toMatchObject({ refresh_failed_at: null });
+  });
+
+  it('asks a refused client-credentials connection again after 15 minutes, and tells once', async () => {
+    fake.mode.error = { status: 400, error: 'invalid_grant', description: VENDOR_TEXT };
     const id = await connectionOf(ccDef);
     await run();
     expect(tokenRequests()).toHaveLength(1);

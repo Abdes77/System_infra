@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/get",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 404,
+        "message": "Invented words.",
+        "status": "NOT_FOUND",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "not_found",
+    "code": "gone",
+    "retryAfterMs": null
+  }
+}

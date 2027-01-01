@@ -10,10 +10,50 @@
 // Configuration
 //   dispatchConfigured(env?)        true when `DISPATCH_TENANT_DATABASE_URL` is set (read through
 //                                   `commandEnv`: an environment with no database URL at all is the
-//                                   local `dev` target, which has it).
-//   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not.
+//                                   local `dev` target, which has it), or, in a regional deployment
+//                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a
+//                                   key ring for the registry's (`DATABASE_DISPATCH_SECRET_KEYS`,
+//                                   the ring of the sealed `dispatch` credentials; TS6BS14d).
+//   holdsDispatchLogin(env?)        true when any dispatch URL is set, also one for a database of its
+//                                   own alone (TS6BS14c, the readiness note `dispatch-login-left`).
+//   holdsDispatchRing(env?)         true when `DATABASE_DISPATCH_SECRET_KEYS` is not blank, whatever it
+//                                   is worth: only the workers may have it (the same note).
+//   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not; never in
+//                                   a regional deployment, which may have no tenant database yet.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
-//                                   [] when not configured.
+//                                   [] when not configured. The environment only.
+//   localDispatchIds(env?, role?)   those of them the deployment's region serves (design part-31
+//                                   2.19); every one for the role `admin`. The environment only.
+//   queueDatabases({ env?, maxAgeMs?, role? })
+//                                   `{ id, kind, touchedAt }[]`, the databases whose queue a worker
+//                                   serves (TS6CS07): those of the deployment's region, for the role
+//                                   `admin` (default: the process role) of every region (design
+//                                   part-31 2.19); of them the environment's (`main` first), without
+//                                   those the registry names as a restored copy or in another state
+//                                   than active or draining, and without those it does not name at
+//                                   all (retired, or never registered; TS6CS08), `main` excepted;
+//                                   then the registry's own, by id, that
+//                                   have a `dispatch` credential that opens. For every `role` but
+//                                   `admin` (default: the process role) only those of the
+//                                   deployment's region, as `localDispatchIds`; the credential of
+//                                   another one is never read, and with an unfit `APP_REGION` there
+//                                   is none. `maxAgeMs`: from a list
+//                                   asked for at most so long ago (default: up to 60 s, the
+//                                   cache's). A credential that is
+//                                   missing or does not open leaves out its database only (one log
+//                                   line, looked at again after 60 s; without a usable key ring
+//                                   one line for all of them). An error of the platform
+//                                   rejects, as does one credential without an answer for 10 s: the
+//                                   caller keeps the list it has. [] without a call when
+//                                   not configured (`assertDispatchConfigured`) and, with one line
+//                                   `regions.unfit`, while APP_REGION is unfit. A regional deployment
+//                                   needs no dispatch URL: the registry names its databases. One
+//                                   with `DATABASE_SECRET_KEYS` alone serves none of them, but
+//                                   reads the list, to say which wait for the other ring.
+//   servesMainUnlisted(env?, role?) whether `main` is served before, or without, an answer of the
+//                                   registry: the environment names it and it is of this region.
+//   queueMayRunOn(entry)            whether the registry lets a queue run on the database of a row of
+//                                   its list: no restored copy, and active or draining.
 //
 // Opening
 //   openQueue(options?: OpenQueueOptions): Promise<Queue>
@@ -22,13 +62,16 @@
 //     `persistWarnings` off). `supervise` (default false) arms pg-boss's supervise timer; the
 //     supervise and monitor intervals are `superviseIntervalSeconds` (default 10) either way, so an
 //     explicit `queue.supervise()` from a process without the timer expires jobs as well.
+//     The URL comes from the environment, else from the registry's sealed `dispatch` credential
+//     (registry.ts); a sealed one whose password is refused is read again once. `oneTenant`: a
+//     dedicated database, a pool of 2 and in `work` no more loops than one tenant can keep busy.
 //
 // The queue (interface `Queue` below)
 //   supervise({ tenantIds? })       one explicit supervise pass: fails expired active jobs. With
 //                                   tenantIds (or on a queue opened with them) it is no pg-boss pass:
 //                                   it fails only the expired active jobs of those tenants and runs
 //                                   no other maintenance (TS10AS16).
-//   ensureQueues(overrides?)        creates the six queues of QUEUE_SETTINGS and brings their
+//   ensureQueues(overrides?)        creates the seven queues of QUEUE_SETTINGS and brings their
 //                                   options up to date; safe to repeat. Resolves to what it passed.
 //   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1). With
 //                                   `tenantIds` only those tenants' pointers; on a scoped queue
@@ -55,7 +98,8 @@
 //   work(queue, handler)            the worker loop with the limits of design 2.5. A handler that
 //                                   throws a `JobFailure` fails the job with its code and message;
 //                                   anything else thrown fails it with code `internal`. It starts
-//                                   `localConcurrency` pg-boss workers of one fetch loop each. A loop
+//                                   `localConcurrency` pg-boss workers of one fetch loop each (with
+//                                   `oneTenant` the queue's `perTenant`). A loop
 //                                   whose fetch brought a job fetches again as soon as that job is
 //                                   settled (pg-boss's in-process `notifyWorker`, no LISTEN/NOTIFY);
 //                                   a loop whose fetch brought nothing waits the polling interval,
@@ -74,9 +118,23 @@
 //                                   name: new names are due now; a changed
 //                                   job or interval is updated and `next_run_at` kept; other names
 //                                   are left alone.
+//   dueSchedules(names, { now? })   the names among `names` that are due; changes nothing.
 //   claimSchedules(names, { now? }) one `update ... returning`: claims the due schedules among
-//                                   `names` and sets `next_run_at` to now + every_seconds. Resolves
+//                                   `names` and sets `next_run_at` to the first time after now
+//                                   that is a whole number of intervals after the time it was due,
+//                                   so a late claim does not move the times that follow. Resolves
 //                                   to `{ name, job, dueAt }[]` (`dueAt`: the time it was due).
+//   nextWork({ queues, schedules, tenantIds? })
+//                                   milliseconds, by the database's own now, until the earliest of:
+//                                   the pointers of `jobs.due` (a claimed one counts at the time it
+//                                   comes back), the waiting jobs of the named queues (0 when one
+//                                   runs) and the named schedules. At most 0 when something is due,
+//                                   null when there is nothing, or nothing with a time that ever
+//                                   comes. What is not named is not seen: a
+//                                   caller that takes final failures names `dead` too. One
+//                                   statement, no write. `tenantIds` (a test seam) limits the
+//                                   pointers only; a scoped queue sees only its own tenants'
+//                                   pointers and jobs.
 //   failures.add(row)               one failure, one row (`on conflict do nothing`); true when it
 //                                   inserted. `message` is stored as given: scrub it first.
 //   failures.get(id)                the row (with `resolvedAt`, `resolvedBy`) or null.
@@ -101,8 +159,13 @@
 //                                   are not delayed), the pointers of `jobs.due`, the open failures.
 //   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
 //
+// On a host only the workers hold the login of this file (TS6BS14c). The client and the staff
+// process read its figures with `@erp/db/queue-figures`, through the functions of migration 3011;
+// what `stats`, `liveWorker` and `failures` count is written there a second time, and
+// test/queue-figures.test.ts compares the two.
+//
 // Names besides the queue
-//   WORK_QUEUES, QUEUE_NAMES        the five work queues; the same and `dead` (types
+//   WORK_QUEUES, QUEUE_NAMES        the six work queues; the same and `dead` (types
 //                                   `WorkQueueName`, `QueueName`). DEAD_QUEUE is `dead`.
 //   QUEUE_SETTINGS                  per queue: perWorker, perTenant, attempts, retry delays, polling.
 //   JOB_EXPIRE_SECONDS (30), QUEUE_POLICY (`exclusive`), CLAIM_SECONDS (60), MAX_CLAIM (500),
@@ -127,25 +190,54 @@
 // `pgboss_t_<unix seconds>_<random>` in one tenant database (default `main`); see `ScratchQueue`.
 // ---------------------------------------------------------------------------------------------
 
-import type { JobWithMetadata, WorkOptions } from 'pg-boss';
+import type { ConstructorOptions, JobWithMetadata, WorkOptions } from 'pg-boss';
 import { PgBoss } from 'pg-boss';
+import type { DatabaseEntry, DatabaseKind, DbRole } from './contract.ts';
+import { UnknownDatabaseError } from './contract.ts';
+import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
+import {
+  assertCountedTenants,
+  assertDateOrUndefined,
+  assertIds,
+  assertJobId,
+  assertResolve,
+  assertSeconds,
+  FAILURE_COLUMNS,
+  type FailureDbRow,
+  failureDetailOf,
+  failurePageOf,
+  isUuid,
+  listArguments,
+  type OpenCountRow,
+  openCountsOf,
+  QUEUE_NAMES,
+  sinceArguments,
+  WORK_QUEUES,
+  WORKER_KINDS,
+  WORKER_WINDOW_SECONDS,
+} from './queue-rows.ts';
+import { servedIds, servesNone } from './region-sweep.ts';
+import { appRegion, isRegionalDeployment, servingRegion } from './regions.ts';
+import {
+  databaseUrl,
+  dispatchCredentialOpens,
+  environmentUrl,
+  forgetCredential,
+  listDatabases,
+  type RingProblem,
+  warnLockedCredentials,
+} from './registry.ts';
+import { ringVariable } from './seal.ts';
+import { scrubUrlError } from './url-scrub.ts';
 
 export { DbEnvError } from './env.ts';
+export { QUEUE_NAMES, WORK_QUEUES } from './queue-rows.ts';
 
 /** The queues that run jobs (design 2.5). A job named `staff.*` goes to `staff`, no other. */
-export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'staff';
-/** Every queue: the five work queues and `dead`, which receives final failures. */
+export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'webhooks' | 'staff';
+/** Every queue: the six work queues and `dead`, which receives final failures. */
 export type QueueName = WorkQueueName | 'dead';
-
-export const WORK_QUEUES: readonly WorkQueueName[] = [
-  'interactive',
-  'automation',
-  'bulk',
-  'pdf',
-  'staff',
-];
-export const QUEUE_NAMES: readonly QueueName[] = [...WORK_QUEUES, 'dead'];
 
 /** The queue final failures go to. */
 export const DEAD_QUEUE = 'dead' satisfies QueueName;
@@ -166,7 +258,7 @@ export interface QueueSettings {
   pollingSeconds: number;
 }
 
-/** Design 2.5, table "Queues". */
+/** Design 2.5, table "Queues"; `webhooks` is of part 9 (T09ES01b). */
 export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>> = {
   interactive: {
     perWorker: 8,
@@ -198,7 +290,19 @@ export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>
     attempts: 3,
     retryDelaySeconds: 30,
     retryDelayMaxSeconds: 600,
-    pollingSeconds: 2,
+    // A person waits for the file in a dialog: asked as often as `interactive` (TUI10S18).
+    pollingSeconds: 0.5,
+  },
+  // Calls to a customer's own receiver, which may hang for 10 seconds. On `automation` (4 places,
+  // one per tenant) one dead receiver would stop that workspace's workflows, and four of them
+  // everybody's; here a workspace waits only for its own endpoints, and workflows go on.
+  webhooks: {
+    perWorker: 8,
+    perTenant: 1,
+    attempts: 5,
+    retryDelaySeconds: 30,
+    retryDelayMaxSeconds: 3600,
+    pollingSeconds: 0.5,
   },
   staff: {
     perWorker: 2,
@@ -405,6 +509,11 @@ export interface OpenQueueOptions {
   databaseId?: string;
   /** The environment to read the URL from (default `process.env`, through `commandEnv`). */
   env?: Env;
+  /**
+   * The database holds one tenant (kind `dedicated`): at most 2 connections, and `work` starts only
+   * as many loops as one tenant may run jobs at once, since the others could never get one.
+   */
+  oneTenant?: boolean;
   /** Arms pg-boss's supervise timer (default false; only the worker passes true). */
   supervise?: boolean;
   /** The supervise and monitor intervals in seconds (default 10). */
@@ -419,6 +528,15 @@ export interface OpenQueueOptions {
    * takes none).
    */
   tenantIds?: readonly string[];
+}
+
+/** A tenant database whose queue a worker serves (`queueDatabases`). */
+export interface QueueDatabase {
+  id: string;
+  /** `shared` for `main` when the registry does not name it. */
+  kind: DatabaseKind;
+  /** When it was last noted as written to (dedicated ones only), up to 60 seconds old. */
+  touchedAt: Date | null;
 }
 
 /** The kinds of process that beat into `jobs.workers` (design 2.7). */
@@ -475,6 +593,16 @@ export interface ClaimedSchedule {
   job: string;
   /** The time the schedule was due. */
   dueAt: Date;
+}
+
+/** What `nextWork` looks at, besides the pointers of `jobs.due`. */
+export interface NextWorkOptions {
+  /** The queues whose jobs count; `dead` too, for a caller that takes the final failures. */
+  queues: readonly QueueName[];
+  /** The names of the schedules that count. */
+  schedules: readonly string[];
+  /** Test seam: only the pointers of these tenants count (tests share one database). */
+  tenantIds?: readonly string[];
 }
 
 /** The states of a row of `jobs.failures`. */
@@ -571,7 +699,11 @@ export interface QueueOverview {
     /** Seconds the oldest ready job has waited; 0 when none. */
     oldestQueuedSeconds: number;
   }[];
-  /** The pointers of `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: `count` is all of them, those planned for later included;
+   * `oldestSeconds` is how long the one due longest has been due, 0 when none is; one written with
+   * a past time counts from when it was written. A claim moves `run_at`, so each claim that did not end in a deletion counts as one lease (`CLAIM_SECONDS`).
+   */
   due: { count: number; oldestSeconds: number };
   openFailures: number;
 }
@@ -593,10 +725,12 @@ export interface Queue {
   liveWorker(kind: WorkerKind, withinSeconds: number, options?: LiveOptions): Promise<boolean>;
   liveBuilds(withinSeconds: number, options?: LiveOptions): Promise<string[]>;
   syncSchedules(defs: readonly QueueSchedule[]): Promise<void>;
+  dueSchedules(names: readonly string[], options?: ClaimSchedulesOptions): Promise<string[]>;
   claimSchedules(
     names: readonly string[],
     options?: ClaimSchedulesOptions,
   ): Promise<ClaimedSchedule[]>;
+  nextWork(options: NextWorkOptions): Promise<number | null>;
   readonly failures: QueueFailures;
   stats(): Promise<QueueOverview>;
   close(options?: CloseQueueOptions): Promise<void>;
@@ -615,10 +749,11 @@ export class QueueDataError extends Error {
 
 const DISPATCH_URL = 'DISPATCH_TENANT_DATABASE_URL';
 const POOL_MAX = 4;
+/** The connections of a queue on a database of one tenant. */
+const ONE_TENANT_POOL_MAX = 2;
 const DEFAULT_SUPERVISE_SECONDS = 10;
 const DEFAULT_CLOSE_MS = 25_000;
 const MAX_MESSAGE = 500;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Job names: `auth.invitation.email`, `on.<topic or prefix.*>`, `staff.<...>`, `@settle`. No `:`
 // or `#`, which separate the parts of the key.
 const JOB_NAME = /^@?[A-Za-z0-9_][A-Za-z0-9_.*-]{0,199}$/;
@@ -630,20 +765,179 @@ export function isQueueJobName(name: unknown): name is string {
 const FAILURE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
-/** True when the dispatch URL is set (an environment without any database URL is `dev`). */
+/** Whether `env` has a key ring for the sealed credentials of the queue, whatever it is worth. */
+export const holdsDispatchRing = (env: Env = process.env): boolean =>
+  (env[ringVariable('dispatch')] ?? '').trim() !== '';
+
+/**
+ * True when the dispatch URL is set (an environment without any database URL is `dev`), or, in a
+ * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>` or the key ring of the queue
+ * (`DATABASE_DISPATCH_SECRET_KEYS`): it has no main tenant database, and its queues are those the
+ * registry holds a sealed `dispatch` credential of.
+ */
 export function dispatchConfigured(env: Env = process.env): boolean {
-  return Boolean(commandEnv(undefined, env)[DISPATCH_URL]);
+  const vars = commandEnv(undefined, env);
+  if (vars[DISPATCH_URL]) return true;
+  if (!isRegionalDeployment(vars)) return false;
+  if (holdsDispatchRing(vars)) return true;
+  return Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined;
 }
 
-/** Throws `DbEnvError` naming `DISPATCH_TENANT_DATABASE_URL` when it is not set. */
+/**
+ * Whether this process holds the queue's login for any database: `DISPATCH_TENANT_DATABASE_URL` or
+ * one `_<ID>` is not empty, whatever else is set. For the readiness note that a client project still
+ * has it although workers run (TS6BS14c); it opens nothing.
+ */
+export function holdsDispatchLogin(env: Env = process.env): boolean {
+  return Object.entries(env).some(
+    ([name, value]) => name.startsWith(DISPATCH_URL) && (value ?? '').trim() !== '',
+  );
+}
+
+/**
+ * Throws `DbEnvError` naming `DISPATCH_TENANT_DATABASE_URL` when it is not set. A regional
+ * deployment passes without one: it may have no tenant database yet, and its worker waits.
+ */
 export function assertDispatchConfigured(env: Env = process.env): void {
-  if (!dispatchConfigured(env)) throw new DbEnvError(`${DISPATCH_URL} is not set`);
+  if (!isRegionalDeployment(env) && !dispatchConfigured(env))
+    throw new DbEnvError(`${DISPATCH_URL} is not set`);
 }
 
-/** The tenant database ids the dispatcher reaches (`main` first); [] when not configured. */
+/**
+ * The tenant database ids the dispatcher reaches (`main` first, when there is one); [] when not
+ * configured.
+ */
 export function dispatchDatabaseIds(env: Env = process.env): string[] {
   if (!dispatchConfigured(env)) return [];
   return Object.keys(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls);
+}
+
+/**
+ * The ids of `dispatchDatabaseIds` this deployment's region serves (docs/design/part-31.md 2.19), in
+ * its order; as `admin` (default: the process role) all of them. The registry is read as `client`:
+ * `erp_dispatch` reaches no platform database. When it cannot be read: one line
+ * `regions.list_failed` and only the ids known to be served here without it (`servedIds`), so a
+ * long-lived caller asks again; with an unfit `APP_REGION`: one line and none.
+ */
+export async function localDispatchIds(
+  env: Env = process.env,
+  role: DbRole = currentDbRole(),
+): Promise<string[]> {
+  const ids = dispatchDatabaseIds(env);
+  return role === 'admin' ? ids : servedIds(ids, 'client', env);
+}
+
+/** Whether the registry lets a queue run on a database: no restored copy, and in service. */
+export const queueMayRunOn = (entry: Pick<DatabaseEntry, 'kind' | 'state'>): boolean =>
+  entry.kind !== 'restore' && (entry.state === 'active' || entry.state === 'draining');
+
+/**
+ * Whether `main` is served while the registry has not answered: the environment names it, and it is
+ * the control plane's own database, so a regional deployment waits for the list (as `servedIds`).
+ */
+export function servesMainUnlisted(
+  env: Env = process.env,
+  role: DbRole = currentDbRole(),
+): boolean {
+  if (role !== 'admin' && isRegionalDeployment(env)) return false;
+  return dispatchDatabaseIds(env).includes('main');
+}
+
+/** The ids of the environment this process has logged as missing from the registry's list. */
+const unlisted = new Set<string>();
+
+/** How long `queueDatabases` waits for the credential of one database. */
+const CREDENTIAL_WAIT_MS = 10_000;
+
+/**
+ * `dispatchCredentialOpens`, given up after `CREDENTIAL_WAIT_MS` with the code `TIMEOUT`. The read
+ * without an answer is then forgotten: it would be shared for as long as an opened credential (5
+ * minutes), so every list asked for meanwhile would hang on it though the platform answers again.
+ */
+async function credentialOpens(
+  databaseId: string,
+  env: Env,
+  onLocked: (databaseId: string, code: RingProblem) => void,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      forgetCredential(databaseId, 'dispatch', env);
+      const error = new Error(`no credential of "${databaseId}" within ${CREDENTIAL_WAIT_MS} ms`);
+      reject(Object.assign(error, { code: 'TIMEOUT' }));
+    }, CREDENTIAL_WAIT_MS);
+  });
+  try {
+    // The race also handles a rejection that comes after the limit.
+    return await Promise.race([dispatchCredentialOpens(databaseId, env, onLocked), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The databases whose queue a worker serves; see the contract at the top of this file. The
+ * registry's list leaves `retired` rows out, so a database of the environment that is not listed
+ * may be a retired one, a restored copy among them: it is left out, with one log line per process
+ * and id. No tenant is lost by it: `platform.tenants.database_id` references
+ * `platform.databases`. Only `main` is served without a row, by the control plane's deployment.
+ *
+ * As the client the list is the region's (track TS7B): a lane, a claim or a heartbeat of one
+ * region's worker reaches no database of another, whatever its environment names, and no
+ * credential of another region is read (docs/design/part-31.md 2.19). It rejects when the registry
+ * cannot be read, and the caller then opens only what it knows to be its own.
+ */
+export async function queueDatabases(
+  options: { env?: Env; maxAgeMs?: number; role?: DbRole } = {},
+): Promise<QueueDatabase[]> {
+  const env = options.env ?? process.env;
+  const role = options.role ?? currentDbRole();
+  // Staff code is not split by region; every other role serves its deployment's.
+  if (role !== 'admin' && servesNone(env)) return [];
+  const own = dispatchDatabaseIds(env);
+  // A regional worker that has the databases' ring and not the queue's asks all the same: it opens
+  // none of them, and has to say so.
+  const regional = isRegionalDeployment(env) && Boolean(env[ringVariable('client')]?.trim());
+  if (!dispatchConfigured(env) && !regional) return [];
+  const mayServe = (entry: DatabaseEntry): boolean =>
+    queueMayRunOn(entry) && (role === 'admin' || servingRegion(entry.region) === appRegion(env));
+  const listed = await listDatabases({
+    env,
+    ...(options.maxAgeMs === undefined ? {} : { maxAgeMs: options.maxAgeMs }),
+  });
+  const byId = new Map(listed.map((entry) => [entry.id, entry]));
+  const found: QueueDatabase[] = [];
+  for (const id of own) {
+    const entry = byId.get(id);
+    if (entry && !mayServe(entry)) continue;
+    if (!entry && !(id === 'main' && servesMainUnlisted(env, role))) {
+      if (!unlisted.has(id)) console.warn(`queue.database_unlisted ${JSON.stringify({ id })}`);
+      unlisted.add(id);
+      continue;
+    }
+    found.push({ id, kind: entry?.kind ?? 'shared', touchedAt: entry?.touchedAt ?? null });
+  }
+  const named = new Set(own);
+  // One at a time, for the reason `tenantDatabaseIds` gives (the 4 platform connections).
+  const locked = new Map<RingProblem, string[]>();
+  let told = false;
+  const onLocked = (id: string, code: RingProblem): void => {
+    // An answer that came after its limit, when the line below is out already.
+    if (told) warnLockedCredentials([id], code);
+    else locked.set(code, [...(locked.get(code) ?? []), id]);
+  };
+  try {
+    for (const entry of listed) {
+      if (named.has(entry.id) || !mayServe(entry)) continue;
+      if (!(await credentialOpens(entry.id, env, onLocked))) continue;
+      found.push({ id: entry.id, kind: entry.kind, touchedAt: entry.touchedAt });
+    }
+  } finally {
+    // Also when the platform failed on the way: what was found out is told once only.
+    told = true;
+    for (const [code, ids] of locked) warnLockedCredentials(ids, code);
+  }
+  return found;
 }
 
 /** The options `ensureQueues` passes to pg-boss for `name`. */
@@ -704,8 +998,6 @@ export function workOptionsFor(name: QueueName): QueueWorkOptions {
 export function jobKey(data: QueueJobData): string {
   return `${data.job}:${data.ref ?? data.tenantId}#${data.n}`;
 }
-
-const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
 /** Checks that `data` is exactly `QueueJobData`; throws `QueueDataError` otherwise. */
 export function parseQueueData(data: unknown): QueueJobData {
@@ -773,10 +1065,6 @@ function assertQueueName(name: unknown, work = false): asserts name is QueueName
   if (typeof name !== 'string' || !names.includes(name)) {
     throw new TypeError(`unknown ${work ? 'work ' : ''}queue "${String(name)}"`);
   }
-}
-
-function assertJobId(id: unknown): asserts id is string {
-  if (!isUuid(id)) throw new TypeError('a queue job id is a UUID');
 }
 
 /** The statement runner pg-boss uses (its own pool, or the one a call passes as `db`). */
@@ -946,85 +1234,27 @@ const CLAIM_DUE = `update jobs.due d
 
 const DELETE_DUE = 'delete from jobs.due where seq = any($1::bigint[])';
 
-const WORKER_KINDS: readonly WorkerKind[] = ['worker', 'staff', 'drain'];
-const FAILURE_STATES: readonly FailureState[] = ['open', 'retried', 'discarded'];
 const SCHEDULE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}$/;
 const MIN_SCHEDULE_SECONDS = 60;
-const DEFAULT_PAGE = 50;
-const MAX_PAGE = 100;
-const WORKER_WINDOW_SECONDS = 24 * 3600;
-
-function assertSeconds(seconds: unknown, what: string): asserts seconds is number {
-  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
-    throw new TypeError(`${what} is a number of seconds from 0`);
-  }
-}
-
-function assertDateOrUndefined(value: unknown, what: string): void {
-  if (value !== undefined && !(value instanceof Date && !Number.isNaN(value.getTime()))) {
-    throw new TypeError(`${what} is a Date`);
-  }
-}
-
-function assertIds(ids: readonly string[] | undefined, what: string): void {
-  if (ids !== undefined && !ids.every(isUuid)) throw new TypeError(`${what}: ids are UUIDs`);
-}
-
-interface FailureDbRow {
-  id: string;
-  queue: string;
-  job: string;
-  tenant_id: string | null;
-  outbox_id: string | null;
-  attempts: number;
-  code: string;
-  message: string;
-  failed_at: Date;
-  state: FailureState;
-  resolved_at: Date | null;
-  resolved_by: string | null;
-}
-
-const FAILURE_COLUMNS = `id::text as id, queue, job, tenant_id::text as tenant_id,
-  outbox_id::text as outbox_id, attempts, code, message, failed_at, state, resolved_at,
-  resolved_by::text as resolved_by`;
-
-function failureRowOf(r: FailureDbRow): FailureRow {
-  return {
-    id: r.id,
-    queue: r.queue,
-    job: r.job,
-    tenantId: r.tenant_id,
-    outboxId: r.outbox_id,
-    attempts: Number(r.attempts),
-    code: r.code,
-    message: r.message,
-    failedAt: new Date(r.failed_at),
-    state: r.state,
+/** The URL of `erp_dispatch` for a database, with an error naming the variable for an id nobody knows. */
+async function dispatchUrl(databaseId: string, env: Env): Promise<string> {
+  const missing = () => {
+    // `main` is missing in a regional deployment only; its variable has no `_<ID>`.
+    const name = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
+    return new DbEnvError(`${DISPATCH_URL}${name} is not set`);
   };
-}
-
-/** The cursor of a page: the last row's `failed_at` (microseconds, as text) and id. */
-function encodeCursor(failedAt: string, id: string): string {
-  return Buffer.from(JSON.stringify([failedAt, id]), 'utf8').toString('base64url');
-}
-
-function decodeCursor(cursor: string): { failedAt: string; id: string } {
-  try {
-    const v: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (
-      Array.isArray(v) &&
-      v.length === 2 &&
-      typeof v[0] === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(v[0]) &&
-      isUuid(v[1])
-    ) {
-      return { failedAt: v[0], id: v[1] };
-    }
-  } catch {
-    // falls through to the error below
+  // Without a key no credential of the registry opens, so the platform is not asked for one.
+  if (isRegionalDeployment(env) && !holdsDispatchRing(env)) {
+    const url = environmentUrl(databaseId, 'dispatch', env);
+    if (url === undefined) throw missing();
+    return url;
   }
-  throw new TypeError('failures.list: the cursor is not one this list returned');
+  try {
+    return await databaseUrl(databaseId, 'dispatch', env);
+  } catch (error) {
+    if (!(error instanceof UnknownDatabaseError)) throw error;
+    throw missing();
+  }
 }
 
 /** Opens pg-boss on one tenant database as `erp_dispatch`. */
@@ -1036,19 +1266,14 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
   if (!Number.isInteger(intervalSeconds) || intervalSeconds < 1) {
     throw new TypeError('superviseIntervalSeconds is an integer from 1');
   }
-  const env = commandEnv(undefined, options.env ?? process.env);
+  const env = options.env ?? process.env;
   assertDispatchConfigured(env);
-  const url = loadDbEnv('dispatch', env).tenantUrls[databaseId];
-  if (!url) {
-    throw new DbEnvError(`${DISPATCH_URL}_${databaseId.toUpperCase()} is not set`);
-  }
+  const oneTenant = options.oneTenant ?? false;
   const onError = options.onError ?? defaultOnError;
   const scope = tenantScope(options.tenantIds, 'openQueue');
-
-  const boss = new PgBoss({
-    connectionString: url,
+  const settings: ConstructorOptions = {
     schema,
-    max: POOL_MAX,
+    max: oneTenant ? ONE_TENANT_POOL_MAX : POOL_MAX,
     application_name: 'erp-dispatch',
     // No DDL at run time: the schema comes from migration 0200 (decision 016).
     migrate: false,
@@ -1070,16 +1295,35 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     registerInstance: false,
     useListenNotify: false,
     openTelemetry: { enabled: false },
+  };
+  const start = async (url: string): Promise<PgBoss> => {
+    const started = new PgBoss({ ...settings, connectionString: url });
+    started.on('error', (error: unknown) => onError(queueErrorOf(scrubUrlError(error, url))));
+    if (scope !== null) {
+      // Every statement of this pg-boss goes through this runner (its fetch loops included), so each
+      // of its claims carries the tenant condition. Set before `start`, before any claim, and on
+      // every instance: also on the one opened with a credential read again.
+      const own = started.getDb() as unknown as SqlExecutor;
+      const unscoped = own.executeSql.bind(own);
+      own.executeSql = scopedExecutor(unscoped, scope).executeSql;
+    }
+    try {
+      return await started.start();
+    } catch (error) {
+      // What had started is stopped and the pool ended; the error of the start is the one told.
+      await started.stop({ graceful: false }).catch(() => {});
+      throw scrubUrlError(error, url);
+    }
+  };
+  const boss = await start(await dispatchUrl(databaseId, env)).catch(async (error: unknown) => {
+    // A rotated password of a sealed credential: it is dropped and read once more (as tenant-db.ts
+    // does for the pools of the other roles). Not for a password the platform refused.
+    if ((error as { code?: unknown } | null)?.code !== '28P01') throw error;
+    if (environmentUrl(databaseId, 'dispatch', env) !== undefined) throw error;
+    forgetCredential(databaseId, 'dispatch', env);
+    console.warn(`db.credential_refetch ${JSON.stringify({ databaseId, role: 'dispatch' })}`);
+    return start(await dispatchUrl(databaseId, env));
   });
-  boss.on('error', (error: unknown) => onError(queueErrorOf(error)));
-  if (scope !== null) {
-    // Every statement of this pg-boss goes through this runner (its fetch loops included), so each
-    // of its claims carries the tenant condition. Set before `start`, before any claim.
-    const own = boss.getDb() as unknown as SqlExecutor;
-    const unscoped = own.executeSql.bind(own);
-    own.executeSql = scopedExecutor(unscoped, scope).executeSql;
-  }
-  await boss.start();
   const db = boss.getDb();
 
   /** Fails the active jobs of `tenantIds` past their expiry, as pg-boss's expiry does. */
@@ -1238,6 +1482,10 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     async work(name, handler) {
       assertQueueName(name);
       const workOptions = workOptionsFor(name);
+      if (oneTenant) {
+        // Every job is of the one tenant: more loops than its limit only poll.
+        workOptions.localConcurrency = workOptions.groupConcurrency ?? workOptions.localConcurrency;
+      }
       // One pg-boss worker per loop, so that each loop knows its own worker id. pg-boss's `run()`
       // waits the polling interval after every fetch, also after one that brought a job; the 8
       // loops of `interactive` then fetch in phase once per 0.5 s and a tenant gets at most its 2
@@ -1371,17 +1619,36 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       );
     },
 
+    async dueSchedules(names, dueOptions = {}) {
+      if (!names.every((n) => typeof n === 'string')) {
+        throw new TypeError('dueSchedules: names are strings');
+      }
+      assertDateOrUndefined(dueOptions.now, 'dueSchedules: now');
+      if (names.length === 0) return [];
+      const { rows } = await db.executeSql(
+        `select s.name from jobs.schedules s
+          where s.name = any($1::text[]) and s.next_run_at <= coalesce($2::timestamptz, now())
+          order by s.name`,
+        [[...names], dueOptions.now ?? null],
+      );
+      return (rows as { name: string }[]).map((r) => r.name);
+    },
+
     async claimSchedules(names, claimOptions = {}) {
       if (!names.every((n) => typeof n === 'string')) {
         throw new TypeError('claimSchedules: names are strings');
       }
       assertDateOrUndefined(claimOptions.now, 'claimSchedules: now');
       if (names.length === 0) return [];
+      // The next time stays on the schedule's own grid (review G, G6): the time it was due plus
+      // as many whole intervals as it takes to pass now. `now + interval` would move every later
+      // run by the lateness of each claim, a daily job by minutes a month.
       const { rows } = await db.executeSql(
         `with t as (select coalesce($2::timestamptz, now()) as at)
          update jobs.schedules s
             set last_run_at = s.next_run_at,
-                next_run_at = t.at + make_interval(secs => s.every_seconds),
+                next_run_at = s.next_run_at + make_interval(secs => s.every_seconds::double precision
+                  * (floor(extract(epoch from (t.at - s.next_run_at)) / s.every_seconds) + 1)),
                 updated_at = now()
            from t
           where s.name = any($1::text[]) and s.next_run_at <= t.at
@@ -1391,6 +1658,33 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       return (rows as { name: string; job: string; due_at: Date }[])
         .map((r) => ({ name: r.name, job: r.job, dueAt: new Date(r.due_at) }))
         .sort((a, b) => (a.name < b.name ? -1 : 1));
+    },
+
+    async nextWork({ queues, schedules, tenantIds }) {
+      for (const name of queues) assertQueueName(name);
+      if (!schedules.every((n) => typeof n === 'string')) {
+        throw new TypeError('nextWork: schedules are names');
+      }
+      assertIds(tenantIds, 'nextWork: tenantIds');
+      // A scoped queue never takes another tenant's pointer or job, so neither is work for it.
+      const pointersOf = narrowScope(scope, tenantIds?.map((id) => id.toLowerCase()) ?? null);
+      // `least` leaves nulls out. Rounded up, so that work is due once that time has passed.
+      // Counted in seconds: `erp_client` may insert a pointer of an infinite time, with which
+      // PostgreSQL cannot subtract times. One that is never due is no work; one of `-infinity` is due.
+      const { rows } = await db.executeSql(
+        `select ceil((extract(epoch from least(
+                  (select min(run_at) from jobs.due
+                    where $3::uuid[] is null or tenant_id = any($3::uuid[])),
+                  (select min(case when state = 'active' then now() else start_after end)
+                     from ${schema}.job
+                    where name = any($1::text[]) and state in ('created', 'retry', 'active')
+                      and ($4::text[] is null or data->>'tenantId' = any($4::text[]))),
+                  (select min(next_run_at) from jobs.schedules where name = any($2::text[]))
+                )) - extract(epoch from now())) * 1000)::float8 as ms`,
+        [[...queues], [...schedules], pointersOf, scope],
+      );
+      const ms = (rows[0] as { ms: number | null } | undefined)?.ms ?? null;
+      return ms === Number.POSITIVE_INFINITY ? null : ms;
     },
 
     failures: {
@@ -1445,27 +1739,11 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           `select ${FAILURE_COLUMNS} from jobs.failures where id = $1::uuid`,
           [id],
         );
-        const r = rows[0] as FailureDbRow | undefined;
-        if (!r) return null;
-        return {
-          ...failureRowOf(r),
-          resolvedAt: r.resolved_at === null ? null : new Date(r.resolved_at),
-          resolvedBy: r.resolved_by,
-        };
+        return failureDetailOf(rows[0] as FailureDbRow | undefined);
       },
 
       async list(listOptions = {}) {
-        const limit = listOptions.limit ?? DEFAULT_PAGE;
-        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) {
-          throw new TypeError(`failures.list: limit is 1 to ${MAX_PAGE}`);
-        }
-        if (listOptions.state !== undefined && !FAILURE_STATES.includes(listOptions.state)) {
-          throw new TypeError(`failures.list: unknown state "${String(listOptions.state)}"`);
-        }
-        if (listOptions.tenantId !== undefined && !isUuid(listOptions.tenantId)) {
-          throw new TypeError('failures.list: tenantId is a UUID');
-        }
-        const after = listOptions.cursor === undefined ? null : decodeCursor(listOptions.cursor);
+        const { limit, after } = listArguments(listOptions);
         const { rows } = await db.executeSql(
           `select ${FAILURE_COLUMNS},
                   to_char(failed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at
@@ -1483,21 +1761,11 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
             limit + 1,
           ],
         );
-        const all = rows as (FailureDbRow & { cursor_at: string })[];
-        const page = all.slice(0, limit);
-        const last = page[page.length - 1];
-        return {
-          rows: page.map(failureRowOf),
-          nextCursor: all.length > limit && last ? encodeCursor(last.cursor_at, last.id) : null,
-        };
+        return failurePageOf(rows as (FailureDbRow & { cursor_at: string })[], limit);
       },
 
       async resolve(id, state, staffId) {
-        assertJobId(id);
-        if (state !== 'retried' && state !== 'discarded') {
-          throw new TypeError('failures.resolve: state is retried or discarded');
-        }
-        if (!isUuid(staffId)) throw new TypeError('failures.resolve: staffId is a UUID');
+        assertResolve(id, state, staffId);
         const { rows } = await db.executeSql(
           `with upd as (
              update jobs.failures
@@ -1525,44 +1793,19 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       },
 
       async openCounts(tenantIds) {
-        if (tenantIds !== undefined) {
-          if (!Array.isArray(tenantIds) || !tenantIds.every(isUuid)) {
-            throw new TypeError('failures.openCounts: tenantIds are UUIDs');
-          }
-          if (tenantIds.length === 0) return { total: 0, byTenant: new Map() };
-        }
+        assertCountedTenants(tenantIds);
+        if (tenantIds?.length === 0) return openCountsOf([]);
         const { rows } = await db.executeSql(
           `select tenant_id::text as tenant_id, count(*)::int as n from jobs.failures
             where state = 'open' and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
             group by tenant_id`,
           [tenantIds === undefined ? null : [...tenantIds]],
         );
-        const byTenant = new Map<string, number>();
-        let total = 0;
-        for (const r of rows as { tenant_id: string | null; n: number }[]) {
-          const n = Number(r.n);
-          total += n;
-          if (r.tenant_id !== null) byTenant.set(r.tenant_id, n);
-        }
-        return { total, byTenant };
+        return openCountsOf(rows as OpenCountRow[]);
       },
 
       async openCountsSince(since) {
-        if (!(since instanceof Map)) {
-          throw new TypeError('failures.openCountsSince: since is a Map of tenant id to time');
-        }
-        const ids: string[] = [];
-        const times: string[] = [];
-        for (const [tenantId, at] of since) {
-          if (!isUuid(tenantId)) {
-            throw new TypeError('failures.openCountsSince: tenant ids are UUIDs');
-          }
-          if (!(at instanceof Date) || Number.isNaN(at.getTime())) {
-            throw new TypeError('failures.openCountsSince: each time is a valid Date');
-          }
-          ids.push(tenantId);
-          times.push(at.toISOString());
-        }
+        const { ids, times } = sinceArguments(since);
         if (ids.length === 0) return new Map();
         const { rows } = await db.executeSql(
           `select f.tenant_id::text as tenant_id, count(*)::int as n
@@ -1573,11 +1816,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
             group by f.tenant_id`,
           [ids, times],
         );
-        const counts = new Map<string, number>();
-        for (const r of rows as { tenant_id: string; n: number }[]) {
-          counts.set(r.tenant_id, Number(r.n));
-        }
-        return counts;
+        return openCountsOf(rows as OpenCountRow[]).byTenant;
       },
     },
 
@@ -1601,9 +1840,21 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           group by name`,
         [[...QUEUE_NAMES]],
       );
+      // The lag counts from the time a pointer was first due: a pointer planned for later waits for
+      // its time, not for a dispatcher. Each claim moved `run_at` at least one lease ahead of the
+      // time before and nothing else moves it, so `run_at` less `tries` leases is the latest that
+      // time can be, and a pointer claimed again and again without being sent keeps its lag. A
+      // pointer written with a past time ("run at once") waits only since it was written: without
+      // `created_at` it would be lag at once, and a very old time would not fit the integer. A
+      // pointer not due yet comes out negative. Counted in seconds, without the pointers of an
+      // infinite time: `erp_client` may insert any time, and one PostgreSQL cannot calculate with
+      // would make the whole statement fail. One scan, the one the count needs anyway.
       const due = await db.executeSql(
         `select count(*)::int as count,
-                coalesce(floor(extract(epoch from now() - min(created_at))), 0)::int as oldest
+                greatest(0, least(2147483647, coalesce(floor(extract(epoch from now())
+                  - min(greatest(extract(epoch from created_at),
+                                 extract(epoch from run_at) - tries * ${CLAIM_SECONDS}.0))
+                    filter (where isfinite(greatest(created_at, run_at)))), 0)))::int as oldest
            from jobs.due`,
       );
       const failed = await db.executeSql(

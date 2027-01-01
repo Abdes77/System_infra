@@ -14,7 +14,9 @@ import {
   raisedInTransaction,
   refusedConnect,
 } from '../src/connection-failure.ts';
+import { PlatformTimeout } from '../src/contract.ts';
 import { authDb, isDbUnavailable } from '../src/index.ts';
+import { NoAnswerError } from '../src/no-answer.ts';
 import { dbUrlEnv } from '../src/testing.ts';
 
 afterEach(() => {
@@ -36,6 +38,14 @@ describe('isDbUnavailable', () => {
     expect(isDbUnavailable(socketError('ETIMEDOUT'))).toBe(true);
     // The driver's own connect timeout.
     expect(isDbUnavailable(Object.assign(new Error('x'), { code: 'CONNECT_TIMEOUT' }))).toBe(true);
+  });
+
+  it('maps a database that did not answer in time, unless a transaction had started', () => {
+    for (const error of [new NoAnswerError(3_000), new PlatformTimeout(300)]) {
+      expect(isDbUnavailable(error), error.name).toBe(true);
+      markInTransaction(error);
+      expect(isDbUnavailable(error), error.name).toBe(false);
+    }
   });
 
   it('maps 57P01 and 57P03, and 42501 and 28000 only while connecting (FATAL)', () => {

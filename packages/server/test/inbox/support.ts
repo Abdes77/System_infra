@@ -18,7 +18,7 @@ import { withConn } from '@erp/db/testing';
 import { type JobContext, registeredJobs } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
-import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
 import { createConnection, metaMessaging, whatsappCloud } from '../../src/connectors/index.ts';
 import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/binding.ts';
@@ -30,13 +30,21 @@ import { inboxRecords } from '../../src/inbox/records.ts';
 import { refusalHooks } from '../../src/inbox/refusal.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { crmVersion } from '../procedures/support.ts';
 
 // The refusals of the open inbox routes are sent at once in the inbox's tests (TINB2S15b): only
 // `hooks-timing.test.ts` and the timing attack of TINB2S11 wait for the real floor.
 refusalHooks.floorMs = 0;
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-ingest-test' };
-export const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
+/**
+ * `p` and six random letters. No digits: in a message, a digit beside three letters that are the code of
+ * a currency ("CASE6Q6AUD") names a currency, and the budget beside it is then read as unknown.
+ */
+export const unique = (p: string) => {
+  const random = Math.random().toString(36).slice(2, 8);
+  return p + random.replace(/\d/g, (digit) => 'abcdefghij'.charAt(Number(digit)));
+};
 
 export interface InboxTenant {
   tenantId: string;
@@ -194,10 +202,7 @@ export async function grantFeatures(tenantId: string, features: readonly string[
 /** A new tenant with the CRM template published, the inbox bound and `inbox.core` granted. */
 export async function inboxTenant(prefix = 'ining'): Promise<InboxTenant> {
   const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
-  const seeded = await withConn('admin', 'platform', (conn) =>
-    seedTemplate(conn, actor, join(templatesDir, 'crm')),
-  );
-  const pin: Pin = { templateId: crm.id, version: seeded.version };
+  const pin: Pin = { templateId: crm.id, version: await crmVersion() };
   const tenant = await seedTenant({
     subdomain: unique(prefix),
     plan: 'standard',
@@ -335,7 +340,7 @@ export async function metaChannel(
 ): Promise<MetaChannel> {
   const connector = kind === 'whatsapp' ? whatsappCloud : metaMessaging;
   const token = input.token ?? META_FIXTURE_TOKEN;
-  const settings =
+  const settings: Record<string, string> =
     kind === 'whatsapp'
       ? {
           phoneNumberId: input.externalId,
@@ -344,7 +349,8 @@ export async function metaChannel(
       : kind === 'messenger'
         ? { pageId: input.externalId }
         : { pageId: input.pageId ?? uniqueGraphId(), instagramAccountId: input.externalId };
-  const secrets = kind === 'whatsapp' ? { accessToken: token } : { pageAccessToken: token };
+  const secrets: Record<string, string> =
+    kind === 'whatsapp' ? { accessToken: token } : { pageAccessToken: token };
   await grantFeatures(t.tenantId, [connector.feature]);
   const connectionId = newId();
   await createConnection(
@@ -418,6 +424,24 @@ export async function deliverVerification(
   return last;
 }
 
+/**
+ * Gives the leads `leadIds` one address that the channel of somebody on each of them gave: what a
+ * `shared_channel_key` suggestion says of a pair. Verified where that person's channel verifies it.
+ */
+export const shareKey = (t: Pick<InboxTenant, 'db'>, ...leadIds: string[]) =>
+  inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_identity_keys
+         (tenant_id, kind, value, identity_id, lead_id, source)
+       select distinct on (i.lead_id) $1::uuid, 'email', $3, i.id, i.lead_id, 'channel'
+         from tenant.inbox_identities i
+        where i.tenant_id = $1::uuid and i.lead_id = any($2::uuid[])
+        order by i.lead_id, i.id
+       returning lead_id`,
+      [tx.tenantId, leadIds, `${unique('shared')}@example.test`],
+    ),
+  );
+
 export interface MessageInput {
   id?: string;
   from?: string;
@@ -454,7 +478,10 @@ export function testMessage(input: MessageInput = {}): NormalizedInbound {
   };
 }
 
-/** An inbound email from `from`, in the thread `thread`, as the email adapter normalizes it. */
+/**
+ * An inbound email from `from`, in the thread `thread`, as the email adapter normalizes it: a genuine
+ * one, whose sender the receiving server proved (`email/sender-proof.ts`).
+ */
 export function emailMessage(input: {
   from: string;
   name?: string | null;
@@ -493,7 +520,7 @@ export function emailMessage(input: {
       to: [{ address: 'inbox@example.test', name: null }],
       cc: [],
     },
-    metadata: {},
+    metadata: { senderProven: true },
   };
 }
 

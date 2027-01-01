@@ -13,13 +13,14 @@
 // and add rules of its own after it.
 
 import { AI_STEP_LIMITS, type Step } from '@erp/workflow';
-import { APICallError } from 'ai';
 import {
   type AiRoute,
   askText,
   type ModelStop,
   type ModelUsage,
+  requestRefusal,
   textModelReady,
+  usageBefore,
 } from '../adapters/model.ts';
 import { taskSettings } from '../ai/tasks.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
@@ -169,23 +170,6 @@ const NOTHING_SPENT: AiStepSpent = {
 };
 
 /**
- * A request the provider refused for what it is (a 4xx other than a timeout, a conflict or a
- * rate limit): it would fail the same way on every retry.
- */
-function refusedRequest(error: unknown): boolean {
-  if (!APICallError.isInstance(error)) return false;
-  const status = error.statusCode;
-  return (
-    status !== undefined &&
-    status >= 400 &&
-    status <= 499 &&
-    status !== 408 &&
-    status !== 409 &&
-    status !== 429
-  );
-}
-
-/**
  * Asks the model for an AI step's answer: one `askText` turn of task `workflow.step` on `route`.
  * `ModelUnavailableError` (route or provider) and every error other than a refused request
  * propagate: the caller decides (the runner fails on a route, retries on a provider).
@@ -212,7 +196,12 @@ export async function askAiStep(input: AskAiStepInput): Promise<AiStepResult> {
       ...(abortSignal ? { abortSignal } : {}),
     });
   } catch (error) {
-    if (refusedRequest(error)) return { ok: false, code: 'ai_request_refused', ...NOTHING_SPENT };
+    if (requestRefusal(error) !== null) {
+      // A declined first ask whose fallback was refused was still paid.
+      const usage = usageBefore(error) ?? NOTHING_SPENT.usage;
+      const tokens = usage.input + usage.output;
+      return { ok: false, code: 'ai_request_refused', ...NOTHING_SPENT, usage, tokens };
+    }
     throw error;
   }
   const spent: AiStepSpent = {

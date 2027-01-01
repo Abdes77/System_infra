@@ -18,6 +18,7 @@ import {
   type PreviewApi,
   type Proposal,
   type ProposeRequest,
+  sameDocument,
 } from '@erp/builder';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -102,6 +103,10 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       });
       return { ops, summary, issues, doc };
     },
+    async isCurrent(current) {
+      const draft = await api.templates.draftGet({ templateId });
+      return sameDocument(draft.doc as unknown as ConfigDoc, current.doc);
+    },
   };
 
   /** The draft as the one layer of a stack, read by every staff member who may edit it. */
@@ -117,7 +122,10 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       roleIds,
       { id: staff.staffId },
     );
-    return { staff, version: draft.version, config };
+    // Whoever edits a template publishes it, whether or not one of its roles may: without the
+    // grant a proposal's preview leaves out the fields and views the proposal adds.
+    const grants = { ...config.grants, 'config.publish': true };
+    return { staff, version: draft.version, config: { ...config, grants } };
   }
 
   const me = async (): Promise<Me> => {

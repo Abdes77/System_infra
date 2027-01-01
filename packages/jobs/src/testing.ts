@@ -16,6 +16,7 @@ import {
 import { type ScratchQueue, scratchQueue } from '@erp/db/testing';
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
+import { forgetLastLists } from './drain.ts';
 import { clearRegistry } from './registry.ts';
 import { clearReportThrottle } from './report.ts';
 import { type RunOutcome, runJob } from './run.ts';
@@ -23,6 +24,11 @@ import { type RunOutcome, runJob } from './run.ts';
 /** Empties the throttle of background reports (one per key every 10 minutes). */
 export function resetReportThrottle(): void {
   clearReportThrottle();
+}
+
+/** The drain pass knows no list of databases any more, as in a process that has just started. */
+export function resetDrainLists(): void {
+  forgetLastLists();
 }
 
 /** Empties the registries of jobs, subscriptions and schedules. */
@@ -49,6 +55,14 @@ export interface RunJobsUntilIdleOptions {
 }
 
 const BATCH = 50;
+/**
+ * How often one pass fetches a queue again. A fetch gives a tenant's jobs one or a few at a time, so
+ * with one fetch a pass `maxPasses` would count the jobs of one tenant instead of the rounds of work.
+ * A job that queues itself for ever still ends the run, after `maxPasses` times as many. A test that
+ * needs a job left waiting at the end of a pass gives its tenant more jobs than one pass takes
+ * (delivery.test.ts, "settles the events").
+ */
+const FETCHES_PER_PASS = 20;
 const DEFAULT_MAX_PASSES = 200;
 
 // tenant database id -> its scratch queue, opened on first use
@@ -89,7 +103,7 @@ function ranOf(data: unknown, outcome: RunOutcome): RanJob {
   }
 }
 
-/** One pass of every work queue: fetches what of `tenantIds` is ready and runs it. */
+/** One pass of every work queue: fetches what of `tenantIds` is ready, again and again, and runs it. */
 async function runReady(
   queue: Queue,
   tenantIds: readonly string[],
@@ -98,14 +112,17 @@ async function runReady(
 ) {
   let fetched = 0;
   for (const name of WORK_QUEUES) {
-    const jobs = await queue.fetch(name, { batchSize: BATCH, tenantIds });
-    for (const job of jobs) {
-      fetched++;
-      const outcome = await runJob(job, {
-        queue,
-        ...(timeLimitMs === undefined ? {} : { timeLimitMs }),
-      });
-      ran.push(ranOf(job.data, outcome));
+    for (let round = 0; round < FETCHES_PER_PASS; round++) {
+      const jobs = await queue.fetch(name, { batchSize: BATCH, tenantIds });
+      if (jobs.length === 0) break;
+      for (const job of jobs) {
+        fetched++;
+        const outcome = await runJob(job, {
+          queue,
+          ...(timeLimitMs === undefined ? {} : { timeLimitMs }),
+        });
+        ran.push(ranOf(job.data, outcome));
+      }
     }
   }
   return fetched;

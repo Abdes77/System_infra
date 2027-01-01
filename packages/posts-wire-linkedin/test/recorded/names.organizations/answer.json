@@ -1,0 +1,40 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "1000001": {
+          "id": 1000001,
+          "localizedName": "Example Company"
+        },
+        "1000002": {
+          "id": 1000002,
+          "localizedName": "Other Example Company"
+        }
+      },
+      "statuses": {
+        "1000001": 200,
+        "1000002": 200
+      },
+      "errors": {}
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "ref": "urn:li:organization:1000001",
+        "name": "Example Company"
+      },
+      {
+        "ref": "urn:li:organization:1000002",
+        "name": "Other Example Company"
+      }
+    ],
+    "next": null
+  }
+}

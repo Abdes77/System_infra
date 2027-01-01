@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.google.com/google-ads/api/rest/design/json-mappings",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Bytes whose base64 has `+`, `/` and padding: the usual alphabet, with padding. Not a whole picture, only bytes.",
+  "context": {},
+  "input": {
+    "name": "Roof",
+    "mime": "image/jpeg",
+    "bytes": {
+      "$base64": "/9j/4AAQSkZJRgABAQAAAQABAAD7777/2Q=="
+    },
+    "url": null,
+    "uploadUrl": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/assets:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operations": [
+        {
+          "create": {
+            "name": "Roof",
+            "imageAsset": {
+              "data": "/9j/4AAQSkZJRgABAQAAAQABAAD7777/2Q=="
+            }
+          }
+        }
+      ]
+    },
+    "maxRequestBytes": 6291456
+  }
+}

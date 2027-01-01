@@ -1,0 +1,75 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Performance Max: Google has no field for the asset group, so ad group and ad stay null.",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-12-01T12:00:00.000Z",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00232"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0003",
+          "id": "ExampleLeadId0003",
+          "asset": "customers/1234567890/assets/666",
+          "gclid": "ExampleGclid0003",
+          "submissionDateTime": "2026-12-03 23:30:00-05:00",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "PHONE_NUMBER",
+              "fieldValue": "+12025550145"
+            },
+            {
+              "fieldType": "POSTAL_CODE",
+              "fieldValue": "20001"
+            }
+          ]
+        }
+      }
+    ],
+    "fieldMask": "leadFormSubmissionData.id,leadFormSubmissionData.asset,leadFormSubmissionData.adGroup,leadFormSubmissionData.adGroupAd,leadFormSubmissionData.gclid,leadFormSubmissionData.submissionDateTime,leadFormSubmissionData.leadFormSubmissionFields,leadFormSubmissionData.customLeadFormSubmissionFields,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "ExampleLeadId0003",
+          "formId": "666",
+          "at": "2026-12-04T04:30:00.000Z",
+          "campaignId": "112~778~P",
+          "adGroupId": null,
+          "adId": null,
+          "fields": [
+            {
+              "name": "phone_number",
+              "value": "+12025550145"
+            },
+            {
+              "name": "postal_code",
+              "value": "20001"
+            }
+          ],
+          "clickId": "ExampleGclid0003",
+          "test": false
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

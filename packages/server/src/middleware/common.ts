@@ -64,10 +64,18 @@ export function foreignOrigin(origin: string, hostname: string): boolean {
 }
 
 /**
+ * The one route (`<method> <exact path>`) another site's page is meant to post to: the SAML answer
+ * comes by a form of the identity provider's page, with its origin or `null`. What stands in for the
+ * origin check there: the assertion is signed, it names the request in this browser's signed cookie,
+ * and it is used once (../sso/saml.ts, ../sso/replay.ts).
+ */
+export const ORIGIN_EXEMPT_ROUTES: ReadonlySet<string> = new Set(['POST /api/sso/saml/acs']);
+
+/**
  * State-changing calls started from another hostname are refused before anything runs (F-08); a
- * request without `origin` (Stripe, cron, tests) passes. Ports are ignored. `exempt` names the
- * calls that check the origin themselves, each an exact `<METHOD> <path>` (the website chat's,
- * `app.ts`); none by default.
+ * request without `origin` (Stripe, cron, tests) passes, and so does one to a route in `exempt`, each
+ * an exact `<METHOD> <path>` that has a check of its own instead: `ORIGIN_EXEMPT_ROUTES` and the
+ * website chat's calls (`app.ts`); none by default. Ports are ignored.
  */
 export function originStage(exempt: ReadonlySet<string> = new Set()): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
@@ -86,16 +94,17 @@ export function originStage(exempt: ReadonlySet<string> = new Set()): Middleware
 
 /**
  * No body of more than `maxSizeOf(method, path)` bytes is read (F-09); a longer one is answered
- * `tooLarge`. One limiter is made per size.
+ * by `answer` (default `tooLarge`). One limiter is made per size.
  */
 export function bodyLimitStage(
   maxSizeOf: (method: string, path: string) => number,
+  answer: (c: Context<AppEnv>) => Response = (c) => tooLarge(c.get('requestId')),
 ): MiddlewareHandler<AppEnv> {
   const limiters = new Map<number, MiddlewareHandler<AppEnv>>();
   const limiterOf = (maxSize: number): MiddlewareHandler<AppEnv> => {
     let limiter = limiters.get(maxSize);
     if (!limiter) {
-      limiter = bodyLimit({ maxSize, onError: (c) => tooLarge(c.get('requestId')) });
+      limiter = bodyLimit({ maxSize, onError: answer });
       limiters.set(maxSize, limiter);
     }
     return limiter;

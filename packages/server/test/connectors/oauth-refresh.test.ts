@@ -9,7 +9,7 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   type Egress,
   EgressError,
@@ -41,6 +41,15 @@ import {
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VENDOR_HOST = 'id.toaus06.example.test';
 const codeDef = defineFakeOAuthConnector({ key: 'toaus06_code', host: VENDOR_HOST, flow: 'code' });
@@ -382,13 +391,13 @@ describe('refresh before the call', () => {
           where connection_id = $1::uuid`,
         [id],
       );
-    fake.mode.error = { status: 400, error: 'unauthorized_client' };
+    fake.mode.error = { status: 400, error: 'invalid_grant' };
     expect(await call(id)).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
     expect(tokenRequests()).toHaveLength(1);
     const first = await readOAuthStatus(db, id);
     expect(first).toMatchObject({
       connected: false,
-      refreshFailedCode: 'oauth_unauthorized_client',
+      refreshFailedCode: 'oauth_invalid_grant',
     });
     expect(await call(id)).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
     expect(tokenRequests()).toHaveLength(1);

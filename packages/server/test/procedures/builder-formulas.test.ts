@@ -352,7 +352,7 @@ describe('builder.draftApply without records.formulas', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(422);
     expect(res.data).toMatchObject({
       code: 'VALIDATION',
-      data: { issues: [{ path: 'ops.1', code: 'feature_off' }] },
+      data: { issues: [{ path: 'ops.1', code: 'feature_off', message: 'records.formulas' }] },
     });
     expect((await w.draft()).open).toBe(false);
   });

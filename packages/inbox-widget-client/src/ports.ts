@@ -34,3 +34,13 @@ export interface WidgetResponse {
 }
 
 export type FetchPort = (url: string, init: WidgetRequestInit) => Promise<WidgetResponse>;
+
+export interface WidgetPutInit {
+  /** To be sent exactly as given, and nothing of the visitor beside them. */
+  headers: Record<string, string>;
+  body: Uint8Array;
+  signal: AbortSignal;
+}
+
+/** Puts a file to a signed address, which need not be the API's. */
+export type PutPort = (url: string, init: WidgetPutInit) => Promise<{ status: number }>;

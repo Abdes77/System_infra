@@ -12,8 +12,9 @@ import { refusedConnect } from './connection-failure.ts';
 import type { Row } from './contract.ts';
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
-import { unsafeReason } from './role-safety.ts';
-import { reportingStatement } from './tenant-db.ts';
+import { answerWithin } from './no-answer.ts';
+import { unsafeReason } from './role-check.ts';
+import { guardRegion, reportingStatement, withReportingConnection } from './tenant-db.ts';
 
 export const REPORTING_MAX_LAG_SECONDS_DEFAULT = 300;
 export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
@@ -23,6 +24,12 @@ const STATE_CACHE_MS = 10_000;
 const PROOF_CACHE_MS = 60_000;
 /** A check slower than this gives `reason: 'error'`. */
 const CHECK_LIMIT_MS = 2_000;
+/**
+ * How long one proof of a copy's identity may take. It goes on after the check that began it gave
+ * up, so that a slow one is still of use to the next check; one without an answer is given up here,
+ * else every later check would wait for it as long as the process lives.
+ */
+const PROOF_LIMIT_MS = 5_000;
 /** The least time between two `reporting.fallback` lines of one database id. */
 const FALLBACK_LOG_MS = 10_000;
 
@@ -144,14 +151,8 @@ const unusable = (reason: NonNullable<ReportingState['reason']>): ReportingState
   reason,
 });
 
-/** The first row of one fixed statement on one side. */
-type Ask = (text: string) => Promise<Row | undefined>;
-
-/** Asks the copy at `url`. */
-const askCopy =
-  (databaseId: string, env: Env | undefined, url: string): Ask =>
-  async (text) =>
-    (await reportingStatement(databaseId, env, url, text))[0];
+/** Asks one side one fixed statement and gives its rows. */
+type Ask = (text: string, params?: readonly unknown[]) => Promise<readonly Row[]>;
 
 /**
  * Asks the database `databaseId` itself, and only at `address`: an answer or an error from any other
@@ -159,25 +160,52 @@ const askCopy =
  */
 const askItself =
   (databaseId: string, env: Env | undefined, address: string): Ask =>
-  async (text) => {
-    let from: string | undefined;
-    const answer = await reportingStatement(databaseId, env, null, text, [], (a) => {
-      from = a;
-    }).then(
+  async (text, params) => {
+    let answeredAt: string | undefined;
+    const from = (at: string): void => {
+      answeredAt = at;
+    };
+    const answer = await reportingStatement(databaseId, env, null, text, params, { from }).then(
       (rows) => ({ rows }),
       (error: unknown) => ({ error }),
     );
-    if (from !== address) throw new Error('the database itself moved while its copy was checked');
+    if (answeredAt !== address) {
+      throw new Error('the database itself moved while its copy was checked');
+    }
     if ('error' in answer) throw answer.error;
-    return answer.rows[0];
+    return answer.rows;
   };
 
 const SQLSTATE_NOT_READABLE = new Set(['42501', '42883']);
 
+/**
+ * What `work` finds out with one way to ask each side, or NoAnswerError after `limitMs`. The
+ * database itself is asked at `address` only (`askItself`). The copy is asked on a connection of its
+ * own, closed at the end: a copy that goes silent keeps none of a pool's, where each question without
+ * an answer would hold one more.
+ */
+async function askBoth<T>(
+  databaseId: string,
+  url: string,
+  env: Env | undefined,
+  address: string,
+  limitMs: number,
+  work: (itself: Ask, theCopy: Ask) => Promise<T>,
+): Promise<T> {
+  return withReportingConnection(url, (own) =>
+    answerWithin(
+      limitMs,
+      work(askItself(databaseId, env, address), (text, params) =>
+        reportingStatement(databaseId, env, url, text, params, { own }),
+      ),
+    ),
+  );
+}
+
 /** The cluster's `system_identifier`, or null when the role may not read it. */
 async function systemIdOf(ask: Ask): Promise<string | null> {
   try {
-    const row = await ask('select system_identifier::text as id from pg_control_system()');
+    const [row] = await ask('select system_identifier::text as id from pg_control_system()');
     return typeof row?.id === 'string' ? row.id : null;
   } catch (error) {
     // A refused connection has the code 42501 too, and says nothing about the function.
@@ -199,14 +227,13 @@ const FACTS = 'select current_user::text as user_name, current_database()::text 
 async function proveIdentity(
   databaseId: string,
   url: string,
-  env: Env | undefined,
   address: string,
+  itself: Ask,
+  theCopy: Ask,
 ): Promise<boolean> {
-  const itself = askItself(databaseId, env, address);
-  const theCopy = askCopy(databaseId, env, url);
-  if ((await unsafeReason(url, 'client')) !== null) return false;
-  const main = await itself(FACTS);
-  const copy = await theCopy(FACTS);
+  if ((await unsafeReason(url, 'client', PROOF_LIMIT_MS)) !== null) return false;
+  const [main] = await itself(FACTS);
+  const [copy] = await theCopy(FACTS);
   if (!main || !copy) return false;
   if (main.user_name !== copy.user_name || main.database_name !== copy.database_name) return false;
   const [mainId, copyId] = await Promise.all([systemIdOf(itself), systemIdOf(theCopy)]);
@@ -221,7 +248,7 @@ async function proveIdentity(
 
 /**
  * The proof of `proveIdentity` for the database itself at `address`: kept 60 s once it answered,
- * a refusal too, and never used for another address; a failure is not kept.
+ * a refusal too, and never used for another address; a failure or no answer is not kept.
  */
 function identityOf(
   databaseId: string,
@@ -232,7 +259,9 @@ function identityOf(
   const key = keyOf(databaseId, url);
   const kept = identities.get(key);
   if (kept && kept.address === address && isFresh(kept.at, PROOF_CACHE_MS)) return kept.proof;
-  const proof = proveIdentity(databaseId, url, env, address);
+  const proof = askBoth(databaseId, url, env, address, PROOF_LIMIT_MS, (itself, theCopy) =>
+    proveIdentity(databaseId, url, address, itself, theCopy),
+  );
   identities.set(key, { at: clock(), address, proof });
   proof.catch(() => {
     if (identities.get(key)?.proof === proof) identities.delete(key);
@@ -247,12 +276,12 @@ function identityOf(
 const SERVER = 'select extract(epoch from pg_postmaster_start_time())::text as server';
 
 /**
- * Whether the copy is the very server of the database itself. Asked only about a server that is not
- * in recovery, so a standby never needs the function; a side that cannot answer rejects, which is
- * `reason: 'error'`.
+ * Whether the copy is on the very server of the database itself. Asked only about a server that is
+ * not in recovery, so a standby never needs the function; a side that cannot answer rejects, which
+ * is `reason: 'error'`.
  */
 async function sameServer(itself: Ask, theCopy: Ask): Promise<boolean> {
-  const [main, copy] = await Promise.all([itself(SERVER), theCopy(SERVER)]);
+  const [[main], [copy]] = await Promise.all([itself(SERVER), theCopy(SERVER)]);
   return typeof main?.server === 'string' && main.server === copy?.server;
 }
 
@@ -260,6 +289,38 @@ const asDate = (value: unknown): Date | null => {
   const date = value instanceof Date ? value : typeof value === 'string' ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date : null;
 };
+
+/** How far the copy is behind `lsn`, where the database itself was at `checkedAt`. May reject. */
+async function measureLag(
+  itself: Ask,
+  theCopy: Ask,
+  lsn: string,
+  checkedAt: Date,
+): Promise<ReportingState> {
+  const [copy] = await theCopy(
+    `select pg_is_in_recovery() as recovery,
+            pg_last_wal_replay_lsn() >= $1::pg_lsn as caught_up,
+            pg_last_xact_replay_timestamp() as replayed_at`,
+    [lsn],
+  );
+  if (!copy) return unusable('error');
+  if (copy.recovery !== true) {
+    // Not in recovery: nothing replays there, so it has the database's data only when it is the
+    // database itself, seen through another URL (the local stand-in). Any other server (a standby
+    // that was promoted, a branch or a restored clone, which pass the proof of identity) stopped
+    // following the database and is never used.
+    if (!(await sameServer(itself, theCopy))) return unusable('error');
+    return { usable: true, lagSeconds: 0, asOf: new Date() };
+  }
+  if (copy.caught_up === true) return { usable: true, lagSeconds: 0, asOf: checkedAt };
+  const replayedAt = asDate(copy.replayed_at);
+  if (!replayedAt) return unusable('lag');
+  const lagSeconds = Math.max(0, (Date.now() - replayedAt.getTime()) / 1000);
+  if (lagSeconds > maxLagSeconds()) {
+    return { usable: false, lagSeconds, asOf: replayedAt, reason: 'lag' };
+  }
+  return { usable: true, lagSeconds, asOf: replayedAt };
+}
 
 /**
  * The state of the copy at `url`: where the database itself answers and its log position there, the
@@ -273,57 +334,25 @@ async function checkCopy(
   const checkedAt = new Date();
   // The position comes before the proof: it tells the address the proof must be made with.
   let address: string | undefined;
-  const [primary] = await reportingStatement(
-    databaseId,
-    env,
-    null,
-    'select pg_current_wal_lsn()::text as lsn',
-    [],
-    (from) => {
-      address = from;
-    },
+  const from = (at: string): void => {
+    address = at;
+  };
+  const [primary] = await answerWithin(
+    CHECK_LIMIT_MS,
+    reportingStatement(databaseId, env, null, 'select pg_current_wal_lsn()::text as lsn', [], {
+      from,
+    }),
   );
   if (address === undefined) return unusable('error');
   const key = keyOf(databaseId, url);
   if (!weakProofAddresses.has(key)) weakProofAddresses.set(key, address);
   if (!(await identityOf(databaseId, url, env, address))) return unusable('error');
-  const probe = testProbe;
-  let state: ReportingState;
-  if (probe) {
-    state = { ...(await probe(databaseId)) };
-  } else {
-    if (typeof primary?.lsn !== 'string') return unusable('error');
-    const [copy] = await reportingStatement(
-      databaseId,
-      env,
-      url,
-      `select pg_is_in_recovery() as recovery,
-              pg_last_wal_replay_lsn() >= $1::pg_lsn as caught_up,
-              pg_last_xact_replay_timestamp() as replayed_at`,
-      [primary.lsn],
-    );
-    if (!copy) return unusable('error');
-    if (copy.recovery !== true) {
-      // Not in recovery: nothing replays there, so it has the database's data only when it is the
-      // database itself, seen through another URL (the local stand-in). Any other server (a standby
-      // that was promoted, a branch or a restored clone, which pass the proof of identity) stopped
-      // following the database and is never used.
-      const itself = askItself(databaseId, env, address);
-      if (!(await sameServer(itself, askCopy(databaseId, env, url)))) return unusable('error');
-      state = { usable: true, lagSeconds: 0, asOf: new Date() };
-    } else if (copy.caught_up === true) {
-      state = { usable: true, lagSeconds: 0, asOf: checkedAt };
-    } else {
-      const replayedAt = asDate(copy.replayed_at);
-      if (!replayedAt) return unusable('lag');
-      const lagSeconds = Math.max(0, (Date.now() - replayedAt.getTime()) / 1000);
-      state = { usable: true, lagSeconds, asOf: replayedAt };
-    }
-    if (state.lagSeconds !== null && state.lagSeconds > maxLagSeconds()) {
-      state = { usable: false, lagSeconds: state.lagSeconds, asOf: state.asOf, reason: 'lag' };
-    }
-  }
-  return state;
+  if (testProbe) return { ...(await testProbe(databaseId)) };
+  const lsn = primary?.lsn;
+  if (typeof lsn !== 'string') return unusable('error');
+  return askBoth(databaseId, url, env, address, CHECK_LIMIT_MS, (itself, theCopy) =>
+    measureLag(itself, theCopy, lsn, checkedAt),
+  );
 }
 
 /** `check` within the time limit: a rejection or a late answer is `reason: 'error'`. */
@@ -349,6 +378,9 @@ export async function reportingRoute(
     const id = databaseId.toLowerCase();
     const url = loadReportingUrls(env ?? process.env)[id];
     if (!url) return { state: unusable('not_configured'), url: null };
+    // Before the kept state and before any connection: the copy of a database another region
+    // serves is no copy for this deployment (design part-31 2.18), so it is `error` here.
+    await guardRegion(id, 'client', env);
     const key = keyOf(id, url);
     let entry = states.get(key);
     if (!entry || !isFresh(entry.at, STATE_CACHE_MS)) {
@@ -366,9 +398,10 @@ export async function reportingRoute(
  * Whether the reporting copy of the tenant database `databaseId` can serve reads now
  * (design part-32 2.13). Never rejects: no variable is `not_configured`; a copy that is not proven
  * to be that database as `erp_client`, a server that is not in recovery and is not the database
- * itself (it follows nothing), a database that moved during the check, any error, a refused
- * connection or a check slower than 2 s is `error`; a copy more than `REPORTING_MAX_LAG_SECONDS`
- * behind, or behind with no replay time, is `lag`. Kept 10 s per process, database id and URL.
+ * itself (it follows nothing), a database that moved during the check or that another region
+ * serves, any error, a refused connection or a check slower than 2 s is `error`; a copy more than
+ * `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay time, is `lag`. Kept 10 s per
+ * process, database id and URL.
  */
 export async function reportingState(databaseId: string, env?: Env): Promise<ReportingState> {
   return (await reportingRoute(databaseId, env)).state;

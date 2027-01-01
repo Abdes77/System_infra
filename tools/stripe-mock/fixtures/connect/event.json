@@ -1,0 +1,21 @@
+{
+  "source": "stripe 23.2.0, esm/resources/Events.d.ts, interface EventBase, with the member \"account\" of an event of a connected account",
+  "confirmed": false,
+  "object": {
+    "id": "evt_1QmockConnect",
+    "object": "event",
+    "account": "acct_1QmockConnected",
+    "api_version": "2026-11-18.endive",
+    "created": 1796115600,
+    "data": {
+      "object": {}
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": null,
+      "idempotency_key": null
+    },
+    "type": "account.updated"
+  }
+}

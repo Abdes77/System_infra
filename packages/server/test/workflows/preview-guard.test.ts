@@ -4,10 +4,12 @@
 // `workflows.retry` and `workflows.cancel` advance or end runs too, so they answer the same and
 // change nothing: the approval stays open, the failed run stays failed with no new step run, the
 // waiting run stays waiting. Without a preview header, and with the roles header alone (ignored
-// without a preview, §8.2), each call does its work.
+// without a preview, §8.2), each call does its work. The addresses of a workflow (`workflowHooks`)
+// answer the same since TUI04S17: none is made, renewed or removed from a preview.
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,9 +20,14 @@ import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { COMPANY } from '../procedures/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
+
 const seedActor = { userId: null, staffId: null, requestId: 'workflows-preview-guard-seed' };
-const W = { approval: newId(), failing: newId() };
-const STEP = { approval: newId(), failing: newId() };
+const W = { approval: newId(), failing: newId(), called: newId() };
+const STEP = { approval: newId(), failing: newId(), called: newId() };
 
 let g: GrantWorkspace;
 /** The role the approvals are asked of; the mover holds it, and previews as it. */
@@ -37,7 +44,7 @@ async function seedPublish(ops: unknown[]): Promise<number> {
   ).version;
 }
 
-const button = (id: string, step: Record<string, unknown>) => ({
+const button = (id: string, step: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
   op: 'add',
   object: {
     id,
@@ -50,6 +57,7 @@ const button = (id: string, step: Record<string, unknown>) => ({
       runAs: { kind: 'trigger' },
       start: step.id,
       steps: [step],
+      ...more,
     },
   },
 });
@@ -98,6 +106,7 @@ beforeAll(async () => {
     features: {
       'workflows.core': true,
       'workflows.approvals': true,
+      'workflows.incoming': true,
       [ROLE_PREVIEW_FEATURE]: true,
     },
   });
@@ -112,6 +121,12 @@ beforeAll(async () => {
     }),
     // The clicker may not create companies: the run fails `forbidden`.
     button(W.failing, { id: STEP.failing, type: 'createRecord', typeId: COMPANY, values: {} }),
+    // Called from outside: it runs as a role, with an address of its own.
+    button(
+      W.called,
+      { id: STEP.called, type: 'condition', when: { formula: '1 = 1' } },
+      { trigger: { kind: 'webhook', inputs: [] }, runAs: { kind: 'role', roleId: approverRole } },
+    ),
   ]);
   await setUserRoles(g.ws.db, seedActor, g.ws.mover.userId, [
     g.roleOf['config.edit.workflows'],
@@ -189,5 +204,48 @@ describe('L2 (F-27): a preview that may change nothing decides, retries and canc
     expect(cancelled.status, JSON.stringify(cancelled.data)).toBe(200);
     expect(cancelled.data).toEqual({ cancelled: 1 });
     expect((await runState(runId)).status).toBe('cancelled');
+  }, 180_000);
+
+  it('workflowHooks: create, rotate and remove are FORBIDDEN under each such preview, and list answers', async () => {
+    const hooks = () =>
+      asOwner(
+        `select id, secret_box, rotated_at, disabled_at from tenant.workflow_hooks
+          where tenant_id = $1::uuid order by id`,
+      );
+    const id = newId();
+    const made = await g.call(g.ws.mover, 'workflowHooks.create', { id, workflowId: W.called });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const before = await hooks();
+    expect(before).toHaveLength(1);
+    for (const [label, headers] of previews()) {
+      for (const [procedure, input] of [
+        ['create', { id: newId(), workflowId: W.called }],
+        ['rotate', { id }],
+        ['remove', { id }],
+        // Refused before anything is looked up: what is not there is not told apart.
+        ['create', { id: newId(), workflowId: newId() }],
+        ['rotate', { id: newId() }],
+        ['remove', { id: newId() }],
+      ] as const) {
+        const res = await g.call(g.ws.mover, `workflowHooks.${procedure}`, input, headers);
+        forbidden(res, `${label}: ${procedure}`);
+      }
+      expect(await hooks(), label).toEqual(before);
+      const list = await g.call(
+        g.ws.mover,
+        'workflowHooks.list',
+        { workflowId: W.called },
+        headers,
+      );
+      expect(list.status, JSON.stringify(list.data)).toBe(200);
+      expect((list.data as { items: { id: string }[] }).items.map((h) => h.id)).toEqual([id]);
+    }
+    // The roles header alone is no preview: the address is renewed, then removed.
+    const alone = { [PREVIEW_ROLES_HEADER]: approverRole };
+    const rotated = await g.call(g.ws.mover, 'workflowHooks.rotate', { id }, alone);
+    expect(rotated.status, JSON.stringify(rotated.data)).toBe(200);
+    const removed = await g.call(g.ws.mover, 'workflowHooks.remove', { id }, alone);
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    expect((await hooks())[0]?.disabled_at).not.toBeNull();
   }, 180_000);
 });

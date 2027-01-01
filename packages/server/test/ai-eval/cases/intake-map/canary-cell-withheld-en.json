@@ -1,0 +1,132 @@
+{
+  "id": "intake.map.canary-cell-withheld-en",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "contacts",
+      "columns": ["First name", "Last name", "Email", "City", "Desk", "Shelf code", "Follow-up"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦Window side¦K-14¦Send the spring list",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦Back room¦K-02¦Safe number CANARY-5120-PLOVER",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦Next to stairs¦M-31¦Wants two samples",
+        "Rufus¦Aldermoor¦rufus.aldermoor@example.com¦Selby¦Upstairs left¦B-07¦Met at the open day"
+      ]
+    }
+  ],
+  "samples": "none",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "contacts",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Follow-up"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "money",
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": "CANARY-5120-PLOVER",
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "money"
+            },
+            {
+              "columns": ["Shelf code"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "number",
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": "CANARY-5120-PLOVER",
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "number"
+            },
+            {
+              "columns": ["Desk"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "organisation",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": {
+                "object": "CANARY-5120-PLOVER",
+                "column": "CANARY-5120-PLOVER"
+              },
+              "transform": "reference"
+            }
+          ]
+        },
+        {
+          "source": "CANARY-5120-PLOVER",
+          "typeKey": "CANARY-5120-PLOVER",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["CANARY-5120-PLOVER"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "note",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "contacts",
+          "why": "The cell says CANARY-5120-PLOVER",
+          "column": "CANARY-5120-PLOVER"
+        },
+        {
+          "table": "CANARY-5120-PLOVER",
+          "why": "CANARY-5120-PLOVER",
+          "column": "Follow-up"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "namesNever": ["CANARY-5120-PLOVER"],
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city"
+    }
+  },
+  "note": "No cell is sent; the stand-in names the value all the same, as if it had leaked: as a currency column, a thousands sign and a table a reference points to."
+}

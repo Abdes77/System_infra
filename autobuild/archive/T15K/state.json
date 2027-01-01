@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T21:52:18Z",
+  "runner": "01Mqro97cTUNLqFfVnnfpAmy",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T15KS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:59:29Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15KS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:20:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15KS03": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T15KS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:52:51Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15KS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:55:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15KS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:24:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15KS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:54:48Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15KS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:28:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15KS09": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T15KS10": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T15KS09a, which was not built"
+    },
+    "T15KS03a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-23T02:49:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15KS09a": {
+      "status": "blocked",
+      "attempts": 2,
+      "rescue_child": true,
+      "corrected": 1,
+      "reason": "its builder reported BLOCKED again after a rescue. Time only: kpi:k1, 240.1 s of 240 s, no failed test; written by the orchestrator, replaced by T15KS09b on the chain session's decision (order 36, 23 December 2026).",
+      "blocked_at": "2026-12-23T21:09:27Z"
+    },
+    "T15KS09b": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-24T14:09:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T15KS10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:19:20Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T15KS01",
+    "T15KS02",
+    "T15KS03a",
+    "T15KS04",
+    "T15KS05",
+    "T15KS06",
+    "T15KS07",
+    "T15KS08",
+    "T15KS09a",
+    "T15KS10",
+    "T15KS09b",
+    "T15KS10a"
+  ],
+  "watchdog": "trig_01SDJDEhSY7XY6YYkAxQgk2Z",
+  "runner_started_at": "2026-12-22T21:52:20Z",
+  "taken_over_at": "2026-12-24T13:01:38Z",
+  "finished_at": "2026-12-24T14:19:23Z"
+}

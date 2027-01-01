@@ -16,8 +16,10 @@ export {
   type NumberPattern,
   PATTERN_DIGITS_DEFAULT,
   PATTERN_MAX,
+  type PatternEntity,
   type PatternPart,
   parsePattern,
+  patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
@@ -30,6 +32,7 @@ export {
   detachFiles,
   fileForDownload,
   type HeldFile,
+  UNCHECKABLE_DETAIL,
 } from './store/attachments.ts';
 export {
   type AuditDetailInput,
@@ -38,6 +41,8 @@ export {
   RECORD_AUDIT_KIND,
 } from './store/audit-detail.ts';
 export {
+  applyDefaults,
+  type ComputeContext,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
@@ -71,8 +76,27 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
+export {
+  LOCK_RESTARTS_MAX,
+  type LockedRow,
+  type LockedRows,
+  lockParents,
+  lockWithParents,
+} from './store/document-locks.ts';
+export {
+  allNumbersPrinted,
+  anyPostedDocuments,
+  countPostedDocuments,
+  type DaySpan,
+  type DocumentScope,
+  type DocumentStatus,
+  documentStatus,
+  hasPostedDocument,
+  PRINTED_SLICE_MAX,
+} from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
+export { utcText } from './store/get.ts';
 export {
   COUNT_CAP,
   GUARD_REFUSE_FROM,
@@ -86,10 +110,15 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  type CommandWrite,
+  carryDeletes,
   commandIdOf,
+  type DeleteRow,
   hasAuditAfter,
+  lastDeletes,
   typesWrittenByOthers,
   versionActorOf,
+  versionOfCommand,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
@@ -125,11 +154,14 @@ export {
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
   nextPatternNumber,
+  numberedAtPosting,
   type PatternRow,
+  periodDays,
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
-export { mayWrite } from './store/rights.ts';
+export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
+export { checkWrite, type DryWrite, holdReadable, mayAllLinked, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,
@@ -140,6 +172,12 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export {
+  databaseRefusal,
+  dropSystem,
+  refuseSystemRows,
+  withoutSystemFields,
+} from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,
@@ -165,3 +203,4 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
+export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';

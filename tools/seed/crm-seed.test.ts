@@ -1,15 +1,30 @@
 // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
-// their required values and references, and every type is seeded after the types it requires.
+// their required values and references, and every type is seeded after the types it requires. The
+// types acme's inbox demo makes (TUI17S17a) get no generic record, every other type its ten.
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConfigDoc,
   effectiveConfig,
   parseConfigDoc,
   toSchemaView,
 } from '../../packages/config/src/index.ts';
-import { seedOrder, valueFor } from './index.mjs';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
+import { INBOX_DEMO_TYPES } from './inbox-demo.mjs';
+import { fillRecords, seedOrder, valueFor } from './index.mjs';
 import { readTemplate, templatesDir } from './templates.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const layer = { templateId: crm.id, version: 1, doc: parseConfigDoc(crm.doc) };
@@ -69,5 +84,104 @@ describe('seed values of the CRM quote, quote line and interaction', () => {
       expect.arrayContaining(['quote', 'product', 'quantity', 'unit_price']),
     );
     expect(req('interaction')).toEqual(expect.arrayContaining(['subject', 'happened_at']));
+  });
+});
+
+describe('generic records beside the inbox demo', () => {
+  type Row = { id: string; values: Record<string, unknown> };
+  /** A record store of the two calls `fillRecords` makes, with one record of each demo type. */
+  function memoryStore() {
+    const rows = new Map<string, Row[]>(
+      INBOX_DEMO_TYPES.map((key) => [typeOf(key).id, [{ id: `demo-${key}`, values: {} }]]),
+    );
+    const of = (typeId: string) => rows.get(typeId) ?? [];
+    return {
+      of,
+      list: async ({ typeId }: { typeId: string }) => ({ rows: [...of(typeId)] }),
+      create: async (typeId: string, { values }: { values: Record<string, unknown> }) => {
+        const row = { id: `${typeId}-${of(typeId).length}`, values };
+        rows.set(typeId, [...of(typeId), row]);
+        return row;
+      },
+    };
+  }
+  const visit = {
+    id: 'type-visit',
+    key: 'x_visit',
+    labelFieldId: 'f-name',
+    fields: [
+      {
+        id: 'f-lead',
+        key: 'x_lead',
+        type: 'reference',
+        required: true,
+        targetTypeId: typeOf('lead').id,
+      },
+    ],
+  };
+  const options = { ownerId: 'user-1', perType: 10, only: undefined, leaveOut: INBOX_DEMO_TYPES };
+
+  it('leaves the four demo types as they are and gives every other type its ten', async () => {
+    const store = memoryStore();
+    const types = [visit, ...schema.types];
+    const made = await fillRecords(store, types, options);
+    for (const type of types) {
+      expect(store.of(type.id), type.key).toHaveLength(
+        INBOX_DEMO_TYPES.includes(type.key) ? 1 : 10,
+      );
+    }
+    expect(made).toBe((types.length - INBOX_DEMO_TYPES.length) * 10);
+    expect(await fillRecords(store, types, options)).toBe(0);
+  });
+
+  it('finds a record of a left out type for a required reference to it', async () => {
+    const store = memoryStore();
+    await fillRecords(store, [visit, ...schema.types], options);
+    for (const row of store.of(visit.id)) expect(row.values['f-lead']).toBe('demo-lead');
+  });
+});
+
+// The workspace of the browser tests of the workflows (TUI04S10): the seed makes it as every CRM
+// workspace, and only the start of the browser suite gives it the keys (KU4, `tui04-checks keys`).
+describe('the workspace flows', () => {
+  const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8');
+  // Written so that `tui04-checks keys`, which looks for a key in this folder, finds none.
+  const KEYS = [
+    ...['core', 'schedule', 'incoming', 'approvals', 'connectors', 'ai'].map(
+      (key) => `workflows.${key}`,
+    ),
+    'connectors.core',
+    'connectors.http',
+  ];
+
+  it('is made on the usual plan, without a first step of its own', () => {
+    expect(read('index.mjs')).toContain("await seedCrmTenant('flows', []);");
+  });
+
+  it('gets no key of the workflows from a seed: the one a seed names is of `fjord`', () => {
+    const seeds = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.mjs'));
+    expect(seeds).toContain('index.mjs');
+    // The workspace of the AI chat (TUI16S02) has the key of its button workflow, and only there.
+    const index = read('index.mjs');
+    const core = KEYS[0];
+    const ofFjord = `export const FJORD_FEATURES = ['ai.history', 'ai.actions', '${core}'];`;
+    expect(index.split(ofFjord)).toHaveLength(2);
+    for (const file of seeds) {
+      expect(read(file).replace(ofFjord, ''), file).not.toMatch(/['"`]workflows\.[\w$]/);
+    }
+    // The list and its function are used for `fjord` alone, with the id its own seed answered.
+    const code = index.replace(/^\s*(\/\/|\/?\*).*$/gm, '');
+    expect(code.match(/FJORD_FEATURES/g)).toHaveLength(3); // the list, the function, the log line
+    expect(code.match(/switchOnFjordFeatures/g)).toHaveLength(2); // the function and its one call
+    expect(code).toMatch(
+      /const \{ tenantId, ownerId \} = await seedCrmTenant\('fjord', \[\]\);\n.*\n\s*try \{\n\s*if \(await switchOnFjordFeatures\(sql, tenantId\)\)/,
+    );
+  });
+
+  it('gets its keys from the start of the browser suite, after the seed', () => {
+    const reset = read('../e2e/reset.mjs');
+    const given = /workspaceFeatures\('flows', \[([^\]]*)\]\)/.exec(reset);
+    expect([...(given?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(KEYS);
+    expect(given?.index).toBeGreaterThan(reset.indexOf("run('pnpm', ['seed'"));
   });
 });

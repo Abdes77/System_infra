@@ -4,9 +4,12 @@
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build && node ../../tools/build/functions.mjs admin",
   "outputDirectory": "dist",
-  "regions": [
-    "fra1"
-  ],
+  "regions": ["fra1"],
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",

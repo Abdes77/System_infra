@@ -362,6 +362,8 @@ describe('the change feed of part 6 (merge of main)', () => {
       const listed = await withSql(mainPair().p.primaryUrl, (sql) => publishedTables(sql));
       expect(listed).toContain('tenant.change_feed_epoch');
       expect(listed.filter((t) => t === 'tenant.change_log' || t.startsWith('feed.'))).toEqual([]);
+      // Nor are the stored totals of part 32, which follow the change log.
+      expect(listed.filter((t) => t.startsWith('tenant.totals_'))).toEqual([]);
       // What `feed.expire()` does, on a copied table: the standby keeps the rows.
       const { a, b } = pair();
       const count = async (side: typeof a) =>

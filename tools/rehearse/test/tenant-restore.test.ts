@@ -1,7 +1,19 @@
 // The decisions of `pnpm rehearse:tenant-restore` that need no database: the exit code (a measured
 // miss fails only with `--gate`) and the KR1 comparison of two fingerprints.
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { compare, exitCode, type Fingerprint } from '../tenant-restore.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 describe('rehearse:tenant-restore exit code', () => {
   it('exits 0 when every reading met its target', () => {

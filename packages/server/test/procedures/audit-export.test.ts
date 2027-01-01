@@ -9,7 +9,7 @@ import type { ConfigObject } from '@erp/config';
 import type * as DbModule from '@erp/db';
 import { OUTBOX_SOURCE, type OutboxEvent, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type * as RecordsModule from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,7 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { inTenant } from '../print/support.ts';
 import { unique } from '../request-path/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+import { withoutIds } from '../without-ids.ts';
 import {
   AMOUNT,
   answer,
@@ -31,6 +32,13 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 
@@ -414,8 +422,8 @@ describe('GET /api/audit/export: the file', () => {
       expect(format === 'csv' ? csvItems(text) : jsonLines(text)).toEqual(expected);
       expect(text).toContain(NAME);
       expect(text).not.toContain(AMOUNT);
-      expect(text).not.toContain('4200');
-      expect(await (await get(query)).text()).toContain('4200');
+      expect(withoutIds(text)).not.toContain('4200');
+      expect(withoutIds(await (await get(query)).text())).toContain('4200');
     }
   });
 

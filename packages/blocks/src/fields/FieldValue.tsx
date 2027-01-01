@@ -1,44 +1,82 @@
 // The display of one stored value, whatever the field type.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
-import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
+import { Badge } from '@erp/ui';
+import { hasPeople, hasUnits, type LabelsState, useLabels, usePeopleNames } from '../hooks.ts';
 import {
+  filesKey,
+  filesText,
   formatDate,
   formatDateTime,
   formatMoney,
   formatNumber,
   type WidgetField,
 } from './format.ts';
+import { isMoney, MoneyValue } from './MoneyValue.tsx';
+import { UnitValue } from './UnitPicker.tsx';
 
 export interface FieldValueProps {
   field: WidgetField;
   /** The stored value; `null` or `undefined` when the field has none. */
   value: StoredValue | null | undefined;
+  /** How a `choice` shows: as text, or as a badge (detail and list). */
+  choiceAs?: 'text' | 'badge';
+  /** Money: also show the value in the base currency (default true); cells of a list pass false. */
+  converted?: boolean;
+}
+
+/**
+ * The words for a stored reference, never its id: the record's name; a dash when it has none that
+ * the reader may see; that they cannot see the record when the answer came without it; nothing as
+ * long as no answer came.
+ */
+export function referenceText(
+  { status, labels }: LabelsState,
+  id: string,
+  t: (key: 'field.empty' | 'field.unseen') => string,
+): string {
+  if (labels[id]) return labels[id];
+  if (Object.hasOwn(labels, id)) return t('field.empty');
+  return status === 'success' ? t('field.unseen') : '';
 }
 
 function ReferenceValue({ typeId, id }: { typeId: string; id: string }) {
-  const { labels } = useLabels(typeId, [id]);
-  return <span>{labels[id] ?? id}</span>;
+  const { t } = useTranslation('records');
+  return <span>{referenceText(useLabels(typeId, [id]), id, t)}</span>;
 }
 
 function UserValue({ id }: { id: string }) {
   const { t } = useTranslation('records');
   const names = usePeopleNames([id]);
-  // A member without a name shows the id; an id the lookup leaves out is someone who left.
+  // An id the lookup leaves out is someone who left.
   if (!(id in names)) return <>{t('user.unknown')}</>;
-  return names[id] ? <>{names[id]}</> : <span dir="ltr">{id}</span>;
+  return <>{names[id] || t('user.unnamed')}</>;
 }
 
-function isMoney(v: unknown): v is { amount: number; currency: string } {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) && 'amount' in v;
-}
+/**
+ * Whether a value of the field is an id nothing here can name, which shows as an empty one: a
+ * company has no name on screen yet (part 14), a reference to no type (the system field `id`) has
+ * nobody to ask, and who gets no list of the members, as a customer in the portal, is not told that
+ * there is one, nor the company's units.
+ */
+const isUnnamed = ({ type, targetTypeId }: WidgetField, people: boolean, units: boolean): boolean =>
+  type === 'legalEntity' ||
+  (type === 'reference' && !targetTypeId) ||
+  (type === 'user' && !people) ||
+  (type === 'orgUnit' && !people && !units);
 
-export function FieldValue({ field, value }: FieldValueProps) {
+export function FieldValue({ field, value, choiceAs = 'text', converted = true }: FieldValueProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const people = hasPeople();
+  const units = hasUnits();
   const attrs = { 'data-slot': 'field-value', 'data-type': field.type };
-  if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+  if (
+    value === null ||
+    value === undefined ||
+    (Array.isArray(value) && value.length === 0) ||
+    isUnnamed(field, people, units)
+  ) {
     return (
       <span {...attrs} data-empty="" className="text-muted-foreground">
         {t('field.empty')}
@@ -84,7 +122,11 @@ export function FieldValue({ field, value }: FieldValueProps) {
     case 'number':
       return <span {...attrs}>{formatNumber(Number(value), lang)}</span>;
     case 'money':
-      return isMoney(value) ? <span {...attrs}>{formatMoney(value, lang)}</span> : null;
+      return isMoney(value) ? (
+        <span {...attrs}>
+          <MoneyValue value={value} converted={converted} />
+        </span>
+      ) : null;
     case 'date':
       return <span {...attrs}>{formatDate(String(value), lang)}</span>;
     case 'dateTime':
@@ -92,7 +134,13 @@ export function FieldValue({ field, value }: FieldValueProps) {
     case 'boolean':
       return <span {...attrs}>{value === true ? t('field.yes') : t('field.no')}</span>;
     case 'choice':
-      return <span {...attrs}>{optionLabel(String(value))}</span>;
+      return choiceAs === 'badge' ? (
+        <Badge {...attrs} variant="secondary">
+          {optionLabel(String(value))}
+        </Badge>
+      ) : (
+        <span {...attrs}>{optionLabel(String(value))}</span>
+      );
     case 'multiChoice':
       return (
         <span {...attrs} className="inline-flex flex-wrap gap-1">
@@ -106,31 +154,27 @@ export function FieldValue({ field, value }: FieldValueProps) {
     case 'reference':
       return (
         <span {...attrs}>
-          {field.targetTypeId ? (
-            <ReferenceValue typeId={field.targetTypeId} id={String(value)} />
-          ) : (
-            String(value)
-          )}
+          <ReferenceValue typeId={field.targetTypeId ?? ''} id={String(value)} />
         </span>
       );
     case 'user':
-      if (people)
-        return (
-          <span {...attrs}>
-            <UserValue id={String(value)} />
-          </span>
-        );
       return (
-        <span {...attrs} dir="ltr">
-          {String(value)}
+        <span {...attrs}>
+          <UserValue id={String(value)} />
         </span>
       );
     case 'orgUnit':
-      // The unit's name on screen comes later (part 12): its id, like a user without people.
-      return (
-        <span {...attrs} dir="ltr">
-          {String(value)}
-        </span>
-      );
+      return <span {...attrs}>{units ? <UnitValue id={String(value)} /> : t('unit.off')}</span>;
+    case 'attachment': {
+      // How many, in the words of print; the ids of files are never shown. A record's page lists the
+      // files themselves (`Files.tsx`).
+      const count = Array.isArray(value) ? value.length : 1;
+      return <span {...attrs}>{filesText(t(filesKey(count)), count, lang)}</span>;
+    }
+    default:
+      // A field type this code does not know shows its value as text, as in print. A
+      // `multiReference`, a list of ids, has no display here yet.
+      if (Array.isArray(value)) return null;
+      return <span {...attrs}>{isMoney(value) ? formatMoney(value, lang) : String(value)}</span>;
   }
 }

@@ -1,0 +1,58 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/asset",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An asset has no status and cannot be removed, so `active` is always true. Fewer than 500 rows: the end.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00222"
+  },
+  "body": {
+    "results": [
+      {
+        "asset": {
+          "resourceName": "customers/1234567890/assets/666",
+          "id": "666",
+          "name": "Example Roofing [abcdefgh2345]",
+          "leadFormAsset": {
+            "headline": "Free roof check"
+          }
+        }
+      },
+      {
+        "asset": {
+          "resourceName": "customers/1234567890/assets/667",
+          "id": "667",
+          "name": "Spring form",
+          "leadFormAsset": {
+            "headline": "Ask for a price"
+          }
+        }
+      }
+    ],
+    "fieldMask": "asset.id,asset.name,asset.leadFormAsset.headline"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "666",
+          "name": "Example Roofing [abcdefgh2345]",
+          "active": true
+        },
+        {
+          "id": "667",
+          "name": "Spring form",
+          "active": true
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

@@ -10,6 +10,7 @@ import { createFromScratchTemplate, scratchTemplateName } from '../../packages/d
 import { emailProvider } from '../../packages/server/src/adapters/email-provider.ts';
 import {
   buildScratchTemplate,
+  deleteOldRows,
   deleteStaleTestTenants,
   logsTestFlag,
   onceForAllProjects,
@@ -19,6 +20,7 @@ import {
   setLogsFlagOf,
 } from './global-setup.mjs';
 import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
+import { SETUP_OLD_ROWS } from './prune-test-tenants.mjs';
 
 const saved = { key: process.env.RESEND_API_KEY, inbox: process.env.FAKE_INBOX_DIR };
 const dirs: string[] = [];
@@ -168,6 +170,30 @@ describe('the delete of stale test tenants in the setup', () => {
   });
 });
 
+describe('the delete of old rows in the setup', () => {
+  it('reaches back past the longest run of the suite, within a short time limit, and never waits', () => {
+    expect(SETUP_OLD_ROWS.olderThanMinutes).toBeGreaterThanOrEqual(60);
+    expect(SETUP_OLD_ROWS.timeLimitMs).toBeGreaterThan(0);
+    expect(SETUP_OLD_ROWS.timeLimitMs).toBeLessThanOrEqual(10_000);
+    expect(SETUP_OLD_ROWS.wait).toBe(false);
+  });
+
+  it('is logged and returns 0 when the guard refuses, never failing the run', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const saved = process.env.PGSERVICE;
+    process.env.PGSERVICE = 'production';
+    try {
+      expect(await deleteOldRows()).toBe(0);
+    } finally {
+      if (saved === undefined) delete process.env.PGSERVICE;
+      else process.env.PGSERVICE = saved;
+      const message = String(warn.mock.calls[0]?.[0]);
+      warn.mockRestore();
+      expect(message).toContain('prune-test-tenants: refused');
+    }
+  });
+});
+
 describe('the setup runs once for every project of a process', () => {
   it('runs the work once, gives every project the same values, and ends with the last teardown', async () => {
     let runs = 0;
@@ -195,7 +221,23 @@ describe('the setup runs once for every project of a process', () => {
     // A later run in the same process (watch mode) does the work again.
     const endC = await setup(project(0));
     expect(runs).toBe(2);
-    endC();
+    await endC();
+  });
+
+  it('ends what the work left for the end once, at the last teardown', async () => {
+    const ended: string[] = [];
+    const setup = onceForAllProjects(async (atEnd: (end: () => Promise<void>) => void) => {
+      atEnd(async () => {
+        ended.push('ended');
+      });
+      return {};
+    }, Symbol('test-setup-end'));
+    const project = { provide: () => {} };
+    const ends = [await setup(project), await setup(project)];
+    await ends[0]?.();
+    expect(ended).toEqual([]);
+    await ends[1]?.();
+    expect(ended).toEqual(['ended']);
   });
 });
 
@@ -312,6 +354,15 @@ describe('the logs flag of the test databases', () => {
     // The setup of this run gave the shared database the run's flag.
     const shared = process.env.ERP_TEST_ENV === 'split' ? 'erp_test_tenant' : 'erp_test';
     expect(flagOf(shared)).toBe(logsTestFlag());
+  });
+
+  // TS6BS06: made after 1120, the two databases of target `multi` said `v2` and kept it, and the
+  // tests of TS6A that count rows of `tenant.outbox` and `tenant.audit_log` there failed.
+  it('is the run flag in both tenant databases of target multi too', () => {
+    expect([flagOf('erp_multi_a'), flagOf('erp_multi_b')]).toEqual([
+      logsTestFlag(),
+      logsTestFlag(),
+    ]);
   });
 
   it('is the run flag in a copy of the scratch template, is set on a migrated database and left alone on one without lifecycle.settings', () => {

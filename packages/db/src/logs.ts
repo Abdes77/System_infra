@@ -231,6 +231,49 @@ export async function outboxRow(
   return null;
 }
 
+// ---------- the audit rows of one part (T11FS02, for the archive copy of design 2.16) ----------
+
+/** The bounds and page of `auditPartRows`. */
+export interface AuditPartRowsOptions {
+  /** The first id of the range (included): a part's `lowerId` of `datedPartsStatus`. */
+  lowerId: string;
+  /** The end of the range (excluded): a part's `upperId`. */
+  upperId: string;
+  /** Only rows after this id (the last id of the previous page). */
+  afterId?: string;
+  /** At most this many rows, 1 to 10,000. */
+  limit: number;
+}
+
+/** The most rows one page of `auditPartRows` reads. */
+export const AUDIT_PART_ROWS_MAX = 10_000;
+
+const PART_ROWS = (after: boolean) =>
+  `select ${columns(AUDIT_COLUMNS, 'a')} from tenant.audit_log_v2 a
+    where a.tenant_id = $1::uuid and a.id >= $2::uuid and a.id < $3::uuid${after ? ' and a.id > $5::uuid' : ''}
+    order by a.id limit $4::int`;
+
+/**
+ * One page of the rows of `tenant.audit_log_v2` of the transaction's tenant with `lowerId <= id <
+ * upperId`, after `afterId` when given, in id order, at most `limit`, with the columns of the audit
+ * log. Only v2: an archive of a part must hold exactly that part's rows, and the old table is not
+ * cut into parts. `tx` is a tenant transaction (`getTenantDb(id, 'admin').read`); row-level
+ * security keeps it to that tenant too.
+ */
+export async function auditPartRows(tx: LogTx, options: AuditPartRowsOptions): Promise<Row[]> {
+  const lowerId = uuidOf(options.lowerId, 'auditPartRows: lowerId');
+  const upperId = uuidOf(options.upperId, 'auditPartRows: upperId');
+  const { limit, afterId } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > AUDIT_PART_ROWS_MAX) {
+    throw new RangeError(
+      `auditPartRows: limit must be a whole number from 1 to ${AUDIT_PART_ROWS_MAX}`,
+    );
+  }
+  const params: unknown[] = [tx.tenantId, lowerId, upperId, limit];
+  if (afterId !== undefined) params.push(uuidOf(afterId, 'auditPartRows: afterId'));
+  return tx.query(PART_ROWS(afterId !== undefined), params);
+}
+
 /** What `updateOutboxRow` sets; at least one. */
 export interface OutboxRowSet {
   /** `processed_at` = now, unless the row is processed already (its time stays). */
@@ -472,6 +515,8 @@ export function datedPartsReport(rows: readonly DatedPartStatus[], now: Date): D
 // 2.28): the staff `audit.list`, the tenant's `audit.list` and the tenant's export. The statement
 // names no function of `tenant_fn` (the client role holds nothing there, tenancy §1.5): the id
 // window of the dated table is computed here (`uuid7Floor`) and passed as a parameter.
+// A tenant's own readers do not get the rows about what their colleagues made for themselves
+// (`hiddenFromTenant`; autobuild/SPEC.md Q47.14).
 
 /** The highest millisecond of the 48 bits of a UUID version 7 time. */
 const UUID7_MS_MAX = 281_474_976_710_655;
@@ -572,6 +617,26 @@ export interface AuditLogRow {
   request_id: string | null;
 }
 
+/**
+ * Who reads the log. `tenant`: the workspace itself, also in a support session, which acts as a
+ * member; it does not get the rows of `hiddenFromTenant`. `staff`: the staff side; it gets every row.
+ */
+export type AuditReader = 'tenant' | 'staff';
+
+/**
+ * The condition, on the log's alias `alias`, of the rows a tenant's own readers do not get, for
+ * `where not (...)`: a colleague changed their own app (`personal.changed`), or another part, such
+ * as the assistant, wrote about a call of a `personal.*` procedure (the member `procedure` of the
+ * detail). An admin's reset and the sharing of a page are no secret and stay. The answer is never
+ * null: without the `coalesce` a row whose detail names no procedure would be neither hidden nor
+ * kept, and so vanish. A constant text: nothing of a request enters it.
+ */
+export const hiddenFromTenant = (alias: string): string =>
+  `(${alias}.action = 'personal.changed'
+    or (coalesce(${alias}.detail->>'procedure', '') like 'personal.%'
+      and ${alias}.detail->>'procedure' not in
+        ('personal.admin.reset', 'personal.pages.share', 'personal.pages.unshare')))`;
+
 const PAGE_COLUMNS = `a.id::text as id, a.at, a.at::text as at_text,
   a.actor_user_id::text as actor_user_id, a.actor_staff_id::text as actor_staff_id, a.action,
   a.object_kind, a.object_id, a.detail, a.request_id`;
@@ -596,12 +661,16 @@ function dateParam(text: string, what: string): number {
  * date filter still finds them. The window and its outside do not overlap, so each row comes once.
  * The dates are passed as the ISO form of the instant `auditDateOf` read, so the filter and the
  * window agree on it; `to` takes in the whole of its millisecond (the log keeps microseconds).
+ *
+ * Unless `reader` is `staff`, both branches leave out the rows of `hiddenFromTenant`: in the
+ * statement and not after it, so that neither the length of a page nor its cursor tells of them.
  */
 export function auditListQuery(
   tenantId: string,
   filter: AuditPageFilter,
   cursor: AuditCursor | null,
   limit: number,
+  { reader = 'tenant' }: { reader?: AuditReader } = {},
 ): { text: string; params: unknown[] } {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new TypeError('auditListQuery: the limit is a positive integer');
@@ -621,6 +690,7 @@ export function auditListQuery(
     where.push(`(a.actor_user_id::text = ${actor} or a.actor_staff_id::text = ${actor})`);
   }
   if (filter.staffOnly === true) where.push('a.actor_staff_id is not null');
+  if (reader !== 'staff') where.push(`not ${hiddenFromTenant('a')}`);
   const inside: string[] = [];
   const outside: string[] = [];
   if (filter.from) {
@@ -666,15 +736,17 @@ export interface AuditPage {
 /**
  * One page of the audit log of `tx.tenantId` (`auditListQuery`), read in the caller's transaction
  * with its role: the staff reader on `erp_admin`, the tenant's on `erp_client`, both under
- * row-level security, so both read the same rows.
+ * row-level security. The role does not decide what is left out, `options.reader` does: a caller
+ * that names none reads as the tenant.
  */
 export async function readAuditPage(
   tx: LogTx,
   filter: AuditPageFilter,
   cursor: AuditCursor | null,
   limit: number,
+  options: { reader?: AuditReader } = {},
 ): Promise<AuditPage> {
-  const query = auditListQuery(tx.tenantId, filter, cursor, limit);
+  const query = auditListQuery(tx.tenantId, filter, cursor, limit, options);
   const rows = await tx.query<AuditLogRow & Row>(query.text, query.params);
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];

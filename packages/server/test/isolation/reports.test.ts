@@ -2,7 +2,8 @@
 // case 3 (the jobs `reports.export.pdf` and `.xlsx`) runs the job registry's entries
 // (test/isolation-jobs/reports.ts) for the world's tenant A beside B and a tenant C of its own:
 // A's output is made (the control), B's output id and C's tenant id read and write nothing of B
-// or C, and A's file holds nothing of B or C.
+// or C, and A's file holds nothing of B or C. The jobs the setup left due for A (about 60) run in
+// `beforeAll`; case 3 checks what that run did to B and C.
 // Case 1 runs on the isolation world (tenant A's owner with tenant B's report page, and A's own
 // pages that hold no report block) and on a CRM workspace with report pages
 // (test/print/support.ts, test/reports/support.ts), where a page is for the role admin only.
@@ -22,11 +23,12 @@ import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange, getTenantDb, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, vi } from 'vitest';
 import { objectStore } from '../../src/adapters/object-store.ts';
+import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { readOutput } from '../../src/print/outputs.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
@@ -49,6 +51,7 @@ import {
   reportObjects,
 } from '../reports/support.ts';
 import { type Answer, type CallOptions, callAs } from './api.ts';
+import { casesEnded, it } from './cases.ts';
 import {
   changed,
   createWorld,
@@ -151,13 +154,52 @@ let ws: PrintWorkspace;
 let wsApp: ReturnType<typeof testApp>;
 let company: RecordRow;
 
+/** Tenant C of case 3: a tenant of its own whose subdomain (its mark) is in its name. */
+let c: { tenantId: string; host: string; ownerId: string; sentinel: string };
+/** Enough of a `Tenant` for `fingerprint`. */
+const tenantC = () => ({ ids: { tenantId: c.tenantId, ownerId: c.ownerId } }) as unknown as Tenant;
+let beforeC: Record<string, string>;
+/** What the jobs the setup left due for A did when they ran, with B and C beside them (case 3). */
+let backlogOfA: {
+  ran: number;
+  beyondA: RanJob[];
+  changedOfB: string[];
+  changedOfC: string[];
+  printed: ReturnType<typeof readFakePdfs>;
+};
+
+/** The tenants made so far: `afterAll` clears their jobs, also when the setup failed half way. */
+const made: string[] = [];
+
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
   w = await createWorld(app);
+  made.push(w.a.ids.tenantId, w.b.ids.tenantId);
   before = await fingerprint(w.b);
 
+  const sentinel = `k1r${newId().replaceAll('-', '').slice(-10)}`;
+  const ownerEmail = `owner.${sentinel}@example.test`;
+  const seeded = await seedTenant({ subdomain: sentinel, plan: PLAN, users: [ownerEmail] });
+  made.push(seeded.tenantId);
+  c = {
+    tenantId: seeded.tenantId,
+    host: seeded.host,
+    ownerId: seeded.users[ownerEmail] as string,
+    sentinel,
+  };
+  beforeC = await fingerprint(tenantC());
+  const ran = await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+  backlogOfA = {
+    ran: ran.length,
+    beyondA: ran.filter((r) => r.tenantId !== w.a.ids.tenantId),
+    changedOfB: changed(before, await fingerprint(w.b)),
+    changedOfC: changed(beforeC, await fingerprint(tenantC())),
+    printed: readFakePdfs(),
+  };
+
   ws = await printWorkspace([...reportObjects(), ...extras()]);
+  made.push(ws.tenantId);
   await grantFeatures(ws.tenantId, REPORT_FEATURES);
   await setUserRoles(
     ws.db,
@@ -171,17 +213,22 @@ beforeAll(async () => {
     values: { [NAME]: A_DEAL, [STAGE]: 'lead', [DEAL_COMPANY]: company.id },
   });
   wsApp = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+  await runWs();
 }, 300_000);
 
-/** Tenant C of case 3: a tenant of its own whose subdomain (its mark) is in its name. */
-let c: { tenantId: string; host: string; ownerId: string; sentinel: string } | undefined;
+// No case leaves work to the next: first its own body ends (vitest does not stop a case that ran
+// out of time), then the jobs it wrote and did not run are run.
+afterEach(async () => {
+  await casesEnded();
+  resetLoaderCaches();
+  await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId, ws.tenantId] });
+}, 60_000);
 
 afterAll(async () => {
   await closeJobsHarness();
-  const ids = [w.a.ids.tenantId, w.b.ids.tenantId, ws.tenantId, ...(c ? [c.tenantId] : [])];
-  await withConn('dispatch', 'tenant', async (c) => {
-    await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [ids]);
-    await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [ids]);
+  await withConn('dispatch', 'tenant', async (conn) => {
+    await conn.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [made]);
+    await conn.query('delete from jobs.due where tenant_id = any($1::uuid[])', [made]);
   });
   resetJobs();
 }, 60_000);
@@ -255,7 +302,6 @@ describe('T10B: report exports', () => {
     expect(leaksOf(own.data, w.b)).toEqual([]);
     status(await exportIn(ws.members.admin, ADMIN_REPORT), 200);
     await expectBUnchanged();
-    await runWs();
   });
 
   it("T10B case 2: vars with an undeclared name or a wrong type are refused; with B's record ids the job runs and the file holds nothing of B", async () => {
@@ -301,28 +347,23 @@ describe('T10B: report exports', () => {
   });
 
   it("T10B case 3: tenant job reports.export.pdf and tenant job reports.export.xlsx run for A: A's file is made and holds nothing of B or C; B's output id and C's tenant id read and write nothing of B or C", async () => {
-    const sentinel = `k1r${newId().replaceAll('-', '').slice(-10)}`;
-    const ownerEmail = `owner.${sentinel}@example.test`;
-    const seeded = await seedTenant({ subdomain: sentinel, plan: PLAN, users: [ownerEmail] });
-    c = {
-      tenantId: seeded.tenantId,
-      host: seeded.host,
-      ownerId: seeded.users[ownerEmail] as string,
-      sentinel,
-    };
-    const ofC = c;
-    /** Enough of a `Tenant` for `fingerprint`. */
-    const tenantC = { ids: { tenantId: ofC.tenantId, ownerId: ofC.ownerId } } as unknown as Tenant;
     const ids: JobCaseIds = {
       a: w.a.ids,
       b: w.b.ids,
       // C has no invitation: the report jobs name only its tenant id.
-      c: { ...ofC, subdomain: sentinel, invitationId: newId() },
+      c: { ...c, subdomain: c.sentinel, invitationId: newId() },
     };
     const leaksOfC = (value: unknown) => {
       const text = JSON.stringify(value ?? null);
-      return [sentinel, ofC.tenantId, ofC.ownerId].filter((mark) => text.includes(mark));
+      return [c.sentinel, c.tenantId, c.ownerId].filter((mark) => text.includes(mark));
     };
+    // The jobs the setup left due for A ran in A only and touched and printed nothing of B or C.
+    expect(backlogOfA.ran).toBeGreaterThan(0);
+    expect(backlogOfA.beyondA).toEqual([]);
+    expect(backlogOfA.changedOfB, 'what of B the backlog of A changed').toEqual([]);
+    expect(backlogOfA.changedOfC, 'what of C the backlog of A changed').toEqual([]);
+    expect(leaksOf(backlogOfA.printed, w.b)).toEqual([]);
+    expect(leaksOfC(backlogOfA.printed)).toEqual([]);
     const tenantA = w.a.ids.tenantId;
     const outputsOfB = async () =>
       Promise.all(
@@ -339,14 +380,14 @@ describe('T10B: report exports', () => {
     ] as const) {
       const entry = reportJobs[name];
       if (!entry?.produced) throw new Error(`no isolation entry of ${name}`);
-      const was = { b: await fingerprint(w.b), c: await fingerprint(tenantC) };
+      const was = { b: await fingerprint(w.b), c: await fingerprint(tenantC()) };
       expect((await readOutput(getTenantDb(tenantA), outputId))?.state).toBe('queued');
       // A's event, and the same event naming B's output and C's tenant id, written into A.
       const events = entry.events(ids);
       expect(events.map((e) => e.payload.outputId)).toEqual([
         outputId,
         name.endsWith('pdf') ? w.b.ids.reportPdfOutputId : w.b.ids.reportXlsxOutputId,
-        ofC.tenantId,
+        c.tenantId,
       ]);
       for (const event of events) {
         await commitChange(getTenantDb(tenantA), {
@@ -373,11 +414,12 @@ describe('T10B: report exports', () => {
       expect(leaksOf(produced, w.b)).toEqual([]);
       expect(leaksOfC(produced)).toEqual([]);
       expect(changed(was.b, await fingerprint(w.b)), `what of B ${name} changed`).toEqual([]);
-      expect(changed(was.c, await fingerprint(tenantC)), `what of C ${name} changed`).toEqual([]);
+      expect(changed(was.c, await fingerprint(tenantC())), `what of C ${name} changed`).toEqual([]);
     }
     // B's outputs are as they were: queued, no file, not claimed by A's runs.
     expect(await outputsOfB()).toEqual(bOutputs);
     await expectBUnchanged();
+    expect(changed(beforeC, await fingerprint(tenantC())), 'what of C changed').toEqual([]);
   });
 
   it('T10B case 4: the notification report.ready reaches only the person who asked: no other member of A, nobody in B', async () => {

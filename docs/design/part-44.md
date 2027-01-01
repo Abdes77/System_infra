@@ -339,6 +339,8 @@ Welch test at 0.01, at least 15 tenants in each. `before` is, per figure, a time
 part from the start. A worse comparison sends the version back like any worse figure.
 **A tenant that leaves, stops the automation or switches trials off during the trial is a result, on either side**: it counts with the worst change, −1 where more is better and +1 where less is better, for the version it had, at the end of the stage in which it left. In later stages it is not there any more, on neither side. Dropping it would hide the harm that drove it away. Touches and failures work as above.
 
+> **Note of 24 December 2026 (chain E, `docs/DECISIONS.md`).** The row "3 units in 24 hours, from at least 2 tenants" stays as written. TSI0 measured its cost: with 10 to about 80 active tenants a good version is sent back too often unless one tenant's own switch fires less than about once a year, and "3 to 12 minutes" for a breakdown does not hold for few tenants (30.5 minutes with 2). The rule is kept because going back is the safe direction; TSI3 records each send-back with its cause and the tenants counted and measures the rate of one tenant's own switch. KSI 2 stays missed in 105 of 484 cells.
+
 ### 5.5 Stages: the share grows when the figures hold
 
 Each automation names at least one **early figure**: finished within 72 hours (for tenants as units, 30 days). For most it is

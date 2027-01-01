@@ -1,0 +1,128 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/responsivesearchad?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The answer has no reason in words: the refused texts stand for it, headlines first.",
+  "input": {
+    "cursor": null,
+    "kind": "ad",
+    "parentId": "9000000401"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Ads": [
+        {
+          "Id": "9000000501",
+          "Type": "ResponsiveSearch",
+          "Status": "Inactive",
+          "EditorialStatus": "Disapproved",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"],
+          "Headlines": [
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Id": "9000000601",
+                "Text": "Repairs today"
+              },
+              "EditorialStatus": "Active"
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Id": "9000000602",
+                "Text": "BEST!!! REPAIRS"
+              },
+              "EditorialStatus": "Disapproved"
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Id": "9000000603",
+                "Text": "Example Plumbing"
+              },
+              "EditorialStatus": "Unknown"
+            }
+          ],
+          "Descriptions": [
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Id": "9000000604",
+                "Text": "We come the same day."
+              },
+              "EditorialStatus": "Active"
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Id": "9000000605",
+                "Text": "Cheap $$$ repairs."
+              },
+              "EditorialStatus": "Disapproved"
+            }
+          ]
+        },
+        {
+          "Id": "9000000502",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "ActiveLimited",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"],
+          "Headlines": [
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Id": "9000000606",
+                "Text": "Free money"
+              },
+              "EditorialStatus": "Disapproved"
+            }
+          ],
+          "Descriptions": null
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "9000000501",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "rejected",
+          "reviewReasons": ["BEST!!! REPAIRS", "Cheap $$$ repairs."],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000502",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "limited",
+          "reviewReasons": ["Free money"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "page": "https://support.google.com/google-ads/answer/2472708",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Google leaves out terms with little activity, so an empty list does not mean that nothing was spent. That an answer without rows has no `results` is on no page (research, section 7).",
+  "context": {},
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00219"
+  },
+  "body": {
+    "fieldMask": "searchTermView.searchTerm,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,metrics.costMicros,metrics.clicks,metrics.conversions"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": null
+    }
+  }
+}

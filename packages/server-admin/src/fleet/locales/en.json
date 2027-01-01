@@ -24,9 +24,121 @@
       "title": "Service credits of {{month}} are not applied",
       "body": "The service credits of {{month}} were computed but are still not applied 6 days after the month ended. Open the credits in the admin app and apply, hold or waive them."
     },
+    "signup_plan_unavailable": {
+      "title": "Nobody can sign up: the standard plan is not offered",
+      "body": "A signup that names no plan gets the plan with the key standard, and that plan cannot be chosen now ({{state}}), so every such signup is refused. No other plan is taken in its place. missing: the plan does not exist. retired: its status is not active. not_public: it is not marked as public. Open Plans in the admin app, open the plan standard and make it active and public; if it is missing, run pnpm seed:platform. This alert then closes by itself within five minutes."
+    },
+    "billing_duplicate": {
+      "title": "A workspace paid for a second subscription",
+      "body": "Workspace {{tenantId}} paid for subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}, a second checkout was paid. State of the second one: {{state}}. cancelled: it was cancelled at once and charges nothing more; refund the invoice by hand in Stripe. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the second subscription by hand in Stripe and then refund the invoice."
+    },
+    "billing_duplicate_late": {
+      "title": "A workspace paid late for an old subscription",
+      "body": "Workspace {{tenantId}} paid for its old subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}. A late payment of an old invoice may be owed for a past period and is not simply refunded: check first which period the invoice is for. State of the old one: {{state}}. cancelled: it was cancelled at once and charges nothing more. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the old subscription by hand in Stripe."
+    },
+    "billing_unattached": {
+      "title": "A workspace pays for a subscription it does not get",
+      "body": "Workspace {{tenantId}} paid for subscription {{subscriptionId}} (invoice {{invoiceId}}), but it could not be attached ({{reason}}) and was not cancelled, so it goes on charging. workspace_closed: the workspace is closed. other_customer: the workspace belongs to another customer in Stripe. customer_of_another_workspace: the paying customer belongs to another workspace. Look at the subscription in Stripe, cancel it there and refund the invoice by hand; the workspace can then buy again."
+    },
+    "billing_unprovisioned": {
+      "title": "A customer paid and has no workspace",
+      "body": "Signup {{signupId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}), but its workspace could not be made ({{reason}}), and the subscription goes on charging. address_taken: another workspace has the address the customer chose, so trying again does not help: cancel the subscription in Stripe, refund the invoice by hand and ask the customer to sign up again with another address. failed: it is tried again by itself for three days, and this alert closes when the workspace is made and has its subscription; if it stays, find the cause in the server's log, or cancel and refund."
+    },
+    "billing_unmatched": {
+      "title": "A payment does not match its signup, so it made no workspace",
+      "body": "Payment page {{sessionId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}, signup {{signupId}}), but it is not what the signup bought ({{reason}}), so nothing was made for it and the subscription goes on charging. other_reference: the page was not made by our signup, for example a payment link with the number of a signup in its address, or a link our own data was copied onto. unknown_signup: there is no such signup. other_subscription: the subscription names another signup. other_purchase: another price or another number of seats than the signup chose. Look at the payment in Stripe, cancel the subscription there and refund the invoice by hand, and write to the customer: he can sign up again. Nothing here ends by itself, and next month raises no new alert: refund every invoice that was paid, then close this alert."
+    },
+    "finder_canary_missing": {
+      "title": "The test file of the place catalogue is missing",
+      "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
+    },
+    "billing_event_open": {
+      "title": "Payment events of Stripe are not done",
+      "body": "{{open}} payment events were received more than an hour ago and their work is still not done: each failed at every delivery, or its run stopped. A customer may have paid and wait for a workspace or a subscription. Follow docs/RUNBOOK.md, \"A payment event that is never done\"."
+    },
+    "oauth_client_refused": {
+      "title": "A vendor refuses our own sign-in app: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses the platform's own OAuth client ({{code}}), so no customer's connection of it can renew its token. Usually the client secret is wrong or has run out: check the client id and secret of this connector in the server's environment against the app at the vendor, correct them and deploy. No customer has to sign in again: every connection is asked again within 30 minutes."
+    },
+    "oauth_refusal_unlisted": {
+      "title": "A vendor refuses token renewals with an unknown code: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code cannot tell the meaning of. After a day of it the customer's administrators are asked to connect again; the vendor is still asked, less and less often, and this alert stands as long as one such connection is refused. From LinkedIn oauth_invalid_request is mostly a token that has run out: nothing to do for a single customer, but for many at once look for a mistake in our request. Look any other code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+    },
+    "oauth_vendor_away": {
+      "title": "A vendor cannot be reached to renew tokens: {{connector}}",
+      "body": "For six hours or more every renewal of a customer's token at the vendor of the connector {{connector}} failed: no connection, a certificate that is not valid, or an error of the vendor's own server. No customer has to sign in again, and every connection is asked again by itself. Look at the vendor's status page first. If the vendor works for others, look whether its token address moved or our outgoing calls are blocked. This alert ends when a renewal works."
+    },
+    "signin_rule_unmet": {
+      "title": "People cannot sign in: a saved sign-in rule cannot be met",
+      "body": "At least {{count}} workspaces have a saved sign-in rule that asks for a way to sign in, or a second factor, that the client app does not offer now. The rule stays in force, so people of these workspaces cannot sign in. Run pnpm signin:rules with the client project's list of methods to see which workspaces they are, then put the method back or loosen the rule with the workspace, as docs/RUNBOOK.md says."
+    },
+    "ads_wrong_account": {
+      "title": "A request for a foreign advertising account was refused",
+      "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
+    },
+    "ads_funds_alarm": {
+      "title": "Prepaid advertising money needs a person: {{code}}",
+      "body": "Tenant {{tenantId}}, code {{code}}: {{count}} times today and yesterday (UTC). Open the money of this workspace in the staff app; the log lines advertising.funds.alarm of this tenant name the invoice, refund or dispute. invoice_mismatch: an advertising invoice does not fit its charge, so nothing was booked. paid_without_money: an invoice counts as paid, but no money for it is in Stripe. refund_failed: money we paid back did not arrive. dispute: the customer had their bank take a payment back, and the answer has a deadline at Stripe. fee_missing: no fee is set, so the next month cannot be charged. share_open: lead finding did not finish, so the rest is not paid back. A second one of the same code sends no new mail while this alert is open (refund_failed and dispute: on the same day): look for all of them. What to do for each code: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\"."
+    },
+    "ads_funds_stranger": {
+      "title": "An advertising invoice at Stripe belongs to no workspace",
+      "body": "{{count}} times today and yesterday (UTC) Stripe reported an advertising invoice whose customer leads to no workspace, so nothing was booked. The log lines advertising.funds.alarm without a tenant name the invoice. What to do: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\", code invoice_mismatch."
+    },
+    "database_last_open": {
+      "title": "Database {{databaseId}} is nearly full and is the last one open",
+      "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
+    },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
+    },
+    "lifecycle_failed": {
+      "title": "A tenant {{kind}} operation failed",
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored: put the file back and ask for the deletion again, or, when it is lost for good, ask with a written reason and the number of lost files (acceptLostFiles). The operation's progress says how many are missing (documentFilesMissing) and altered (documentFilesAltered), of how many (documentFilesInAll); when all are missing, the file storage set up here is most likely the wrong one. no_file_store: the file storage is not set up; set it up and ask again. documents_incomplete: posted documents changed while they were being kept, or a finished file is not what was written; ask again. With these four nothing was deleted, unless the operation shows removalStartedAt; the steps are in docs/RUNBOOK.md, \"Posted documents of a deleted tenant\". Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
+    },
+    "archive_refused": {
+      "title": "The archive drop of {{month}} was refused",
+      "body": "Database {{databaseId}} refused to drop the archived month {{month}}: the part holds rows that the retained files do not account for. A tenant row missing from the platform while the part still has its rows causes this. Or a retained file of the month is missing or has another size (archive_file_missing, archive_file_size in the list of archive runs). The month is still in the database, whole. Investigate which rows differ, or where the file went, before you run pnpm db:parts again, then queue the run again with pnpm db:parts --retry-archive."
+    },
+    "partitions_short": {
+      "title": "Dated parts of {{table}} end too soon",
+      "body": "The parts of table tenant.{{table}} in database {{databaseId}} do not reach far enough ahead. Run pnpm db:parts with the database's owner connection and check that its daily schedule runs."
+    },
+    "default_rows": {
+      "title": "Rows landed in the default part of {{table}}",
+      "body": "The default part of table tenant.{{table}} in database {{databaseId}} holds about {{rows}} rows. Run pnpm db:parts to make the missing parts and move the rows, and check that its daily schedule runs."
+    },
+    "deletion_due": {
+      "title": "A tenant is due for automatic deletion",
+      "body": "Tenant {{tenantId}} will be deleted automatically on {{day}}. If it must be kept, cancel the deletion, change its retention or reopen the tenant before that day."
+    },
+    "deletion_untold": {
+      "title": "A closed tenant was not deleted: nobody could be told",
+      "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
+    },
+    "deletion_withheld": {
+      "title": "A closed tenant is kept: it has posted financial documents",
+      "body": "Tenant {{tenantId}} is closed and its data would have been due for automatic deletion on {{day}}. It has at least one posted invoice or credit note, which the law makes the customer keep, so it is not deleted automatically. When you delete the tenant by hand in the admin app, these documents are first written to the storage for retained files. What to do: docs/RUNBOOK.md, \"Kept for its posted documents\"."
+    },
+    "deletion_stuck": {
+      "title": "The automatic deletion of a closed tenant does not go on",
+      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
+    },
+    "experiment_figures_missing": {
+      "title": "A test is missing {{percent}} % of its results",
+      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
+    },
+    "deletion_refunds": {
+      "title": "A deletion waits for refunds nobody knows the end of",
+      "body": "Tenant {{tenantId}} is to be deleted, but the deletion has waited for 30 days: refunds that were asked for and are not settled: {{refunds}}. It goes on by itself when they are settled or cancelled. What to do: docs/RUNBOOK.md, \"A deletion waits for refunds\"."
+    },
+    "deletion_advertising": {
+      "title": "A deletion waits for prepaid advertising money",
+      "body": "Tenant {{tenantId}} is to be deleted, but its prepaid advertising money is not settled, and that takes longer than it should. The deletion goes on by itself once it is. Usually a refund failed: pay it back again or book it out on the page of its money. What to do: docs/RUNBOOK.md, \"A deletion waits for advertising money\"."
+    },
+    "deletion_undone": {
+      "title": "A deleted tenant stands in the list again",
+      "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
     }
   },
   "reasons": {

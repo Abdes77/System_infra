@@ -8,7 +8,7 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 
 ## Where the track starts
 
-- `packages/intake-docs` (TIMPU1) reads documents in a process of its own that has no keys and no network; `readDocument` and `DOC_LIMITS` are its exports. Its switch is question D12 of the owner; while it is off, only plain text and Markdown are read here.
+- `packages/intake-docs` (TIMPU1) reads documents in a process of its own; `readDocument` and `DOC_LIMITS` are its exports. A harmful document that takes that process over can still, at least, read, and by the same route probably write or delete (not tried), any file the server's user may, and read the server's keys, if a suitable native add-on lies on the same disk (not checked on the hosted build); write picture files over other files, use the network in several ways and run text as code inside itself. The narrowed process of step TIMPU1S15 is not in `main` and not closed. The server's files and keys are closed to it in JavaScript only. Whoever gets around that has the rights of the server. So reading PDF and Word files (Q45.1602) waits for D12 (asked anew on 24 December) and, after a yes, for the trial of a reader outside the server (`docs/design/part-40.md`, section 15). Until then only plain text and Markdown are read here.
 - `objectStore()` with signed addresses; the scan of files before use as imports do (part 40, documents design).
 - Facts from text: the job `knowledge.extract` and `verifyFacts` (quote must be in the text, figures must be in the text, at most 12 a page). `mayLeave(db, reader)` (TWS5).
 
@@ -25,6 +25,8 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.

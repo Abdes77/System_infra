@@ -1,4 +1,4 @@
-// The compile test (TDSNS02, QDSN.5): the UI stylesheet compiled the way `apps/client/tailwind.ts`
+// The compile test (TDSNS02, QDSN.5): the UI stylesheet compiled the way `packages/ui/tailwind.ts`
 // compiles it. Every token of the design pack `default` reaches the output as `var(--<name>)`, so a
 // pack can change it on the root element at run time; and each shadow utility, with its
 // `--design-shadow-*` variable read as the pack's value, is exactly what a plain Tailwind build gives.
@@ -7,6 +7,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
+import { candidates, styleSources } from '../../../packages/ui/tailwind';
+import { tailwind } from '../tailwind';
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 const uiDir = join(repoRoot, 'packages', 'ui');
@@ -36,7 +38,7 @@ function locate(id: string, base: string): string {
 
 /**
  * Compiles a stylesheet with the compiler of `tailwindcss` for the given candidates, the way the
- * build plugin of `apps/client/tailwind.ts` does. `css` defaults to `packages/ui/src/styles.css`;
+ * build plugin of `packages/ui/tailwind.ts` does. `css` defaults to `packages/ui/src/styles.css`;
  * imports resolve from the directory of that stylesheet.
  */
 export async function compileStyles(
@@ -120,33 +122,15 @@ const fixedCandidates = [
   ...colourTokens.map((token) => `bg-${token}`),
 ];
 
-/** Every word-like token of the sources the apps compile (the candidates of tailwind.ts). */
+/** Every word-like token of the sources the apps compile, as their style build reads them. */
 function sourceCandidates(): string[] {
+  // Every app with a style build of its own, also one added later.
   const appsDir = join(repoRoot, 'apps');
-  const dirs = [
-    join(uiDir, 'src'),
-    join(repoRoot, 'packages', 'blocks', 'src'),
-    join(repoRoot, 'packages', 'blocks-staff', 'src'),
-    join(repoRoot, 'packages', 'runtime', 'src'),
-    // An app without `src` (the API-only portal, T20A) compiles no screen source.
-    ...readdirSync(appsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(appsDir, entry.name, 'src'))
-      .filter((dir) => existsSync(dir)),
-  ];
-  const files = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) return files(path);
-      return /\.(tsx?|html)$/.test(entry.name) ? [path] : [];
-    });
-  const found = new Set<string>();
-  for (const file of dirs.flatMap(files)) {
-    for (const token of readFileSync(file, 'utf8').match(/[^\s"'`<>{}=;,]+/g) ?? []) {
-      found.add(token);
-    }
-  }
-  return [...found];
+  const apps = readdirSync(appsDir)
+    .map((app) => join(appsDir, app))
+    .filter((dir) => existsSync(join(dir, 'tailwind.ts')));
+  expect(apps.length).toBeGreaterThanOrEqual(2);
+  return candidates([...new Set(apps.flatMap(styleSources))]);
 }
 
 describe('the default pack in the compiled stylesheet', async () => {
@@ -216,6 +200,22 @@ describe('the default pack in the compiled stylesheet', async () => {
         resolved = resolved.replaceAll(`var(--design-shadow-${size})`, value);
       }
       expect(resolved, utility).toBe(readFallback(theirs ?? '', '--tw-shadow-color'));
+    }
+  });
+});
+
+describe('the client build (apps/client/tailwind.ts)', () => {
+  it('draws the classes that only the builder uses', async () => {
+    const transform = tailwind().transform as (
+      code: string,
+      id: string,
+    ) => Promise<{ code: string } | null>;
+    const built = await transform(readFileSync(stylesPath, 'utf8'), stylesPath);
+    for (const name of ['lg:grid-cols-[14rem_1fr]', 'ms-6']) {
+      // A variant such as `lg:` puts its rule inside a media query, so only the selector is asked for.
+      expect(utilitiesLayer(built?.code ?? ''), name).toContain(
+        `.${name.replace(/[^\w-]/g, '\\$&')} {`,
+      );
     }
   });
 });

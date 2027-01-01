@@ -1,0 +1,1474 @@
+{
+  "bothHops": {
+    "a code of 2048 characters": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code={code of 2048 characters}&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=8zKWjphOBqppgT76I6WyTIGzJ5OT8FFn9BWMeYGYyaE&code={code of 2048 characters}"
+    },
+    "a code of 2049 characters": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=E8PGUy-NeZbbSEI559aFgml-PXeW2ByUqqZgRCq1kFo"
+    },
+    "a code with a control character": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=B3FXdN16-tEpJgy336sy8Vgd3kYOMBZxlicgltW9nLI"
+    },
+    "a state of another shape": { "stateLeft": true, "to": "no query" },
+    "an empty code": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=EprtAaJHpwSr77vppHZeLwHUdXcRtWUE1XWfDcIX3is"
+    },
+    "an error as the callback forwards it": {
+      "outcome": { "code": "oauth_oauth_access_denied", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=GiGa4fkO69Jgw4BC9PejjiW42suXBLHiYriv1oKy37Q&error=oauth_oauth_access_denied"
+    },
+    "an error that is no plain code": {
+      "outcome": { "code": "oauth_vendor_error", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=9OolqsSibAwDSlSGf7S4rOazkcRjc2o1MMKJ0009q-M&error=oauth_vendor_error"
+    },
+    "an unknown state": { "stateLeft": true, "to": null },
+    "auth_code alone": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=gZRiC07qmG3-GjmaaytJLj4ndOYlNqa5Cf1_91Tl56E"
+    },
+    "auth_code and error": {
+      "outcome": { "code": "oauth_access_denied", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=6ICIL62ki0LmX3MwJrcNHdFtgnoxZRGES7TMZ_u29Hw&error=oauth_access_denied"
+    },
+    "auth_code before code": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=gO2U125Y5OUvdAntn2Vgi9yU7ayDif6FDR4o2aqHY0c&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "code and auth_code": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=Oo3k0B95YoHxFfPCP7uEuy9Kx1xFzZWz_QfMATpdbUk&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "code and error": {
+      "outcome": { "code": "oauth_access_denied", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=Y7B1GuFYpbShofJyYQz9CRqSit2IiimSqtP7s6Wle1s&error=oauth_access_denied"
+    },
+    "code and two auth_code": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=1aj7swb095J6JZrfDZOLqY32NcJEqpYx27RfizB3dRo&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "error": {
+      "outcome": { "code": "oauth_access_denied", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=qMU47CNKlQL6XMK8j-oG4g8d28gzuXNoz3XKXAjq_HU&error=oauth_access_denied"
+    },
+    "no code": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=C0uT_WJL2_FAIsIzPDFAIOc9trokkU_Yqgj-zWRjL9Y"
+    },
+    "no state": { "stateLeft": true, "to": "no query" },
+    "two auth_code alone": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=rbng963glw73kvTNc8roigFrhoI0ArpFc8Dr2Ig4zMs"
+    },
+    "two codes": { "stateLeft": true, "to": "no query" },
+    "two errors": { "stateLeft": true, "to": "no query" },
+    "two states": { "stateLeft": true, "to": "no query" },
+    "valid": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=FhN7C8Ug7jZpl2wWMHn680QDM8lO9sENaoPz3Yv8tbo&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "valid with other parameters": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=2jTwlCb3YnADH6KsNRvL6GN3hUI5SDTXCJYOsoY_dlQ&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    }
+  },
+  "connectors": {
+    "tadhs02_cc_basic": {
+      "authorizationCode": { "throws": "TypeError" },
+      "authorizeUrl": { "throws": "TypeError" },
+      "clientCredentials": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=client_credentials&scope=me.read+me.write",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "refreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "revokeAccessToken": { "throws": "TypeError" },
+      "revokeRefreshToken": { "throws": "TypeError" }
+    },
+    "tadhs02_cc_body": {
+      "authorizationCode": { "throws": "TypeError" },
+      "authorizeUrl": { "throws": "TypeError" },
+      "clientCredentials": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=client_credentials&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {}
+      },
+      "refreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {}
+      },
+      "revokeAccessToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "token=golden%2Faccess%2B1%3D%C3%A9&token_type_hint=access_token&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/revoke"
+        },
+        "secrets": {}
+      },
+      "revokeRefreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "token=golden%2Frefresh%2B1%3D%C3%A9&token_type_hint=refresh_token&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/revoke"
+        },
+        "secrets": {}
+      }
+    },
+    "tadhs02_code_basic": {
+      "authorizationCode": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "authorizeUrl": "https://id.tadhs02.example.test/authorize?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&scope=me.read+https%3A%2F%2Fscopes.example.test%2Fads%3Awrite&state=y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0&code_challenge=gevbRMMq33XInlbgXH_rI61S2LKja_8Q8AhAwHL5MBk&code_challenge_method=S256&access_type=offline&prompt=consent+%26+more",
+      "clientCredentials": { "throws": "TypeError" },
+      "refreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "revokeAccessToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "token=golden%2Faccess%2B1%3D%C3%A9&token_type_hint=access_token",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/revoke"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "revokeRefreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "token=golden%2Frefresh%2B1%3D%C3%A9&token_type_hint=refresh_token",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/revoke"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      }
+    },
+    "tadhs02_code_body": {
+      "authorizationCode": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {}
+      },
+      "authorizeUrl": "https://id.tadhs02.example.test/authorize?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&scope=me.read+me.write&state=y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0&code_challenge=gevbRMMq33XInlbgXH_rI61S2LKja_8Q8AhAwHL5MBk&code_challenge_method=S256",
+      "clientCredentials": { "throws": "TypeError" },
+      "refreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {}
+      },
+      "revokeAccessToken": { "throws": "TypeError" },
+      "revokeRefreshToken": { "throws": "TypeError" }
+    },
+    "tadhs02_code_body_full": {
+      "authorizationCode": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {}
+      },
+      "authorizeUrl": "https://id.tadhs02.example.test/authorize?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&scope=me.read&state=y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0&code_challenge=gevbRMMq33XInlbgXH_rI61S2LKja_8Q8AhAwHL5MBk&code_challenge_method=S256&audience=https%3A%2F%2Fapi.example.test%2F",
+      "clientCredentials": { "throws": "TypeError" },
+      "refreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {}
+      },
+      "revokeAccessToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "token=golden%2Faccess%2B1%3D%C3%A9&token_type_hint=access_token&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/revoke"
+        },
+        "secrets": {}
+      },
+      "revokeRefreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "token=golden%2Frefresh%2B1%3D%C3%A9&token_type_hint=refresh_token&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/revoke"
+        },
+        "secrets": {}
+      }
+    },
+    "tadhs02_code_plain": {
+      "authorizationCode": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "authorizeUrl": "https://id.tadhs02.example.test/authorize?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&state=y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0&code_challenge=gevbRMMq33XInlbgXH_rI61S2LKja_8Q8AhAwHL5MBk&code_challenge_method=S256",
+      "clientCredentials": { "throws": "TypeError" },
+      "refreshToken": {
+        "policy": {
+          "hosts": ["id.tadhs02.example.test"],
+          "maxRedirects": 0,
+          "maxResponseBytes": 65536,
+          "ports": [443],
+          "timeoutMs": 10000
+        },
+        "request": {
+          "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9",
+          "headers": [
+            ["content-type", "application/x-www-form-urlencoded"],
+            ["accept", "application/json"],
+            ["authorization", "Basic {{secret:oauthClientBasic}}"]
+          ],
+          "method": "POST",
+          "url": "https://id.tadhs02.example.test/token"
+        },
+        "secrets": {
+          "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+        }
+      },
+      "revokeAccessToken": { "throws": "TypeError" },
+      "revokeRefreshToken": { "throws": "TypeError" }
+    }
+  },
+  "finishOAuthFlow": {
+    "a code of 2048 characters": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code={code of 2048 characters}&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "a code of 2049 characters": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "a code with a control character": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "a state of another shape": { "outcome": "no query", "sent": [], "stateLeft": true },
+    "a state of another shape given directly": { "outcome": { "kind": "invalid" } },
+    "an empty code": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "an error as the callback forwards it": {
+      "outcome": { "code": "oauth_access_denied", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "an error that is no plain code": {
+      "outcome": { "code": "oauth_vendor_error", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "an unknown state": { "outcome": { "kind": "invalid" }, "sent": [], "stateLeft": true },
+    "as another member": {
+      "outcome": { "code": "oauth_wrong_user", "kind": "failed" },
+      "sent": [],
+      "stateLeft": true
+    },
+    "auth_code alone": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "auth_code and error": {
+      "outcome": { "code": "oauth_vendor_error", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "auth_code before code": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "code and auth_code": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "code and error": {
+      "outcome": { "code": "oauth_vendor_error", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "code and two auth_code": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "error": {
+      "outcome": { "code": "oauth_vendor_error", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "no code": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "no state": { "outcome": "no query", "sent": [], "stateLeft": true },
+    "on another tenant's host": { "outcome": { "kind": "invalid" }, "sent": [], "stateLeft": true },
+    "repeated": {
+      "first": {
+        "outcome": { "kind": "ok" },
+        "sent": [
+          {
+            "policy": {
+              "hosts": ["id.tadhs02.example.test"],
+              "maxRedirects": 0,
+              "maxResponseBytes": 65536,
+              "ports": [443],
+              "timeoutMs": 10000
+            },
+            "request": {
+              "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+              "headers": [
+                ["content-type", "application/x-www-form-urlencoded"],
+                ["accept", "application/json"],
+                ["authorization", "Basic {{secret:oauthClientBasic}}"]
+              ],
+              "method": "POST",
+              "secrets": {
+                "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+              },
+              "url": "https://id.tadhs02.example.test/token"
+            }
+          }
+        ]
+      },
+      "second": { "outcome": { "kind": "invalid" }, "sent": [] },
+      "stateLeft": false
+    },
+    "the connector tadhs02_cc_basic": {
+      "outcome": { "code": "oauth_off", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "the connector tadhs02_cc_body": {
+      "outcome": { "code": "oauth_off", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "the connector tadhs02_code_basic": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the connector tadhs02_code_body": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"]
+            ],
+            "method": "POST",
+            "secrets": {},
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the connector tadhs02_code_body_full": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"]
+            ],
+            "method": "POST",
+            "secrets": {},
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the connector tadhs02_code_plain": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the vendor answers: error with status 200": {
+      "outcome": { "code": "oauth_invalid_grant", "kind": "failed" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the vendor answers: error with status 400": {
+      "outcome": { "code": "oauth_invalid_grant", "kind": "failed" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the vendor answers: no JSON": {
+      "outcome": { "code": "oauth_bad_answer", "kind": "failed" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the vendor answers: scope with commas": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "the vendor answers: tokens inside data with code 0": {
+      "outcome": { "code": "oauth_bad_answer", "kind": "failed" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "two auth_code alone": {
+      "outcome": { "code": "oauth_bad_code", "kind": "failed" },
+      "sent": [],
+      "stateLeft": false
+    },
+    "two codes": { "outcome": "no query", "sent": [], "stateLeft": true },
+    "two errors": { "outcome": "no query", "sent": [], "stateLeft": true },
+    "two states": { "outcome": "no query", "sent": [], "stateLeft": true },
+    "valid": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "valid with other parameters": {
+      "outcome": { "kind": "ok" },
+      "sent": [
+        {
+          "policy": {
+            "hosts": ["id.tadhs02.example.test"],
+            "maxRedirects": 0,
+            "maxResponseBytes": 65536,
+            "ports": [443],
+            "timeoutMs": 10000
+          },
+          "request": {
+            "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2F{app-host}%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TADHS02%7E0123456789-abcdefghij",
+            "headers": [
+              ["content-type", "application/x-www-form-urlencoded"],
+              ["accept", "application/json"],
+              ["authorization", "Basic {{secret:oauthClientBasic}}"]
+            ],
+            "method": "POST",
+            "secrets": {
+              "oauthClientBasic": "Z29sZGVuK2NsaWVudCUzQTE6Z29sZGVuJTJCc2VjcmV0JTJGb2YlM0R0aGlzJTI1ZmlsZSUyNiVDMyVBOQ=="
+            },
+            "url": "https://id.tadhs02.example.test/token"
+          }
+        }
+      ],
+      "stateLeft": false
+    },
+    "without a session": {
+      "outcome": { "code": "oauth_not_signed_in", "kind": "failed" },
+      "sent": [],
+      "stateLeft": true
+    }
+  },
+  "oauthForward": {
+    "a code of 2048 characters": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=JDClgof9f9KANWfaAQbScJP3gFs42M6kmCkvfUbgpkk&code={code of 2048 characters}"
+    },
+    "a code of 2049 characters": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=Udmppxdvb_OiyN2R4r6rST5CT0pV74h53SA9wihl_qQ"
+    },
+    "a code with a control character": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=kX7iXfK1juHqIxtoK-7UznXxFUWP_XCTieSfgKmBBZA"
+    },
+    "a state of another shape": { "stateLeft": true, "to": "no query" },
+    "a state of another shape given directly": { "to": null },
+    "an empty code": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=P3Meq6qCadERSU-cqOBe8ymHhqqiUxP6Z-9iRFnwTvo"
+    },
+    "an error as the callback forwards it": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=_tWWX-F5A90x8gqisiZdn-lYxENLpIo1pBwmMakCsjo&error=oauth_oauth_access_denied"
+    },
+    "an error that is no plain code": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=4uIX-kbT3NMDniWL6VLhVDtSgJvM3N5r41hPCb2OLcM&error=oauth_vendor_error"
+    },
+    "an unknown state": { "stateLeft": true, "to": null },
+    "another tenant's host in the box": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=kfs5ljNCk3SN6htAmOIGhLP4nwx1VqT5fbdjsHtTpag&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "auth_code alone": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=9kS-07KmC9Xh_5kVK7vyMH09bl_NHxOTtE0293CSuac"
+    },
+    "auth_code and error": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=E9QMVd9WLX_qfE_bMpb7DV343_-Zj0ZhfMqoyQhHfIg&error=oauth_access_denied"
+    },
+    "auth_code before code": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=0ehADIz_Tdd6Gtfn6onG-JmPL9lGL1XzulvsZJTqSfY&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "code and auth_code": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=ISDF4M54XIXcXWPPFu0BbsBuWAngC5FXgomsyG_tb_s&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "code and error": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=uSw6t0oNcfhlQjFKf8VHMxcVmmhAvONMH47-vlIpTqo&error=oauth_access_denied"
+    },
+    "code and two auth_code": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=SBQF6XfxiDbVVA3g1-oS367i4IIpVQvnMwisCFC47_8&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "error": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=M2Kt-EeMJZwkbDy-KcrZN9DRM_0JxnVh_8jLkpaxv0I&error=oauth_access_denied"
+    },
+    "no code": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=veu2JRJc-hZRgIulXBeXfRzF8HBtBQKgVbHHyK88iWQ"
+    },
+    "no host in the box": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=AR6h5A9eC1i2TgibyAiLMJqnY4ty39yT8nPw-8-JuT0&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "no state": { "stateLeft": true, "to": "no query" },
+    "repeated, and once more after the finish": {
+      "after": null,
+      "before": [
+        "https://{tenant-host}/api/connections/oauth/finish?state=OIe9rbcanF3nNglj1LMhUVtV5OXaQjCXG17HgL3PL-o&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231",
+        "https://{tenant-host}/api/connections/oauth/finish?state=OIe9rbcanF3nNglj1LMhUVtV5OXaQjCXG17HgL3PL-o&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+      ],
+      "outcome": { "kind": "ok" },
+      "stateLeft": false
+    },
+    "two auth_code alone": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=1FA0taWwJ8KLqOyerzVa8FevrlTsoWQ9VwIJIuwauhs"
+    },
+    "two codes": { "stateLeft": true, "to": "no query" },
+    "two errors": { "stateLeft": true, "to": "no query" },
+    "two states": { "stateLeft": true, "to": "no query" },
+    "valid": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=fsyzX_LuPRvIyrsGHgeUb5D8PePKUcuDrCG4zQUl1QI&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    },
+    "valid with other parameters": {
+      "stateLeft": true,
+      "to": "https://{tenant-host}/api/connections/oauth/finish?state=P9nUVgJG2B0gU7NdjrPBBg-caDGdxvnqYQCcIF-pZsM&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231"
+    }
+  },
+  "readOAuthQuery": {
+    "a code of 2048 characters": {
+      "code": "{code of 2048 characters}",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "a code of 2049 characters": {
+      "code": "{code of 2049 characters}",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "a code with a control character": {
+      "code": "golden\u0007code",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "a state of another shape": null,
+    "an empty code": { "code": "", "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0" },
+    "an error as the callback forwards it": {
+      "error": "oauth_access_denied",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "an error that is no plain code": {
+      "error": "The person said <no>",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "an unknown state": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "state": "yRsGRb_1jnmxuSdbqnaiiygGDApl2DJJUk_mZb6BgeQ"
+    },
+    "auth_code alone": { "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0" },
+    "auth_code and error": {
+      "error": "access_denied",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "auth_code before code": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "code and auth_code": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "code and error": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "error": "access_denied",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "code and two auth_code": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "error": { "error": "access_denied", "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0" },
+    "no URL": null,
+    "no code": { "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0" },
+    "no state": null,
+    "two auth_code alone": { "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0" },
+    "two codes": null,
+    "two errors": null,
+    "two states": null,
+    "valid": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    },
+    "valid with other parameters": {
+      "code": "golden/code+with=odd&chars?é #1",
+      "state": "y1YYIJVAz8MunKGtsrVhHYP9vF2Gdj--4UKop4stUK0"
+    }
+  },
+  "readTokenAnswer": {
+    "a JSON list": { "code": "oauth_bad_answer", "ok": false },
+    "access token empty": { "code": "oauth_bad_answer", "ok": false },
+    "access token with a control character": { "code": "oauth_bad_answer", "ok": false },
+    "empty body": { "code": "oauth_bad_answer", "ok": false },
+    "error beside tokens": { "code": "oauth_invalid_scope", "ok": false },
+    "error that is an object": { "code": "oauth_vendor_error", "ok": false },
+    "error that is no plain code": { "code": "oauth_vendor_error", "ok": false },
+    "error with status 200": { "code": "oauth_invalid_grant", "ok": false },
+    "error with status 400": { "code": "oauth_invalid_grant", "ok": false },
+    "expires_in as other text": { "code": "oauth_bad_answer", "ok": false },
+    "expires_in as text": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2027-02-20T10:00:00.000Z",
+        "refreshToken": "golden-refresh",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "expires_in missing with a refresh token": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T11:00:00.000Z",
+        "refreshToken": "golden-refresh",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "expires_in missing without a refresh token": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": null,
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "expires_in negative": { "code": "oauth_bad_answer", "ok": false },
+    "expires_in null": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T11:00:00.000Z",
+        "refreshToken": "golden-refresh",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "expires_in too large": { "code": "oauth_bad_answer", "ok": false },
+    "expires_in with a fraction": { "code": "oauth_bad_answer", "ok": false },
+    "expires_in zero": { "code": "oauth_bad_answer", "ok": false },
+    "no JSON": { "code": "oauth_bad_answer", "ok": false },
+    "no JSON with status 502": { "code": "oauth_bad_answer", "ok": false },
+    "no access token": { "code": "oauth_bad_answer", "ok": false },
+    "no token_type": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T10:01:00.000Z",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "refresh token not text": { "code": "oauth_bad_answer", "ok": false },
+    "scope as a list": { "code": "oauth_bad_answer", "ok": false },
+    "scope empty": {
+      "ok": true,
+      "tokens": { "accessToken": "golden-access", "expiresAt": null, "scopes": [] }
+    },
+    "scope with a quote": { "code": "oauth_bad_answer", "ok": false },
+    "scope with commas": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": null,
+        "scopes": ["ads_read,ads_management"]
+      }
+    },
+    "scope with commas and spaces": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": null,
+        "scopes": ["ads_read,", "ads_management"]
+      }
+    },
+    "token_type in lower case": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T10:01:00.000Z",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "token_type of another kind": { "code": "oauth_bad_answer", "ok": false },
+    "tokens inside data with code 0": { "code": "oauth_bad_answer", "ok": false },
+    "tokens with status 400": { "code": "oauth_bad_answer", "ok": false },
+    "valid with a refresh token": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T11:00:00.000Z",
+        "refreshToken": "golden-refresh",
+        "scopes": ["me.read", "me.write"]
+      }
+    },
+    "valid with status 201": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T11:00:00.000Z",
+        "refreshToken": "golden-refresh",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "valid with unknown members": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T11:00:00.000Z",
+        "refreshToken": "golden-refresh",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    },
+    "valid without a refresh token": {
+      "ok": true,
+      "tokens": {
+        "accessToken": "golden-access",
+        "expiresAt": "2026-12-22T11:00:00.000Z",
+        "scopes": ["asked.one", "asked.two"]
+      }
+    }
+  },
+  "registered": {
+    "calendly": { "oauth": null },
+    "http": { "oauth": null },
+    "slack": { "oauth": null }
+  }
+}

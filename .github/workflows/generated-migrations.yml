@@ -1,8 +1,9 @@
 # Every hour: the generated-migrations phase of `pnpm db:migrate` (docs/design/part-33.md 2.2),
 # which creates the tables of moved record types from the plans the tenants wrote. It uses the
 # migrator secret the `migrate` job of ci.yml uses, and only when the owner has set it
-# (docs/HUMAN_TODO.md); without it the job says so and does nothing. It never starts on a push or
-# a pull request.
+# (docs/HUMAN_TODO.md); without it the job says so and does nothing. DATABASE_SECRET_KEYS, of that
+# job too, opens the sealed URLs of the databases only the registry knows; a database it cannot
+# reach makes the job fail. It never starts on a push or a pull request.
 name: generated-migrations
 
 on:
@@ -28,7 +29,8 @@ jobs:
       group: generated-migrations
       cancel-in-progress: false
     steps:
-      # The secret is in the environment of the two steps that need it, not of the installation.
+      # The migrator secret is in the environment of the two steps that need it, the keys in that of
+      # the last step alone; neither is in that of the installation.
       - name: Check the secret
         id: gate
         env:
@@ -36,15 +38,18 @@ jobs:
         run: |
           if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: generated migrations skipped"; fi
 
-      - uses: actions/checkout@v4
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: steps.gate.outputs.run == 'true'
         with:
           ref: main
 
-      - uses: pnpm/action-setup@v4
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
         if: steps.gate.outputs.run == 'true'
 
-      - uses: actions/setup-node@v4
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
@@ -59,4 +64,5 @@ jobs:
         env:
           MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
           MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
         run: pnpm db:migrate --generated

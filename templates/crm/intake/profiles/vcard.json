@@ -1,0 +1,255 @@
+{
+  "id": "vcard",
+  "version": 1,
+  "system": {
+    "name": "vCard",
+    "kind": "address_book"
+  },
+  "tables": [
+    {
+      "id": "cards",
+      "recognise": {
+        "required": [["full name"], ["email 1"], ["phone 1 type"], ["uid"]],
+        "optional": [
+          ["first name"],
+          ["last name"],
+          ["organisation"],
+          ["title"],
+          ["email 2"],
+          ["email 3"],
+          ["phone 1"],
+          ["phone 2"],
+          ["phone 3"],
+          ["phone 2 type"],
+          ["phone 3 type"],
+          ["street"],
+          ["city"],
+          ["region"],
+          ["postal code"],
+          ["country"],
+          ["url"],
+          ["birthday"],
+          ["note"]
+        ],
+        "fileNames": ["cards"]
+      },
+      "object": {
+        "source": "cards",
+        "target": {
+          "typeKey": "contact"
+        },
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "column": "first name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "last name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "organisation"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "job_title"
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "email 1"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_2",
+                "type": "email",
+                "label": "Secondary email"
+              }
+            },
+            "from": {
+              "column": "email 2"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_3",
+                "type": "email",
+                "label": "Third email"
+              }
+            },
+            "from": {
+              "column": "email 3"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phone 1"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_2",
+                "type": "phone",
+                "label": "Phone 2"
+              }
+            },
+            "from": {
+              "column": "phone 2"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_3",
+                "type": "phone",
+                "label": "Phone 3"
+              }
+            },
+            "from": {
+              "column": "phone 3"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_labels",
+                "type": "text",
+                "label": "Phone labels"
+              }
+            },
+            "from": {
+              "columns": ["phone 1 type", "phone 2 type", "phone 3 type"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "columns": ["street", "city", "region", "postal code", "country"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website",
+                "type": "url",
+                "label": "Website"
+              }
+            },
+            "from": {
+              "column": "url"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Notes"
+              }
+            },
+            "from": {
+              "column": "note"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    }
+  ]
+}

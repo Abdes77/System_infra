@@ -1,0 +1,86 @@
+[
+  {
+    "dataset": "meta",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "The page writes \"Meta\"; https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "Microsoft",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "BrightQuery",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "Foursquare",
+    "licence": "Apache-2.0",
+    "take": true,
+    "note": "Copyright 2024 Foursquare Labs, Inc.; keep the notice (NOTICE.txt linked on the page); https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "AllThePlaces",
+    "licence": "CC0-1.0",
+    "take": false,
+    "note": "Left out by design part 39 section 1.4: the rows come from reading the websites of shops; https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "Uberall",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "DAC",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "PinMeTo",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "Krick",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "Birdeye",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "OpenTravel",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "The page writes \"OpenTravel Alliance\"; https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "RenderSEO",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "https://docs.overturemaps.org/attribution/ read 23 December 2026."
+  },
+  {
+    "dataset": "Overture",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "Not named on the attribution page. Overture's own value in the rows of other datasets, never a place of its own: the calculated confidence. Licence from the row's own field and the table of https://docs.overturemaps.org/guides/places/ (\"<source>, Overture\"), read 23 December 2026."
+  },
+  {
+    "dataset": "Overture-signals",
+    "licence": "CDLA-Permissive-2.0",
+    "take": true,
+    "note": "Not named on the attribution page. Overture's own value in the rows of other datasets, never a place of its own: the operating status. Licence from the row's own field and the table of https://docs.overturemaps.org/guides/places/ (\"<source>, Overture\"), read 23 December 2026."
+  }
+]

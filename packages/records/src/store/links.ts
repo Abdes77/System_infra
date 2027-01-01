@@ -5,7 +5,8 @@
 // them. The target of a reference is not checked when it is set (records.md §6.8).
 //
 // After a delete, `applyDeleteRules` carries out the rule of every field that pointed at the
-// deleted record (D9): `clear` (the default) and `cascade`, through system writes.
+// deleted record (D9): `clear` (the default) and `cascade`, through system writes. A posted document
+// and its lines keep the value and its link row (docs/design/part-15.md D5; records.md §6.15).
 import {
   type Actor,
   type Change,
@@ -22,10 +23,13 @@ import type {
   SchemaView,
   Values,
 } from '../contract.ts';
+import { isSystemField, typedTableOf } from '../model/typed-tables.ts';
 import { afterRemove, afterSave } from './after-write.ts';
 import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
+import { canBeFixed, lockDrafts, notFixed } from './document-locks.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
+import { databaseRefusal, systemWriteSetting } from './system-fields.ts';
 
 /** The field types whose values point at records. */
 const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
@@ -70,6 +74,41 @@ export async function syncLinks(
        from jsonb_array_elements_text($5::jsonb) e
        on conflict do nothing`,
       [tx.tenantId, type.id, id, field.id, ids],
+    );
+  }
+}
+
+/**
+ * `syncLinks` for several records of one type at once (distinct ids): the same two statements for
+ * each `reference` or `multiReference` field that one of them changed, whatever the number of rows.
+ */
+export async function syncLinksMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  rows: readonly { id: string; changes: Changes }[],
+): Promise<void> {
+  for (const field of type.fields.filter((f) => LINK_TYPES.has(f.type))) {
+    const changed = rows.filter((r) => Object.hasOwn(r.changes, field.id));
+    if (changed.length === 0) continue;
+    const pairs = JSON.stringify(
+      changed.flatMap((r) =>
+        idsOf((r.changes[field.id] as Changes[string])[1]).map((to) => ({ id: r.id, to })),
+      ),
+    );
+    await tx.query(
+      `delete from tenant.record_links l
+       where l.tenant_id = $1::uuid and l.from_record_id = any($2::uuid[]) and l.field_id = $3::uuid
+         and not exists (select from jsonb_to_recordset($4::jsonb) as e(id uuid, "to" uuid)
+                          where e.id = l.from_record_id and e."to" = l.to_record_id)`,
+      [tx.tenantId, changed.map((r) => r.id), field.id, pairs],
+    );
+    await tx.query(
+      `insert into tenant.record_links
+         (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
+       select $1::uuid, $2::uuid, e.id, $3::uuid, e."to"
+       from jsonb_to_recordset($4::jsonb) as e(id uuid, "to" uuid)
+       on conflict do nothing`,
+      [tx.tenantId, type.id, field.id, pairs],
     );
   }
 }
@@ -150,6 +189,11 @@ export interface DeleteRulesInput {
   recordId: string;
   /** The most pointing records handled by this call: 1 to `DELETE_RULES_LIMIT_MAX`. */
   limit: number;
+  /**
+   * When given: the only pointing records that `cascade` may delete; any other is emptied as by
+   * `clear`. A tenant restore gives it (docs/DECISIONS.md F12-18). Default: every one.
+   */
+  cascade?: readonly string[];
 }
 
 export interface DeleteRulesResult {
@@ -177,6 +221,8 @@ interface Pointing {
 interface Target {
   typeId: string;
   recordId: string;
+  /** `DeleteRulesInput.cascade`. */
+  cascade?: ReadonlySet<string>;
 }
 /** What the rule does to one pointing record, judged on its stored row. */
 type Plan =
@@ -226,7 +272,11 @@ function withoutId(value: FieldValue | null, target: string): FieldValue | null 
 
 const fieldList = (ids: readonly string[]): string => JSON.stringify(ids);
 
-/** The live row of record `id` of `from`; locked for the transaction when `lock` is set. */
+/**
+ * The live row of record `id` of `from`; null for a document that is not a draft and a line of one.
+ * Locked for the transaction when `lock` is set, but a type that `canBeFixed` is locked by
+ * `lockDrafts`, which takes the document of a line first.
+ */
 async function liveRow(
   tx: SqlRunner,
   from: RecordTypeDef,
@@ -235,7 +285,7 @@ async function liveRow(
 ): Promise<RawRow | null> {
   const [raw] = await tx.query<RawRow & Record<string, unknown>>(
     `select ${rowColumns(from)} from ${tableOf(from)} r
-     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null${notFixed(from)}
      ${lock ? 'for update of r' : ''}`,
     [from.id, id],
   );
@@ -246,7 +296,9 @@ async function liveRow(
  * The plan for record `id` on its stored row `raw` (design D9): no live row, nothing; no field of
  * `p` that still holds the deleted id, prune the link rows that say otherwise; a holding field
  * with `cascade` and the record not protected by a `block` field, delete it; otherwise empty the
- * holding fields.
+ * holding fields. The field that names the document of a line is never emptied (the table refuses a
+ * line without one): a protected line of a deleted draft stays as it is and loses the link row only,
+ * or the delete rules would find it again for ever.
  */
 async function planOf(
   tx: TenantWriteTx,
@@ -259,22 +311,24 @@ async function planOf(
   if (!raw) return { kind: 'none' };
   const vals: Values = raw.vals ?? {};
   const holding = p.fields.filter((f) => idsOf(vals[f.id] ?? null).includes(target.recordId));
-  if (holding.length === 0) {
-    const rows = await tx.query<{ field_id: string }>(
-      `select field_id::text as field_id from tenant.record_links
-       where tenant_id = $1::uuid and from_type_id = $2::uuid and from_record_id = $3::uuid
-         and to_record_id = $4::uuid
-         and field_id in (select jsonb_array_elements_text($5::jsonb)::uuid)
-       order by field_id`,
-      [tx.tenantId, p.from.id, id, target.recordId, fieldList(p.fields.map((f) => f.id))],
-    );
-    return rows.length > 0
-      ? { kind: 'prune', fields: rows.map((r) => r.field_id) }
-      : { kind: 'none' };
-  }
-  const cascade = holding.some((f) => f.onDelete === 'cascade');
+  const cascade =
+    holding.some((f) => f.onDelete === 'cascade') && (target.cascade?.has(id) ?? true);
   if (cascade && !(await blockedBy(tx, schema, p.from, id))) return { kind: 'delete' };
-  return { kind: 'clear', fields: holding.map((f) => f.id) };
+  const parent = typedTableOf(p.from)?.parent?.column;
+  const cleared = parent === undefined ? holding : holding.filter((f) => f.column !== parent);
+  if (cleared.length > 0) return { kind: 'clear', fields: cleared.map((f) => f.id) };
+  // Every link row there is, not those of `holding` only: one left would be found again.
+  const rows = await tx.query<{ field_id: string }>(
+    `select field_id::text as field_id from tenant.record_links
+     where tenant_id = $1::uuid and from_type_id = $2::uuid and from_record_id = $3::uuid
+       and to_record_id = $4::uuid
+       and field_id in (select jsonb_array_elements_text($5::jsonb)::uuid)
+     order by field_id`,
+    [tx.tenantId, p.from.id, id, target.recordId, fieldList(p.fields.map((f) => f.id))],
+  );
+  return rows.length > 0
+    ? { kind: 'prune', fields: rows.map((r) => r.field_id) }
+    : { kind: 'none' };
 }
 
 const samePlan = (a: Plan, b: Plan): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -288,7 +342,9 @@ async function lockedRow(
   target: Target,
   wanted: Plan,
 ): Promise<RawRow> {
-  const raw = await liveRow(tx, p.from, id, true);
+  const raw = canBeFixed(p.from)
+    ? ((await lockDrafts(tx, p.from, [id]))[0] ?? null)
+    : await liveRow(tx, p.from, id, true);
   const plan = await planOf(tx, sys.schema, p, id, target, raw);
   if (!raw || !samePlan(plan, wanted)) throw new Replan();
   return raw;
@@ -417,7 +473,11 @@ function clearChange(
         'version = r.version + 1',
         ...linkSets(p.from, patch, params, computed),
       ];
+      // A system column of a draft (the credited invoice) changes with the setting only.
+      const system = p.from.fields.some((f) => f.id in patch && isSystemField(p.from, f));
+      if (system) await systemWriteSetting(tx, true);
       const raw = await writeRow(tx, p.from, id, Number(before.version), sets, params);
+      if (system) await systemWriteSetting(tx, false);
       const version = Number(raw.version);
       await afterSave(
         tx,
@@ -525,9 +585,12 @@ function pruneChange(
 /**
  * Carries out the rule for one pointing record: plans on a read of its row, then commits the one
  * system write of that plan, which locks the row and plans again; when the row changed meanwhile
- * the write is rolled back and the record planned again.
+ * the write is rolled back and the record planned again. A refusal of the guards of the document
+ * tables is such a change too: the record was posted, so the next plan is `none`. A record that is
+ * refused although it is a draft ends in that error, never in a page that comes back for ever.
  */
 async function applyRule(sys: System, p: Pointing, id: string, target: Target): Promise<void> {
+  let refused: unknown = null;
   for (let n = 0; n < REPLANS; n++) {
     const plan = await sys.db.read(async (tx) =>
       planOf(tx, sys.schema, p, id, target, await liveRow(tx, p.from, id, false)),
@@ -539,9 +602,12 @@ async function applyRule(sys: System, p: Pointing, id: string, target: Target): 
       else await sys.commit(pruneChange(sys, p, id, target, plan));
       return;
     } catch (error) {
-      if (!(error instanceof Replan)) throw error;
+      if (error instanceof Replan) continue;
+      if (!canBeFixed(p.from) || databaseRefusal(p.from, error) === null) throw error;
+      refused = error;
     }
   }
+  if (refused !== null) throw refused;
   throw new Error('applyDeleteRules: a pointing record kept changing while it was written');
 }
 
@@ -552,7 +618,9 @@ async function applyRule(sys: System, p: Pointing, id: string, target: Target): 
  * write for each: `clear` empties the field (a `multiReference` loses the id, and an empty list
  * becomes no value), `cascade` deletes the pointing record unless a `block` field protects it,
  * in which case its field is emptied instead. A link row whose stored value no longer holds the
- * id is pruned and the record left alone.
+ * id is pruned and the record left alone. A record of a document table that is not a draft, and a
+ * line of one, is not found at all: it keeps its value and its link row. The page has no cursor, so
+ * a record that is left as it is must never be in it.
  *
  * Each write is a `Change` of its own through `commit`, with the system actor (no user, no
  * staff, request id `requestId`) and no policy: an audit row, an event and a history row whose
@@ -579,7 +647,11 @@ export async function applyDeleteRules(
     .filter((p) => p.fields.length > 0);
   if (!type || pointing.length === 0) return nothing;
 
-  const target: Target = { typeId, recordId };
+  const target: Target = {
+    typeId,
+    recordId,
+    ...(input.cascade === undefined ? {} : { cascade: new Set(input.cascade) }),
+  };
   const found = await ctx.db.read(async (tx) => {
     // Only a deleted record of this tenant has rules to apply.
     const gone = await tx.query(
@@ -597,7 +669,7 @@ export async function applyDeleteRules(
          join ${tableOf(p.from)} r on r.tenant_id = l.tenant_id and r.id = l.from_record_id
          where l.tenant_id = $1::uuid and l.to_record_id = $2::uuid and l.from_type_id = $3::uuid
            and l.field_id in (select jsonb_array_elements_text($4::jsonb)::uuid)
-           and r.type_id = $3::uuid and r.deleted_at is null
+           and r.type_id = $3::uuid and r.deleted_at is null${notFixed(p.from)}
          group by l.from_record_id
          order by l.from_record_id
          limit $5::int`,

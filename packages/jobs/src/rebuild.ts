@@ -11,6 +11,7 @@ import {
   getTenantDb,
   OUTBOX_SOURCE,
   platformApi,
+  sweepLocalTenants,
   type TenantReadTx,
   type TenantWriteTx,
   writePointer,
@@ -25,7 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface RebuildOptions {
   /** One tenant only. */
   tenantId?: string;
-  /** These tenants only (default: every active tenant). */
+  /** These tenants only (default: every active tenant of `activeTenants`). */
   tenantIds?: readonly string[];
   /** Tenants of these databases are left out (databases that a switch-over lost). */
   exceptDatabases?: readonly string[];
@@ -33,6 +34,8 @@ export interface RebuildOptions {
   role?: 'client' | 'admin';
   /** Called once per tenant that got pointers. */
   onTenant?: (tenantId: string, pointers: number) => void;
+  /** Runs the work of each tenant (default: `run()`); an error it passes on ends the rebuild. */
+  visit?: (tenantId: string, run: () => Promise<void>) => Promise<void>;
 }
 
 export interface RebuildResult {
@@ -55,13 +58,15 @@ function pending(role: 'client' | 'admin'): string {
              and ${topicFilter(role)}`;
 }
 
-/** The active tenants, walked with `sweep_tenants` in pages. */
+/**
+ * The active tenants, walked with `sweepLocalTenants` in pages: as `client` those this deployment's
+ * region serves, as `admin` those of every region.
+ */
 async function activeTenants(role: 'client' | 'admin'): Promise<string[]> {
-  const api = platformApi(role);
   const out: string[] = [];
   let after: string | null = null;
   for (;;) {
-    const ids = await api.sweep_tenants(after, TENANT_PAGE);
+    const ids = await sweepLocalTenants(after, TENANT_PAGE, { role });
     out.push(...ids);
     if (ids.length < TENANT_PAGE) return out;
     after = ids[ids.length - 1] ?? null;
@@ -96,8 +101,8 @@ function rebuildChange(tenantId: string, role: 'client' | 'admin'): Change<numbe
 }
 
 /**
- * Writes the pointers of the active tenants (or the ones given) again. A tenant with nothing to
- * do gets no change. Throws `TypeError` for a tenant id that is not a UUID.
+ * Writes the pointers of the active tenants (as `client` of this deployment's region, as `admin`
+ * of every region; or the ones given) again. A tenant with nothing to do gets no change. Throws `TypeError` for a tenant id that is not a UUID.
  */
 export async function rebuildPointers(options: RebuildOptions = {}): Promise<RebuildResult> {
   const role = options.role ?? 'client';
@@ -118,11 +123,7 @@ export async function rebuildPointers(options: RebuildOptions = {}): Promise<Reb
   const tenants = given ?? (await activeTenants(role));
   const result: RebuildResult = { tenants: 0, pointers: 0 };
   const except = new Set(options.exceptDatabases ?? []);
-  for (const tenantId of tenants) {
-    if (except.size > 0) {
-      const placed = await platformApi(role).tenant_runtime(tenantId);
-      if (placed && except.has(placed.databaseId)) continue;
-    }
+  const rebuildTenant = async (tenantId: string): Promise<void> => {
     const db = getTenantDb(tenantId, role);
     const found = await db.read(async (tx: TenantReadTx) => {
       const rows = await tx.query<{ found: boolean }>(
@@ -131,12 +132,20 @@ export async function rebuildPointers(options: RebuildOptions = {}): Promise<Reb
       );
       return rows[0]?.found === true;
     });
-    if (!found) continue;
+    if (!found) return;
     const pointers = await commitChange(db, rebuildChange(tenantId, role));
-    if (pointers === 0) continue;
+    if (pointers === 0) return;
     result.tenants++;
     result.pointers += pointers;
     options.onTenant?.(tenantId, pointers);
+  };
+  for (const tenantId of tenants) {
+    if (except.size > 0) {
+      const placed = await platformApi(role).tenant_runtime(tenantId);
+      if (placed && except.has(placed.databaseId)) continue;
+    }
+    const run = () => rebuildTenant(tenantId);
+    await (options.visit ? options.visit(tenantId, run) : run());
   }
   return result;
 }

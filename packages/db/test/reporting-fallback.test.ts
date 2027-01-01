@@ -8,8 +8,9 @@ import { createServer, type Server, type Socket, connect as tcpConnect } from 'n
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change, TenantReadTx, TestTenant } from '../src/contract.ts';
 import { commitChange, getTenantDb, reportingState } from '../src/index.ts';
-import { logReportingFallback } from '../src/reporting.ts';
+import { dropReportingState, logReportingFallback } from '../src/reporting.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -17,6 +18,15 @@ import {
   reportingStandInEnv,
   setReportingProbeForTests,
 } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NAME = 'erp_reporting_ts9as02';
 const MAIN_VAR = 'REPORTING_TENANT_DATABASE_URL';
@@ -56,13 +66,21 @@ const PASSWORD_REFUSED = (() => {
 
 /**
  * A TCP relay to the stand-in's server on a local port; `close` makes that port refuse, and after
- * `refusePassword` it ends its connections and answers every new one with `PASSWORD_REFUSED`.
+ * `refusePassword` it ends its connections and answers every new one with `PASSWORD_REFUSED`. After
+ * `swallow(word)` the first connection that sends `word` hears nothing more, though it stays
+ * open; `held` says whether the other side still keeps it.
  */
-async function relay(
-  to: URL,
-): Promise<{ port: number; refusePassword(): void; close(): Promise<void> }> {
+async function relay(to: URL): Promise<{
+  port: number;
+  refusePassword(): void;
+  swallow(word: string): void;
+  held(): boolean;
+  close(): Promise<void>;
+}> {
   const sockets = new Set<Socket>();
   let refusing = false;
+  let word: string | null = null;
+  let silenced: Socket | null = null;
   const server: Server = createServer((client) => {
     if (refusing) {
       client.on('error', () => {});
@@ -75,7 +93,17 @@ async function relay(
       s.on('error', () => {});
       s.on('close', () => sockets.delete(s));
     }
-    client.pipe(upstream).pipe(client);
+    let silent = false;
+    client.on('data', (sent) => {
+      if (word !== null && sent.includes(word)) {
+        word = null;
+        silent = true;
+        silenced = client;
+      }
+      if (!silent) upstream.write(sent);
+    });
+    client.on('end', () => upstream.end());
+    upstream.pipe(client);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -86,6 +114,10 @@ async function relay(
       refusing = true;
       for (const s of sockets) s.destroy();
     },
+    swallow: (next) => {
+      word = next;
+    },
+    held: () => silenced !== null && !silenced.destroyed,
     close: async () => {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
       for (const s of sockets) s.destroy();
@@ -230,6 +262,74 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
     expect(lines).toEqual([line('error')]);
     expectNoSecret();
   });
+
+  it.each([
+    ['about its role', 'rolbypassrls'],
+    ['who and where it is', 'database_name'],
+  ])(
+    'a copy that goes silent when asked %s is asked again later, and used',
+    {
+      timeout: 20_000,
+    },
+    async (_question, word) => {
+      const url = standInUrl();
+      const { port, swallow, held, close } = await relay(standInUrl());
+      url.hostname = '127.0.0.1';
+      url.port = String(port);
+      vi.stubEnv(MAIN_VAR, url.toString());
+      const usableNow = async () => {
+        dropReportingState(tenant.databaseId);
+        return (await reportingState(tenant.databaseId)).usable;
+      };
+      try {
+        // Signed in; this one question is never answered. The check says so within 2 s.
+        swallow(word);
+        expect(await usableNow()).toBe(false);
+        // Were that first proof never given up, every later check would wait for it.
+        await vi.waitFor(async () => expect(await usableNow()).toBe(true), {
+          timeout: 12_000,
+          interval: 200,
+        });
+        // And the connection it went silent on is given back.
+        await vi.waitFor(() => expect(held()).toBe(false), { timeout: 3_000 });
+      } finally {
+        await endReportingPools();
+        await close();
+      }
+    },
+  );
+
+  it.each([
+    ['how far it is', 'pg_is_in_recovery'],
+    ['which server it is', 'pg_postmaster_start_time'],
+  ])(
+    'a proven copy that goes silent when asked %s keeps no connection',
+    { timeout: 20_000 },
+    async (_question, word) => {
+      const url = standInUrl();
+      const { port, swallow, held, close } = await relay(standInUrl());
+      url.hostname = '127.0.0.1';
+      url.port = String(port);
+      vi.stubEnv(MAIN_VAR, url.toString());
+      const usableNow = async () => {
+        dropReportingState(tenant.databaseId);
+        return (await reportingState(tenant.databaseId)).usable;
+      };
+      try {
+        // A busy machine may need more than one check to sign in within its 2 s.
+        const used = () =>
+          vi.waitFor(async () => expect(await usableNow()).toBe(true), { timeout: 8_000 });
+        await used();
+        swallow(word);
+        expect(await usableNow()).toBe(false);
+        await vi.waitFor(() => expect(held()).toBe(false));
+        await used();
+      } finally {
+        await endReportingPools();
+        await close();
+      }
+    },
+  );
 
   it('not configured writes nothing', async () => {
     vi.stubEnv(MAIN_VAR, '');

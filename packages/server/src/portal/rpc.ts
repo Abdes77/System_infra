@@ -1,34 +1,41 @@
 // `/api/rpc/*` of a portal host (docs/design/part-20.md 4.2 and 4.3), driven by each portal
 // procedure's `meta`, in the order of design 4.2: an unknown path is not found; the access rule
 // (`session`: the `erp_portal` cookie of this host read with `readPortalSession` in the host's
-// tenant, else `401 UNAUTHENTICATED`; `session-or-link` behaves as `session` until T20D adds
-// links); the tenant's state and the feature key; the non-payment stage (`restricted` refuses
-// `change` with `TENANT_READ_ONLY`); then the oRPC router of the portal contract with a
-// `PortalContext`. Only `portalContract` is served here: no member procedure has a path on a portal
-// host. The member API never reads `erp_portal`, and this stage never reads the sign-in library's
-// cookie (tenancy §6.7).
+// tenant, else `401 UNAUTHENTICATED`; `session-or-link` the same, or a public link); the subject's
+// request bucket (`rate.portal`, `rate.ts`; the tenant's was charged by
+// `portalRateStage` before this stage and is not charged again); the tenant's state and the
+// feature key; the non-payment stage (`restricted` refuses `change` with `TENANT_READ_ONLY`); then
+// the oRPC router of the portal contract with a `PortalContext`. Only `portalContract` is served
+// here: no member procedure has a path on a portal host. The member API never reads `erp_portal`,
+// and this stage never reads the sign-in library's cookie (tenancy §6.7).
+//
+// A link request (`isLinkRequest`: the header `x-portal-link` is present, with any value) is judged by
+// that header alone (design 2.21, permissions.md §5.9): the cookie is neither read nor set, and
+// nothing falls back to it. It needs the feature `portal.links` whatever it calls, its link's own
+// bucket (`rate.perLink`) is charged once the row is read and `rate.portal` never, and every reason
+// why a link does not open is the one `404 NOT_FOUND`. A `session` procedure answers it `401`, before
+// anything about the link is read.
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
-import { getTenantDb, isDbUnavailable, TenantBusyError } from '@erp/db';
-import { implement, ORPCError, type Router } from '@orpc/server';
+import { getTenantDb } from '@erp/db';
+import { implement, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import {
-  errorResponse,
-  retryAfterOf,
-  serviceUnavailableError,
-  tenantBusyError,
-} from '../middleware/errors.ts';
-import {
-  hostingRefusal,
-  hostingRefusalError,
-  logDatabaseMismatch,
-  withRetryAfter,
-} from '../middleware/hosting.ts';
+import { errorResponse, retryAfterOf } from '../middleware/errors.ts';
+import { withRetryAfter } from '../middleware/hosting.ts';
+import { procedureErrors } from '../middleware/procedure-errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
-import type { PortalContext, PortalEnv, PortalUserInfo } from './context.ts';
+import { withPortalAccess } from './access.ts';
+import type { PortalContext, PortalEnv, PortalSubject, PortalUserInfo } from './context.ts';
+import {
+  PORTAL_LINKS_FEATURE,
+  type PortalLinkRow,
+  readPortalLink,
+  withLinkAccess,
+} from './link.ts';
+import { isLinkRequest, PORTAL_LINK_HEADER, portalLinkRefusal, portalRateRefusal } from './rate.ts';
 import { portalCookieOf, readPortalSession, sessionHostOf } from './session.ts';
 
 export const PORTAL_RPC_PREFIX = '/api/rpc';
@@ -58,65 +65,56 @@ export interface PortalRpcDeps {
   report?: ErrorReporter | undefined;
 }
 
-/** An error thrown inside a procedure that is a failure, not an answer (as `middleware/rpc.ts`). */
-const reportable = (error: unknown): boolean =>
-  !(error instanceof ORPCError) || error.status >= 500;
-
 export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv> {
-  const handler = new RPCHandler(deps.router, {
-    interceptors: [
-      async (options) => {
-        try {
-          return await options.next();
-        } catch (thrown) {
-          // The tenant's database refuses the request (a move or restore, design part 30, 2.4): an
-          // answer to retry (`503 TENANT_MOVING`), not a failure, as in the member API.
-          const refusal = hostingRefusal(thrown);
-          if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
-          logDatabaseMismatch(thrown);
-          // A refusal of the database cap is the contract's `TENANT_BUSY` (429), never a 500 and
-          // never reported, as in the member API (`middleware/rpc.ts`).
-          const error =
-            thrown instanceof TenantBusyError ? tenantBusyError(thrown.retryAfterSeconds) : thrown;
-          const report = deps.report;
-          if (report !== undefined && reportable(error)) {
-            try {
-              Promise.resolve(report(error, { requestId: options.context.requestId })).catch(
-                () => {},
-              );
-            } catch {
-              // A reporter that throws at once changes no answer.
-            }
-          }
-          // A connection failure of the database is `SERVICE_UNAVAILABLE` (design part 31, 2.10).
-          if (isDbUnavailable(error)) throw serviceUnavailableError();
-          throw error;
-        }
-      },
-    ],
+  // The errors of a handler are mapped and reported as in the member API.
+  const handler = new RPCHandler<PortalContext>(deps.router, {
+    interceptors: [procedureErrors(deps)],
   });
   return async (c) => {
-    const meta = METAS.get(procedurePath(c.req.raw));
+    const path = procedurePath(c.req.raw);
+    const meta = METAS.get(path);
     const host = c.get('host');
     const tenant = host?.tenant;
     const requestId = c.get('requestId');
-    if (!meta || !tenant) return errorResponse('NOT_FOUND', undefined, requestId);
+    const notFound = () => errorResponse('NOT_FOUND', undefined, requestId);
+    const unauthenticated = () => errorResponse('UNAUTHENTICATED', undefined, requestId);
+    if (!meta || !tenant) return notFound();
     const db = getTenantDb(tenant.id);
 
-    // Access. `session-or-link` is `session` until T20D: no link is read yet.
+    // Access: the link of a link request, and nothing else of it; else the session.
     let portalUser: PortalUserInfo | null = null;
-    if (meta.access !== 'none') {
+    let link: PortalLinkRow | null = null;
+    if (isLinkRequest(c.req.raw)) {
+      if (meta.access === 'session') return unauthenticated();
+      const { features, limits } = c.get('runtime');
+      if (meta.access === 'none' || !features.includes(PORTAL_LINKS_FEATURE)) return notFound();
+      if (!features.includes(meta.feature)) return notFound();
+      link = await readPortalLink(db, c.req.header(PORTAL_LINK_HEADER));
+      if (link === null) return notFound();
+      const limited = await portalLinkRefusal(c, { tenantId: tenant.id, limits, linkId: link.id });
+      if (limited) return limited;
+    } else if (meta.access !== 'none') {
       portalUser = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
-      if (portalUser === null) return errorResponse('UNAUTHENTICATED', undefined, requestId);
+      if (portalUser === null) return unauthenticated();
+    }
+    const subject: PortalSubject | null = portalUser ? { kind: 'user', id: portalUser.id } : null;
+
+    // The subject's request bucket, right after the session, with the limits the gate read.
+    if (subject) {
+      const limited = await portalRateRefusal(c, {
+        tenantId: tenant.id,
+        limits: c.get('runtime').limits,
+        subject,
+      });
+      if (limited) return limited;
     }
 
     // The tenant's state and the procedure's feature key.
     const runtime = await deps.runtime.get(tenant.id);
-    if (runtime?.status !== 'active') return errorResponse('NOT_FOUND', undefined, requestId);
-    if (!runtime.features.includes(meta.feature))
-      return errorResponse('NOT_FOUND', undefined, requestId);
+    if (runtime?.status !== 'active') return notFound();
+    if (!runtime.features.includes(meta.feature)) return notFound();
 
-    // The effect: `restricted` refuses `change`, `shut` everything (the state gate already did).
+    // The effect: `restricted` refuses `change`, `shut` everything (`portalShutStage` already did).
     const refused = stageRefusal(meta, runtime.billing.stage);
     if (refused) return errorResponse(refused, undefined, requestId);
 
@@ -130,7 +128,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
       db,
       portalUser,
       link: null,
-      subject: portalUser ? { kind: 'user', id: portalUser.id } : null,
+      subject,
       actor: { userId: portalUser?.id ?? null, staffId: null, requestId },
       config: null,
       schema: null,
@@ -139,11 +137,14 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
       configVersion: 0,
       usage: usageOf(c.req.raw),
     };
+    // Every procedure whose `access` is not `none` has a portal user or a link here, and so an access.
+    const acting = link ? await withLinkAccess(context, link) : await withPortalAccess(context);
+    if (acting === null) return notFound();
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: PORTAL_RPC_PREFIX,
-      context,
+      context: acting,
     });
-    if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
+    if (!matched) return notFound();
     response.headers.set('x-request-id', requestId);
     await retryAfterOf(response);
     return withRetryAfter(context, response);

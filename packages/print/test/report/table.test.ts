@@ -5,8 +5,10 @@
 import type { Expr } from '@erp/records/expr';
 import { describe, expect, it } from 'vitest';
 import type { DocNode, XlsxSheet } from '../../src/model.ts';
+import { planCalculated } from '../../src/report/calc.ts';
 import type { TableSettings } from '../../src/report/settings/table.ts';
 import { reportTable, tableNeeds } from '../../src/report/table.ts';
+import { printTable, tableCalcMeasures } from '../../src/report/table-model.ts';
 import {
   buildTree,
   collectNeeds,
@@ -358,7 +360,7 @@ describe('report.table print', () => {
     );
     expect(doc.children.at(-1)).toEqual({
       kind: 'text',
-      text: 'As of Mar 5, 2026, 10:30 AM',
+      text: 'Figures as of Mar 5, 2026, 10:30 AM',
       style: 'muted',
     });
   });
@@ -379,8 +381,8 @@ describe('report.table print', () => {
     expect(table.columns).toEqual(['Company', 'Owner', 'Count']);
     expect(table.rows).toEqual([
       ['Acme B.V.', 'Ann Smith', '2'],
-      ['Acme B.V.', 'u2', '1'],
-      [GLOBEX, '—', '4'],
+      ['Acme B.V.', 'Not available', '1'],
+      ['Not available', '—', '4'],
     ]);
   });
 
@@ -481,19 +483,51 @@ describe('report.table print', () => {
     expect(table.rows.map((r) => r[0])).toEqual(['Won', 'Open', 'Lost']);
   });
 
-  it('keeps the table within 1,000 rows, the foot included', () => {
-    const groups = Array.from({ length: 1000 }, (_, i) => ({ key: `k${i}`, values: [i] }));
-    const big = parse({ groupBy: { field: D.name }, limit: 1000, totalRow: true });
-    const { table } = printed(
-      big,
-      ctx((need) =>
-        need.groupBy
-          ? { groups, truncated: false }
-          : { groups: [{ key: null, values: [1000] }], truncated: false },
-      ),
+  /** A total of `n` groups with its foot. */
+  const groupsOf = (n: number) => {
+    const groups = Array.from({ length: n }, (_, i) => ({ key: `k${i}`, values: [i] }));
+    return ctx((need) =>
+      need.groupBy
+        ? { groups, truncated: false }
+        : { groups: [{ key: null, values: [n] }], truncated: false },
     );
+  };
+  const notes = (doc: DocNode & { kind: 'stack' }) =>
+    doc.children.flatMap((n) => (n.kind === 'text' ? [n.text] : []));
+
+  it('keeps the table within 1,000 rows, the foot included, and says so', () => {
+    const big = parse({ groupBy: { field: D.name }, limit: 1000, totalRow: true });
+    const { doc, table } = printed(big, groupsOf(1000));
     expect(table.rows).toHaveLength(999);
     expect(table.foot).toHaveLength(1);
+    expect(notes(doc)).toEqual(['First 999 rows']);
+    const without = printed({ ...big, totalRow: false }, groupsOf(1000));
+    expect(without.table.rows).toHaveLength(1000);
+    expect(notes(without.doc)).toEqual([]);
+  });
+
+  it('says that the limit left rows out, on paper and in the sheet', () => {
+    const some = parse({ groupBy: { field: D.name }, limit: 2, totalRow: true });
+    const { doc, table } = printed(some, groupsOf(3));
+    expect(table.rows.map((r) => r[0])).toEqual(['k0', 'k1']);
+    expect(table.foot).toEqual([['Total', '3']]);
+    expect(notes(doc)).toEqual(['First 2 rows']);
+    const rest = [
+      ['Total', 3],
+      ['First 2 rows', null],
+    ];
+    expect(sheetOf(some, groupsOf(3)).rows).toEqual([['k0', 0], ['k1', 1], ...rest]);
+    // As many groups as the limit: nothing is left out, and nothing said.
+    expect(notes(printed(some, groupsOf(2)).doc)).toEqual([]);
+    expect(sheetOf(some, groupsOf(2)).rows).toHaveLength(3);
+  });
+
+  it('has every row beside the foot in the sheet', () => {
+    const big = parse({ groupBy: { field: D.name }, limit: 1000, totalRow: true });
+    const { rows } = sheetOf(big, groupsOf(1000));
+    expect(rows).toHaveLength(1001);
+    expect(rows[999]).toEqual(['k999', 999]);
+    expect(rows[1000]).toEqual(['Total', 1000]);
   });
 
   it('prints through the walk', () => {
@@ -624,5 +658,90 @@ describe('tableNeeds', () => {
     expect(needs?.groups.report).toBe(true);
     expect(needs?.foot?.report).toBe(true);
     expect(tableNeeds(parse(), SCOPE, env)?.foot).toBeNull();
+  });
+});
+
+describe('printTable with the plans as an argument', () => {
+  const answer = (): PrintTotalsResult => ({
+    groups: [{ key: OPEN, values: [2] }],
+    truncated: false,
+  });
+  const withCalc = parse({
+    calculated: [{ key: 'twice', label: { en: 'Twice' }, formula: 'n * 2', format: 'number' }],
+  });
+
+  it('prints a table without calculated columns without plans', () => {
+    expect(printTable(parse(), ctx(answer))).toEqual(reportTable.print(parse(), ctx(answer), {}));
+  });
+
+  it('prints as the definition does when the plans are given', () => {
+    const plans = planCalculated(
+      withCalc.calculated ?? [],
+      tableCalcMeasures(withCalc, REPORT_TYPES),
+    );
+    const doc = printTable(withCalc, ctx(answer), plans);
+    expect(doc).toEqual(reportTable.print(withCalc, ctx(answer), {}));
+    expect(JSON.stringify(doc)).toContain('["Open","2","4"]');
+  });
+
+  it('throws for calculated columns without their plans', () => {
+    expect(() => printTable(withCalc, ctx(answer))).toThrow('plans');
+    expect(() => printTable(withCalc, ctx(answer), [])).toThrow('plans');
+    const other = planCalculated(
+      [{ key: 'other', label: { en: 'O' }, formula: 'n', format: 'number' }],
+      tableCalcMeasures(withCalc, REPORT_TYPES),
+    );
+    expect(() => printTable(withCalc, ctx(answer), other)).toThrow('plans');
+  });
+
+  it('says how many first columns name the row', () => {
+    const one = printed(parse(), ctx(answer)).table;
+    expect(one.headerColumns).toBe(1);
+    const two = parse({ thenBy: { field: D.owner } });
+    expect(printed(two, ctx(answer)).table.headerColumns).toBe(2);
+  });
+});
+
+describe('report.table: the time of a stored figure', () => {
+  const settings = () => parse({ totalRow: true });
+  const answer =
+    (groupsAt?: string, footAt?: string) =>
+    (need: PrintTotalsNeed): PrintTotalsResult => {
+      const at = need.groupBy ? groupsAt : footAt;
+      return {
+        groups: [{ key: need.groupBy ? OPEN : null, values: [1] }],
+        truncated: false,
+        ...(at === undefined ? {} : { computedAt: at }),
+      };
+    };
+  const sheet = (c: ReturnType<typeof ctx>, s = settings()) => {
+    const result = reportTable.sheet?.(s, c);
+    if (result?.kind !== 'sheet') throw new Error('no sheet');
+    return result.sheet;
+  };
+  const line = (time: string) => ({ kind: 'text', text: `Figures as of ${time}`, style: 'muted' });
+  const row = (time: string) => [`Figures as of ${time}`, null];
+
+  it('as-of-oldest: shows the time of the foot when it is older than the groups', () => {
+    // As text the foot's time sorts after the groups'; as an instant it is an hour earlier.
+    const c = ctx(answer('2026-03-05T09:00:00.000Z', '2026-03-05T10:00:00+02:00'));
+    expect(printed(settings(), c).doc.children.at(-1)).toEqual(line('Mar 5, 2026, 9:00 AM'));
+    expect(sheet(c).rows.at(-1)).toEqual(row('Mar 5, 2026, 9:00 AM'));
+  });
+
+  it('as-of-sheet: ends the sheet with the time, below the total row, with one and two results', () => {
+    const two = sheet(ctx(answer('2026-03-05T09:30:00.000Z', '2026-03-05T09:45:00.000Z')));
+    expect(two.rows).toEqual([['Open', 1], ['Total', 1], row('Mar 5, 2026, 10:30 AM')]);
+    const one = sheet(ctx(answer('2026-03-05T09:30:00.000Z')), parse());
+    expect(one.rows).toEqual([['Open', 1], row('Mar 5, 2026, 10:30 AM')]);
+  });
+
+  it('as-of-none: without computedAt the document and the sheet have no line and no row', () => {
+    const c = ctx(answer());
+    expect(printed(settings(), c).doc.children.map((n) => n.kind)).toEqual(['table']);
+    expect(sheet(c).rows).toEqual([
+      ['Open', 1],
+      ['Total', 1],
+    ]);
   });
 });

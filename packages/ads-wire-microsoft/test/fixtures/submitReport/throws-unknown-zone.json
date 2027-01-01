@@ -1,0 +1,17 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/reporttimezone?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page has no name with this offset and its summer time.",
+  "ctx": {
+    "timeZone": "America/Adak"
+  },
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04"
+  },
+  "code": "unknown_time_zone",
+  "field": "timeZone"
+}

@@ -4,6 +4,7 @@ import { text as pickText } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
 import type { PrintContext } from '../contract.ts';
 import {
+  entityText,
   filesKey,
   filesText,
   formatDate,
@@ -63,6 +64,8 @@ export function printValue(
       const count = Array.isArray(value) ? value.length : 0;
       return filesText(ctx.t(filesKey(count)), count, lang);
     }
+    case 'legalEntity':
+      return entityText(String(value), ctx.entity, () => ctx.t('money:unknownEntity'));
     case 'user':
     case 'orgUnit':
       // The id, without a name lookup (part 12, 2.6).

@@ -175,13 +175,20 @@ describe('the poller: timing', () => {
     expect(feed.since).toHaveBeenCalledTimes(2);
   });
 
-  it('backs off 30, 60, 120 and 120 seconds within ±10 % after errors, then goes back', async () => {
+  /**
+   * Four errors in a row, then an answer. The jitter moves the fifth poll by 66 s (297 to 363 s
+   * after the first), more than the normal period that follows it, so the time goes on up to each
+   * poll, not by a fixed sum: after 363 s a sixth poll may have come too.
+   */
+  async function backsOffThenGoesBack() {
     const feed = fakeFeed();
     for (let i = 0; i < 4; i++) feed.queue.push(new FakeApiError('INTERNAL_SERVER_ERROR'));
     start(feed);
     await flush();
-    await tick(33_000 + 66_000 + 132_000 + 132_000);
-    expect(feed.since).toHaveBeenCalledTimes(5);
+    for (let polls = 2; polls <= 5; polls++) {
+      for (let s = 0; s <= 132 && feed.since.mock.calls.length < polls; s++) await tick(1_000);
+      expect(feed.since).toHaveBeenCalledTimes(polls);
+    }
     const [a, b, c, d] = feed.gaps() as [number, number, number, number];
     expect(a).toBeGreaterThanOrEqual(27);
     expect(a).toBeLessThanOrEqual(33);
@@ -196,7 +203,18 @@ describe('the poller: timing', () => {
     await tick(60_000);
     expect(feed.since.mock.calls.length).toBe(before + 1);
     expect(feed.gaps().at(-1)).toBe(60);
-  });
+  }
+
+  it('backs off 30, 60, 120 and 120 seconds within ±10 % after errors, then goes back', () =>
+    backsOffThenGoesBack());
+
+  it.each([0, 1])(
+    'backs off and goes back the same with the shortest and longest waits (random %i)',
+    async (random) => {
+      vi.spyOn(Math, 'random').mockReturnValue(random);
+      await backsOffThenGoesBack();
+    },
+  );
 
   it('spreads a back-off wait by exactly ±10 % at the random extremes', async () => {
     expect(backoffMs(1, () => 0)).toBe(27_000);

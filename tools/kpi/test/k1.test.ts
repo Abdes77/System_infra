@@ -4,7 +4,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
+import { configureJobs } from '../../../packages/jobs/src/index.ts';
+import { resetJobs } from '../../../packages/jobs/src/testing.ts';
 import { currentContracts } from '../../contract/current.mjs';
 import {
   casesOf,
@@ -29,6 +31,12 @@ import {
   uncoveredJobProof,
 } from '../k1-selftest.mjs';
 import { repoRoot } from '../lib.mjs';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const expected = { tables: ['records', 'files'], procedures: ['me.get', 'records.get'] };
 
@@ -255,13 +263,15 @@ describe('K1', () => {
       ...tenant.procedures.map((p: { path: string }) => p.path),
       ...portalPaths,
     ]);
-    // The four tables of the portal (T20A, migration 2000) are tenant tables K1 asks a case for.
+    // The five tables of the portal (T20A's four, migration 2000, and T20D's `portal_links`,
+    // migration 2001) are tenant tables K1 asks a case for.
     expect(all.tables).toEqual(
       expect.arrayContaining([
         'portal_settings',
         'portal_users',
         'portal_codes',
         'portal_sessions',
+        'portal_links',
       ]),
     );
   }, 60_000);
@@ -321,6 +331,7 @@ describe('K1', () => {
     const exec = (statuses: string[], extra: string[]) => (paths: string[], outFile: string) => {
       seen.push(paths);
       writeFileSync(outFile, JSON.stringify(report(statuses, extra)));
+      return { status: statuses.includes('failed') ? 1 : 0 };
     };
     const lines: string[] = [];
     const reading = await measureK1({
@@ -334,6 +345,35 @@ describe('K1', () => {
     expect(seen).toEqual([[K1_SUITE]]);
     expect(reading).toMatchObject({ value: 1, pass: false });
     await expect(measureK1({ exec: exec([], []), expected })).rejects.toThrow(/at least 40/);
+  });
+
+  it('is red when the runner ends badly although no case failed', async () => {
+    const measure = async (ended: object | undefined, statuses = ['passed']) => {
+      const lines: string[] = [];
+      const reading = await measureK1({
+        exec: (_paths: string[], outFile: string) => {
+          writeFileSync(outFile, JSON.stringify(report(statuses, filler)));
+          return ended;
+        },
+        expected,
+        log: (line: string) => lines.push(line),
+      });
+      return { ...reading, lines };
+    };
+    expect(await measure({ status: 0 })).toMatchObject({ value: 0, pass: true, lines: [] });
+    // an unhandled error outside the cases: the report is green, the exit code is not
+    const unhandled = await measure({ status: 1 });
+    expect(unhandled).toMatchObject({ value: 1, pass: false });
+    expect(unhandled.detail).toContain('exit code 1');
+    expect(unhandled.lines).toHaveLength(1);
+    expect(await measure({ status: null, signal: 'SIGKILL' })).toMatchObject({ pass: false });
+    expect(await measure({ status: null, error: new Error('ENOENT') })).toMatchObject({
+      pass: false,
+    });
+    expect(await measure(undefined)).toMatchObject({ pass: false });
+    // a failed case explains exit code 1: it is counted once
+    expect(await measure({ status: 1 }, ['failed'])).toMatchObject({ value: 1, pass: false });
+    expect(await measure({ status: 134 }, ['failed'])).toMatchObject({ value: 2, pass: false });
   });
 
   it('finds the fault variable in product files only', () => {

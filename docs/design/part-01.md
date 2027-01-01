@@ -617,7 +617,7 @@ fields on the session, refuses a session with `automatic_tax` and no way to get 
   (24 h, 3 h grace) and `restore-check` (32 days), the status page `status.<domain>`.
 - `packages/server/src/routes/health.ts`: `select 1` on every call.
 - `.github/workflows/ci.yml`, `apps/*/vercel.json`, `tools/checks/ci-workflow.mjs`,
-  `tools/checks/deploy-config.mjs`: section 2.11. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+  `tools/checks/deploy-config.mjs`: section 2.11. Secrets: `RELEASE_VERCEL_TOKEN`, `VERCEL_ORG_ID`,
   `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`.
 
 ### 4.9 Feature keys, jobs, events
@@ -721,7 +721,7 @@ Lines to add (added, never rewriting what is there; each marked with its track, 
   price's tax behaviour to "exclusive", before item 9.2. 12.2: the same in live mode.
 - 8.3: the tenant's address is `https://<subdomain>.<tenant-domain>`.
 - 9: `pnpm test:live stripe` now expects a tax line.
-- 10.2: the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
+- 10.2: the secrets `RELEASE_VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
   `migrate`, and the Vercel project shows no deployment that started before it.
 - 10: after a release that adds an online step, Claude Code runs `pnpm db:online`

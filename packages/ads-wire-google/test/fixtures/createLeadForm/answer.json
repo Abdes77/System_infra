@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.google.com/google-ads/api/reference/rpc/v26/AssetService/MutateAssets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Only the resource name comes back; our id is its last number.",
+  "context": {},
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "headline": "Free roof check",
+    "description": "We look at your roof and tell you what it needs.",
+    "privacyUrl": "https://www.example.com/privacy",
+    "thankYouUrl": "https://www.example.com/thank-you",
+    "fields": ["full_name", "email", "phone"],
+    "notify": {
+      "url": "https://app.example.com/hooks/google-leads/example",
+      "key": "example-form-key-0001"
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00226"
+  },
+  "body": {
+    "results": [
+      {
+        "resourceName": "customers/1234567890/assets/666"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "666"
+    }
+  }
+}

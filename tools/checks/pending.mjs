@@ -3,7 +3,7 @@
 //   node tools/checks/pending.mjs --none-under <prefix>  fail when an entry starts with prefix
 // Without a flag it prints the list. A first argument that is not an option is the root folder
 // to read `tools/contract-pending.json` from (the check selftest passes a fixture folder); the
-// selftest's `--no-build` and `--dist=...` are accepted and mean nothing here.
+// selftest's `--no-build`, `--no-database` and `--dist=...` are accepted and mean nothing here.
 // `pnpm check` runs it with `--none` (tools/checks/index.json).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,7 +24,7 @@ for (let i = 0; i < args.length; i++) {
       console.error('--none-under needs a path prefix');
       process.exit(1);
     }
-  } else if (a === '--no-build' || a.startsWith('--dist=')) {
+  } else if (a === '--no-build' || a === '--no-database' || a.startsWith('--dist=')) {
     // options of the check selftest
   } else if (!a.startsWith('--') && i === 0) root = a;
   else {

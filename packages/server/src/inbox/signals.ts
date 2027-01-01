@@ -38,7 +38,7 @@
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { GET_MANY_IDS_MAX } from '@erp/records';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
-import { notify } from '../notifications/notify.ts';
+import { notifyAll } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
 import { readAiSettings } from './ai/settings.ts';
 import {
@@ -357,7 +357,7 @@ async function setChannelError(
             where tenant_id = $1::uuid and id = $2::uuid`,
           [tx.tenantId, channelId, code],
         );
-        await notify(tx, {
+        await notifyAll(tx, {
           kind: INBOX_CHANNEL_ERROR.key,
           userIds: admins,
           subject: { channelId, code },

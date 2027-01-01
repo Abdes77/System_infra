@@ -1,0 +1,50 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Paws and Relax",
+        "Bath Time",
+        "Rub-a-Dub Pup",
+        "Muddy Dog? Bath's Ready",
+        "Fur Real Dog Grooming",
+        "Dog Baths in Bend",
+        "Get Shed Happens Handled"
+      ],
+      "longHeadlines": [
+        "From muddy biscuit to clean cookie: dog baths in Bend",
+        "Mud on the paws, mud on the couch? Book a dog bath"
+      ],
+      "descriptions": [
+        "Baths, haircuts and nails for dogs in Bend.",
+        "Rolled in something again? Send us a message and book a bath.",
+        "De-shedding for coats that like to travel to every sofa."
+      ],
+      "primaryTexts": [],
+      "paths": ["dog-baths", "bend"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Cat Grooming",
+        "Purr-fectly Groomed",
+        "Cat Grooming in Bend",
+        "A New Groomer in Town",
+        "Hair Today, Trim Tomorrow",
+        "Nail Trims for Paws",
+        "Meet Muddy Biscuit"
+      ],
+      "longHeadlines": [
+        "Haircuts, nail trims and baths for cats and dogs in Bend, Oregon",
+        "A new grooming shop in Bend with a soft spot for scruffy faces"
+      ],
+      "descriptions": [
+        "Whiskers welcome. Ask about cat grooming.",
+        "Tell us about the fluff in question and we will find a time.",
+        "Shaggy, scruffy or simply furry, bring that coat to Muddy Biscuit."
+      ],
+      "primaryTexts": [],
+      "paths": ["grooming", "cats-dogs"],
+      "businessName": ""
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The day's quota of our Google Cloud project, so of all tenants together. The page names this limit; the message is formed like the one it shows for a minute.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0001"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 429,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Quota exceeded for quota metric 'Ingestion mutate requests' and limit 'Ingestion mutate requests per day' of service 'datamanager.googleapis.com' for consumer 'project_number:000000000000'.",
+      "status": "RESOURCE_EXHAUSTED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "RATE_LIMIT_EXCEEDED",
+          "domain": "googleapis.com",
+          "metadata": {
+            "consumer": "projects/000000000000",
+            "quota_limit": "IngestionMutateRequestsPerDayPerProject",
+            "quota_location": "global",
+            "quota_metric": "datamanager.googleapis.com/ingestion_mutate_requests",
+            "service": "datamanager.googleapis.com"
+          }
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "quota",
+      "code": "RATE_LIMIT_EXCEEDED",
+      "message": "Quota exceeded for quota metric 'Ingestion mutate requests' and limit 'Ingestion mutate requests per day' of service 'datamanager.googleapis.com' for consumer 'project_number:000000000000'.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

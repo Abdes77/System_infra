@@ -1,8 +1,11 @@
 // `commandIdOf` and `versionActorOf` (docs/design/part-08.md 2.33, 2.35, 4.5; step T08ES05): one
 // read of a history row by its primary key, no value of the record. The `commandId` a save came
 // with is given back for its version and null for a version saved without one; the actor of a
-// version is its user id; a version, record or type the tenant does not have, a malformed id or
+// version is its user id and, for a write of a support session, the staff member who was acting
+// (chain F repair F4); a version, record or type the tenant does not have, a malformed id or
 // version, and another tenant's record give null.
+// `versionOfCommand` (docs/design/part-13.md 4.5; step T13BS03A) goes the other way: the version a
+// command wrote, for its user only (or for no user), and also once the command log was swept.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
@@ -12,11 +15,13 @@ import {
   createRecordStore,
   type RecordStore,
   versionActorOf,
+  versionOfCommand,
 } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { byId, ruleSchema, STORAGES, typeIn } from '../links/delete-rules-fixture.ts';
 
 const USER = newId();
+const STAFF = newId();
 
 describe.each(STORAGES)('commandIdOf and versionActorOf on %s storage', (storage) => {
   let tenant: TestTenant;
@@ -25,12 +30,16 @@ describe.each(STORAGES)('commandIdOf and versionActorOf on %s storage', (storage
   const schema = ruleSchema();
   const type = typeIn(schema, storage);
 
-  const storeOf = (d: TenantDb, userId: string | null): RecordStore =>
+  const storeOf = (
+    d: TenantDb,
+    userId: string | null,
+    staffId: string | null = null,
+  ): RecordStore =>
     createRecordStore({
       db: d,
       schema,
       policy: systemPolicy(),
-      actor: { userId, staffId: null, requestId: 'test.command-id' },
+      actor: { userId, staffId, requestId: 'test.command-id' },
     });
 
   beforeAll(async () => {
@@ -71,9 +80,28 @@ describe.each(STORAGES)('commandIdOf and versionActorOf on %s storage', (storage
     const bySystem = await storeOf(db, null).create(type.id, {
       values: byId(type, { text: 's' }),
     });
-    expect(await versionActorOf(db, type.id, byUser.id, 1)).toEqual({ userId: USER });
-    expect(await versionActorOf(db, type.id, bySystem.id, 1)).toEqual({ userId: null });
+    expect(await versionActorOf(db, type.id, byUser.id, 1)).toEqual({
+      userId: USER,
+      staffId: null,
+    });
+    expect(await versionActorOf(db, type.id, bySystem.id, 1)).toEqual({
+      userId: null,
+      staffId: null,
+    });
     expect(await versionActorOf(db, type.id, byUser.id, 2)).toBeNull();
+    // A support session writes as the person; the version names the staff member beside them.
+    await storeOf(db, USER, STAFF).update(type.id, byUser.id, {
+      expectedVersion: 1,
+      values: byId(type, { text: 'by support' }),
+    });
+    expect(await versionActorOf(db, type.id, byUser.id, 2)).toEqual({
+      userId: USER,
+      staffId: STAFF,
+    });
+    expect(await versionActorOf(db, type.id, byUser.id, 1)).toEqual({
+      userId: USER,
+      staffId: null,
+    });
   });
 
   it('reads nothing of another tenant, and nothing for a malformed id or version', async () => {
@@ -97,5 +125,53 @@ describe.each(STORAGES)('commandIdOf and versionActorOf on %s storage', (storage
       expect(await commandIdOf(otherDb, t, r, v)).toBeNull();
       expect(await versionActorOf(otherDb, t, r, v)).toBeNull();
     }
+  });
+
+  it('gives the version a command wrote, for its user and record only', async () => {
+    const s = storeOf(db, USER);
+    const [created, updated, unused] = [newId(), newId(), newId()];
+    const row = await s.create(type.id, {
+      values: byId(type, { text: 'one' }),
+      commandId: created,
+    });
+    await s.update(type.id, row.id, { expectedVersion: 1, values: byId(type, { text: 'two' }) });
+    await s.update(type.id, row.id, {
+      expectedVersion: 2,
+      values: byId(type, { text: 'three' }),
+      commandId: updated,
+    });
+    const write = { typeId: type.id, recordId: row.id, userId: USER };
+    const ask = (d: TenantDb, writes: Parameters<typeof versionOfCommand>[1]) =>
+      d.read((tx) => versionOfCommand(tx, writes));
+    // Several in one call, one of them never sent.
+    expect(
+      await ask(
+        db,
+        [created, updated, unused].map((commandId) => ({ ...write, commandId })),
+      ),
+    ).toEqual(
+      new Map([
+        [created, 1],
+        [updated, 3],
+      ]),
+    );
+    const one = { ...write, commandId: created };
+    for (const other of [{ userId: newId() }, { recordId: newId() }, { typeId: newId() }]) {
+      expect(await ask(db, [{ ...one, ...other }])).toEqual(new Map());
+    }
+    expect(await ask(getTenantDb(other.tenantId), [one])).toEqual(new Map());
+    // A write of the system has no user, and is found for none only.
+    const ofSystem = newId();
+    await storeOf(db, null).update(type.id, row.id, {
+      expectedVersion: 3,
+      values: byId(type, { text: 'four' }),
+      commandId: ofSystem,
+    });
+    const its = { ...write, userId: null, commandId: ofSystem };
+    expect(await ask(db, [its])).toEqual(new Map([[ofSystem, 4]]));
+    expect(await ask(db, [{ ...its, userId: USER }])).toEqual(new Map());
+    expect(await ask(db, [{ ...one, userId: null }])).toEqual(new Map());
+    expect(await ask(db, [{ ...one, recordId: 'x' }])).toEqual(new Map());
+    expect(await ask(db, [])).toEqual(new Map());
   });
 });

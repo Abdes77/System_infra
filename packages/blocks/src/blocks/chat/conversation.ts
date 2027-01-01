@@ -12,6 +12,13 @@ export function withQuestion(messages: readonly AskMessage[], text: string): Ask
   return cut[0]?.role === 'assistant' ? cut.slice(1) : cut;
 }
 
+/** The code of a failed call, when it has one. */
+export const codeOf = (error: unknown): string | undefined =>
+  (error as { code?: string } | null)?.code;
+
+/** This session or preview keeps no conversation. */
+export const NOT_STORED = 'HISTORY_UNAVAILABLE';
+
 /** The catalog key (under `records:chat.`) of what a failed question shows. */
 export function errorKey(code: string | undefined): string {
   switch (code) {
@@ -35,5 +42,37 @@ export function errorKey(code: string | undefined): string {
       return 'error.moving';
     default:
       return 'error.failed';
+  }
+}
+
+/** The catalog key (under `records:chat.`) of what a failed confirm or dismiss shows. */
+export function proposalErrorKey(code: string | undefined): string {
+  switch (code) {
+    case 'CONFLICT':
+      return 'proposal.error.conflict';
+    case 'FORBIDDEN':
+    case 'NOT_FOUND':
+      return 'proposal.error.forbidden';
+    case 'VALIDATION':
+      return 'proposal.error.invalid';
+    case 'QUOTA_EXCEEDED':
+    case 'PROPOSAL_LIMIT':
+      return 'proposal.error.limit';
+    case 'PROPOSAL_EXPIRED':
+      return 'proposal.error.expired';
+    case 'PROPOSAL_NOT_OPEN':
+      return 'proposal.error.notOpen';
+    case 'PROPOSAL_WITHHELD':
+      return 'proposal.error.withheld';
+    case 'TENANT_READ_ONLY':
+      return 'error.readOnly';
+    case 'TENANT_LOCKED':
+      return 'error.locked';
+    case 'TENANT_MOVING':
+      return 'error.moving';
+    case 'CONVERSATION_CLOSED':
+      return 'history.closed';
+    default:
+      return 'proposal.error.failed';
   }
 }

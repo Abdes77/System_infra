@@ -42,4 +42,20 @@ describe('totals schemas', () => {
     expect(schemas.totalsResultSchema.parse(result)).toEqual(result);
     expect(schemas.totalsResultSchema.safeParse({ ...result, capped: false }).success).toBe(false);
   });
+
+  // TS9BS01: the two members of an answer from stored totals.
+  it('keeps computedAt and the advice, and refuses what is no instant or no known reason', () => {
+    const result = { groups: [], truncated: false };
+    const ok = (more: object) => schemas.totalsResultSchema.safeParse({ ...result, ...more });
+    const computedAt = '2026-12-22T09:30:00.000Z';
+    expect(ok({ computedAt }).data).toEqual({ ...result, computedAt });
+    expect(ok({ computedAt: 'yesterday' }).success).toBe(false);
+    const reasons = ['preparing', 'behind', 'scope', 'filter', 'group', 'measure', 'none'];
+    expect(schemas.totalsAdviceSchema.options).toEqual(reasons);
+    for (const reason of reasons) {
+      expect(ok({ advice: { reason } }).data).toEqual({ ...result, advice: { reason } });
+    }
+    expect(ok({ advice: { reason: 'other' } }).success).toBe(false);
+    expect(ok({ advice: {} }).success).toBe(false);
+  });
 });

@@ -17,9 +17,11 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, meQuery } from '../../api';
+import { UpgradeTabs } from '../../views/care/upgrade-tabs';
 import { templatesQuery, templateVersionsQuery } from '../templates/queries';
 import { ChangeList } from './change-list';
 import { candidatesQuery } from './queries';
+import { UpgradeNotices } from './upgrade-notices';
 
 const SELECT =
   'h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -75,7 +77,25 @@ export function UpgradesPage() {
   const apply = useMutation({
     mutationFn: async (ids: string[]) => {
       setProgress({ done: 0, total: ids.length });
+      const who = me.data?.staffId;
       for (const [index, tenantId] of ids.entries()) {
+        // The loop outlives the page and a sign-out: it goes on only for the one who confirmed.
+        const now = await api.staff.me().catch(() => undefined);
+        if (!now || now.staffId !== who) {
+          for (const left of ids.slice(index)) {
+            setResults((all) => ({
+              ...all,
+              [left]: {
+                tenantId: left,
+                ok: false,
+                code: 'ERROR',
+                message: t('upgradesPage.failed'),
+              },
+            }));
+          }
+          setProgress({ done: ids.length, total: ids.length });
+          return;
+        }
         try {
           const answer = await api.upgrades.apply({
             tenantIds: [tenantId],
@@ -102,6 +122,7 @@ export function UpgradesPage() {
   if (me.data && !me.data.permissions.includes('upgrades.run')) {
     return (
       <div className="flex flex-col gap-4">
+        <UpgradeTabs current="single" />
         <h1 className="text-xl font-semibold">{t('upgrades')}</h1>
         <p role="alert" className="m-0 text-sm">
           {t('upgradesPage.notAllowed')}
@@ -111,6 +132,7 @@ export function UpgradesPage() {
   }
 
   const ready = (plans ?? []).filter((p) => p.ok && p.issues.length === 0).map((p) => p.tenantId);
+  const canEdit = me.data?.permissions.includes('config.edit') ?? false;
   const applying = apply.isPending;
   const finished = progress !== null && progress.done === progress.total && !applying;
   const toggle = (id: string, on: boolean) => {
@@ -121,6 +143,7 @@ export function UpgradesPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <UpgradeTabs current="single" />
       <h1 className="text-xl font-semibold">{t('upgrades')}</h1>
       <div className="flex flex-wrap items-end gap-4">
         <label className="flex flex-col gap-1 text-sm">
@@ -258,6 +281,7 @@ export function UpgradesPage() {
                 </p>
               )}
               {results[p.tenantId] ? <Result result={results[p.tenantId]} /> : null}
+              <Notices plan={p} result={results[p.tenantId]} canEdit={canEdit} />
             </section>
           ))}
           <div className="flex flex-wrap items-center gap-3">
@@ -279,6 +303,28 @@ export function UpgradesPage() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** What the upgrade says of the tenant: before it, that of its plan; once made, its own. */
+function Notices({
+  plan,
+  result,
+  canEdit,
+}: {
+  plan: UpgradePlanResult;
+  result: UpgradeApplyResult | undefined;
+  canEdit: boolean;
+}) {
+  const from = result ?? plan;
+  if (!from.ok || (!result && plan.ok && plan.issues.length > 0)) return null;
+  return (
+    <UpgradeNotices
+      tenantId={plan.tenantId}
+      notices={from.notices}
+      about={result ? 'upgraded' : 'planned'}
+      canEdit={canEdit}
+    />
   );
 }
 

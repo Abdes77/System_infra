@@ -31,8 +31,8 @@ lands their pull requests.
   small things. Flaky tests outside the track, timings near a limit and minor review notes go to
   `autobuild/FINDINGS.md` and the step report, and the track goes on; a gate that timed out is
   simply run again. Limits are unchanged.
-- **Existing code first** ("Reuse before port" below), and **no new screens** ("No new UI until the
-  owner's mockups").
+- **Existing code first** ("Reuse before port" below), and **screens are built with their
+  feature** (section "Screens are built with their feature").
 - **Frozen contract tests:** standing consent (`docs/DECISIONS.md`, `OWNER:` line D11). A change
   is recorded in `docs/DECISIONS.md` (file, clause, reason) and independently reviewed.
 - **Branches:** the chain session works on `claude/final-build`; a track works on
@@ -240,13 +240,28 @@ All of these hold on the track's branch after `main` was merged into it, read fr
 `pnpm test:e2e` runs close to its limit. New tracks add no browser tests (the no-UI rule); if the
 browser suite must grow, make it faster (for example by sharding inside the limit), never raise it.
 
-## No new UI until the owner's mockups (owner, 9 December 2026)
+## Screens are built with their feature (owner, 23 December 2026)
 
-New features are built as data, logic, API procedures and background work, proven by API-level
-and unit tests; no new screen, page, block's visual part or layout. Existing screens keep working
-and their tests stay as they are. Every screen a track would have built goes to
-`autobuild/UI_DEFERRED.md`; tracks that are only UI wait at the end (priority 5). Builder rule 16
-of `autobuild/RULES.md`.
+It ends the rule of 9 December 2026 (no new UI before the mock-ups). Every track builds its own
+screens, in the design of `autobuild/designs/vanyre/`; the rule and the defaults are
+`docs/REQUIREMENTS.md` section 23 and builder rule 16 of `autobuild/RULES.md`. The screens put off
+before are part 59 (`autobuild/tracks/part-59.json`). The shared shell is changed by TUI01 only.
+
+## Blocks first (owner, 25 December 2026)
+
+Order 935 of the board; the requirement is `docs/REQUIREMENTS.md` section 4.2, the builder's and
+the reviewer's rule is rule 17 of `autobuild/RULES.md`. Nothing running is stopped and nothing built
+is built again for it; it holds for every design, plan and screen step not yet written or built.
+
+- **The planner of a track** writes for every screen step what the screen is made of: the
+  configured page, its blocks and their settings, the views and operations its module registers; or
+  the reason it is coded. Where the track's spec asks for a one-off block, list, form or settings
+  page, the plan follows the row of that track in `docs/design/part-60.md`, section 11, and writes
+  one line in `docs/DECISIONS.md`. A plan reviewer sends a one-off screen back.
+- **The chain session** collects the `NOT FROM BLOCKS` lines of its tracks' reports in its log; the
+  conversion tracks of part 60 read them.
+- **Part 60** (`autobuild/tracks/part-60.json`) brings what the rule still lacks. Its first tracks
+  have priority 1 beside the screens of part 59, because the screens are built with them.
 
 ## Fable reviews wait for the owner (replaced on 22 December 2026)
 

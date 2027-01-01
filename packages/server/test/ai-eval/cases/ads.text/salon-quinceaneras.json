@@ -1,0 +1,70 @@
+{
+  "id": "ads.text.salon-quinceaneras",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Salón Jardín Celeste",
+      "what": "Salón de eventos para quinceañeras, bodas y bautizos. Hasta 300 invitados, mesas y sillas incluidas, DJ, luces, cocina, estacionamiento.",
+      "where": "Dallas, Texas",
+      "tone": "emocionante, juvenil"
+    },
+    "offer": "Paquete de quinceañera con DJ incluido",
+    "audience": "Mamás de hijas de 13 y 14 años, y las hijas",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Capacidad para 300 invitados",
+        "Mesas y sillas incluidas",
+        "Visitas todos los días con cita"
+      ],
+      "brands": ["Jardín Celeste"],
+      "otherBrands": ["Palacio Real Eventos"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Luces, música y la pista lista. Así se vive una quinceañera en Jardín Celeste.",
+              "El vals, el vestido, el DJ. Ven a imaginar la fiesta en nuestro salón de Dallas.",
+              "Capacidad para 300 invitados y mucha pista para bailar. Ven a conocerlo."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Visitas todos los días con cita. Elige tu fecha y ven a ver el salón en Dallas.",
+              "Mesas y sillas incluidas. Tú trae las ganas de celebrar.",
+              "¿Ya empezó la búsqueda del salón? Recorre Jardín Celeste y mira las luces en vivo."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: event hall. Spanish; an age is in the name of the feast itself."
+}

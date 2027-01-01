@@ -1,0 +1,73 @@
+{
+  "operation": "findByMarker",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadgroupsbycampaignid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "cursor": null,
+    "kind": "ad_group",
+    "parentId": "9000000301",
+    "marker": "AB12CD34EF56"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdGroups": [
+        {
+          "Id": "9000000401",
+          "Name": "Repairs [AB12CD34EF56]",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 31,
+            "Month": 1,
+            "Year": 2027
+          }
+        },
+        {
+          "Id": "9000000402",
+          "Name": "Other",
+          "Status": "Paused",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": null
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "9000000401",
+          "parentId": "9000000301",
+          "name": "Repairs [AB12CD34EF56]",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": "2027-01-31",
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

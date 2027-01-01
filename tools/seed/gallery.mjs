@@ -1,4 +1,4 @@
-// The own layer of the tenant `gallery` (pnpm seed): a record type `item` with all seventeen field
+// The own layer of the tenant `gallery` (pnpm seed): a record type `item` with all eighteen field
 // types, a role `member`, one page per JSON file under e2e/fixtures/gallery/ and the navigation
 // built from those files. `galleryOps` compares what is wanted with the published tenant document
 // and returns the draft operations that bring it there; ids of objects that exist are kept.
@@ -16,6 +16,30 @@ export const galleryDir = join(
   'gallery',
 );
 
+/**
+ * The features the tenant `gallery` has by override, whatever its plan holds (`standard` has only
+ * `records.csv` of them). `connectors.oauth` is left out: no connector uses it yet.
+ */
+export const GALLERY_FEATURES = [
+  'calendar.view',
+  'settings.module',
+  'design.packs',
+  'money.entities',
+  'money.currencies',
+  'money.packs',
+  'datasources.core',
+  'imports.scheduled',
+  'connectors.core',
+  'connectors.http',
+  'records.csv',
+  'email.domains',
+  'print.templates',
+  'print.emails',
+  'reports.pages',
+  'reports.export',
+  'files.attachments',
+];
+
 export const ADMIN_GROUP = { key: 'x_nav_admin_area', label: 'Admin area' };
 
 const canonical = (v) =>
@@ -32,9 +56,11 @@ export function readPageFiles(dir = galleryDir) {
     .sort()
     .map((f) => {
       const name = f.slice(0, -'.json'.length);
+      const key = `x_${name.toLowerCase().replaceAll('-', '_')}`;
       return {
         name,
-        key: `x_${name.toLowerCase().replaceAll('-', '_')}`,
+        // Keys are one space for all objects: `email.json` may not take the field's `x_email`.
+        key: ITEM_FIELDS.some((field) => field.key === key) ? `x_page_${key.slice(2)}` : key,
         body: JSON.parse(readFileSync(join(dir, f), 'utf8')),
       };
     });
@@ -84,6 +110,7 @@ export const ITEM_FIELDS = [
   { key: 'x_related', type: 'multiReference', name: 'Related items', self: true },
   { key: 'x_files', type: 'attachment', name: 'Files' },
   { key: 'x_unit', type: 'orgUnit', name: 'Unit' },
+  { key: 'x_entity', type: 'legalEntity', name: 'Legal entity' },
 ];
 
 /**

@@ -7,7 +7,7 @@
 // `finally`. The server reads a tenant's plan with a delay of up to 30 s.
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { call, signIn, tenantHost, unique } from './helpers';
+import { call, openSettings, signIn, tenantHost, unique } from './helpers';
 
 const ACME = tenantHost('acme');
 const GLOBEX = tenantHost('globex');
@@ -68,6 +68,15 @@ test('a workspace whose plan lacks the builder gets 404 from the builder and no 
       expect(answer.status, procedure).toBe(404);
     }
     expect(await hasCustomize(page, GLOBEX)).toBe(false);
+    // The admin is the billing user: Settings shows the module the plan lacks with its lock, and its
+    // page names the plan that has it, its price and the way to the plan page.
+    await openSettings(page, GLOBEX, 'Domain Not in your plan');
+    await expect(page.getByRole('heading', { name: 'Domain', level: 1 })).toBeVisible();
+    const offered = page.locator('[data-plan="standard"]');
+    await expect(offered).toContainText('Standard');
+    await expect(offered).toContainText('per person and month');
+    await page.getByRole('button', { name: 'See plans' }).click();
+    await expect(page).toHaveURL(`http://${GLOBEX}/billing`);
     await page.goto(`http://${GLOBEX}/builder`);
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   } finally {

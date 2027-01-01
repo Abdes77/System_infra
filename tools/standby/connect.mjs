@@ -1,6 +1,7 @@
 // The connections of the standby commands: how they are opened, closed and given a time limit. Apart
 // from roles.mjs so that registry.mjs, which the commands import (`commandConfig`), needs none of them.
 import postgres from 'postgres';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { StandbyError } from './secrets.mjs';
 
 /**
@@ -24,6 +25,7 @@ export function connectDb(url, application = 'erp-standby') {
     prepare: false,
     onnotice: () => {},
     connection: { application_name: application },
+    types: JSON_TYPES,
   });
 }
 

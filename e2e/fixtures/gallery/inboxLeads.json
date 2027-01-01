@@ -1,0 +1,17 @@
+{
+  "title": {
+    "en": "Inbox"
+  },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a2a6ed-3d03-74a1-bb0d-9a490ede0114",
+    "type": "inboxLeads",
+    "v": 1,
+    "settings": {
+      "label": {
+        "en": "Leads"
+      }
+    }
+  }
+}

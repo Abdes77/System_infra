@@ -1,0 +1,44 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Drain cleaning from $99",
+        "Clogged Drain in Gilbert?",
+        "Slow Kitchen Drain?",
+        "Drain Cleaning in Mesa",
+        "Call About a Drain",
+        "Quillmar Plumbing",
+        "Sink or Shower Backed Up?"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Drain cleaning from $99 in Mesa, Gilbert and Chandler. Call us today.",
+        "Call and describe the clog. We will talk through the next step.",
+        "Licensed, bonded and insured. Call Quillmar for a clogged drain."
+      ],
+      "primaryTexts": [],
+      "paths": ["drains", "mesa"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Plumber in Mesa, AZ",
+        "Water Heater Replacement",
+        "Leak Repair at Home",
+        "Family owned since 1998",
+        "No Hot Water?",
+        "Plumber in Chandler",
+        "Talk to a Plumber"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Family owned since 1998. Call us about a leak or a water heater.",
+        "We fix leaks and replace water heaters in Mesa, Gilbert and Chandler.",
+        "Licensed, bonded and insured plumbing work for homes."
+      ],
+      "primaryTexts": [],
+      "paths": ["plumber", "water-heater"],
+      "businessName": ""
+    }
+  ]
+}

@@ -18,12 +18,14 @@ import { scratch } from '../../../db/test/migrate/support.ts';
 import { entitiesOf, entityAuditOf, insertPlainMain, TEST_ACTOR, tenants } from './support.ts';
 
 const STEP = '1415_money_default_entity';
+/** The databases of this run: the runner, its bookkeeping and the tenants A and B share them. */
+const TARGET = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
 const made = tenants();
 afterAll(() => made.purge());
 
 /** The step as `pnpm db:online` loads it (its own copy of `packages/db`). */
 async function realStep(): Promise<OnlineStep> {
-  const step = (await loadSteps()).find((s) => s.id === STEP);
+  const step = (await loadSteps(undefined, STEP))[0];
   if (!step) throw new Error(`${STEP} is not among the online steps`);
   return step;
 }
@@ -207,7 +209,7 @@ describe('online step 1415_money_default_entity', () => {
     });
 
     it('a run stopped on B resumes after A, finishes B and writes nothing twice', async () => {
-      current = scratch();
+      current = scratch(TARGET);
       const s = current;
       const [a, b] = (await made.create(2)) as [string, string];
       const ours = new Set([a, b]);
@@ -233,7 +235,7 @@ describe('online step 1415_money_default_entity', () => {
               }),
           }),
       };
-      const options = { target: 'test', schema: s.meta, steps: [wrapped], log: quiet };
+      const options = { target: TARGET, schema: s.meta, steps: [wrapped], log: quiet };
       const status = async () =>
         (
           await s.sql.unsafe(`select status, state from ${s.meta}.online_steps where id = $1`, [

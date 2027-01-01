@@ -10,6 +10,7 @@
 // unread count and the lead's fields after three messages; a stale binding leaves the row staged.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { ValidationError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -32,6 +33,14 @@ import {
   rows,
   testMessage,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
+
+/** The lead field `status` of the CRM template, which the inbox does not bind. */
+const LEAD_STATUS = '0190f200-0000-7000-8000-000000036315';
 
 const tenants: string[] = [];
 
@@ -169,6 +178,8 @@ describe('inbox.ingest', () => {
     expect(fieldValue(t, 'lead', lead, 'channels')).toEqual(['test']);
     expect(fieldValue(t, 'lead', lead, 'last_channel')).toBe('test');
     expect(fieldValue(t, 'lead', lead, 'last_message_preview')).toBe('My roof leaks');
+    // The template's default: the ingest does not know the field `status` (TINB4S01, QINB.60).
+    expect(lead?.values[LEAD_STATUS]).toBe('new');
     expect(fieldValue(t, 'inbox_conversation', conversation, 'lead')).toBe(lead?.id);
     expect(fieldValue(t, 'inbox_conversation', conversation, 'subject')).toBe('My roof leaks');
     expect(fieldValue(t, 'inbox_conversation', conversation, 'status')).toBe('open');

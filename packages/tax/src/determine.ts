@@ -16,10 +16,34 @@ export interface TaxCodeInfo {
   exemptionText?: LanguageMap;
 }
 
+/**
+ * Where a service to a consumer in another member state is taxed. `supplier`: where the seller is,
+ * the general rule. `customer`: in the buyer's country (telecommunication, broadcasting and
+ * electronic services, and the few others whose place is there).
+ */
+export type ServicePlace = 'supplier' | 'customer';
+
+/**
+ * What a person should confirm about an answer of rule 4; the answer stands without it.
+ * `rate_class_from_other_country`: the code was found by rate class in the buyer's country, so the
+ * rate of this very product may be another one there. `local_registration_not_used`: the seller
+ * has a `vat` registration in the buyer's country, which these rules do not read.
+ * `no_oss_registration`: the service is marked as taxed at the customer, but the seller has not
+ * joined the one-stop shop, so the line kept its own code. In a `domestic` answer the last two are
+ * left out when the seller is registered in the buyer's country and the line has a code of that
+ * country.
+ */
+export type TaxWarning =
+  | 'rate_class_from_other_country'
+  | 'local_registration_not_used'
+  | 'no_oss_registration';
+
 export interface DetermineInput {
   seller: { country: string; registrations: { country: string; scheme: 'vat' | 'oss' }[] };
   buyer: { country: string | null; vatNumber: string | null; vatValid: boolean | null };
   supply: 'goods' | 'services';
+  /** Used for a service in rule 4 only, checked always; absent means `supplier`. */
+  servicePlace?: ServicePlace | undefined;
   /** the line's code (or the product's) */
   chosen: TaxCodeInfo;
   find(
@@ -40,6 +64,8 @@ export type DetermineResult =
         | 'oss'
         | 'export'
         | 'outside_scope';
+      /** Absent when there is nothing to confirm, never empty. */
+      warnings?: TaxWarning[];
     }
   | {
       ok: false;
@@ -65,11 +91,16 @@ function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null;
 }
 
+/** True for a value `servicePlace` may have, absent included. */
+export function isServicePlace(value: unknown): boolean {
+  return value === undefined || value === 'supplier' || value === 'customer';
+}
+
 /**
  * Refuses an input a typed caller cannot build: `TypeError` for a missing part (input, seller,
  * buyer, chosen, registrations, find), `RangeError` for a malformed value (a country that is not
- * two upper-case letters, a supply other than `goods`/`services`, a chosen category outside
- * `TAX_CATEGORIES`). The countries are checked right after the objects that hold them, before
+ * two upper-case letters, a supply other than `goods`/`services`, a service place other than
+ * `supplier`/`customer`, a chosen category outside `TAX_CATEGORIES`). The countries are checked right after the objects that hold them, before
  * any other part, as rule 0 says.
  */
 function checkInput(input: DetermineInput): void {
@@ -93,6 +124,11 @@ function checkInput(input: DetermineInput): void {
 
   if (input.supply !== 'goods' && input.supply !== 'services') {
     throw new RangeError(`supply must be goods or services: ${String(input.supply)}`);
+  }
+  if (!isServicePlace(input.servicePlace)) {
+    throw new RangeError(
+      `servicePlace must be absent, supplier or customer: ${String(input.servicePlace)}`,
+    );
   }
   if (!isObject(input.chosen)) throw new TypeError('determineTax: chosen must be an object');
   if (!TAX_CATEGORIES.includes(input.chosen.category)) {
@@ -165,13 +201,28 @@ export function determineTax(input: DetermineInput): DetermineResult {
         ? lookup(input, 'K', 'intra_eu_goods')
         : lookup(input, 'AE', 'reverse_charge');
     }
-    // Rule 4: a consumer in another member state.
-    if (seller.registrations.some((r) => r.scheme === 'oss')) {
+    // Rule 4: a consumer in another member state. Goods and the services taxed at the customer
+    // belong to the one-stop shop, once the seller has joined it; any other service is taxed
+    // where the seller is.
+    const local = seller.registrations.some(
+      (r) => r.scheme === 'vat' && r.country === buyer.country,
+    );
+    const atCustomer = supply === 'goods' || input.servicePlace === 'customer';
+    if (atCustomer && seller.registrations.some((r) => r.scheme === 'oss')) {
       const code = input.find(buyer.country, { rateClass: chosen.rateClass });
       if (code === null || code === undefined) return { ok: false, issue: 'no_code_for_country' };
-      return { ok: true, code, reason: 'oss' };
+      const warnings: TaxWarning[] = ['rate_class_from_other_country'];
+      if (local) warnings.push('local_registration_not_used');
+      return { ok: true, code, reason: 'oss', warnings };
     }
-    return { ok: true, code: chosen, reason: 'domestic' };
+    const warnings: TaxWarning[] = [];
+    if (!local || chosen.country !== buyer.country) {
+      if (supply === 'services' && atCustomer) warnings.push('no_oss_registration');
+      if (local) warnings.push('local_registration_not_used');
+    }
+    return warnings.length > 0
+      ? { ok: true, code: chosen, reason: 'domestic', warnings }
+      : { ok: true, code: chosen, reason: 'domestic' };
   }
 
   // Rule 5: a buyer outside the EU for this line.

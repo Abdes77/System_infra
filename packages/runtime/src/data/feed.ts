@@ -84,8 +84,10 @@ function emit(answer: FeedAnswer, tenantId: string): void {
 }
 
 /** True when `answer` says `subject` changed: it is listed, or the answer re-reads everything. */
-export const answerNamesSubject = (answer: FeedAnswer, subject: string): boolean =>
-  answer.all || answer.reset || answer.subjects.includes(subject);
+export const answerNamesSubject = (
+  answer: Pick<FeedAnswer, 'all' | 'reset' | 'subjects'>,
+  subject: string,
+): boolean => answer.all || answer.reset || answer.subjects.includes(subject);
 
 /**
  * Calls `onChange` when a feed answer lists `subject` (or tells to re-read everything). Null
@@ -512,13 +514,13 @@ export function readFeedAnswer(value: unknown): FeedAnswer | null {
 }
 
 /** The page's lock manager, when the browser has one. */
-function pageLocks(): FeedLocks | undefined {
+export function pageLocks(): FeedLocks | undefined {
   const locks = (globalThis.navigator as { locks?: Partial<FeedLocks> } | undefined)?.locks;
   return typeof locks?.request === 'function' ? (locks as FeedLocks) : undefined;
 }
 
 /** A channel of `name`, when the browser has `BroadcastChannel`. */
-function pageChannel(name: string): FeedChannel | undefined {
+export function pageChannel(name: string): FeedChannel | undefined {
   const Channel = (globalThis as { BroadcastChannel?: new (name: string) => FeedChannel })
     .BroadcastChannel;
   if (typeof Channel !== 'function') return undefined;

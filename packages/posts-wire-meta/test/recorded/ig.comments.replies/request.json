@@ -1,0 +1,16 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment/replies.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows no parameters, no paging and no order on this edge.",
+  "request": {
+    "method": "GET",
+    "path": "/17870000000000001/replies",
+    "query": {
+      "fields": "id,text,timestamp,username,from{id,username},user,hidden,parent_id",
+      "limit": 50
+    },
+    "headers": {},
+    "account": "17841400000000001"
+  }
+}

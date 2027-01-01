@@ -1,7 +1,12 @@
 // Sealed database credentials (docs/design/part-30.md 2.2): a database URL stored in the platform
-// database encrypted with AES-256-GCM under a key of DATABASE_SECRET_KEYS, bound to its
+// database encrypted with AES-256-GCM under a key of its role's ring, bound to its
 // `(database, role)` row by the additional data, so a copy of the platform database reveals
 // nothing and a sealed value moved to another row does not open.
+//
+// There are two rings (TS6BS14d). Every process of the app holds DATABASE_SECRET_KEYS and can read
+// the sealed row of `dispatch`, the role that sees every tenant's jobs; so that row is sealed under
+// DATABASE_DISPATCH_SECRET_KEYS, which only the job workers and the operator hold. `ringVariable`
+// is the one place that says which ring belongs to a role.
 //
 // The key-ring parser and the strict base64 decoder here are the only copy of those rules: the
 // tenant secret box of @erp/server (TENANT_SECRETS_KEYS) calls them with its own variable name and
@@ -21,6 +26,11 @@ const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const VERSION = 'v1';
 const VARIABLE = 'DATABASE_SECRET_KEYS';
+const DISPATCH_VARIABLE = 'DATABASE_DISPATCH_SECRET_KEYS';
+
+/** The variable with the key ring that seals and opens the credentials of `role`. */
+export const ringVariable = (role: string): string =>
+  role === 'dispatch' ? DISPATCH_VARIABLE : VARIABLE;
 
 /** Bytes of a strict base64 text (canonical: re-encoding gives the same text), else null. */
 export function decodeBase64Strict(text: unknown): Buffer | null {
@@ -69,12 +79,80 @@ export function parseKeyRing(
   return keys;
 }
 
+const ringFrom = (variable: string, env: Env): RingKey[] =>
+  parseKeyRing(variable, env[variable] ?? '', (message) => new DbEnvError(message));
+
 /**
- * The keys of DATABASE_SECRET_KEYS; unset or blank is an empty list (the environment then has no
- * sealed credentials). A malformed list throws `DbEnvError`.
+ * The keys of DATABASE_SECRET_KEYS, the ring of every role but `dispatch`; unset or blank is an
+ * empty list (the environment then has no sealed credentials). A malformed list throws `DbEnvError`.
  */
 export function loadSecretKeys(env: Env = process.env): RingKey[] {
-  return parseKeyRing(VARIABLE, env[VARIABLE] ?? '', (message) => new DbEnvError(message));
+  return ringFrom(VARIABLE, env);
+}
+
+/** The keys of `variable`; none when it is malformed. */
+function ringOrNone(variable: string, env: Env): RingKey[] {
+  try {
+    return ringFrom(variable, env);
+  } catch {
+    return [];
+  }
+}
+
+/** Throws when a key stands in both rings: every process of the app could then open `dispatch`. */
+function requireSeparate(shared: readonly RingKey[], own: readonly RingKey[]): void {
+  if (own.some(({ key }) => shared.some((other) => other.key.equals(key)))) {
+    throw new DbEnvError(
+      `a key stands in both ${VARIABLE} and ${DISPATCH_VARIABLE}; make a new one for ${DISPATCH_VARIABLE}`,
+    );
+  }
+}
+
+/**
+ * The keys that open the credentials of `role`: those of `ringVariable(role)` and no others; unset
+ * or blank is an empty list. Throws `DbEnvError` for a malformed ring, and for that of `dispatch`
+ * when one of its keys stands in the other ring too. A malformed other ring changes nothing.
+ */
+export function loadRoleKeys(role: string, env: Env = process.env): RingKey[] {
+  const keys = ringFrom(ringVariable(role), env);
+  if (ringVariable(role) !== VARIABLE) requireSeparate(ringOrNone(VARIABLE, env), keys);
+  return keys;
+}
+
+/**
+ * Both rings, as a command of the operator holds them. That of `dispatch` is asked for only where
+ * such a credential is sealed or opened, and then throws when it is malformed.
+ */
+export interface KeyRings {
+  keys: RingKey[];
+  dispatchKeys?: () => RingKey[];
+}
+
+/** Both rings of `env`. Throws `DbEnvError` for a malformed DATABASE_SECRET_KEYS and a shared key. */
+export function loadKeyRings(env: Env = process.env): KeyRings {
+  const keys = loadSecretKeys(env);
+  requireSeparate(keys, ringOrNone(DISPATCH_VARIABLE, env));
+  return { keys, dispatchKeys: () => loadRoleKeys('dispatch', env) };
+}
+
+/** The keys of `rings` for `role`; a plain list is DATABASE_SECRET_KEYS alone, without `dispatch`. */
+export function ringOf(role: string, rings: KeyRings | RingKey[]): RingKey[] {
+  const { keys, dispatchKeys }: KeyRings = Array.isArray(rings) ? { keys: rings } : rings;
+  return ringVariable(role) === VARIABLE ? keys : (dispatchKeys?.() ?? []);
+}
+
+/** Every key of `rings` as the texts a message must not hold; a malformed ring has none. */
+export function ringSecrets(rings: KeyRings): string[] {
+  let own: RingKey[] = [];
+  try {
+    own = ringOf('dispatch', rings);
+  } catch {
+    // It opens nothing, and its error names the variable and the entry only.
+  }
+  return [...rings.keys, ...own].flatMap(({ key }) => [
+    key.toString('base64'),
+    key.toString('hex'),
+  ]);
 }
 
 /** `<kind>:v1:<database id>:<role>`, the additional data of one row of one credential table. */

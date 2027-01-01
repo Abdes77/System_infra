@@ -8,9 +8,10 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
   type AuthDeps,
   authRouter,
@@ -22,6 +23,17 @@ import { instanceOf } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { emailText } from '../../src/emails/index.ts';
 import { cookieOf, get, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Tenant = Awaited<ReturnType<typeof createTestTenant>>;
 type Notice = { email: string; notice: string; tenantId: string | null };
@@ -79,6 +91,7 @@ async function signInByCode(s: Setup, host: string, email: string): Promise<stri
 /** Asks for the code that sets a password; the code delivered, if any. */
 async function requestPasswordCode(s: Setup, host: string, email: string) {
   const res = await s.router.fetch(post(host, '/email-otp/request-password-reset', { email }));
+  await afterAnswerDone();
   return { res, otp: s.lastCode(email, 'password') };
 }
 
@@ -355,6 +368,7 @@ describe('the limits', () => {
     expect(
       (await send('/email-otp/send-verification-otp', { email, type: 'sign-in' })).status,
     ).toBe(429);
+    await afterAnswerDone();
     expect(s.codes.filter((c) => c.email === email)).toHaveLength(5);
 
     // An unknown address is counted and answered the same way.

@@ -1,15 +1,14 @@
 // The PDF of one record (step S098), on the company page of acme (which has `records.pdf` by
-// override) and of globex put on a plan with only `core` and `builder` for the one test that needs
-// a workspace without the feature (the seeded plan has PDF). The file is made in the browser through the print
+// override) and of basic, whose seeded plan has no PDF, for the one test that needs a workspace
+// without the feature. The file is made in the browser through the print
 // renderer of the blocks, so it says what the detail block shows: the company's name and the
 // labels of the fields the user sees. Nothing is created, so nothing needs removing.
 import { expect, type Page, test } from '@playwright/test';
 import { pdfText } from '../../packages/blocks/test/print/pdfText';
 import { call, signIn, tenantHost } from '../helpers';
-import { withPlan } from '../plan';
 
 const ACME = tenantHost('acme');
-const GLOBEX = tenantHost('globex');
+const BASIC = tenantHost('basic');
 
 type Config = {
   pages: { id: string; key: string }[];
@@ -47,6 +46,12 @@ async function download(page: Page): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** The workspace `basic` has exactly the features of its plan, as `me.get` lists them. */
+async function expectBasicPlan(page: Page): Promise<void> {
+  const me = (await call(page, BASIC, 'me.get')).data as { features: string[] };
+  expect([...me.features].sort()).toEqual(['builder', 'core', 'org.units']);
+}
+
 test('the company page gives a PDF with the name and the field labels', async ({ page }) => {
   test.setTimeout(150_000);
   const { name, labels } = await openCompany(page, 'admin@acme.test', ACME);
@@ -70,10 +75,11 @@ test('a viewer may download it too, from what the viewer sees', async ({ page })
 
 test('a workspace without the feature has no PDF button', async ({ page }) => {
   test.setTimeout(150_000);
-  await openCompany(page, 'admin@globex.test', GLOBEX);
-  await withPlan(page, GLOBEX, ['core', 'builder'], async () => {
-    await page.reload();
-    await expect(page.locator('[data-slot="detail-block"]').first()).toBeVisible();
-    await expect(page.locator('[data-slot="detail-pdf"]')).toHaveCount(0);
-  });
+  await openCompany(page, 'admin@basic.test', BASIC);
+  await expectBasicPlan(page);
+  await page.reload();
+  await expect(page.locator('[data-slot="detail-block"]').first()).toBeVisible();
+  await expect(page.locator('[data-slot="detail-pdf"]')).toHaveCount(0);
+  // Nothing moved the workspace while the test ran.
+  await expectBasicPlan(page);
 });

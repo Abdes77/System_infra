@@ -11,6 +11,7 @@
 // or `updateRecord` sends (`packages/runtime/src/actions.ts`) cannot set a computed value.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,6 +27,12 @@ import {
   ROLE_IDS,
   type Workspace,
 } from './procedures/support.ts';
+import { withoutIds } from './without-ids.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
@@ -344,9 +351,12 @@ describe('computed fields with the features built before them', () => {
       x_label: 'quokka Alpha',
       x_parts: '7',
     });
-    // Neither the amount of the total nor of the price is anywhere in the file.
-    expect(res.csv).not.toContain('2100');
-    expect(res.csv).not.toContain('1050');
+    // Neither the amount of the total nor of the price is anywhere in the file; the record ids are
+    // left out, whose random digits can hold either.
+    const text = withoutIds(res.csv);
+    expect(text).toContain('quokka Alpha');
+    expect(text).not.toContain('2100');
+    expect(text).not.toContain('1050');
   });
 
   it('records.importCsv: computed columns are dropped and named; the rows get their own computed values', async () => {

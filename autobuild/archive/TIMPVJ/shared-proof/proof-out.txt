@@ -1,0 +1,28 @@
+
+ RUN  v5.1.2 /tmp/claude-0/s/765231370582/scratchpad/shared-proof
+
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+PROOF P1 {"name":"403 HTML","job1":"done","asked1":1,"code1":"oauth_bad_answer","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_bad_answer","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"200 HTML","job1":"done","asked1":1,"code1":"oauth_bad_answer","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_bad_answer","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"404 empty","job1":"done","asked1":1,"code1":"oauth_bad_answer","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_bad_answer","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"408 empty","job1":"done","asked1":1,"code1":"oauth_bad_answer","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_bad_answer","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"400 temporarily_unavailable","job1":"done","asked1":1,"code1":"oauth_temporarily_unavailable","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_temporarily_unavailable","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"400 invalid_grant (control)","job1":"done","asked1":1,"code1":"oauth_invalid_grant","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_invalid_grant","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"503 HTML (control)","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1-client {"run1":"done","codes":["oauth_invalid_client","oauth_invalid_client","oauth_invalid_client","oauth_invalid_client"],"run2":"done","askedAfterRepair":0,"calls":["oauth_refresh_failed","oauth_refresh_failed","oauth_refresh_failed"],"run3_16minLater":"done","codeFlow":["oauth_invalid_client","oauth_invalid_client","oauth_invalid_client"],"clientCredentials":null,"ccCall":"ok"}
+PROOF P5 sign-in 302 /settings/connections?oauth=ok {"oauth":{"access":true,"refresh":true},"audit":{"access":true,"refresh":true},"outbox":{"access":false,"refresh":false},"status":{"access":true,"refresh":true},"auditList":{"access":true,"refresh":true},"auditListHttp":200}
+PROOF P5 refresh http_401 {"oauth":{"access":true,"refresh":true},"audit":{"access":true,"refresh":true},"outbox":{"access":false,"refresh":false},"status":{"access":true,"refresh":true},"auditList":{"access":true,"refresh":true},"auditListHttp":200}
+PROOF P5 control http_401 {"oauth":{"access":false,"refresh":false},"audit":{"access":false,"refresh":false},"outbox":{"access":false,"refresh":false},"status":{"access":false,"refresh":false},"auditList":{"access":true,"refresh":true},"auditListHttp":200}
+PROOF P6 call {"n":100,"first":"ok","vendorKilledOld":true,"storedIsOld":false,"storedAlive":true,"lease":{"refresh_lease_id":null,"refresh_failed_code":null},"secondNormalAnswer":"n/a","code":null,"notices":0}
+PROOF P6 call {"n":101,"first":"THROWS TypeError: storeTokens: the scopes are not a list of scope tokens","vendorKilledOld":true,"storedIsOld":true,"storedAlive":false,"lease":{"refresh_lease_id":null,"refresh_failed_code":null},"secondNormalAnswer":"oauth_refresh_failed","code":"oauth_invalid_grant","notices":1}
+PROOF P6 job {"run1":"JOB FAILS connections.oauth.refresh: a refresh failed (TypeError)","run2":"done","oldAlive":false,"first":"oauth_invalid_grant","second":"oauth_invalid_grant"}
+PROOF P6 sign-in 302 /settings/connections?oauth=failed&code=oauth_error
+PROOF P6 sibling {"name":"expires_in 0","call":"oauth_refresh_failed","stored":false,"code":"oauth_bad_answer"}
+PROOF P6 sibling {"name":"scope list","call":"oauth_refresh_failed","stored":false,"code":"oauth_bad_answer"}
+PROOF P6 sibling {"name":"scope over 4096","call":"oauth_refresh_failed","stored":false,"code":"oauth_bad_answer"}
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  03:18:28
+   Duration  12.25s (transform 52%, tests 28%, import 20%)
+

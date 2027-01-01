@@ -96,10 +96,26 @@ function fitted(field: ResolvedField, value: ScopeValue | undefined): StoredValu
     case 'reference':
     case 'user':
     case 'orgUnit':
+    case 'legalEntity':
       return typeof value === 'string' && UUID.test(value) ? value : undefined;
     default:
       return undefined;
   }
+}
+
+/**
+ * The stored form of a value for the field, or `undefined` when the field does not take it: the
+ * wrong type, or a value the record store would refuse (a text with a line break or over its
+ * length, a malformed e-mail, phone or URL). `money`, `multiChoice` and unknown types take none.
+ */
+export function fittedValue(
+  field: ResolvedField,
+  value: ScopeValue | undefined,
+): StoredValue | undefined {
+  const fit = fitted(field, value);
+  if (fit === undefined) return undefined;
+  const stored = normalizeValue(field, fit);
+  return stored.ok && stored.value !== null ? stored.value : undefined;
 }
 
 /** The value an operand of `defaults` names; `undefined` when there is none. */
@@ -136,13 +152,10 @@ export function resolveDefaults(
   for (const entry of defaults ?? []) {
     const field = type.fields.find((f) => f.id === entry.field);
     if (!field || field.readonly) continue;
-    const value = fitted(field, defaultOperand(entry.from, scope, payload));
-    if (value === undefined) continue;
-    // The stored form the record store accepts: a value it would refuse (a text with a line
-    // break or over its length, a malformed e-mail, phone or URL) gives no default, so a save
-    // never fails on a value the person did not type.
-    const stored = normalizeValue(field, value);
-    if (stored.ok && stored.value !== null) out[field.id] = stored.value;
+    // Only a value the record store accepts, so a save never fails on a value the person did not
+    // type.
+    const value = fittedValue(field, defaultOperand(entry.from, scope, payload));
+    if (value !== undefined) out[field.id] = value;
   }
   return out;
 }
@@ -205,17 +218,21 @@ export function isEmpty(value: StoredValue | null | undefined): boolean {
 
 /**
  * Ids of the required fields that have no value; a boolean always has one. A numbered field
- * (`autoNumber`) is never asked for: the record store gives its value (records.md §6.8).
+ * (`autoNumber`) is never asked for: the record store gives its value (records.md §6.8). Nor is
+ * a company (`legalEntity`) when the form creates: the store fills the default one. An update
+ * never fills, so on edit it stays required.
  */
 export function missingRequired(
   fields: readonly ListField[],
   valueOfField: (id: string) => StoredValue | null | undefined,
+  creating = false,
 ): string[] {
   return fields
     .filter(
       (f) =>
         f.field.required && !f.field.readonly && f.field.type !== 'boolean' && !f.field.autoNumber,
     )
+    .filter((f) => !(creating && f.field.type === 'legalEntity'))
     .filter((f) => isEmpty(valueOfField(f.ref)))
     .map((f) => f.ref);
 }

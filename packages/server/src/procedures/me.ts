@@ -1,11 +1,14 @@
 // `me.get`: who is signed in, where, with what.
+import { customerFeatures } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
 import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
-import { permissionsVersion } from '../context.ts';
+import { accessVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
+import { shellOf } from '../shell/answer.ts';
 import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
@@ -44,16 +47,42 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
   };
 }
 
+/** The features of the personal layer, each with the part of the stop that switches it off. */
+const PERSONAL_FEATURES: ReadonlyMap<string, keyof PersonalSwitch> = new Map([
+  ['personal.layout', 'layout'],
+  ['personal.fields', 'fields'],
+  ['personal.pages', 'pages'],
+  ['personal.share', 'share'],
+]);
+
+/**
+ * The features as a browser is told them: without the keys of the personal layer that staff stopped
+ * for everyone, so an open browser notices the stop at its next `me.get` (docs/design/part-47.md
+ * section 8). A tenant with none of the four keys asks nothing; for the others the stop is read at
+ * most once in 5 s for the whole process, and one that cannot be read stops. Which procedures exist
+ * is still decided by `ctx.features`, which stays whole.
+ */
+async function toldFeatures(features: readonly string[]): Promise<string[]> {
+  if (!features.some((key) => PERSONAL_FEATURES.has(key))) return [...features];
+  const works = await personalSwitch();
+  return features.filter((key) => {
+    const part = PERSONAL_FEATURES.get(key);
+    return part === undefined || works[part];
+  });
+}
+
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
- * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, and the
- * shell's navigation settings for a tenant with `settings.module`).
+ * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, the shell's
+ * navigation settings for a tenant with `settings.module`, and the stop of the personal layer for a
+ * tenant with one of its features). `shell` takes the two counts from here; it reads what the other
+ * numbers of its entries count and, only for a module that could be shown locked, the public plans
+ * and one setting (`../shell/locks.ts`), never Stripe.
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
-  const { attributesHash } = ctx;
   const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
@@ -64,15 +93,32 @@ export async function buildMe(ctx: TenantContext) {
       daysLeft: stage === 'restricted' || stage === 'shut' ? 0 : daysLeft(restrictedAt),
     };
   }
+  // Only with the feature: tenants without it answer as before (2.9).
+  const inbox = features.includes('notifications.inbox') ? await inboxOf(db, user.id) : null;
+  const approvals = features.includes('workflows.approvals')
+    ? { open: await openApprovalCount(db, user.id) }
+    : null;
+  // Without the platform's own switches (`STAFF_ONLY_FEATURES`) and without what staff stopped. The
+  // shell is judged by the same list, so a stopped part leaves no entry behind; `ctx` stays whole.
+  const told = customerFeatures(await toldFeatures(features));
+  const shell = await shellOf(
+    ctx,
+    {
+      ...(inbox ? { inboxUnread: inbox.unread } : {}),
+      ...(approvals ? { approvalsOpen: approvals.open } : {}),
+    },
+    undefined,
+    told,
+  );
   return {
     user: { id: user.id, email: user.email, name: user.name },
     tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
     // The published grants, also under the preview header (design part 4, 2.8).
     grants: { ...grants },
-    features: [...features],
+    features: told,
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
-    permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
+    permissionsVersion: accessVersion(ctx),
     configVersion,
     billingAlert,
     locked: stage === 'shut',
@@ -85,16 +131,15 @@ export async function buildMe(ctx: TenantContext) {
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
     signIn: signInOf(ctx),
-    // Only with the feature: tenants without it answer as before (2.9).
-    ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
-    ...(features.includes('workflows.approvals')
-      ? { approvals: { open: await openApprovalCount(db, user.id) } }
-      : {}),
+    ...(inbox ? { inbox } : {}),
+    ...(approvals ? { approvals } : {}),
     // The navigation in force for the member, for a tenant with the module settings. A failed
     // read answers the side menu: the shell's look never keeps `me.get` from answering.
     ...(features.includes('settings.module')
       ? { navigation: await navigationOrDefault(moduleSettingsFor(ctx), user.id, tenant.id) }
       : {}),
+    // Which entries the member has; absent while the workspace is shut for non-payment.
+    ...(shell ? { shell } : {}),
   };
 }
 

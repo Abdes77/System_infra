@@ -68,6 +68,13 @@ describe('currencyDigits', () => {
     const want = { JPY: 0, CLF: 4, UYW: 4, UYI: 0, IQD: 0, SLL: 0, KWD: 3, BHD: 3, USD: 2 };
     for (const [c, d] of Object.entries(want)) expect(currencyDigits(c)).toBe(d);
   });
+  it('is a fixed table, whatever the case of the code', () => {
+    const want = { JPY: 0, KWD: 3, BHD: 3, USD: 2, EUR: 2, CLF: 4, RSD: 2, ZZZ: 2 };
+    for (const [c, d] of Object.entries(want)) {
+      expect(currencyDigits(c), c).toBe(d);
+      expect(currencyDigits(c.toLowerCase()), c).toBe(d);
+    }
+  });
   it('equals the digits Node answers for every known code', () => {
     const all = new Set([
       ...CURRENCY_CODES,

@@ -175,6 +175,24 @@ describe('report.chart print', () => {
     ]);
   });
 
+  it('a pie by series names the one it draws; the sheet has them all', () => {
+    const groups: PrintTotalsGroup[] = [
+      { key: OPEN, key2: 'u1', values: [2] },
+      { key: OPEN, key2: 'u2', values: [1] },
+      { key: WON, key2: 'u1', values: [4] },
+    ];
+    const c = ctxOf(groups, { people: { u1: 'Ann Smith', u2: 'Bo Li' } });
+    const asked = parse({ seriesBy: { field: D.owner }, kind: 'pie' });
+    const { doc, svg } = printed(asked, c);
+    expect(doc.children).toEqual([svg, { kind: 'text', text: 'Owner: Ann Smith', style: 'muted' }]);
+    expect(sheetOf(asked, c).columns.map((x) => x.title)).toEqual(['Stage', 'Ann Smith', 'Bo Li']);
+    // Nothing is left out of any other chart, nor of a pie without series.
+    for (const more of [{ seriesBy: { field: D.owner }, kind: 'bar' }, { kind: 'pie' }]) {
+      const { children } = printed(parse(more), c).doc;
+      expect(children.map((n) => n.kind)).toEqual(['svg']);
+    }
+  });
+
   it('mirrors the drawing for a RTL context', () => {
     const ltr = ctxOf(stages);
     const rtl = ctxOf(stages);
@@ -279,5 +297,35 @@ describe('report.chart sheet', () => {
       ['Lost', 1],
     ]);
     expect(sheetOf(parse({ title: { en: 'Deals' } }), c).name).toBe('Deals');
+  });
+});
+
+describe('report.chart: the time of a stored figure', () => {
+  const at = (computedAt?: string) =>
+    reportCtx({
+      totals: () => ({
+        groups: stages,
+        truncated: false,
+        ...(computedAt === undefined ? {} : { computedAt }),
+      }),
+    });
+
+  it('as-of-sheet: ends the sheet with the time of its one result', () => {
+    const c = at('2026-03-05T09:30:00.000Z');
+    expect(sheetOf(parse(), c).rows.at(-1)).toEqual(['Figures as of Mar 5, 2026, 10:30 AM', null]);
+    expect(printed(parse(), c).doc.children.at(-1)).toEqual({
+      kind: 'text',
+      text: 'Figures as of Mar 5, 2026, 10:30 AM',
+      style: 'muted',
+    });
+  });
+
+  it('as-of-none: without computedAt the document and the sheet have no line and no row', () => {
+    expect(printed(parse(), at()).doc.children.map((n) => n.kind)).toEqual(['svg']);
+    expect(sheetOf(parse(), at()).rows).toEqual([
+      ['Open', 3],
+      ['Won', 5],
+      ['Lost', 1],
+    ]);
   });
 });

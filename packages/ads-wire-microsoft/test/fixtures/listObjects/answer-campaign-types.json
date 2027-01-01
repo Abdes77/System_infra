@@ -1,0 +1,247 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaigntype?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "All eight types, and \"Hologram\", which is invented: a type the page adds later is listed too.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000310",
+          "Name": "App",
+          "CampaignType": "App",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000311",
+          "Name": "Audience",
+          "CampaignType": "Audience",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000312",
+          "Name": "DynamicSearchAds",
+          "CampaignType": "DynamicSearchAds",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000313",
+          "Name": "Hotel",
+          "CampaignType": "Hotel",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000314",
+          "Name": "ObjectiveBased",
+          "CampaignType": "ObjectiveBased",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000315",
+          "Name": "PerformanceMax",
+          "CampaignType": "PerformanceMax",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000316",
+          "Name": "Search",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000317",
+          "Name": "Shopping",
+          "CampaignType": "Shopping",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000318",
+          "Name": "Hologram",
+          "CampaignType": "Hologram",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000310",
+          "parentId": null,
+          "name": "App",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000311",
+          "parentId": null,
+          "name": "Audience",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000312",
+          "parentId": null,
+          "name": "DynamicSearchAds",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000313",
+          "parentId": null,
+          "name": "Hotel",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000314",
+          "parentId": null,
+          "name": "ObjectiveBased",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000315",
+          "parentId": null,
+          "name": "PerformanceMax",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000316",
+          "parentId": null,
+          "name": "Search",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000317",
+          "parentId": null,
+          "name": "Shopping",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000318",
+          "parentId": null,
+          "name": "Hologram",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

@@ -74,7 +74,7 @@ injected `fetch`). Nothing from n8n.
 
 - The live Neon check `packages/server-admin/test/live/restore-neon.live.test.ts` (no
   `NEON_API_KEY` here): `docs/HUMAN_TODO.md` item 12.TRST1-1; the line added under it gives the
-  command built: `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`,
+  command built: `NEON_API_KEY=… NEON_PROJECT_ID=<NEON_PROJECT_ID> pnpm test:live restore-neon`,
   with the admin platform database URL of that project in the environment.
 
 ## UI deferred

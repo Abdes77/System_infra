@@ -15,6 +15,10 @@
 // with it (§2.23): `closeConversation` closes it for good when it differs. A stored answer is shown
 // again only when its grounds all come back from the reader's own store (§2.24, `visibleMessages`);
 // otherwise it is withheld (T13DS04).
+//
+// The changes an answer proposed (track T13B) are rows of `tenant.ai_proposals`, written with the
+// answer; its parts hold only their ids. Every part read here is as stored: what the caller is
+// given goes through `showParts` of `./proposals.ts`.
 import {
   type Actor,
   commitChange,
@@ -26,6 +30,9 @@ import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { decodeCursor, encodeCursor } from '../email/log.ts';
+import type { TenantContext } from '../middleware/context.ts';
+import { accessDigest } from './access.ts';
+import type { ProposalDraft } from './actions.ts';
 import {
   checkGrounds,
   collectGrounds,
@@ -34,7 +41,8 @@ import {
   type GroundsReader,
 } from './grounds.ts';
 import { MAX_CONVERSATION_MESSAGES, MAX_GROUNDS } from './history.ts';
-import type { AnswerPart } from './parts.ts';
+import type { StoredPart } from './parts.ts';
+import { insertProposals } from './proposals.ts';
 
 /** The most characters of a conversation's title (its first question). */
 export const MAX_TITLE = 120;
@@ -44,11 +52,11 @@ const EXCHANGE = 2;
 
 export type Stopped = 'done' | 'step_limit' | 'declined';
 
-/** An answer as `ai.converse` returns it. */
+/** An answer as it is stored; `ai.converse` returns it with its parts shown (`showParts`). */
 export interface ConverseAnswer {
   conversationId: string;
   title: string;
-  message: { seq: number; parts: AnswerPart[]; stopped: Stopped; createdAt: string };
+  message: { seq: number; parts: StoredPart[]; stopped: Stopped; createdAt: string };
 }
 
 /** Why a conversation was closed; the only reason today (`closed_reason`). */
@@ -87,8 +95,11 @@ export function titleOf(text: string): string {
   return folded.slice(0, last >= 0xd800 && last <= 0xdbff ? MAX_TITLE - 1 : MAX_TITLE);
 }
 
-/** The text of a message's parts, the text parts joined by a blank line. */
-export function textOf(parts: readonly AnswerPart[]): string {
+/**
+ * The text of a message's parts, the text parts joined by a blank line. The history the model is
+ * given is made of it, so the model is not told what an earlier answer proposed.
+ */
+export function textOf(parts: readonly StoredPart[]): string {
   return parts
     .flatMap((p) => (p.kind === 'text' ? [p.text] : []))
     .join('\n\n')
@@ -186,6 +197,47 @@ export async function closeConversation(
   }
 }
 
+/** The request's actor with the caller's user id, as the conversation writes take it. */
+export const actorOf = (ctx: TenantContext) => ({ ...ctx.actor, userId: ctx.user.id });
+
+/** The caller's policy and own record store, which the grounds of stored answers are read with. */
+export const readerOf = (ctx: TenantContext): GroundsReader => ({
+  policy: ctx.policy,
+  store: ctx.store,
+});
+
+/** The caller's access digest (§2.23) as this request sees it. */
+export const digestOf = (ctx: TenantContext) => accessDigest(ctx.config.heldRoleIds, ctx.policy);
+
+/**
+ * Whether the conversation is closed for the caller: closed before, or its stored access digest
+ * differs from `digest`, which closes it now (`closeConversation`, one `commitChange`). Nothing of
+ * its text is shown either way, so a failed close write does not fail the request (a read in the
+ * read-only stage included): the next read or question finds the digest different and writes it.
+ */
+export async function closedFor(
+  ctx: TenantContext,
+  conversation: { id: string; closed: boolean; accessDigest: string },
+  digest: string,
+): Promise<boolean> {
+  if (conversation.closed) return true;
+  if (conversation.accessDigest === digest) return false;
+  await closeQuietly(ctx, conversation.id, digest);
+  return true;
+}
+
+/** `closeConversation`, its failure logged with the id only and not thrown. */
+export async function closeQuietly(ctx: TenantContext, id: string, digest: string): Promise<void> {
+  try {
+    await closeConversation(ctx.db, actorOf(ctx), id, digest);
+  } catch (error) {
+    console.error('ai.conversation_close_failed', {
+      conversationId: id,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
 /** A stored answer found by its question's id, with what decides whether it may be shown again. */
 export interface AskedAnswer {
   answer: ConverseAnswer;
@@ -197,7 +249,7 @@ export interface AskedAnswer {
 /**
  * What is stored under a question's message id: `null` when nothing; `{ mine: false }` when it is
  * anything but a question of `userId` (another user's message, or an answer's id); otherwise the
- * stored answer to it, as `ai.converse` returns it.
+ * stored answer to it.
  */
 export async function findAsked(
   db: TenantDb,
@@ -248,7 +300,7 @@ export async function findAsked(
         title: asked.title,
         message: {
           seq: reply.seq,
-          parts: json<AnswerPart[]>(reply.parts),
+          parts: json<StoredPart[]>(reply.parts),
           stopped: reply.stopped,
           createdAt: reply.created_at,
         },
@@ -411,7 +463,7 @@ export async function expireConversations(
 export interface StoredMessage {
   seq: number;
   role: 'user' | 'assistant';
-  parts: AnswerPart[];
+  parts: StoredPart[];
   /** Null for a question. */
   stopped: Stopped | null;
   createdAt: string;
@@ -419,11 +471,11 @@ export interface StoredMessage {
   groundsOverflow: boolean;
 }
 
-/** A message as `ai.conversationGet` returns it: a withheld answer has no parts. */
+/** A message the reader may see: a withheld answer has no parts. */
 export interface ShownMessage {
   seq: number;
   role: 'user' | 'assistant';
-  parts: AnswerPart[];
+  parts: StoredPart[];
   stopped: Stopped | null;
   withheld: boolean;
   createdAt: string;
@@ -453,7 +505,7 @@ export async function readMessages(db: TenantDb, conversationId: string): Promis
   return rows.map((r) => ({
     seq: r.seq,
     role: r.role,
-    parts: json<AnswerPart[] | null>(r.parts) ?? [],
+    parts: json<StoredPart[] | null>(r.parts) ?? [],
     stopped: r.stopped,
     createdAt: r.created_at,
     grounds: json<Grounds | null>(r.grounds) ?? {},
@@ -555,12 +607,14 @@ export interface Exchange {
   messageId: string;
   text: string;
   answer: {
-    parts: AnswerPart[];
+    parts: StoredPart[];
     stopped: Stopped;
     grounds: Grounds;
     groundsOverflow: boolean;
     model: string;
     tokens: number;
+    /** The changes it proposed; `parts` holds the id of each. */
+    proposals: ProposalDraft[];
   };
   /** Days the conversation is kept after this answer (`conversationDaysOf(ctx.limits)`). */
   keepDays: number;
@@ -578,6 +632,7 @@ interface Stored {
   createdAt: string;
   tokens: number;
   groundsCount: number;
+  proposalIds: string[];
 }
 
 const answerOf = (stored: Stored, exchange: Exchange): ConverseAnswer => ({
@@ -622,7 +677,7 @@ export async function createConversation(
           exchange.keepDays,
         ],
       );
-      return writeMessages(tx, id, title, 0, true, exchange);
+      return writeMessages(tx, id, actor.userId, title, 0, true, exchange);
     },
     audit: auditOf,
     events: (r) => [{ topic: 'ai.conversation_created', payload: eventOf(r, actor.userId) }],
@@ -680,7 +735,7 @@ export async function appendExchange(
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, conversationId, EXCHANGE, exchange.answer.tokens, exchange.keepDays],
       );
-      return writeMessages(tx, conversationId, title, messageCount, false, exchange);
+      return writeMessages(tx, conversationId, actor.userId, title, messageCount, false, exchange);
     },
     audit: auditOf,
     events: (r) => [{ topic: 'ai.message_added', payload: eventOf(r, actor.userId) }],
@@ -688,10 +743,14 @@ export async function appendExchange(
   return answerOf(stored, exchange);
 }
 
-/** Writes the question (`seq` after `before`) and the answer (the next) of a conversation. */
+/**
+ * Writes the question (`seq` after `before`) and the answer (the next) of a conversation, and the
+ * proposals of the answer.
+ */
 async function writeMessages(
   tx: TenantWriteTx,
   conversationId: string,
+  userId: string,
   title: string,
   before: number,
   created: boolean,
@@ -730,6 +789,11 @@ async function writeMessages(
       answer.tokens,
     ],
   );
+  await insertProposals(
+    tx,
+    { conversationId, messageSeq: questionSeq + 1, userId },
+    answer.proposals,
+  );
   return {
     conversationId,
     title,
@@ -742,10 +806,11 @@ async function writeMessages(
     createdAt: row?.created_at ?? new Date().toISOString(),
     tokens: answer.tokens,
     groundsCount: Object.values(answer.grounds).reduce((n, ids) => n + ids.length, 0),
+    proposalIds: answer.proposals.map((p) => p.id),
   };
 }
 
-/** The audit detail: ids, numbers and counts; never text, parts or grounds. */
+/** The audit detail: ids, numbers and counts; never text, parts, grounds or proposed values. */
 const auditOf = (r: Stored) => ({
   conversationId: r.conversationId,
   questionMessageId: r.questionId,
@@ -755,6 +820,7 @@ const auditOf = (r: Stored) => ({
   messageCount: r.messageCount,
   tokens: r.tokens,
   groundsCount: r.groundsCount,
+  ...(r.proposalIds.length > 0 ? { proposalIds: r.proposalIds } : {}),
 });
 
 const eventOf = (r: Stored, userId: string) => ({

@@ -7,5 +7,6 @@ export {
   getEntity,
   type LegalEntity,
   listEntities,
+  lockEntitiesIn,
   lockEntityCurrency,
 } from './store/entities.ts';

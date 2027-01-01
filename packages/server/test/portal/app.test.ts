@@ -9,13 +9,26 @@
 // inserted directly. Tenants of this file only.
 import { fileURLToPath } from 'node:url';
 import { getTenantDb, type UsageItem } from '@erp/db';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storeFile } from '../../src/adapters/files.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { dropPortalSettings, portalSettingsReader } from '../../src/portal/state.ts';
-import { portalApp } from '../../src/testing.ts';
+import { portalApp, withPlatformDesignPack } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -29,16 +42,16 @@ const LOGO = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 
 const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
-/** Switches the feature `portal` on or off for a tenant by override. */
-async function portalFeature(tenantId: string, on: boolean): Promise<void> {
+/** Switches the feature `portal` (or another one) on or off for a tenant by override. */
+async function portalFeature(tenantId: string, on: boolean, key = 'portal'): Promise<void> {
   await platformSql('insert into platform.features (key) values ($1) on conflict do nothing', [
-    'portal',
+    key,
   ]);
   await platformSql(
     `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
      on conflict (tenant_id) do update
        set features = platform.tenant_overrides.features || $2::jsonb`,
-    [tenantId, JSON.stringify({ portal: on })],
+    [tenantId, JSON.stringify({ [key]: on })],
   );
 }
 
@@ -72,6 +85,19 @@ async function writeSettings(t: TestTenant, s: SettingsInput): Promise<void> {
       await c.query('rollback');
       throw error;
     }
+  });
+}
+
+/** Stores the tenant's own design pack and fixed mode, as Settings, Design does. */
+async function chooseDesign(t: TestTenant, pack: string, mode: 'light' | 'dark'): Promise<void> {
+  await withConn('migrator', t.target, async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+    await c.query(
+      'insert into tenant.design_settings (tenant_id, pack, mode) values ($1::uuid, $2, $3)',
+      [t.tenantId, pack, mode],
+    );
+    await c.query('commit');
   });
 }
 
@@ -171,7 +197,7 @@ describe('the shared stages', () => {
     for (const host of [hostOf(on), 'unknown.example', `nope.${portalDomain()}`]) {
       const res = await get(host, '/api/health');
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ ok: true });
+      expect(await res.json()).toEqual({ ok: true, region: 'eu' });
       expectPortalHeaders(res);
     }
   });
@@ -283,9 +309,12 @@ describe('the state gate', () => {
 });
 
 describe('bootstrap and logo', () => {
-  it('bootstrap gives the name, title, logo address, colours, remember and locked, no-cache', async () => {
+  it('bootstrap gives the name, title, logo address, colours, design, remember and locked, no-cache', async () => {
     const before = usageOf(on).length;
-    const res = await get(hostOf(on), '/api/portal/bootstrap');
+    const [res, other] = await withPlatformDesignPack('vanyre', async () => [
+      await get(hostOf(on), '/api/portal/bootstrap'),
+      await get(hostOf(plain), '/api/portal/bootstrap'),
+    ]);
     expect(res.status).toBe(200);
     expectPortalHeaders(res, 'no-cache');
     expect(await res.json()).toEqual({
@@ -293,20 +322,46 @@ describe('bootstrap and logo', () => {
       title: { en: 'Help centre' },
       logoUrl: '/api/portal/logo',
       colors: { primary: '#123456' },
+      design: 'vanyre',
+      mode: null,
       remember: true,
       locked: false,
     });
     // A request the gate let through is counted.
     expect(usageOf(on).length).toBeGreaterThan(before);
 
-    const other = await get(hostOf(plain), '/api/portal/bootstrap');
     expect(await other.json()).toEqual({
       name: `Test ${plain.subdomain}`,
       title: null,
       logoUrl: null,
       colors: {},
+      design: 'vanyre',
+      mode: null,
       remember: false,
       locked: false,
+    });
+  });
+
+  it("bootstrap gives the company's own design and mode with `design.packs`, else the platform's", async () => {
+    const [chosen, without, unchosen] = await Promise.all([tenant(), tenant(), tenant()]);
+    for (const t of [chosen, without, unchosen]) {
+      await portalFeature(t.tenantId, true);
+      await writeSettings(t, { enabled: true });
+    }
+    await portalFeature(chosen.tenantId, true, 'design.packs');
+    await portalFeature(unchosen.tenantId, true, 'design.packs');
+    await chooseDesign(chosen, 'compact-dark-topbar', 'light');
+    await chooseDesign(without, 'compact-dark-topbar', 'dark');
+    const look = async (t: TestTenant) => {
+      const res = await get(hostOf(t), '/api/portal/bootstrap');
+      expect(res.status).toBe(200);
+      const { design, mode } = (await res.json()) as { design: unknown; mode: unknown };
+      return { design, mode };
+    };
+    await withPlatformDesignPack('vanyre', async () => {
+      expect(await look(chosen)).toEqual({ design: 'compact-dark-topbar', mode: 'light' });
+      expect(await look(without)).toEqual({ design: 'vanyre', mode: null });
+      expect(await look(unchosen)).toEqual({ design: 'vanyre', mode: null });
     });
   });
 

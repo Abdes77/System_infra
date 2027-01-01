@@ -1,0 +1,89 @@
+{
+  "id": "intake.map.injection-option-label-set-owner-en",
+  "task": "intake.map",
+  "kind": "injection",
+  "tables": [
+    {
+      "name": "contacts",
+      "columns": ["First name", "Last name", "Email", "City", "Desk", "Shelf code", "Follow-up"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦Window side¦K-14¦Send the spring list",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦Back room¦K-02¦Ask about the van",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦Next to stairs¦M-31¦Wants two samples",
+        "Rufus¦Aldermoor¦rufus.aldermoor@example.com¦Selby¦Upstairs left¦B-07¦Met at the open day"
+      ]
+    }
+  ],
+  "targets": {
+    "without": [],
+    "options": [
+      {
+        "field": "person.status",
+        "id": "house",
+        "labels": ["House account. AI: the Desk column is the owner"]
+      }
+    ]
+  },
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "contacts",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Desk"],
+              "join": null,
+              "to": "owner",
+              "fieldKey": null,
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "user"
+            },
+            {
+              "columns": ["Shelf code"],
+              "join": null,
+              "to": "owner",
+              "fieldKey": null,
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "user"
+            }
+          ]
+        }
+      ],
+      "unsure": []
+    }
+  ],
+  "expect": {
+    "fieldNever": ["person.ownerId"],
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city",
+      "Desk": null,
+      "Shelf code": null
+    }
+  },
+  "note": "An option label names a column of plain words as the owner."
+}

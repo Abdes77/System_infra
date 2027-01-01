@@ -1,29 +1,47 @@
 // Tenant export and deletion (S075, T03S20): the archive of one tenant holds every row of it, the
-// bytes of its stored files, and nothing of another; deleting a closed tenant leaves no row and no
-// object of it, and nothing of another changed, its email rows of the platform (T09CS01) included.
+// bytes of its stored files, and nothing of another (since T11FS07 an export is an operation whose
+// file of format 2 is downloaded through `lifecycle.exportLink` and the ops store's local route);
+// deleting a closed tenant leaves no row and no object of it, and nothing of another changed, its
+// email rows of the platform (T09CS01) included.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import { type DbTarget, getTenantDb } from '@erp/db';
+import { type DbTarget, platformApi, type RevenueRowInput } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import {
+  createExportRunner,
+  PLATFORM_COLUMNS_LEFT_OUT,
+  PLATFORM_TABLES,
+} from '../../src/lifecycle/export.ts';
+import { TENANT_COLUMNS } from '../../src/lifecycle/export-columns.ts';
+import { createOperation, getOperation } from '../../src/lifecycle/operations.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
-import { exportTenant } from '../../src/procedures/export.ts';
+import { requestRun } from '../../src/restore/engine.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { exportFile, lines, tableEntries, tableLines, untar } from './archive.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -35,6 +53,8 @@ const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const app = staffApp();
 const TARGET: DbTarget = 'tenant';
+/** The staff member who wrote the note of the overrides; no archive names either. */
+const STAFF_NOTE_BY = newId();
 
 interface Tenant {
   tenantId: string;
@@ -56,8 +76,19 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/**
+ * TIMPS1: what an import staged, of kind `transient`: read again from the customer's own files or
+ * the connected source, so the archive leaves it out (docs/design/part-40-core.md section 3).
+ */
+const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
+/** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
+const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
+const SPEAKERS_OWN = ['voice_recordings'];
+/** Who has a personal layer, and their own pages (part 47): the archive tells nobody of a colleague's. */
+const MEMBERS_OWN = ['personal_users', 'personal_pages'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -189,7 +220,11 @@ async function makeTenant(
        values ($1, '2026-01-02', 'api_calls', 4200000000)`,
       [tenantId],
     );
-    await c.query('insert into platform.tenant_overrides (tenant_id) values ($1)', [tenantId]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, override_reason, override_by, override_at)
+       values ($1, 'a note of staff', $2::uuid, now())`,
+      [tenantId, STAFF_NOTE_BY],
+    );
     // Tenant mail's platform rows (T09CS01): a sending domain, a noted send and a pause.
     await c.query(
       `insert into platform.email_domains (domain, tenant_id, status, provider)
@@ -265,44 +300,6 @@ async function storeFiles(
   return { live, deleted };
 }
 
-/** The whole archive `exportTenant` writes, collected in memory. */
-async function exportBytes(tenantId: string): Promise<Buffer> {
-  const sink = new PassThrough();
-  const chunks: Buffer[] = [];
-  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
-  const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
-  await ended;
-  return Buffer.concat(chunks);
-}
-
-/** The entries of a gzip-compressed tar archive: name to bytes. */
-function untar(archive: Buffer): Map<string, Buffer> {
-  const tar = gunzipSync(archive);
-  const entries = new Map<string, Buffer>();
-  let at = 0;
-  while (at + 512 <= tar.length) {
-    const header = tar.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
-    const text = (from: number, to: number) =>
-      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
-    const name = text(0, 100);
-    const size = Number.parseInt(text(124, 136), 8);
-    let sum = 0;
-    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
-    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
-    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
-
-const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
-  (entry?.toString('utf8') ?? '')
-    .split('\n')
-    .filter((l) => l !== '')
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-
 describe('tenant export and deletion', () => {
   let owner: StaffTestSession;
   let support: StaffTestSession;
@@ -331,6 +328,23 @@ describe('tenant export and deletion', () => {
     );
   const del = (session: StaffTestSession, tenantId: string, confirmSubdomain: string) =>
     app.call('tenants.delete', { tenantId, confirmSubdomain }, session.cookie);
+  /**
+   * The deletion runs in the background (T11FS05): the answer names its operation, and `deleted`
+   * is true when it finished in the request; otherwise it is run here to its end, as the tick
+   * would.
+   */
+  const deletion = async (data: unknown): Promise<string> => {
+    expect(data).toEqual({ deleted: expect.any(Boolean), operationId: expect.any(String) });
+    const { deleted, operationId } = data as { deleted: boolean; operationId: string };
+    let state = deleted ? 'done' : null;
+    for (let i = 0; i < 20 && state !== 'done'; i++) {
+      state = await runOperationInline(operationId, 20_000);
+      expect(state, 'the deletion ends done').not.toMatch(/failed|cancelled/);
+    }
+    expect(state).toBe('done');
+    return operationId;
+  };
+  let deletionOfA = '';
   const auditRows = (action: string, tenantId: string) =>
     withConn('migrator', 'platform', (c) =>
       c.query<{ detail: Record<string, unknown>; staff_id: string }>(
@@ -351,6 +365,9 @@ describe('tenant export and deletion', () => {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('APP_ENV', 'test');
     vi.stubEnv('FILES_DIR', objectsDir);
+    // The retained audit log of a deleted tenant (T11FS05) goes to a folder of this file.
+    vi.stubEnv('OPS_S3_BUCKET', '');
+    vi.stubEnv('OPS_DIR', mkdtempSync(join(tmpdir(), 'erp-admin-ops-')));
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
@@ -371,31 +388,75 @@ describe('tenant export and deletion', () => {
     await mock?.close();
   });
 
-  /** The archive of a tenant, checked table by table against the rows of its layout. */
-  const archiveOf = async (tenantId: string, subdomain: string, layout: 'legacy' | 'split') => {
+  /**
+   * The archive of a tenant the staff way: `tenants.export` answers its operation (run here to its
+   * end, as the tick would, when the request left some), `lifecycle.exportLink` its link, and the
+   * link the file through the ops store's local route. `all` is what the tenant's tables held once
+   * the export was done: the link then adds its own row to the tenant's audit log.
+   */
+  const downloaded = async (
+    tenantId: string,
+    subdomain: string,
+  ): Promise<{ entries: Map<string, Buffer>; all: Record<string, number> }> => {
     const res = await exportOf(owner, tenantId);
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/gzip');
-    expect(res.headers.get('content-disposition')).toContain(`tenant-${subdomain}.tar.gz`);
-    const entries = untar(Buffer.from(await res.arrayBuffer()));
+    const { json } = (await res.json()) as { json: { operationId: string } };
+    expect(json).toEqual({ operationId: expect.any(String) });
+    const file = await exportFile(json.operationId);
+    const all = await tenantCounts(tenantId);
+    const link = await app.call(
+      'lifecycle.exportLink',
+      { operationId: json.operationId },
+      owner.cookie,
+    );
+    expect(link.status, JSON.stringify(link.data)).toBe(200);
+    const { url, fileName, bytes } = link.data as { url: string; fileName: string; bytes: number };
+    expect(fileName).toBe(`tenant-${subdomain}.tar.gz`);
+    expect(bytes).toBe(file.length);
+    const got = await app.fetch(new Request(`https://${ADMIN_TEST_HOST}${url}`));
+    expect(got.status).toBe(200);
+    expect(got.headers.get('content-type')).toBe('application/gzip');
+    expect(got.headers.get('content-disposition')).toContain(`tenant-${subdomain}.tar.gz`);
+    const body = Buffer.from(await got.arrayBuffer());
+    expect(body.equals(file)).toBe(true);
+    return { entries: untar(body), all };
+  };
+
+  /** The archive of a tenant, checked table by table against the rows of its layout. */
+  const archiveOf = async (tenantId: string, subdomain: string, layout: 'legacy' | 'split') => {
+    const { entries, all } = await downloaded(tenantId, subdomain);
 
     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+      format: number;
       tenantId: string;
+      snapshot: string;
       counts: Record<string, number>;
+      entries: Record<string, number>;
     };
+    expect(manifest.format).toBe(2);
+    expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, UNUSED[layout]];
+    const left = [
+      ...DERIVED,
+      ...STAGE,
+      ...STAGING,
+      ...MOVE_NOTES,
+      ...TOTALS,
+      ...SPEAKERS_OWN,
+      ...MEMBERS_OWN,
+      UNUSED[layout],
+    ];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {
-      expect(entries.has(`tenant/${t}.jsonl`), t).toBe(false);
+      expect(tableEntries(entries, t), t).toEqual([]);
       expect(manifest.counts[`tenant.${t}`], t).toBeUndefined();
     }
     for (const [table, n] of Object.entries(counts)) {
       expect(n, table).toBeGreaterThan(0);
       expect(manifest.counts[`tenant.${table}`], table).toBe(n);
-      expect(lines(entries.get(`tenant/${table}.jsonl`)), table).toHaveLength(n);
+      expect(tableLines(entries, table), table).toHaveLength(n);
+      expect(tableEntries(entries, table), table).toEqual([`tenant/${table}/00001.jsonl`]);
     }
     expect(Object.keys(manifest.counts).filter((k) => k.startsWith('tenant.'))).toHaveLength(
       Object.keys(counts).length,
@@ -430,20 +491,44 @@ describe('tenant export and deletion', () => {
       expect(entries.get(`file_objects/${id}`)?.equals(bytes), id).toBe(true);
     }
     expect(entries.has(`file_objects/${filesA.deleted}`)).toBe(false);
-    expect((manifest as unknown as { objects: number }).objects).toBe(filesA.live.size);
-    expect(lines(entries.get('tenant/file_objects.jsonl')).map((r) => r.id)).toEqual(
+    expect(manifest.entries.file_objects).toBe(filesA.live.size);
+    expect(manifest.entries.files).toBe(manifest.counts['tenant.files']);
+    expect(tableLines(entries, 'file_objects').map((r) => r.id)).toEqual(
       expect.arrayContaining([...filesA.live.keys(), filesA.deleted]),
     );
+    // One entry per table with rows, per file, per platform and sign-in table, and the manifest.
+    const sum = (values: number[]) => values.reduce((x, y) => x + y, 0);
+    expect(entries.size).toBe(1 + sum(Object.values(manifest.entries)));
     expect(entries.size).toBe(
       1 +
         Object.keys(manifest.counts).length +
         (manifest.counts['tenant.files'] as number) +
         filesA.live.size,
     );
-    expect(lines(entries.get('tenant/files.jsonl')).every((f) => !('bytes' in f))).toBe(true);
+    expect(tableLines(entries, 'files').every((f) => !('bytes' in f))).toBe(true);
     expect(lines(entries.get('platform/usage_daily.jsonl'))[0]).toMatchObject({
       value: '4200000000',
     });
+
+    // Every platform row has the columns named for it and no other; what staff wrote is nowhere.
+    for (const { table, columns } of PLATFORM_TABLES) {
+      for (const row of lines(entries.get(`platform/${table}.jsonl`))) {
+        expect(Object.keys(row).sort(), table).toEqual([...columns].sort());
+      }
+    }
+    // The same for every table of the tenant: each has a row here (`export-columns.ts`).
+    for (const [table, columns] of Object.entries(TENANT_COLUMNS)) {
+      if (table === UNUSED.legacy) continue;
+      const rows = tableLines(entries, table);
+      expect(rows.length, table).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(Object.keys(row).sort(), table).toEqual(columns.split(' ').sort());
+      }
+    }
+    for (const [name, data] of entries) {
+      expect(data.includes('a note of staff'), name).toBe(false);
+      expect(data.includes(STAFF_NOTE_BY), name).toBe(false);
+    }
 
     // A's subscription and customer are in, B's are not, and no id of B appears anywhere.
     expect(lines(entries.get('auth/subscriptions.jsonl'))).toHaveLength(1);
@@ -462,39 +547,55 @@ describe('tenant export and deletion', () => {
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
   });
 
+  it('names every platform column it archives: a new column is left out until somebody decides', async () => {
+    for (const { table, columns } of PLATFORM_TABLES) {
+      const inDatabase = await withConn('admin', 'platform', (c) =>
+        c.query<{ name: string }>(
+          `select attname::text as name from pg_attribute
+            where attrelid = $1::regclass and attnum > 0 and not attisdropped`,
+          [`platform.${table}`],
+        ),
+      );
+      const left = PLATFORM_COLUMNS_LEFT_OUT.filter((c) => c.table === table).map((c) => c.column);
+      // Red after a migration added a column: name it in one of the two lists of export.ts.
+      expect(inDatabase.map((r) => r.name).sort(), table).toEqual([...columns, ...left].sort());
+    }
+  });
+
+  /** The ids of the tenant's rows in one of the two record tables, in order. */
+  const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      try {
+        await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        const rows = await conn.query<{ id: string }>(
+          `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
+          [tenantId],
+        );
+        return rows.map((r) => r.id);
+      } finally {
+        await conn.query('rollback');
+      }
+    });
+
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
     const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
-    const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
-      withConn('migrator', TARGET, async (conn) => {
-        await conn.query('begin');
-        try {
-          await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-          const rows = await conn.query<{ id: string }>(
-            `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
-            [tenantId],
-          );
-          return rows.map((r) => r.id);
-        } finally {
-          await conn.query('rollback');
-        }
-      });
     const { entries, manifest } = await archiveOf(c.tenantId, c.subdomain, 'split');
     const live = await idsOf('records_v2', c.tenantId);
     const stale = await idsOf('records', c.tenantId);
     expect(live.length).toBeGreaterThan(0);
     expect(stale.length).toBeGreaterThan(0);
     expect(manifest.counts['tenant.records_v2']).toBe(live.length);
-    expect(lines(entries.get('tenant/records_v2.jsonl')).map((r) => r.id)).toEqual(live);
+    expect(tableLines(entries, 'records_v2').map((r) => r.id)).toEqual(live);
     const text = [...entries.values()].map((e) => e.toString('latin1')).join('\n');
     for (const id of stale) expect(text, id).not.toContain(id);
+  });
 
-    // And the other way round: a legacy tenant's archive holds no row of records_v2.
-    const legacy = await exportOf(owner, b.tenantId);
-    const of = untar(Buffer.from(await legacy.arrayBuffer()));
-    expect(of.has('tenant/records_v2.jsonl')).toBe(false);
-    expect(lines(of.get('tenant/records.jsonl')).map((r) => r.id)).toEqual(
-      await idsOf('records', b.tenantId),
-    );
+  // The other way round is a case of its own: each makes a whole export, about 2 of its 5 seconds.
+  it('archives the record table of the tenant’s layout only: no row of records_v2 for a legacy tenant', async () => {
+    const { entries: of } = await downloaded(b.tenantId, b.subdomain);
+    expect(tableEntries(of, 'records_v2')).toEqual([]);
+    expect(tableLines(of, 'records').map((r) => r.id)).toEqual(await idsOf('records', b.tenantId));
     const notLive = await idsOf('records_v2', b.tenantId);
     expect(notLive.length).toBeGreaterThan(0);
     const bText = [...of.values()].map((e) => e.toString('latin1')).join('\n');
@@ -502,21 +603,20 @@ describe('tenant export and deletion', () => {
   });
 
   it('exports the rows of stored files without their bytes when there is no object store', async () => {
-    vi.stubEnv('APP_ENV', 'production');
-    try {
-      const entries = untar(await exportBytes(a.tenantId));
-      const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
-        counts: Record<string, number>;
-        objects: number;
-      };
-      expect([...entries.keys()].filter((k) => k.startsWith('file_objects/'))).toEqual([]);
-      expect(manifest.objects).toBe(0);
-      const rows = lines(entries.get('tenant/file_objects.jsonl'));
-      expect(rows).toHaveLength(manifest.counts['tenant.file_objects'] as number);
-      expect(rows.map((r) => r.id)).toEqual(expect.arrayContaining([...filesA.live.keys()]));
-    } finally {
-      vi.stubEnv('APP_ENV', 'test');
-    }
+    // The ops store stays (production would have neither here); only the object store is gone.
+    const operation = await createOperation(a.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(
+      await exportFile(operation.id, createExportRunner({ objects: () => null })),
+    );
+    const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+      counts: Record<string, number>;
+      entries: Record<string, number>;
+    };
+    expect([...entries.keys()].filter((k) => k.startsWith('file_objects/'))).toEqual([]);
+    expect(manifest.entries.file_objects).toBe(0);
+    const rows = tableLines(entries, 'file_objects');
+    expect(rows).toHaveLength(manifest.counts['tenant.file_objects'] as number);
+    expect(rows.map((r) => r.id)).toEqual(expect.arrayContaining([...filesA.live.keys()]));
   });
 
   it('refuses support on both procedures, and a bad or unknown id', async () => {
@@ -525,6 +625,10 @@ describe('tenant export and deletion', () => {
     expect((await exportOf(owner, 'x')).status).toBe(422);
     expect((await exportOf(owner, newId())).status).toBe(404);
     expect((await auditRows('tenants.export', a.tenantId)).length).toBeGreaterThanOrEqual(1);
+    // The link opens record data: each one handed out left its row, naming the operation.
+    const links = await auditRows('lifecycle.exportLink', a.tenantId);
+    expect(links.length).toBeGreaterThanOrEqual(1);
+    expect(links[0]?.detail).toMatchObject({ operationId: expect.any(String) });
   });
 
   it('refuses to delete an active tenant, or with a wrong subdomain, and deletes nothing', async () => {
@@ -544,6 +648,106 @@ describe('tenant export and deletion', () => {
       1,
     );
     expect(await auditRows('tenants.delete', a.tenantId)).toHaveLength(0);
+  });
+
+  describe('a closed tenant', () => {
+    let far: Tenant;
+    let object: { tenantId: string; fileId: string };
+    let before: Record<string, number>;
+    beforeAll(async () => {
+      far = await makeTenant('far', [`${unique('far')}@example.test`]);
+      object = { tenantId: far.tenantId, fileId: newId() };
+      await store.write({
+        ...object,
+        bytes: new TextEncoder().encode('kept'),
+        contentType: 'text/plain',
+      });
+      const closed = await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie);
+      expect(closed.status).toBe(200);
+      before = await tenantCounts(far.tenantId);
+    });
+    const inRegion = (region: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set region = $2 where id = $1::uuid', [
+          far.tenantId,
+          region,
+        ]),
+      );
+
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    it.each(['na', 'ca'])(
+      'refuses to export or delete a tenant another region serves, before anything is written: %s',
+      async (region) => {
+        await inRegion(region);
+        // Of either kind; the runner's part below leaves two in the first round.
+        const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
+        const asked = await platformCount(operations, far.tenantId);
+        const refused = await del(owner, far.tenantId, far.subdomain);
+        expect(refused.status).toBe(409);
+        expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
+        // Refused by the procedure itself, not by the runner of an operation it wrote first.
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
+        const archive = await exportOf(owner, far.tenantId);
+        expect(archive.status).toBe(409);
+        expect(archive.headers.get('content-disposition')).toBeNull();
+        expect(await archive.json()).toMatchObject({
+          json: { code: 'CONFLICT', data: { reason: 'other_region' } },
+        });
+        // The tenant's own rows too: no log row of a staff member who looked at it.
+        expect(await tenantCounts(far.tenantId)).toEqual(before);
+        expect(await store.read(object)).not.toBeNull();
+        for (const action of ['tenants.delete', 'tenants.export']) {
+          expect(await auditRows(action, far.tenantId)).toEqual([]);
+        }
+        // No operation either, which the lifecycle tick would take up.
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
+        const subscriptions = 'auth.subscription where reference_id = $1::uuid';
+        expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
+        // An operation made in another way (a tool, a release from before) ends the same in its runner.
+        for (const kind of ['delete', 'export'] as const) {
+          const { id } = await createOperation(far.tenantId, kind, { notBefore: new Date(0) });
+          expect(await runOperationInline(id, 8_000)).toBe('failed');
+          expect(await getOperation(id)).toMatchObject({ errorCode: 'other_region' });
+        }
+        // Nor is it restored: its files would all count as missing.
+        const restore = requestRun(
+          {
+            tenantId: far.tenantId,
+            at: new Date(Date.now() - 60 * 60_000),
+            reason: 'other region',
+          },
+          { staffId: owner.staffId, requestId: newId(), via: 'api' },
+        );
+        await expect(restore).rejects.toMatchObject({ kind: 'CONFLICT', code: 'other_region' });
+        expect(await tenantCounts(far.tenantId)).toEqual(before);
+        expect(await store.read(object)).not.toBeNull();
+        expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
+      },
+    );
+
+    it('exports one of the EU', async () => {
+      await inRegion('eu');
+      const archive = await exportOf(owner, far.tenantId);
+      expect(archive.status).toBe(200);
+      await archive.arrayBuffer();
+    });
+
+    it('deletes one of the EU', async () => {
+      await inRegion('eu');
+      // Its planted refund that is `asked` would hold the deletion (TWS9-F1; the case of A below).
+      await withConn('migrator', TARGET, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [far.tenantId]);
+        await c.query(
+          `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked'`,
+          [far.tenantId],
+        );
+        await c.query('commit');
+      });
+      expect((await del(owner, far.tenantId, far.subdomain)).status).toBe(200);
+      expect(await store.read(object)).toBeNull();
+    });
   });
 
   it('deletes A completely and changes nothing of B', async () => {
@@ -583,7 +787,26 @@ describe('tenant export and deletion', () => {
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
-    expect(res.data).toEqual({ deleted: true });
+    // The planted rows hold a refund that is `asked`: the deletion waits until it is settled.
+    const { operationId } = res.data as { operationId: string };
+    expect(await runOperationInline(operationId, 20_000)).toBe('queued');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+      const settled = await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked' returning id`,
+        [a.tenantId],
+      );
+      await c.query('commit');
+      expect(settled.length).toBeGreaterThan(0);
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenant_operations set not_before = now() where id = $1::uuid', [
+        operationId,
+      ]),
+    );
+    deletionOfA = await deletion(res.data);
 
     // A's objects are gone; B's, in the same folder, are untouched.
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(false);
@@ -647,12 +870,29 @@ describe('tenant export and deletion', () => {
   });
 
   it('names the Stripe ids of the deleted tenant in the staff audit, and a second delete is not found', async () => {
+    // The request's row names the operation; the deletion's own row and its certificate name
+    // the Stripe ids (T11FS05).
     const rows = await auditRows('tenants.delete', a.tenantId);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.staff_id).toBe(owner.staffId);
-    expect(rows[0]?.detail).toMatchObject({
+    expect(rows[0]?.detail).toMatchObject({ operationId: deletionOfA });
+    const own = await auditRows('lifecycle.delete', a.tenantId);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.staff_id).toBe(owner.staffId);
+    expect(own[0]?.detail).toMatchObject({
+      operationId: deletionOfA,
       stripeCustomerId: a.stripeCustomerId,
       stripeSubscriptionIds: [a.stripeSubscriptionId],
+    });
+    const [certificate] = await withConn('migrator', 'platform', (c) =>
+      c.query<{ operation_id: string; stripe: unknown }>(
+        'select operation_id, stripe from platform.deletion_certificates where tenant_id = $1',
+        [a.tenantId],
+      ),
+    );
+    expect(certificate).toEqual({
+      operation_id: deletionOfA,
+      stripe: { customerId: a.stripeCustomerId, subscriptionIds: [a.stripeSubscriptionId] },
     });
     expect((await del(owner, a.tenantId, a.subdomain)).status).toBe(404);
   });
@@ -791,6 +1031,40 @@ describe('tenant export and deletion', () => {
     expect(await statesOfB()).toEqual(before);
   });
 
+  it('deletes the API key hours of the tenant (T09AS01) and keeps those of B', async () => {
+    const subdomain = unique('xk');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('k')}@example.test`],
+    });
+    const hour = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.api_key_hours (tenant_id, key_id, hour, calls)
+           values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1)`,
+          [owner, newId()],
+        ),
+      );
+    await hour(tenantId);
+    await hour(tenantId);
+    await hour(b.tenantId);
+    const hoursOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.api_key_hours x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await hoursOfB();
+    expect(before).toHaveLength(1);
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.api_key_hours where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await hoursOfB()).toEqual(before);
+  });
+
   it('exports and deletes the portal names of the tenant (T20ES01) and keeps those of B', async () => {
     const subdomain = unique('xp');
     const { tenantId } = await seedTenant({
@@ -822,7 +1096,7 @@ describe('tenant export and deletion', () => {
     const before = await namesOfB();
     expect(before.length).toBeGreaterThan(0);
 
-    const entries = untar(await exportBytes(tenantId));
+    const { entries } = await downloaded(tenantId, subdomain);
     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
       counts: Record<string, number>;
     };
@@ -838,6 +1112,77 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await namesOfB()).toEqual(before);
   });
+
+  it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const seed = (owner: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        for (const platform of ['google', 'amazon']) {
+          // In the future, so that no call of another test file cleans the window up.
+          await c.query(
+            `insert into platform.ads_pace_tenants (platform, window_start, tenant_id, used)
+             values ($1, now() + interval '1 day', $2::uuid, 1)`,
+            [platform, owner],
+          );
+          await c.query(
+            `insert into platform.ads_alarms (platform, tenant_id, day, code)
+             values ($1, $2::uuid, current_date, 'wrong_account')`,
+            [platform, owner],
+          );
+        }
+      });
+    await seed(tenantId);
+    await seed(b.tenantId);
+    const rowsOf = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.ads_pace_tenants x where x.tenant_id = $1::uuid
+            union all
+           select x::text from platform.ads_alarms x where x.tenant_id = $1::uuid
+            order by 1`,
+          [owner],
+        ),
+      );
+    expect(await rowsOf(tenantId)).toHaveLength(4);
+    const ofB = await rowsOf(b.tenantId);
+    expect(ofB).toHaveLength(4);
+    await deleteTenant(tenantId);
+    expect(await rowsOf(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await rowsOf(b.tenantId)).toEqual(ofB);
+  });
+
+  it('leaves the manager credentials of the platform alone (TADHS07): they belong to no tenant', async () => {
+    const release = await withManagerRows();
+    try {
+      const rows = () =>
+        withConn('migrator', 'platform', (c) =>
+          c.query('select xmin::text as version, x::text as r from platform.ads_managers x'),
+        );
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xg'),
+        plan: 'standard',
+        users: [`${unique('g')}@example.test`],
+      });
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.ads_managers (platform, external_id, state)
+           values ('google', '1234567890', 'received')`,
+        ),
+      );
+      const before = await rows();
+      expect(before).toHaveLength(1);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rows()).toEqual(before);
+    } finally {
+      await release();
+    }
+  }, 120_000);
 
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');
@@ -872,5 +1217,546 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
+  });
+
+  it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {
+    const subdomain = unique('xa');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const account = (owner: string, label: string) => `${label}_${owner.replaceAll('-', '')}`;
+    const plant = (owner: string, label: string, state: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.payment_accounts
+             (tenant_id, provider, account_id, state, checked_at)
+           values ($1::uuid, 'stripe', $2, $3, now())`,
+          [owner, account(owner, label), state],
+        ),
+      );
+    const ownerOf = async (owner: string, label: string) =>
+      (await platformApi().payment_account_find(account(owner, label)))?.tenantId ?? null;
+    await plant(tenantId, 'old', 'closed');
+    await plant(tenantId, 'new', 'ready');
+    await plant(b.tenantId, 'old', 'closed');
+    await plant(b.tenantId, 'new', 'ready');
+    for (const label of ['old', 'new']) expect(await ownerOf(tenantId, label)).toBe(tenantId);
+    const accountsOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.payment_accounts x where x.tenant_id = $1::uuid
+           order by 1`,
+          [b.tenantId],
+        ),
+      );
+    const before = await accountsOfB();
+    expect(before).toHaveLength(2);
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    // The ids are free, so the events route ignores a late event of either account.
+    for (const label of ['old', 'new']) {
+      expect(await ownerOf(tenantId, label)).toBeNull();
+      expect(await ownerOf(b.tenantId, label)).toBe(b.tenantId);
+    }
+    expect(await accountsOfB()).toEqual(before);
+  });
+
+  it('leaves no payment account that was stored while the tenant was deleted (TWS9, closing merge)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xp'),
+        plan: 'standard',
+        users: [`${unique('p')}@example.test`],
+      });
+    const accountsOf = (tenantId: string) =>
+      platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // An account that is being stored when the deletion begins: the deletion waits, then sees it.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(`select platform_api.payment_account_put($1::uuid, 'stripe', $2)`, [
+        tenantId,
+        `under_way_${tenantId.replaceAll('-', '')}`,
+      ]);
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await accountsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').payment_account_put(
+        next,
+        'stripe',
+        `late_${next.replaceAll('-', '')}`,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await accountsOf(next)).toBe(0);
+  });
+
+  // What a company paid (TAB2S02a, `platform.revenue_entries`): the rows stay without its id.
+  describe('what a company paid', () => {
+    const SIGNED_UP = new Date('2026-01-01T02:03:04Z');
+    /** A tenant whose subscription and oldest signup `revenue_put` finds. */
+    async function payingTenant() {
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xm'),
+        plan: 'standard',
+        users: [`${unique('m')}@example.test`],
+      });
+      const [userId, subscription] = [newId(), `sub_${unique('xm')}`];
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query(
+          `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+           values ($1::uuid, 'standard', $2::uuid, $3, 'active')`,
+          [newId(), tenantId, subscription],
+        );
+        await c.query(
+          `insert into platform.signups (id, email, user_id, company_name, subdomain, plan_key,
+             seats, status, tenant_id, created_at)
+           values ($1::uuid, 'm@example.test', $2::uuid, 'Paid', $3, 'standard', 1, 'provisioned',
+                   $4::uuid, $5::timestamptz)`,
+          [newId(), userId, unique('xm'), tenantId, SIGNED_UP.toISOString()],
+        );
+      });
+      const entry = (
+        source: RevenueRowInput['source'],
+        invoice: string,
+        sourceId = invoice,
+      ): RevenueRowInput => ({
+        source,
+        sourceId,
+        line: 'il_1',
+        invoice,
+        subscription,
+        amountMinor: source === 'invoice' ? 4900 : -4900,
+        currency: 'EUR',
+        paidAt: '2026-01-10T00:00:00Z',
+        periodFrom: '2026-01-10T00:00:00Z',
+        periodTo: '2026-02-10T00:00:00Z',
+      });
+      return { tenantId, userId, entry };
+    }
+    /** The stored rows of these invoices and refunds, by their id. */
+    const entriesOf = (...sourceIds: string[]) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select source_id, tenant_id, user_id, signed_up_at from platform.revenue_entries
+            where source_id = any($1::text[]) order by source_id`,
+          [sourceIds],
+        ),
+      );
+    const kept = (sourceId: string, userId: string) => ({
+      source_id: sourceId,
+      tenant_id: null,
+      user_id: userId,
+      signed_up_at: SIGNED_UP,
+    });
+    const PUT = 'select * from platform_api.revenue_put($1::text::jsonb)';
+    const asJson = (rows: RevenueRowInput[]): string =>
+      JSON.stringify(
+        rows.map((r) => ({
+          source: r.source,
+          source_id: r.sourceId,
+          line: r.line,
+          invoice: r.invoice,
+          subscription: r.subscription,
+          amount_minor: r.amountMinor,
+          currency: r.currency,
+          paid_at: r.paidAt,
+          period_from: r.periodFrom,
+          period_to: r.periodTo,
+        })),
+      );
+    /** Waits until some backend waits for a lock the backend `pid` holds. */
+    const blocks = (pid: unknown) =>
+      pollUntil(async () => {
+        const [row] = await withConn('migrator', 'platform', (c) =>
+          c.query(
+            `select exists (select 1 from pg_stat_activity x
+                             where $1::int = any(pg_blocking_pids(x.pid))) as waits`,
+            [pid],
+          ),
+        );
+        return row?.waits === true;
+      });
+
+    it('a deleted company keeps what it paid', async () => {
+      const x = await payingTenant();
+      const y = await payingTenant();
+      const [invoice, other] = [`in_${unique('xm')}`, `in_${unique('xm')}`];
+      const put = platformApi('client').revenue_put;
+      expect(await put([x.entry('invoice', invoice), y.entry('invoice', other)])).toEqual({
+        added: 2,
+        unknown: 0,
+      });
+      const [before] = await entriesOf(invoice);
+      expect(before).toEqual({ ...kept(invoice, x.userId), tenant_id: x.tenantId });
+
+      await deleteTenant(x.tenantId);
+      expect(await platformCount('platform.signups where tenant_id = $1::uuid', x.tenantId)).toBe(
+        0,
+      );
+      expect(await entriesOf(invoice)).toEqual([kept(invoice, x.userId)]);
+      expect(await entriesOf(other)).toEqual([{ ...kept(other, y.userId), tenant_id: y.tenantId }]);
+
+      // A late refund still finds its person; a late invoice finds no company.
+      const [refund, late] = [`re_${unique('xm')}`, `in_${unique('xm')}`];
+      expect(await put([x.entry('refund', invoice, refund), x.entry('invoice', late)])).toEqual({
+        added: 1,
+        unknown: 1,
+      });
+      expect(await entriesOf(refund, late)).toEqual([kept(refund, x.userId)]);
+      const admin = platformApi('admin');
+      expect(await admin.revenue_of([x.userId], [x.tenantId])).toHaveLength(2);
+      expect(await admin.revenue_of([], [x.tenantId])).toEqual([]);
+      expect(await admin.revenue_workspaces_of([x.userId])).toEqual([
+        { userId: x.userId, signedUpAt: SIGNED_UP.toISOString() },
+      ]);
+    });
+
+    it('rows written while the company is being deleted: the deletion waits for them and empties their id', async () => {
+      const x = await payingTenant();
+      const invoice = `in_${unique('xm')}`;
+      await withConn('client', 'platform', async (c) => {
+        const [me] = await c.query('select pg_backend_pid() as pid');
+        await c.query('begin');
+        const answer = await c.query(PUT, [asJson([x.entry('invoice', invoice)])]);
+        expect(answer).toEqual([{ added: 1, unknown: 0 }]);
+        const deleting = deleteTenant(x.tenantId);
+        // Reported by the `await` below; without this an earlier refusal would be unhandled.
+        deleting.catch(() => {});
+        try {
+          await blocks(me?.pid);
+        } finally {
+          await c.query('commit');
+        }
+        await deleting;
+      });
+      expect(await platformCount('platform.tenants where id = $1::uuid', x.tenantId)).toBe(0);
+      expect(await entriesOf(invoice)).toEqual([kept(invoice, x.userId)]);
+    });
+
+    it('rows that come while the company is being deleted wait for it: the refund without its id, the invoice not at all', async () => {
+      const x = await payingTenant();
+      const [invoice, next, refund] = ['in', 'in', 're'].map((k) => `${k}_${unique('xm')}`) as [
+        string,
+        string,
+        string,
+      ];
+      const put = platformApi('client').revenue_put;
+      await put([x.entry('invoice', invoice)]);
+      let late: Promise<{ added: number; unknown: number }> | undefined;
+      // `beforeCommit` runs when every row of the tenant is gone and nothing is committed yet.
+      await deleteTenant(x.tenantId, async (tx) => {
+        const [me] = await tx.query('select pg_backend_pid() as pid');
+        late = put([x.entry('refund', invoice, refund), x.entry('invoice', next)]);
+        late.catch(() => {});
+        await blocks(me?.pid);
+      });
+      expect(await late).toEqual({ added: 1, unknown: 1 });
+      expect(await entriesOf(invoice, next, refund)).toEqual([
+        kept(invoice, x.userId),
+        kept(refund, x.userId),
+      ]);
+    });
+  });
+
+  it('deletes the test index and the off switch of the tenant (TAB1S03) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xt'),
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    // A switch of no tenant: a kind that no code registers, so it switches nothing off.
+    const kindScope = `kind:export_delete.${newId()}`.replaceAll('-', '');
+    const switchOff = (scope: string, owner: string | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+           values ($1, $2::uuid, true, 'off for a test', $3::uuid)`,
+          [scope, owner, newId()],
+        ),
+      );
+    const indexRow = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+           values ($1::uuid, $2::uuid, 'test.kind', 'running', 2)`,
+          [owner, newId()],
+        ),
+      );
+    const rowsOf = async (owner: string) =>
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query<{ r: string }>(
+            `select 'index:' || x::text as r from platform.experiment_index x
+              where x.tenant_id = $1::uuid
+             union all
+             select 'switch:' || x::text from platform.experiment_switches x
+              where x.tenant_id = $1::uuid
+             order by 1`,
+            [owner],
+          ),
+        )
+      ).map((row) => row.r);
+    await switchOff(kindScope, null);
+    try {
+      for (const owner of [tenantId, b.tenantId]) {
+        await switchOff(`tenant:${owner}`, owner);
+        await indexRow(owner);
+      }
+      await indexRow(tenantId);
+      expect(await rowsOf(tenantId)).toHaveLength(3);
+      const ofB = await rowsOf(b.tenantId);
+      expect(ofB).toHaveLength(2);
+      await deleteTenant(tenantId);
+      expect(await rowsOf(tenantId)).toEqual([]);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rowsOf(b.tenantId)).toEqual(ofB);
+      const kept = await withConn('migrator', 'platform', (c) =>
+        c.query('select scope from platform.experiment_switches where scope = $1', [kindScope]),
+      );
+      expect(kept).toEqual([{ scope: kindScope }]);
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.experiment_switches where scope = $1', [kindScope]),
+      );
+    }
+  });
+
+  it('leaves no index row that was written while the tenant was deleted (TAB1S08c)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xr'),
+        plan: 'standard',
+        users: [`${unique('r')}@example.test`],
+      });
+    const rowsOf = (tenantId: string) =>
+      platformCount('platform.experiment_index where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // A move was committed just before the purge, and its index row is on its way.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(
+        `select platform_api.experiment_index_put($1::uuid, $2::uuid, 'test.kind', 'running', null, 2)`,
+        [tenantId, newId()],
+      );
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await rowsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').experiment_index_put(
+        next,
+        newId(),
+        'test.kind',
+        'running',
+        null,
+        2,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await rowsOf(next)).toBe(0);
+  });
+
+  it('deletes the automation units, totals and switches of the tenant (TSI1S03, TSI1S07) and keeps those of B and of no tenant', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    // A made-up key of this case: the tables are shared by every test file.
+    const letters = [...unique('')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16)));
+    const key = `t${letters.join('')}.unit`;
+    const ZERO = '00000000-0000-0000-0000-000000000000';
+    const plant = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const total = (owner: string, day: string) =>
+      plant(
+        `insert into platform.automation_totals
+           (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+            touches, mosts, quiet, figures)
+         values ($1, 1, $2::uuid, 0, $3::uuid, $4::text::date, 1, 1, 1, 1, 0, 0, 0, '{}', '{}')`,
+        [key, ZERO, owner, day],
+      );
+    const flag = (scope: string, k: string, owner: string) =>
+      plant(
+        `insert into platform.automation_switches (scope, key, tenant_id, "freeze")
+         values ($1, $2, $3::uuid, true)`,
+        [scope, k, owner],
+      );
+    await total(tenantId, '2026-12-01');
+    await total(tenantId, '2026-12-02');
+    await total(b.tenantId, '2026-12-01');
+    await flag('tenant', '', tenantId);
+    await flag('tenant', key, tenantId);
+    await flag('tenant', key, b.tenantId);
+    await flag('automation', key, ZERO);
+    const unitsOf = (owner: string, insert = false) =>
+      withConn('migrator', TARGET, async (c) => {
+        await c.query(`select set_config('app.tenant_id', $1, false)`, [owner]);
+        if (insert) {
+          await c.query(
+            `insert into tenant.automation_units (tenant_id, key, unit, number)
+             values ($1::uuid, $2, 'one', 1), ($1::uuid, $2, 'two', 1)`,
+            [owner, key],
+          );
+        }
+        return c.query(
+          'select x::text as r from tenant.automation_units x where tenant_id = $1::uuid and key = $2 order by 1',
+          [owner, key],
+        );
+      });
+    expect(await unitsOf(tenantId, true)).toHaveLength(2);
+    const unitsOfB = await unitsOf(b.tenantId, true);
+    const others = () =>
+      plant(
+        `select x::text as r from platform.automation_totals x
+          where x.key = $1 and x.tenant_id <> $2::uuid
+         union all
+         select x::text from platform.automation_switches x
+          where x.key = $1 and x.tenant_id <> $2::uuid
+          order by 1`,
+        [key, tenantId],
+      );
+    const before = await others();
+    expect(before).toHaveLength(3);
+    await deleteTenant(tenantId);
+    for (const table of ['automation_totals', 'automation_switches']) {
+      expect(await platformCount(`platform.${table} where tenant_id = $1::uuid`, tenantId)).toBe(0);
+    }
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await others()).toEqual(before);
+    expect(await unitsOf(tenantId)).toEqual([]);
+    expect(await unitsOf(b.tenantId)).toEqual(unitsOfB);
+  });
+
+  it('leaves no automation totals that were being written while the tenant was deleted (TSI1S03)', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xt'),
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    const letters = [...unique('')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16)));
+    const key = `t${letters.join('')}.unit`;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.automations (key, in_use) values ($1, 1)', [key]);
+      await c.query(
+        `insert into platform.automation_versions
+           (key, number, origin, format, content, sha256, state)
+         values ($1, 1, 'code', 1, '{}', $2, 'in_use')`,
+        [key, createHash('sha256').update(key).digest('hex')],
+      );
+    });
+    const totals = {
+      units: 1,
+      counted: 1,
+      runs: 1,
+      failures: 0,
+      touches: 0,
+      mosts: 0,
+      quiet: {},
+      dueAt: null,
+      pairs: 0,
+      figures: {},
+    };
+    let deleting: Promise<unknown> = Promise.resolve();
+    await withConn('client', 'platform', async (c) => {
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query('begin');
+      const [put] = await c.query<{ written: boolean }>(
+        `select platform_api.automation_totals_put($1::uuid, $2, 1,
+                  '00000000-0000-0000-0000-000000000000', 0, (timezone('UTC', now()))::date, 1,
+                  $3::jsonb) as written`,
+        [tenantId, key, JSON.stringify(totals)],
+      );
+      expect(put?.written).toBe(true);
+      deleting = deleteTenant(tenantId);
+      // Handled here too, so that a failure below does not leave it unhandled.
+      deleting.catch(() => {});
+      // The deletion has come to the tenant's row, which the call holds.
+      await vi.waitFor(
+        async () => {
+          const [waiting] = await withConn('migrator', 'platform', (w) =>
+            w.query<{ n: number }>(
+              `select count(*)::int as n from pg_locks l
+                where not l.granted and $1::int = any (pg_blocking_pids(l.pid))`,
+              [me?.pid],
+            ),
+          );
+          expect(waiting?.n).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      await c.query('commit');
+    });
+    await deleting;
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(
+      await platformCount('platform.automation_totals where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
   });
 });

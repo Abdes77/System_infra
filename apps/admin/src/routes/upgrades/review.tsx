@@ -3,7 +3,12 @@
 // template after, the tenant's); staff keep the tenant's change (the start), take the template's
 // value, or drop a unit whose place the template removed. "Apply" sends exactly the choices that
 // differ from the start, for this tenant only. Needs the permission `upgrades.run`.
-import type { ChangeItem, MergeUnit, UpgradeApplyResult } from '@erp/api-contract-admin';
+import type {
+  ChangeItem,
+  MergeUnit,
+  UpgradeApplyResult,
+  UpgradeNotice,
+} from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,9 +16,10 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf, meQuery, tenantQuery } from '../../api';
 import { ChangeGroup, GROUPS } from './change-list';
-import { allowedTakes, applyChoices, type Picks, type Take, takeOf } from './choices';
+import { allowedTakes, applyChoices, type Picks, setBackUnits, type Take, takeOf } from './choices';
 import { planQuery } from './queries';
 import { describeUnit, foldedHead, isFolded, valueText } from './unit-label';
+import { UpgradeNotices } from './upgrade-notices';
 
 export interface ReviewTarget {
   tenantId: string;
@@ -22,7 +28,13 @@ export interface ReviewTarget {
 }
 
 type Outcome =
-  | { kind: 'done'; version: number; config: number }
+  | {
+      kind: 'done';
+      version: number;
+      config: number;
+      setBack: ReturnType<typeof setBackUnits>;
+      notices?: UpgradeNotice[];
+    }
   | { kind: 'refused'; code: string; message: string; issues: { path: string; code: string }[] };
 
 export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
@@ -30,6 +42,7 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
   const queryClient = useQueryClient();
   const me = useQuery(meQuery());
   const allowed = me.data?.permissions.includes('upgrades.run') ?? false;
+  const canEdit = me.data?.permissions.includes('config.edit') ?? false;
   const complete = tenantId !== '' && templateId !== '' && version > 0;
   const tenant = useQuery({ ...tenantQuery(tenantId), enabled: allowed && complete });
   const plan = useQuery({
@@ -160,6 +173,15 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
             ))}
           </div>
 
+          {outcome === null && issues.length === 0 ? (
+            <UpgradeNotices
+              tenantId={tenantId}
+              notices={planned.notices}
+              about="planned"
+              canEdit={canEdit}
+            />
+          ) : null}
+
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" disabled={!canApply} onClick={() => apply.mutate()}>
               {t('upgradeReview.apply')}
@@ -169,6 +191,14 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
       ) : null}
 
       {outcome ? <OutcomeNote outcome={outcome} /> : null}
+      {outcome?.kind === 'done' ? (
+        <UpgradeNotices
+          tenantId={tenantId}
+          notices={outcome.notices}
+          about="upgraded"
+          canEdit={canEdit}
+        />
+      ) : null}
       {done ? (
         <p className="m-0 text-sm">
           <Link to="/upgrades" className="underline">
@@ -181,7 +211,15 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
 }
 
 function outcomeOf(result: UpgradeApplyResult | undefined): Outcome {
-  if (result?.ok) return { kind: 'done', version: result.to.version, config: result.version };
+  if (result?.ok) {
+    return {
+      kind: 'done',
+      version: result.to.version,
+      config: result.version,
+      setBack: setBackUnits(result.items),
+      ...(result.notices ? { notices: result.notices } : {}),
+    };
+  }
   return {
     kind: 'refused',
     code: result?.code ?? 'ERROR',
@@ -194,14 +232,26 @@ function OutcomeNote({ outcome }: { outcome: Outcome }) {
   const { t } = useTranslation('admin');
   if (outcome.kind === 'done') {
     return (
-      <p
-        role="status"
-        data-slot="review-result"
-        data-status="ok"
-        className="m-0 text-sm font-medium"
-      >
-        {t('upgradesPage.upgraded', { version: outcome.version, config: outcome.config })}
-      </p>
+      <div role="status" className="flex flex-col gap-1 text-sm">
+        <p data-slot="review-result" data-status="ok" className="m-0 font-medium">
+          {t('upgradesPage.upgraded', { version: outcome.version, config: outcome.config })}
+        </p>
+        {outcome.setBack.length > 0 ? (
+          <div data-slot="review-set-back">
+            <p className="m-0">{t('upgradeReview.setBack')}</p>
+            <ul className="m-0 ps-5">
+              {outcome.setBack.map(({ objectId, unit }) => {
+                const name = describeUnit(unit);
+                return (
+                  <li key={`${objectId}:${unit}`}>
+                    {t(`upgradeReview.unit.${name.key}`, name.values)}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
     );
   }
   return (

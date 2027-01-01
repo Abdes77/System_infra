@@ -127,7 +127,7 @@ afterAll(async () => {
 }, SCRATCH_MS);
 
 describe('the skip list', () => {
-  it('names design 2.2 and the change feed of part 6 exactly, each entry with a reason', () => {
+  it('names design 2.2, the change feed of part 6 and the stored totals of part 32 exactly, each entry with a reason', () => {
     expect(STANDBY_SKIP.map((s) => s.name)).toEqual([
       'meta.schema_migrations',
       'standby.state',
@@ -136,6 +136,9 @@ describe('the skip list', () => {
       'jobs.workers',
       'feed.ticks',
       'tenant.change_log',
+      'tenant.totals_rollups',
+      'tenant.totals_rollup_rows',
+      'tenant.totals_rollup_members',
     ]);
     for (const s of STANDBY_SKIP) expect(s.reason.trim().length, s.name).toBeGreaterThan(10);
     expect(skipEntryOf('pgboss.job')?.name).toBe('pgboss.*');
@@ -145,7 +148,13 @@ describe('the skip list', () => {
     // The epoch that makes every browser read again after a switch is copied.
     expect(skipEntryOf('tenant.change_feed_epoch')).toBeUndefined();
     // Only what is not copied is emptied on a new standby beside the copied tables.
-    expect([...STANDBY_EMPTIED]).toEqual(['feed.ticks', 'tenant.change_log']);
+    expect([...STANDBY_EMPTIED]).toEqual([
+      'feed.ticks',
+      'tenant.change_log',
+      'tenant.totals_rollups',
+      'tenant.totals_rollup_rows',
+      'tenant.totals_rollup_members',
+    ]);
     for (const name of STANDBY_EMPTIED) expect(skipEntryOf(name)?.name).toBe(name);
   });
 });
@@ -321,7 +330,8 @@ describe('synthetic tables', () => {
     const owner = connect(one, false);
     const superuser = connect(one);
     const tenant = '0190f0a0-0000-7000-8000-0000000000a1';
-    // jobs.due forces row-level security and has no policy for erp_migrator.
+    // jobs.due forces row-level security, and its policy for erp_migrator (`due_figures`) holds only
+    // inside a function that an app role called, never in a session of the owner itself.
     await superuser.unsafe(
       `insert into jobs.due (tenant_id, outbox_id, topic)
        values ('${tenant}', '0190f0a0-0000-7000-8000-0000000000a2', 'standby.digest')`,

@@ -7,12 +7,12 @@
 // another tenant (`wrong_tenant`) and ending a run `failed` `feature_off`; `tenants.delete`
 // refusing `restore_open` and deleting the run rows of a closed tenant. One capture for the file
 // (tag `admin-restore-procedures`), dropped in `afterAll` with every run copy of the tag.
-import { type Change, commitChange, getTenantDb, setDbRole } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type Change, commitChange, getTenantDb, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { registerStaffJobs } from '../../src/jobs/index.ts';
 import {
@@ -27,6 +27,7 @@ import {
   failRun,
   loadRestoreRun,
   type RestoreRun,
+  requestRun,
 } from '../../src/restore/engine.ts';
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { restoreSource } from '../../src/restore/source.ts';
@@ -39,6 +40,17 @@ import {
   seedRestoreTenant,
 } from './support.ts';
 import { onTenant } from './swap-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const kit = restoreKit('admin-restore-procedures');
 const HOOK_MS = 120_000;
@@ -403,6 +415,56 @@ describe('tenantRestore through the staff API and the staff job', () => {
     CASE_MS,
   );
 
+  it('refuses preview and start for a tenant another region serves, and writes no run (TS7B-F4)', async () => {
+    const finished = await insertRun(e.tenantId, { state: 'done', finishedAt: new Date() });
+    /** The ids of the tenant's runs, and of its own log rows about a requested restore. */
+    const traces = async () => [
+      (
+        await sql<{ id: string }>(
+          `select id::text as id from platform.tenant_restore_runs where tenant_id = $1::uuid
+            order by id`,
+          [e.tenantId],
+        )
+      ).map((r) => r.id),
+      (
+        await onTenant(e.tenantId, (q) =>
+          q(
+            `select a.object_id as id from ${AUDIT_LOG_SOURCE} a
+              where a.tenant_id = $1::uuid and a.action = 'tenant.restore.requested'
+              order by a.object_id`,
+            [e.tenantId],
+          ),
+        )
+      ).map((r) => String(r.id)),
+    ];
+    const inRegion = (region: string) =>
+      sql('update platform.tenants set region = $2 where id = $1::uuid', [e.tenantId, region]);
+    const before = await traces();
+    try {
+      await inRegion('na');
+      for (const [path, input] of [
+        ['tenantRestore.preview', { tenantId: e.tenantId, at: at.toISOString(), reason: REASON }],
+        ['tenantRestore.start', { previewRunId: finished, confirmSubdomain: e.subdomain }],
+      ] as const) {
+        const res = await api.call(path, input);
+        expect(res.status, path).toBe(409);
+        expect(body(res), path).toMatchObject({
+          code: 'CONFLICT',
+          data: { reason: 'other_region' },
+        });
+      }
+      expect(await traces()).toEqual(before);
+    } finally {
+      await inRegion('eu');
+    }
+    // Back in the EU the same request is taken, and both lists show it (not through the API: a case
+    // below counts its audit rows).
+    const request = { tenantId: e.tenantId, at, reason: REASON };
+    const { runId } = await requestRun(request, owner.actor(), { source: kit.source });
+    await cancelRun(runId, owner.actor(), { source: kit.source });
+    expect(await traces()).toEqual(before.map((ids) => [...ids, runId].sort()));
+  });
+
   it('refuses every procedure on a tenant whose feature is off', async () => {
     const ofO = await insertRun(o.tenantId);
     try {
@@ -607,6 +669,12 @@ describe('tenantRestore through the staff API and the staff job', () => {
       expect(await runsOfD()).toHaveLength(3);
 
       await cancelRun(open, owner.actor(), { source: kit.source });
+      // An export read during a real run could mix rows from before and after its swap (F12-15).
+      const restoring = await insertRun(d.tenantId, { previewId: dry });
+      const exported = await api.call('tenants.export', { tenantId: d.tenantId });
+      expect(exported.status).toBe(409);
+      expect(body(exported)).toMatchObject({ code: 'CONFLICT', data: { reason: 'restore_open' } });
+      await cancelRun(restoring, owner.actor(), { source: kit.source });
       const deleted = await api.call('tenants.delete', {
         tenantId: d.tenantId,
         confirmSubdomain: d.subdomain,

@@ -24,6 +24,28 @@ function run(command, args, env) {
   if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed`);
 }
 
+/**
+ * Features a workspace has before the servers start, so no test waits the 30 s a changed feature
+ * takes: `gallery` the page Voice with its switch (e2e/a11y/voice.spec.ts), `globex` screens and
+ * sharing them (e2e/a11y/shared-screens.spec.ts) and own pages (e2e/a11y/own-page.spec.ts), `flows`
+ * the workflows with their connections (e2e/workflows.spec.ts, e2e/a11y/workflows.spec.ts). Merged into what the seed gave it; no seed, no
+ * plan and no other workspace has them from here.
+ */
+function workspaceFeatures(workspace, features) {
+  const rows = psql(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     select distinct tenant_id, '${JSON.stringify(Object.fromEntries(features.map((f) => [f, true])))}'::jsonb
+       from platform.tenant_domains where hostname like '${workspace}.%'
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || excluded.features
+     returning tenant_id`,
+    { db: DATABASE },
+  );
+  if (rows.split('\n').filter(Boolean).length !== 1) {
+    throw new Error(`${DATABASE} has not exactly one workspace ${workspace}`);
+  }
+}
+
 export async function reset() {
   const env = { ...process.env, ...envFile('e2e') };
   await freePorts(Object.values(PORTS));
@@ -37,6 +59,18 @@ export async function reset() {
   const flag = psql(`select value from lifecycle.settings where key = 'logs'`, { db: DATABASE });
   if (flag !== 'legacy') throw new Error(`the logs flag of ${DATABASE} says "${flag}", not legacy`);
   run('pnpm', ['seed', '--target', 'e2e'], env);
+  workspaceFeatures('gallery', ['assistant.voice', 'settings.module']);
+  workspaceFeatures('globex', ['assistant.screens', 'assistant.share', 'personal.pages']);
+  workspaceFeatures('flows', [
+    'workflows.core',
+    'workflows.schedule',
+    'workflows.incoming',
+    'workflows.approvals',
+    'workflows.connectors',
+    'workflows.ai',
+    'connectors.core',
+    'connectors.http',
+  ]);
   const inbox = env.FAKE_INBOX_DIR ?? '.tmp/inbox-e2e';
   const dir = isAbsolute(inbox) ? inbox : join(root, inbox);
   rmSync(dir, { recursive: true, force: true });

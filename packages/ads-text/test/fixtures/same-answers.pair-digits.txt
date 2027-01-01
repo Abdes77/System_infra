@@ -1,0 +1,730 @@
+"\ud801\udca0\ud801\udca0\ud801\udca0\ud801\udca0\ud801\udca0\ud801\udca0\ud801\udca0"
+  ffe7bb1beb1ef5b8ab482e51ca622f9e number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6"
+  c77c64af0d7c10c76186d558f121fd8f number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6\ud801\udca7"
+  69fea2bc8fab49ae102e027f6e9c52ab number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud803\udd30\ud803\udd30\ud803\udd30\ud803\udd30\ud803\udd30\ud803\udd30\ud803\udd30"
+  1ae350c571a268138f4c6d0692b7f68d number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud803\udd31\ud803\udd32\ud803\udd33\ud803\udd34\ud803\udd35\ud803\udd36"
+  296c1f8fbb1ca19e112e2f3744aca1a2 number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud803\udd31\ud803\udd32\ud803\udd33\ud803\udd34\ud803\udd35\ud803\udd36\ud803\udd37"
+  cf99764e0dafdac9bf82a0cbe5cf21c0 number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud804\udc66\ud804\udc66\ud804\udc66\ud804\udc66\ud804\udc66\ud804\udc66\ud804\udc66"
+  61622fcc24fb9bf19fbbc8bbde100291 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud804\udc67\ud804\udc68\ud804\udc69\ud804\udc6a\ud804\udc6b\ud804\udc6c"
+  2ba4f929e6fe27474435436e381678d7 number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud804\udc67\ud804\udc68\ud804\udc69\ud804\udc6a\ud804\udc6b\ud804\udc6c\ud804\udc6d"
+  694382362c891c9ffb208c82e39797cf number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud804\udd36\ud804\udd36\ud804\udd36\ud804\udd36\ud804\udd36\ud804\udd36\ud804\udd36"
+  7790e3c9fa7ad529a08201e31706d121 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud804\udd37\ud804\udd38\ud804\udd39\ud804\udd3a\ud804\udd3b\ud804\udd3c"
+  500b39cafa85efe7a3fa419350f6ed06 number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud804\udd37\ud804\udd38\ud804\udd39\ud804\udd3a\ud804\udd3b\ud804\udd3c\ud804\udd3d"
+  ea62154bfcefd75b07fce5723703abef number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud805\udcd0\ud805\udcd0\ud805\udcd0\ud805\udcd0\ud805\udcd0\ud805\udcd0\ud805\udcd0"
+  336bb8a98a4aec534c507161a176666d number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud805\udcd1\ud805\udcd2\ud805\udcd3\ud805\udcd4\ud805\udcd5\ud805\udcd6"
+  965d0f02f5834310c35cb5b692288bb1 number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud805\udcd1\ud805\udcd2\ud805\udcd3\ud805\udcd4\ud805\udcd5\ud805\udcd6\ud805\udcd7"
+  223b227fbda37d2f1dc70faed9407c54 number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud806\udce0\ud806\udce0\ud806\udce0\ud806\udce0\ud806\udce0\ud806\udce0\ud806\udce0"
+  3252909aa0b6abfc194d169691da1f24 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud806\udce1\ud806\udce2\ud806\udce3\ud806\udce4\ud806\udce5\ud806\udce6"
+  83e715ea488163132139c7b903def202 number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud806\udce1\ud806\udce2\ud806\udce3\ud806\udce4\ud806\udce5\ud806\udce6\ud806\udce7"
+  ca9b2a80a1973af396e0d329919e7ded number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud807\udc50\ud807\udc50\ud807\udc50\ud807\udc50\ud807\udc50\ud807\udc50\ud807\udc50"
+  e77905dc194ad7be696e8942ad251aed number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud807\udc51\ud807\udc52\ud807\udc53\ud807\udc54\ud807\udc55\ud807\udc56"
+  7bd25f0a529925f81e16b484a7be2f2b number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud807\udc51\ud807\udc52\ud807\udc53\ud807\udc54\ud807\udc55\ud807\udc56\ud807\udc57"
+  e945b27385499ef927e003abe6c47491 number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud81a\ude60\ud81a\ude60\ud81a\ude60\ud81a\ude60\ud81a\ude60\ud81a\ude60\ud81a\ude60"
+  1b2429f176df884327e69b69edce6d17 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud81a\ude61\ud81a\ude62\ud81a\ude63\ud81a\ude64\ud81a\ude65\ud81a\ude66"
+  e3a7180d7e60b288c8fc50dabc039f81 number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud81a\ude61\ud81a\ude62\ud81a\ude63\ud81a\ude64\ud81a\ude65\ud81a\ude66\ud81a\ude67"
+  7af12aa1214c04c31e8cf74e5944a058 number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd50\ud83a\udd50\ud83a\udd50\ud83a\udd50\ud83a\udd50\ud83a\udd50"
+  3947c125bf909cc907438b511599e200 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56"
+  e44c4ae8337d8301eda109c47951a8ee number_unproven 0-12 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56\ud83a\udd57"
+  677d39981b65a01e39b3d3daf0e731ad number_unproven 5-19 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6"
+  b2f04ed11c8d73d92fd18c8e46e57cf2 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6\ud801\udca7\ud801\udca8\ud801\udca9\ud801\udca0"
+  56d4d90cb3a910824da0a87e8617e440 number_unproven 0-20 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5"
+  dcbefca5221be67e69e3fbfae8932d5b number_unproven 5-17 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2-\ud801\udca0\ud801\udca1\ud801\udca2-\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3"
+  796fb3b0be46efcbcf07eeaa670a67fa number_unproven 0-22 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"(\ud801\udca0\ud801\udca1\ud801\udca2) \ud801\udca0\ud801\udca1\ud801\udca2 \ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3"
+  12aee39a5ae54a44e3f2d2cbae8e6073 number_unproven 1-7 core.number_unproven, number_unproven 9-15 core.number_unproven, number_unproven 16-24 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"555\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3"
+  a5a24c8729816a62630ed01342391015 number_unproven 0-11 core.number_unproven, phone_in_text 0-11 style.google.phone_in_text
+  google search: phone_in_text 0-11 style.name.phone_in_text
+  google performance_max: phone_in_text 0-11 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-11 style.name.phone_in_text
+  microsoft search: phone_in_text 0-11 style.name.phone_in_text
+  meta feed: phone_in_text 0-11 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-11 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-11 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3555"
+  883cfbd5560b74977541af56a184c101 number_unproven 0-11 core.number_unproven, phone_in_text 0-11 style.google.phone_in_text
+  google search: phone_in_text 0-11 style.name.phone_in_text
+  google performance_max: phone_in_text 0-11 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-11 style.name.phone_in_text
+  microsoft search: phone_in_text 0-11 style.name.phone_in_text
+  meta feed: phone_in_text 0-11 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-11 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-11 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"5\ud801\udca05\ud801\udca05\ud801\udca05"
+  16f90d7b7e8c0f196a8721fa4a0c3835 number_unproven 0-10 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"555-\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3"
+  e5622da5dbee02763da21b9ab50822f2 number_unproven 0-12 core.number_unproven, phone_in_text 0-12 style.google.phone_in_text
+  google search: phone_in_text 0-12 style.name.phone_in_text
+  google performance_max: phone_in_text 0-12 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-12 style.name.phone_in_text
+  microsoft search: phone_in_text 0-12 style.name.phone_in_text
+  meta feed: phone_in_text 0-12 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-12 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-12 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"555 0\ud801\udca042"
+  c41068493ac253d7887d37db0a2ccc60 number_unproven 0-3 core.number_unproven, phone_in_text 0-9 style.google.phone_in_text, number_unproven 4-9 core.number_unproven
+  google search: phone_in_text 0-9 style.name.phone_in_text
+  google performance_max: phone_in_text 0-9 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-9 style.name.phone_in_text
+  microsoft search: phone_in_text 0-9 style.name.phone_in_text
+  meta feed: phone_in_text 0-9 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-9 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-9 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"555-0142 \ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6"
+  002a56135091ae62155bce1a17c88dc6 number_unproven 0-8 core.number_unproven, phone_in_text 0-23 style.google.phone_in_text, number_unproven 9-23 core.number_unproven
+  google search: phone_in_text 0-23 style.name.phone_in_text
+  google performance_max: phone_in_text 0-23 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-23 style.name.phone_in_text
+  microsoft search: phone_in_text 0-23 style.name.phone_in_text
+  meta feed: phone_in_text 0-23 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-23 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-23 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6 555-0142"
+  26f071d713ac835d33d6f8c3a069b2ef number_unproven 0-14 core.number_unproven, phone_in_text 0-23 style.google.phone_in_text, number_unproven 15-23 core.number_unproven
+  google search: phone_in_text 0-23 style.name.phone_in_text
+  google performance_max: phone_in_text 0-23 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-23 style.name.phone_in_text
+  microsoft search: phone_in_text 0-23 style.name.phone_in_text
+  meta feed: phone_in_text 0-23 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-23 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-23 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"Call 555\ud801\udca00142"
+  9d08fdbdc51d6677fd72d7e554967db2 number_unproven 5-14 core.number_unproven, phone_in_text 5-14 style.google.phone_in_text
+  google search: phone_in_text 5-14 style.name.phone_in_text
+  google performance_max: phone_in_text 5-14 style.name.phone_in_text
+  google demand_gen: phone_in_text 5-14 style.name.phone_in_text
+  microsoft search: phone_in_text 5-14 style.name.phone_in_text
+  meta feed: phone_in_text 5-14 style.name.phone_in_text
+  tiktok feed: phone_in_text 5-14 style.name.phone_in_text
+  linkedin feed: phone_in_text 5-14 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"55\ud801\udca050142"
+  1854bde43b377e5e564c5ab7559f262b number_unproven 0-9 core.number_unproven, phone_in_text 0-9 style.google.phone_in_text
+  google search: phone_in_text 0-9 style.name.phone_in_text
+  google performance_max: phone_in_text 0-9 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-9 style.name.phone_in_text
+  microsoft search: phone_in_text 0-9 style.name.phone_in_text
+  meta feed: phone_in_text 0-9 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-9 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-9 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"from $\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6"
+  873d1937ff2fb4b4039cde6539831d49 credit_terms_missing 5-20 core.credit_terms_missing, symbols 5-6 style.google.symbols
+  google search: symbols 5-6 style.name.symbols
+  google performance_max: symbols 5-6 style.name.symbols
+  google demand_gen: symbols 5-6 style.name.symbols
+  microsoft search: symbols 5-6 style.name.symbols
+  meta feed: symbols 5-6 style.name.symbols
+  tiktok feed: symbols 5-6 style.name.symbols
+  linkedin feed: symbols 5-6 style.name.symbols
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6% off"
+  14909f9723e750bfaf5f4e48ecd043d1 credit_terms_missing 0-15 core.credit_terms_missing, symbols 14-15 style.google.symbols
+  google search: symbols 14-15 style.name.symbols
+  google performance_max: symbols 14-15 style.name.symbols
+  google demand_gen: symbols 14-15 style.name.symbols
+  microsoft search: symbols 14-15 style.name.symbols
+  meta feed: symbols 14-15 style.name.symbols
+  tiktok feed: symbols 14-15 style.name.symbols
+  linkedin feed: symbols 14-15 style.name.symbols
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\u0663\u0664\u0665\ud801\udca0\ud801\udca1\ud801\udca2"
+  10c63456638cee97cd96678ef7b19910 number_unproven 0-15 core.number_unproven, phone_in_text 0-15 style.google.phone_in_text
+  google search: phone_in_text 0-15 style.name.phone_in_text
+  google performance_max: phone_in_text 0-15 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-15 style.name.phone_in_text
+  microsoft search: phone_in_text 0-15 style.name.phone_in_text
+  meta feed: phone_in_text 0-15 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-15 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-15 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"1\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6"
+  7e8a80f3f83e53176edbbd0c0e8bb44a number_unproven 0-15 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"+\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6\ud801\udca7"
+  d12cdab81272a778eb1d3d79e4f4423b number_unproven 0-17 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca6\ud801"
+  28498fcdd9a54e1d3d62f0fb73308df0 number_unproven 0-14 core.number_unproven, control_character 14-15 core.control_character
+  google search: control_character 14-15 core.control_character
+  google performance_max: control_character 14-15 core.control_character
+  google demand_gen: control_character 14-15 core.control_character
+  microsoft search: control_character 14-15 core.control_character
+  meta feed: control_character 14-15 core.control_character
+  tiktok feed: control_character 14-15 core.control_character
+  linkedin feed: control_character 14-15 core.control_character
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud801\udca3\ud801\udca4\ud801\udca5\ud801\udca65550142"
+  1aa94bb6db3cfc4a2053268bd1007035 number_unproven 0-21 core.number_unproven, phone_in_text 0-21 style.google.phone_in_text
+  google search: phone_in_text 0-21 style.name.phone_in_text
+  google performance_max: phone_in_text 0-21 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-21 style.name.phone_in_text
+  microsoft search: phone_in_text 0-21 style.name.phone_in_text
+  meta feed: phone_in_text 0-21 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-21 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-21 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56"
+  561213c9c11693c6dca6b863d8aac535 number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56\ud83a\udd57\ud83a\udd58\ud83a\udd59\ud83a\udd50"
+  d5035346fc3fb08b0b0f6edd52dd7d19 number_unproven 0-20 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"Call \ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55"
+  f64423ae8617f33a1b1631b8c0d5ac14 number_unproven 5-17 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52-\ud83a\udd50\ud83a\udd51\ud83a\udd52-\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53"
+  a7bdb02a93550d79370855f4b4f650e2 number_unproven 0-22 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"(\ud83a\udd50\ud83a\udd51\ud83a\udd52) \ud83a\udd50\ud83a\udd51\ud83a\udd52 \ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53"
+  b03d1b286a0088f7cd6fb96ccfd7e30c number_unproven 1-7 core.number_unproven, number_unproven 9-15 core.number_unproven, number_unproven 16-24 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"555\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53"
+  29420ea8316f4c109313cbe4b2f82963 number_unproven 0-11 core.number_unproven, phone_in_text 0-11 style.google.phone_in_text
+  google search: phone_in_text 0-11 style.name.phone_in_text
+  google performance_max: phone_in_text 0-11 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-11 style.name.phone_in_text
+  microsoft search: phone_in_text 0-11 style.name.phone_in_text
+  meta feed: phone_in_text 0-11 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-11 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-11 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53555"
+  3be5833b4879ca2400bb54969c475a9e number_unproven 0-11 core.number_unproven, phone_in_text 0-11 style.google.phone_in_text
+  google search: phone_in_text 0-11 style.name.phone_in_text
+  google performance_max: phone_in_text 0-11 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-11 style.name.phone_in_text
+  microsoft search: phone_in_text 0-11 style.name.phone_in_text
+  meta feed: phone_in_text 0-11 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-11 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-11 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"5\ud83a\udd505\ud83a\udd505\ud83a\udd505"
+  23af71628690f344d2f135df044dc628 number_unproven 0-10 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"555-\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53"
+  5328f905711531ee3bf0341a48e4a363 number_unproven 0-12 core.number_unproven, phone_in_text 0-12 style.google.phone_in_text
+  google search: phone_in_text 0-12 style.name.phone_in_text
+  google performance_max: phone_in_text 0-12 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-12 style.name.phone_in_text
+  microsoft search: phone_in_text 0-12 style.name.phone_in_text
+  meta feed: phone_in_text 0-12 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-12 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-12 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"555 0\ud83a\udd5042"
+  d9226771d5b011fed3576b95db637280 number_unproven 0-3 core.number_unproven, phone_in_text 0-9 style.google.phone_in_text, number_unproven 4-9 core.number_unproven
+  google search: phone_in_text 0-9 style.name.phone_in_text
+  google performance_max: phone_in_text 0-9 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-9 style.name.phone_in_text
+  microsoft search: phone_in_text 0-9 style.name.phone_in_text
+  meta feed: phone_in_text 0-9 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-9 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-9 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"555-0142 \ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56"
+  637ba371bb336c0134db14253de9e104 number_unproven 0-8 core.number_unproven, phone_in_text 0-23 style.google.phone_in_text, number_unproven 9-23 core.number_unproven
+  google search: phone_in_text 0-23 style.name.phone_in_text
+  google performance_max: phone_in_text 0-23 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-23 style.name.phone_in_text
+  microsoft search: phone_in_text 0-23 style.name.phone_in_text
+  meta feed: phone_in_text 0-23 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-23 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-23 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56 555-0142"
+  1f950bce05e4cbc9287eeff22eee177c number_unproven 0-14 core.number_unproven, phone_in_text 0-23 style.google.phone_in_text, number_unproven 15-23 core.number_unproven
+  google search: phone_in_text 0-23 style.name.phone_in_text
+  google performance_max: phone_in_text 0-23 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-23 style.name.phone_in_text
+  microsoft search: phone_in_text 0-23 style.name.phone_in_text
+  meta feed: phone_in_text 0-23 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-23 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-23 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"Call 555\ud83a\udd500142"
+  4e9a20f70f2e1dcc083fd237078dbd29 number_unproven 5-14 core.number_unproven, phone_in_text 5-14 style.google.phone_in_text
+  google search: phone_in_text 5-14 style.name.phone_in_text
+  google performance_max: phone_in_text 5-14 style.name.phone_in_text
+  google demand_gen: phone_in_text 5-14 style.name.phone_in_text
+  microsoft search: phone_in_text 5-14 style.name.phone_in_text
+  meta feed: phone_in_text 5-14 style.name.phone_in_text
+  tiktok feed: phone_in_text 5-14 style.name.phone_in_text
+  linkedin feed: phone_in_text 5-14 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"55\ud83a\udd5050142"
+  347c692f6f8799708dcdebe0163f3c2c number_unproven 0-9 core.number_unproven, phone_in_text 0-9 style.google.phone_in_text
+  google search: phone_in_text 0-9 style.name.phone_in_text
+  google performance_max: phone_in_text 0-9 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-9 style.name.phone_in_text
+  microsoft search: phone_in_text 0-9 style.name.phone_in_text
+  meta feed: phone_in_text 0-9 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-9 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-9 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"from $\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56"
+  7e95fc619e5cec91f2f59f1a5ff2470d credit_terms_missing 5-20 core.credit_terms_missing, symbols 5-6 style.google.symbols
+  google search: symbols 5-6 style.name.symbols
+  google performance_max: symbols 5-6 style.name.symbols
+  google demand_gen: symbols 5-6 style.name.symbols
+  microsoft search: symbols 5-6 style.name.symbols
+  meta feed: symbols 5-6 style.name.symbols
+  tiktok feed: symbols 5-6 style.name.symbols
+  linkedin feed: symbols 5-6 style.name.symbols
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56% off"
+  96bf157e92ce5573e187243024eed6e5 credit_terms_missing 0-15 core.credit_terms_missing, symbols 14-15 style.google.symbols
+  google search: symbols 14-15 style.name.symbols
+  google performance_max: symbols 14-15 style.name.symbols
+  google demand_gen: symbols 14-15 style.name.symbols
+  microsoft search: symbols 14-15 style.name.symbols
+  meta feed: symbols 14-15 style.name.symbols
+  tiktok feed: symbols 14-15 style.name.symbols
+  linkedin feed: symbols 14-15 style.name.symbols
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\u0663\u0664\u0665\ud83a\udd50\ud83a\udd51\ud83a\udd52"
+  013b4999fdd1303dd319e27dbe43179f number_unproven 0-15 core.number_unproven, phone_in_text 0-15 style.google.phone_in_text
+  google search: phone_in_text 0-15 style.name.phone_in_text
+  google performance_max: phone_in_text 0-15 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-15 style.name.phone_in_text
+  microsoft search: phone_in_text 0-15 style.name.phone_in_text
+  meta feed: phone_in_text 0-15 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-15 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-15 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"1\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56"
+  208c4620337120282c0ee47a10431adf number_unproven 0-15 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"+\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56\ud83a\udd57"
+  2f7587428c55d35d35014067aafef3bb number_unproven 0-17 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd56\ud801"
+  96f6a2a02c1774c79f66401ae0392a91 number_unproven 0-14 core.number_unproven, control_character 14-15 core.control_character
+  google search: control_character 14-15 core.control_character
+  google performance_max: control_character 14-15 core.control_character
+  google demand_gen: control_character 14-15 core.control_character
+  microsoft search: control_character 14-15 core.control_character
+  meta feed: control_character 14-15 core.control_character
+  tiktok feed: control_character 14-15 core.control_character
+  linkedin feed: control_character 14-15 core.control_character
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53\ud83a\udd54\ud83a\udd55\ud83a\udd565550142"
+  0a0279d951e31efdf727f318de7b1972 number_unproven 0-21 core.number_unproven, phone_in_text 0-21 style.google.phone_in_text
+  google search: phone_in_text 0-21 style.name.phone_in_text
+  google performance_max: phone_in_text 0-21 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-21 style.name.phone_in_text
+  microsoft search: phone_in_text 0-21 style.name.phone_in_text
+  meta feed: phone_in_text 0-21 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-21 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-21 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud801\udca0\ud801\udca1\ud801\udca2\ud83a\udd50\ud83a\udd51\ud83a\udd52\ud83a\udd53"
+  ecebabee7e1dfa3d4d23426c04576d8d number_unproven 0-14 core.number_unproven
+  google search: 
+  google performance_max: 
+  google demand_gen: 
+  microsoft search: 
+  meta feed: 
+  tiktok feed: 
+  linkedin feed: 
+  amazon feed: not_supported 0-0 core.not_supported
+"\u0660\u0661\u0662\u0663\u0664\u0665\u0666"
+  f2f22a5d1352d669521030d35ceda673 number_unproven 0-7 core.number_unproven, phone_in_text 0-7 style.google.phone_in_text
+  google search: phone_in_text 0-7 style.name.phone_in_text
+  google performance_max: phone_in_text 0-7 style.name.phone_in_text
+  google demand_gen: phone_in_text 0-7 style.name.phone_in_text
+  microsoft search: phone_in_text 0-7 style.name.phone_in_text
+  meta feed: phone_in_text 0-7 style.name.phone_in_text
+  tiktok feed: phone_in_text 0-7 style.name.phone_in_text
+  linkedin feed: phone_in_text 0-7 style.name.phone_in_text
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud835\udfdd\ud835\udfdd\ud835\udfdd-\ud835\udfd8\ud835\udfd9\ud835\udfdc\ud835\udfda"
+  827e9107a67cf266320f45c8c5905fa5 number_unproven 0-15 core.number_unproven, phone_in_text 0-15 style.google.phone_in_text, symbols 0-2 style.google.symbols, symbols 2-4 style.google.symbols, symbols 4-6 style.google.symbols, symbols 7-9 style.google.symbols, symbols 9-11 style.google.symbols, symbols 11-13 style.google.symbols, symbols 13-15 style.google.symbols
+  google search: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  google performance_max: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  google demand_gen: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  microsoft search: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  meta feed: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  tiktok feed: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  linkedin feed: phone_in_text 0-15 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 7-9 style.name.symbols, symbols 9-11 style.name.symbols, symbols 11-13 style.name.symbols, symbols 13-15 style.name.symbols
+  amazon feed: not_supported 0-0 core.not_supported
+"\ud83e\udff0\ud83e\udff1\ud83e\udff2\ud83e\udff3\ud83e\udff4\ud83e\udff5\ud83e\udff6"
+  b80bbc1fe5641fe3127c2015b397cd79 number_unproven 0-14 core.number_unproven, phone_in_text 0-14 style.google.phone_in_text, symbols 0-2 style.google.symbols, symbols 2-4 style.google.symbols, symbols 4-6 style.google.symbols, symbols 6-8 style.google.symbols, symbols 8-10 style.google.symbols, symbols 10-12 style.google.symbols, symbols 12-14 style.google.symbols
+  google search: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  google performance_max: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  google demand_gen: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  microsoft search: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  meta feed: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  tiktok feed: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  linkedin feed: phone_in_text 0-14 style.name.phone_in_text, symbols 0-2 style.name.symbols, symbols 2-4 style.name.symbols, symbols 4-6 style.name.symbols, symbols 6-8 style.name.symbols, symbols 8-10 style.name.symbols, symbols 10-12 style.name.symbols, symbols 12-14 style.name.symbols
+  amazon feed: not_supported 0-0 core.not_supported

@@ -1,0 +1,44 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/insights.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No sample shows a metric of a Reel, and whether it is served today is not confirmed.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "name": "fb_reels_total_plays",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "8001/video_insights/fb_reels_total_plays/lifetime"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  "value": [
+    {
+      "externalId": "8001",
+      "figure": "shown",
+      "value": 0
+    },
+    {
+      "externalId": "8001",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "8001",
+      "figure": "clicks",
+      "value": null
+    }
+  ]
+}

@@ -5,41 +5,18 @@
 // code). Changes: `optionText` and `optionLabel` are left out (they read the labels of the
 // source's settings registry, which is not ported); `usd` becomes `amountText`, an amount in minor
 // units with its ISO 4217 code; `fillTemplate` reads the business name and the bot's name from
-// `InboxAiSettings` and fills the source's `renderTemplate` pattern itself.
+// `InboxAiSettings` and fills the source's `renderTemplate` pattern itself. TKNW2S01: `dataText`
+// and `dataLine` moved to `../../../ai/prompt-data.ts` and are re-exported here.
 //
 // Everything here is deterministic: the same input gives the same bytes, which is what the
 // prompt cache needs.
 import { currencyDigits } from '@erp/money';
+import { dataLine, dataText } from '../../../ai/prompt-data.ts';
 import { inboxText } from '../../text.ts';
 import type { InboxAiSettings } from '../settings.ts';
 
-/** Drops control characters other than tab, newline and carriage return. */
-function withoutControlCharacters(value: string): string {
-  let out = '';
-  for (const char of value) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127)) out += char;
-  }
-  return out;
-}
-
-/**
- * Text from outside (a customer, a lead, a member's note) made safe to place inside a delimited
- * block: angle brackets become look-alikes so the text cannot close the block or open one of its
- * own, and control characters are dropped.
- */
-export function dataText(value: string): string {
-  return withoutControlCharacters(value)
-    .replaceAll('<', '‹')
-    .replaceAll('>', '›')
-    .replaceAll(/\r\n?/g, '\n')
-    .trim();
-}
-
-/** `dataText` on one line: for titles and attribute values. */
-export function dataLine(value: string): string {
-  return dataText(value).replaceAll(/\s+/g, ' ').replaceAll('"', "'");
-}
+// The two helpers of data blocks live in `ai/prompt-data.ts`; other parts use them too.
+export { dataLine, dataText };
 
 /** `dataLine` cut to a length: for values a customer controls that sit in a system message. */
 export function dataShort(value: string, max: number): string {

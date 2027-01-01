@@ -26,6 +26,7 @@ import { getTenantDb, reportingState } from '../src/index.ts';
 import { setReportingClock } from '../src/reporting.ts';
 import type * as TenantDbModule from '../src/tenant-db.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -33,6 +34,14 @@ import {
   reportingStandInEnv,
   setReportingProbeForTests,
 } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Side = 'main' | 'copy';
 /** Which side refuses the identifier and with which SQLSTATE; the sides that were asked for it. */
@@ -63,13 +72,14 @@ vi.mock('../src/tenant-db.ts', async (importOriginal) => {
     copyUrl,
     text,
     params,
-    from,
+    sides,
   ) => {
     if (copyUrl === null && fault.movesAt !== undefined && text.includes(fault.movesAt)) {
       fault.address = 'two';
     }
-    const answered = (address: string): void => from?.(fault.address ?? address);
-    const run = () => real.reportingStatement(databaseId, env, copyUrl, text, params, answered);
+    const answered = (address: string): void => sides?.from?.(fault.address ?? address);
+    const given = { ...sides, from: answered };
+    const run = () => real.reportingStatement(databaseId, env, copyUrl, text, params, given);
     if (copyUrl !== null && fault.copyDown) {
       throw Object.assign(new Error('connect ECONNREFUSED copy'), { code: 'ECONNREFUSED' });
     }

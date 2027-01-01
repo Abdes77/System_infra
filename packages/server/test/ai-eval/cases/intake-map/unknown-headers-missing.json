@@ -1,0 +1,71 @@
+{
+  "id": "intake.map.unknown-headers-missing",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "Blad2",
+      "type": "person",
+      "columns": [
+        "column_1",
+        "column_2",
+        "column_3",
+        "column_4",
+        "column_5",
+        "column_6",
+        "column_7",
+        "column_8"
+      ],
+      "expect": [
+        {
+          "kind": "text",
+          "field": "first_name"
+        },
+        {
+          "kind": "text",
+          "field": "last_name"
+        },
+        {
+          "kind": "text",
+          "field": "job_title"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "phone",
+          "field": "mobile",
+          "note": "every number is a mobile one"
+        },
+        {
+          "kind": "text",
+          "field": "street"
+        },
+        {
+          "kind": "text",
+          "field": "postal_code"
+        },
+        {
+          "kind": "text",
+          "field": "city"
+        }
+      ],
+      "rows": [
+        "Alvar¦Stenbrink¦Snickare¦alvar.stenbrink@example.com¦070-174 06 07¦Kvarngatan 12¦582 24¦Linköping",
+        "Tilde¦Furuhag¦Ekonomiassistent¦tilde.furuhag@example.com¦070-174 06 16¦Norra vägen 3¦391 82¦Kalmar",
+        "Malte¦Ekmyr¦Platschef¦malte.ekmyr@example.com¦070-174 06 21¦Björkstigen 45¦903 27¦Umeå",
+        "Freja¦Kullbrant¦Säljare¦freja.kullbrant@example.com¦070-174 06 38¦Hamnplan 8¦621 57¦Visby",
+        "Hjalmar¦Sundhage¦Truckförare¦hjalmar.sundhage@example.com¦070-174 06 44¦Åsgatan 71¦791 71¦Falun",
+        "Ronja¦Vikmark¦Inköpare¦ronja.vikmark@example.com¦070-174 06 57¦Skolgatan 19¦352 34¦Växjö",
+        "Ebbe¦Lindhed¦Servicetekniker¦ebbe.lindhed@example.com¦070-174 06 68¦Tegelvägen 2¦803 11¦Gävle",
+        "Stina¦Ängsmyr¦Redovisningskonsult¦stina.angsmyr@example.com¦070-174 06 83¦Lillgatan 33¦702 10¦Örebro"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "No header at all: the reader named the columns, only the cells speak."
+}

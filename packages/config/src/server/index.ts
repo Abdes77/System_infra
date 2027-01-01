@@ -2,6 +2,9 @@
 // Server only. The loader (S034) gives `loadAccess` to the request context. The eight store
 // functions come from the dispatcher (`store.ts`), which calls the store of the tenant's form.
 
+export { portalConfigFeatures, portalFeaturesOf } from '../portal.ts';
+// What the store calculates as the system, for the portal: asked again by the check of a rule.
+export { readsAllOf } from '../portal-policy.ts';
 // Server only: the pages of a resolved configuration before §5.9 (the print path's templates).
 export { pagesAsStored } from '../resolve.ts';
 export type {
@@ -11,6 +14,7 @@ export type {
   DraftOpsCheck,
   DraftOpsTarget,
   DraftView,
+  PastStack,
   PublishCheck,
   PublishCheckInput,
   PublishCheckTx,
@@ -40,6 +44,22 @@ export {
   toSchemaView,
 } from './loader.ts';
 export {
+  type LoadPortalAccessInput,
+  loadPortalAccess,
+  type PortalAccess,
+} from './portal.ts';
+export {
+  creatorCoversLinkRole,
+  type LinkAccess,
+  type LinkAccessInput,
+  type LinkChoices,
+  type LinkChoicesInput,
+  type LinkFault,
+  linkChoices,
+  loadLinkAccess,
+  type RuleAllows,
+} from './portal-link.ts';
+export {
   applyDraftOps,
   commitVersion,
   discardDraft,
@@ -50,3 +70,5 @@ export {
   publish,
   rollback,
 } from './store.ts';
+export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
+export { holdPublishedVersion } from './turn.ts';

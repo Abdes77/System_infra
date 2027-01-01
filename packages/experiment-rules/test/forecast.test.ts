@@ -31,9 +31,9 @@ const input: fc.Arbitrary<ForecastInput> = fc.record(
 const inputs = input.map((i) => ({ ...i, spread: i.spread * i.goal.baseline }));
 
 describe('forecast', () => {
-  it('finds the units that the reference finds one by one', () => {
+  it('finds the units that the reference finds one by one', async () => {
     let told = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(inputs, (drawn) => {
         const got = forecast(frozen(drawn));
         for (const [name, part] of [
@@ -51,9 +51,9 @@ describe('forecast', () => {
     expect(told).toBeGreaterThan(100);
   });
 
-  it('is never longer for the larger lead, nor shorter with more challengers', () => {
+  it('is never longer for the larger lead, nor shorter with more challengers', async () => {
     const days = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
-    fc.assert(
+    await fc.assert(
       fc.property(inputs, (drawn) => {
         const one = forecast({ ...drawn, challengers: 1 });
         const three = forecast({ ...drawn, challengers: 3 });

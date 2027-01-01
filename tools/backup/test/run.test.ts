@@ -7,14 +7,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { psql } from '../../db/lib.mjs';
+import { dropDatabase, psql } from '../../db/lib.mjs';
 import { pgChildEnv, pgEnv } from '../pg.mjs';
 import { assertCanReadAll, BackupRoleError, backupDatabase, runBackup } from '../run.mjs';
 import { openStore } from '../store.mjs';
 import {
   assertPgDumpMatchesServer,
   collector,
-  dropDatabase,
   liveCounts,
   migratorUrl,
   scratch,
@@ -26,16 +25,16 @@ const dbs = scratch('run');
 let db = '';
 const cleanups: (() => void)[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   assertPgDumpMatchesServer();
-  dbs.dropLeftovers();
-  db = dbs.create('source');
+  await dbs.dropLeftovers();
+  db = await dbs.create('source');
 }, 60_000);
 afterEach(() => {
   for (const c of cleanups.splice(0)) c();
 });
-afterAll(() => {
-  dbs.dropLeftovers();
+afterAll(async () => {
+  await dbs.dropLeftovers();
 }, 60_000);
 
 const ORDINARY = new Date('2026-12-07T02:00:00.000Z');
@@ -135,7 +134,7 @@ describe('backupDatabase', () => {
     expect(sidecar.tables).toEqual(before);
 
     // Restored, the dump has exactly the counts of the sidecar.
-    const copy = dbs.create('restored', { empty: true });
+    const copy = await dbs.create('restored', { empty: true });
     const file = join(folder('snapshot-out'), 'copy.dump');
     await store.get('snap/daily/2026-12-07.dump', file);
     const r = spawnSync('pg_restore', ['--exit-on-error', '--no-owner', '--dbname', copy, file], {
@@ -144,14 +143,14 @@ describe('backupDatabase', () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(liveCounts(copy)).toEqual(sidecar.tables);
-    dropDatabase(copy);
+    await dropDatabase(copy);
     psql(`delete from public.notes where id > 1000; delete from app.items where tenant_id = 't9'`, {
       db,
     });
   }, 60_000);
 
   it('counts a table whose schema or name holds a dot or a quote', async () => {
-    const odd = dbs.create('odd', { empty: true });
+    const odd = await dbs.create('odd', { empty: true });
     psql(
       `create schema "we.ird";
        create table "we.ird"."odd.na'me""x" (n int);
@@ -164,7 +163,7 @@ describe('backupDatabase', () => {
     await backupDatabase({ name: 'odd', url: superUrl(odd), store, now: () => ORDINARY });
     const sidecar = JSON.parse((await store.read('odd/daily/2026-12-07.dump.json')).toString());
     expect(sidecar.tables).toEqual({ 'public.plain': 3, 'we.ird.odd.na\'me"x': 2 });
-    dropDatabase(odd);
+    await dropDatabase(odd);
   }, 60_000);
 
   it('a role without BYPASSRLS stops with BackupRoleError and leaves no key', async () => {

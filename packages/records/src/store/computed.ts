@@ -58,7 +58,9 @@ import {
 } from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
-import { systemPolicy } from '../system.ts';
+import { typedTableOf } from '../model/typed-tables.ts';
+import { systemPolicy } from '../system.mts';
+import { canBeFixed, lockDrafts, lockWithParents } from './document-locks.ts';
 import {
   getMany,
   type ReadAccess,
@@ -74,6 +76,7 @@ import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { switchOffRollupsOf } from './rollup/switch-off.ts';
 import { syncSearchIndexMany } from './search.ts';
 import { totals } from './totals.ts';
 
@@ -685,9 +688,12 @@ type StoredRow = Parameters<typeof toRow>[1] & { vals: Values | null };
  * `updated_by` stay as they are; no history row and no `record.*` event is written. While the
  * tenant's records are `copying` to the split tables, a split row already copied at the same
  * version gets the new `data` too (the copy engine copies only a higher version). For each row
- * that changed, the search index and the record index follow its new values. Resolves to the ids
+ * that changed, the search index and the record index follow its new values. Stored totals that
+ * name a field whose value changed are switched off (`switchOffRollupsOf`). Resolves to the ids
  * of the rows that changed, in the order of `changes`: the change that holds this call emits
- * `formula.values.changed { typeId, ids }` with them when there are any.
+ * `formula.values.changed { typeId, ids }` with them when there are any. A record of a document table
+ * that is not a draft, and a line of one, is left as it is and not in the answer; the documents of
+ * lines are locked before the lines (`lockDrafts`).
  */
 export async function writeComputed(
   tx: TenantWriteTx,
@@ -712,13 +718,16 @@ export async function writeComputed(
   }
   const wanted = changes.filter((c) => Object.keys(c.values).length > 0);
   if (wanted.length === 0) return [];
-  const rows = await tx.query<StoredRow & Record<string, unknown>>(
-    `select ${rowColumns(type)} from ${tableOf(type)} r
+  const wantedIds = [...new Set(wanted.map((c) => c.id))];
+  const rows: StoredRow[] = canBeFixed(type)
+    ? await lockDrafts(tx, type, wantedIds)
+    : await tx.query<StoredRow & Record<string, unknown>>(
+        `select ${rowColumns(type)} from ${tableOf(type)} r
       where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
       order by r.id
       for update of r`,
-    [type.id, [...new Set(wanted.map((c) => c.id))]],
-  );
+        [type.id, wantedIds],
+      );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
   const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
   // The changes in rounds that name each record once: a record named by several changes gets
@@ -726,6 +735,7 @@ export async function writeComputed(
   // statement per shape of its patches (normally one), not one per record (step T07DS14a).
   const changedAt = new Set<number>();
   const touched = new Set<string>();
+  const changedFields = new Set<string>();
   let pending = wanted.map((change, at) => ({ change, at }));
   while (pending.length > 0) {
     const seen = new Set<string>();
@@ -754,6 +764,7 @@ export async function writeComputed(
       stored.set(p.id, vals);
       changedAt.add(p.at);
       touched.add(p.id);
+      for (const fieldId of Object.keys(p.patch)) changedFields.add(fieldId);
     }
   }
   if (touched.size === 0) return [];
@@ -778,6 +789,7 @@ export async function writeComputed(
     ids.map((id) => ({ id, values: stored.get(id) ?? {} })),
   );
   await maintainIndexMany(tx, type, ids);
+  await switchOffRollupsOf(tx, type.id, [...changedFields]);
   const changed: string[] = [];
   wanted.forEach((change, at) => {
     if (changedAt.has(at) && !changed.includes(change.id)) changed.push(change.id);
@@ -1126,7 +1138,10 @@ function sliceEvents(typeId: string, s: Slice): OutboxEvent[] {
  * the records above its own cursor, with the evaluation of `computeStored` (`currency_mix` gives
  * no value); the values that changed are written by `writeComputed`; each field's `cursor` and
  * `done` advance and `total` is set when it has none. A field with no live record left after its
- * cursor becomes `ready` with `finished_at` in the same change.
+ * cursor becomes `ready` with `finished_at` in the same change. The cursor also passes the records
+ * `writeComputed` leaves as they are: a posted document and its lines keep the values they were
+ * posted with. The documents of a page of lines are locked before the lines; a page of documents is
+ * locked in `id` order, as every change that locks several documents does.
  *
  * A slice of `job` fields (values from other records) is the same change over at most
  * `RECALC_JOB_PAGE_MAX` records, computed by `computeJobValues` as the system; only the fields
@@ -1179,15 +1194,30 @@ export async function recalcComputed(
       const table = tableOf(type);
       const cursors = new Map(rows.map((r) => [r.field_id, r.cursor]));
       const start = startOf(rows);
-      const records = await tx.query<StoredRow & Record<string, unknown>>(
-        `select ${rowColumns(type)} from ${table} r
+      const page = [typeId, start, limit];
+      let records: StoredRow[];
+      if (typedTableOf(type)?.parent) {
+        const next = await tx.query<{ id: string }>(
+          `select r.id::text as id from ${table} r
+            where r.type_id = $1::uuid and r.deleted_at is null
+              and ($2::uuid is null or r.id > $2::uuid)
+            order by r.id
+            limit $3::int`,
+          page,
+        );
+        const ids = next.map((r) => r.id);
+        ({ rows: records } = await lockWithParents(tx, type, ids));
+      } else {
+        records = await tx.query<StoredRow & Record<string, unknown>>(
+          `select ${rowColumns(type)} from ${table} r
           where r.type_id = $1::uuid and r.deleted_at is null
             and ($2::uuid is null or r.id > $2::uuid)
           order by r.id
           limit $3::int
           for update of r`,
-        [typeId, start, limit],
-      );
+          page,
+        );
+      }
       // The filling fields in dependency order: a field after every `save` field it reads.
       const order = plans.order.filter((id) => cursors.has(id));
       const at = now();

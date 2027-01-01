@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The form of debug_info is shown for Instagram's upload only; the page of the Reel names the type.",
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "debug_info": {
+        "retriable": false,
+        "type": "ProcessingFailedError",
+        "message": "Text"
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "upload",
+    "retryAfterMs": null
+  }
+}

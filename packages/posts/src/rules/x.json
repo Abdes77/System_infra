@@ -1,0 +1,194 @@
+{
+  "network": "x",
+  "rev": 1,
+  "text": {
+    "max": 280,
+    "count": "x_weighted",
+    "advised": null,
+    "hashtags": null,
+    "mentions": null,
+    "refused": []
+  },
+  "title": null,
+  "link": {
+    "text": "in_text",
+    "picture": "in_text",
+    "pictures": "in_text",
+    "video": "in_text"
+  },
+  "linkTitle": null,
+  "pictures": {
+    "max": 4,
+    "formats": ["jpeg"],
+    "bytes": null,
+    "minBytes": null,
+    "minWidth": null,
+    "minHeight": null,
+    "maxWidth": null,
+    "maxPixels": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "oneRatio": false,
+    "altMax": null,
+    "by": "bytes"
+  },
+  "video": {
+    "formats": ["mp4"],
+    "codecs": null,
+    "bytes": null,
+    "secondsFrom": null,
+    "secondsTo": null,
+    "minWidth": null,
+    "minHeight": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "parts": {
+      "least": 1,
+      "most": 5000000,
+      "step": 1,
+      "rest": "own"
+    },
+    "by": "bytes"
+  },
+  "mediaNeeded": false,
+  "aiMark": {
+    "picture": "field",
+    "video": "field"
+  },
+  "automatic": "allowed",
+  "planAhead": true,
+  "once": {
+    "text": "keyed",
+    "picture": "keyed",
+    "pictures": "keyed",
+    "video": "keyed"
+  },
+  "edit": "none",
+  "remove": "api",
+  "comments": "none",
+  "commentTextHours": null,
+  "commentNameHours": null,
+  "figures": [],
+  "figureDays": null,
+  "perDay": {
+    "text": null,
+    "picture": null,
+    "pictures": null,
+    "video": null
+  },
+  "perDayOf": "account",
+  "phoneInText": true,
+  "price": {
+    "post": 15000,
+    "postWithLink": 200000,
+    "read": 5000
+  },
+  "choices": [],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.count",
+      "page": "https://www.npmjs.com/package/twitter-text",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": "counted as the package twitter-text counts; its page was not opened"
+    },
+    {
+      "what": "link",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.picture",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.video",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.max",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": "the page allows 20; 4 is built"
+    },
+    {
+      "what": "pictures.by",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "upload by bytes was not confirmed"
+    },
+    {
+      "what": "video.formats",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the list of formats was not confirmed; MP4 is built"
+    },
+    {
+      "what": "video.by",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "upload by bytes was not confirmed"
+    },
+    {
+      "what": "video.parts.most",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": false,
+      "note": "the largest part was not confirmed; 5,000,000 bytes are built"
+    },
+    {
+      "what": "edit",
+      "page": "https://docs.x.com/x-api/posts/create-post",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": "X has an edit; it is not built"
+    },
+    {
+      "what": "remove",
+      "page": "https://docs.x.com/x-api/posts/manage-tweets/introduction",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "comments",
+      "page": "https://docs.x.com/x-api/posts/manage-tweets/introduction",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": "a choice (design 16): X comments are not read"
+    },
+    {
+      "what": "price",
+      "page": "https://docs.x.com/x-api/getting-started/pricing",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    }
+  ]
+}

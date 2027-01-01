@@ -1,0 +1,66 @@
+{
+  "operation": "listConversions",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/conversiongoalstatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A paused goal counts nothing. Leaving it out is our reading of what the list is for.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ConversionGoals": [
+        {
+          "Id": "9000000901",
+          "Name": "Won deals",
+          "Type": "OfflineConversion",
+          "Status": "Active",
+          "Scope": "Account",
+          "CountType": "All",
+          "GoalCategory": "Purchase",
+          "ConversionWindowInMinutes": 129600,
+          "Revenue": {
+            "Type": "VariableValue",
+            "CurrencyCode": "USD",
+            "Value": null
+          },
+          "IsEnhancedConversionsEnabled": true
+        },
+        {
+          "Id": "9000000905",
+          "Name": "Won deals, old",
+          "Type": "OfflineConversion",
+          "Status": "Paused",
+          "Scope": "Account",
+          "CountType": "All",
+          "GoalCategory": "Purchase",
+          "ConversionWindowInMinutes": 129600,
+          "Revenue": {
+            "Type": "VariableValue",
+            "CurrencyCode": "USD",
+            "Value": null
+          },
+          "IsEnhancedConversionsEnabled": true
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "Won deals",
+          "name": "Won deals"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

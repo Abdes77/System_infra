@@ -1,0 +1,118 @@
+{
+  "id": "text-04",
+  "group": "text",
+  "language": "en",
+  "format": "pdf",
+  "producer": "libreoffice",
+  "features": [
+    "customer list as paragraphs",
+    "values of a row on different lines",
+    "a value that repeats"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "font": "Liberation Sans"
+  },
+  "tables": [
+    {
+      "name": "Customers, window round",
+      "columns": {
+        "name": "Customer",
+        "address": "Address",
+        "phone": "Phone",
+        "email": "Email",
+        "day": "Day",
+        "note": "Note"
+      },
+      "chosen": ["Address", "Email"],
+      "rule": "One paragraph is one customer. The words before the colon (\"Phone\", \"Day\", \"Note\") are column names and no part of the value; the mail address has no such word. The address is the whole line. The note is what stands after \"Note:\", or null; what follows a day or a number without that word (\"before 8\", \"reception\") is no value."
+    }
+  ],
+  "content": [
+    {
+      "title": "Customers, window round"
+    },
+    {
+      "text": "Typed up from the old card box. Ask Gareth when something looks odd."
+    },
+    {
+      "text": [
+        "{+name|Mrs P. Adeyemi}",
+        "{address|3 Orchard Rise, ZX2 4LA Millhaven}",
+        "Phone: {phone|020 7946 0321}",
+        "Day: {day|Monday}, Note: {note|side gate sticks, push hard}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Priory Dental Practice}",
+        "{address|18 Tanner Row, ZX2 7PB Millhaven}",
+        "Phone: {phone|020 7946 0322} (reception)",
+        "{email|reception@priorydental.example}",
+        "Day: {day|Monday}, before 8"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Colin and Maeve Strand}",
+        "{address|Flat 6, 90 Weir Street, ZZ3 7TN Marlbridge}",
+        "Day: {day|Tuesday}",
+        "Note: {note|cash in an envelope under the blue pot}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|The Corner Bookshop}",
+        "{address|7 Harbour Lane, ZZ1 1AF Marlbridge}",
+        "{email|shop@cornerbooks.example}",
+        "Phone: {phone|020 7946 0324}",
+        "Day: {day|Tuesday}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Mr Yusuf Demir}",
+        "{address|22 Station Road, ZX5 3QQ Coldbeck}",
+        "Phone: {phone|020 7946 0325}",
+        "Day: {day|Thursday}",
+        "Note: {note|every second week, the dog is friendly but loud}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Coldbeck Parish Hall}",
+        "{address|Church Green, ZX5 3AA Coldbeck}",
+        "Phone: {phone|020 7946 0326}, ask for the caretaker",
+        "Day: {day|Thursday}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Lena Hartog}",
+        "{address|22 Station Road, ZX5 3QQ Coldbeck}",
+        "{email|lena.hartog@example.com}",
+        "Day: {day|Thursday}",
+        "Note: {note|same house as Mr Demir, upper floor}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Oakley’s Farm Shop}",
+        "{address|Mill Lane, ZX5 9TT Coldbeck}",
+        "Phone: {phone|020 7946 0328}",
+        "{email|office@oakleysfarm.example}",
+        "Day: {day|Friday}, Note: {note|invoice at the end of the month}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Beatrix Holm}",
+        "{address|11 Orchard Rise, ZX2 4LA Millhaven}",
+        "Phone: {phone|020 7946 0329}",
+        "Day: {day|Monday}",
+        "Note: {note|only the front, she does the back herself}"
+      ]
+    }
+  ]
+}

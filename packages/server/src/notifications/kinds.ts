@@ -3,6 +3,8 @@
 // of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
 // is defined once, when its module loads; a key defined twice throws there.
 import type { FeatureKey } from '@erp/config';
+import type { RecordStore } from '@erp/records';
+import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
 
 /** The email channel: none, one email per notification, or the daily digest. */
 export type EmailChannel = 'off' | 'instant' | 'digest';
@@ -33,8 +35,17 @@ export interface NotificationKindDef {
   defaults: Channels;
   /** Catalog key of the title; `<titleKey>.noRecord` is the title without a readable record. */
   titleKey: string;
+  /** The title's catalog key for a stored `subject`, when the text depends on it; else `titleKey`. */
+  titleKeyOf?: (subject: unknown) => string | undefined;
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
+  /** The body's catalog key for a stored `subject`, when the text depends on it; else `bodyKey`. */
+  bodyKeyOf?: (subject: unknown) => string | undefined;
+  /**
+   * A sentence after the body about what the subject names, made when the notification is read,
+   * through the reader's `store`; null for none. Never asked for a record the reader may not read.
+   */
+  bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
   /** True when a caller may store author text (`text`) with the notification (part 8). */
   authorText?: boolean;
   /** The kind's own link, or null; the client builds a record link itself. */
@@ -174,13 +185,36 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
   bodyKey: 'inbox.message.received.body',
 });
 
+const MEETING_STATES = ['stands', 'cancelled'];
+/** The text's variant for `subject.meeting` (`notifyMeeting`), or undefined. */
+const meetingText = (key: string, subject: unknown): string | undefined => {
+  const meeting = (subject as { meeting?: unknown } | null)?.meeting;
+  return typeof meeting === 'string' && MEETING_STATES.includes(meeting)
+    ? `${key}.meeting_${meeting}`
+    : undefined;
+};
+
+/** The text's variant for an emergency in what a stranger wrote (`tellStranger`), or undefined. */
+const strangerText = (key: string, subject: unknown): string | undefined =>
+  (subject as { cause?: unknown } | null)?.cause === 'other_sender'
+    ? `${key}.other_sender`
+    : undefined;
+
 /**
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
- * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
- * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
+ * failed guard, the reply limit, a last failure that was not the model's). For the
  * conversation's assignee when they may read it now, else the members with the update right on
- * conversations who may read it. The record is the conversation; the subject holds its id only.
+ * conversations who may read it. The record is the conversation; the subject holds its id, and the
+ * id of a live booking the AI made for the lead when the handover told the customer nothing
+ * (TSCH2S06b): the body names that meeting as the reader's own store gives it. Raised too for a
+ * conversation the AI leaves alone because a forged message waits in it (bundle 4; `subject.cause`
+ * `marked`), which has a cap of its own, of the size of the one of `inbox.unanswered` below.
+ * Raised too, once per booking, when a turn that did not reach the customer left a meeting of theirs in
+ * a state they do not know of (TINB4S08e; `subject.meeting`, with the booking's id).
+ * Raised too, once an hour and conversation, for an emergency in a mail somebody else than the customer
+ * wrote into the conversation (TINB4S08f; `subject.emergencySeq` with `subject.cause` `other_sender`):
+ * no handover follows that one, and its text says so (TINB4S08g).
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -188,7 +222,58 @@ export const INBOX_HANDOFF = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
+  titleKeyOf: (subject) =>
+    strangerText('inbox.handoff.title', subject) ?? meetingText('inbox.handoff.title', subject),
+  bodyKeyOf: (subject) =>
+    strangerText('inbox.handoff.body', subject) ?? meetingText('inbox.handoff.body', subject),
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
+
+const UNANSWERED_CAUSES = [
+  'limit',
+  'unreachable',
+  'opted_out',
+  'other_sender',
+  'more',
+  'more_messages',
+];
+
+/** The `cause` of a stored `inbox.unanswered`, or undefined. */
+const unansweredCause = (subject: unknown): string | undefined => {
+  const cause = (subject as { cause?: unknown } | null)?.cause;
+  return typeof cause === 'string' && UNANSWERED_CAUSES.includes(cause) ? cause : undefined;
+};
+
+/**
+ * A customer's message stands unanswered and why (TINB4S06d): the tenant's AI limit (day or month)
+ * is used up, the AI could not be reached to the reply job's last attempt, the writer opted out of the
+ * AI's answers, or somebody else than the customer wrote into their thread (TINB4S08f). Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
+ * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
+ * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of
+ * the lead's live booking.
+ *
+ * Of website chats only the first few an hour are told one by one (TINB4S08b). The cause `more` stands
+ * for the others: one notice per recipient and hour, about no record, whose `count` is brought up to
+ * date. `more_messages` is the same for all other channels together (TINB4S08c). The notice of a held
+ * back conversation is a row with no channel on, with the hour's id as `window`.
+ */
+export const INBOX_UNANSWERED = defineNotificationKind({
+  key: 'inbox.unanswered',
+  feature: 'inbox.ai.reply',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'inbox.unanswered.title',
+  bodyKey: 'inbox.unanswered.body',
+  titleKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause?.startsWith('more') ? `inbox.unanswered.title.${cause}` : undefined;
+  },
+  bodyKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause === undefined ? undefined : `inbox.unanswered.body.${cause}`;
+  },
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
+});
+
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).
@@ -240,4 +325,120 @@ export const REPORT_FAILED = defineNotificationKind({
   defaults: { inbox: true, email: 'off', push: false },
   titleKey: 'report.failed.title',
   link: outputsLink,
+});
+
+// The kinds of prepaid advertising money (track TADY, Q41.525), for the tenant's administrators:
+// once per try or month. The notification holds the charge's id and a code, never a payment page.
+
+/** The payment for another month was made; media, fee and tax apart are author text. */
+export const ADVERTISING_FUNDS_RENEWED = defineNotificationKind({
+  key: 'advertising.funds.renewed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.renewed.title',
+  bodyKey: 'advertising.funds.renewed.body',
+  authorText: true,
+});
+
+/** A payment was refused, or the payment service had trouble. */
+export const ADVERTISING_FUNDS_PAYMENT_FAILED = defineNotificationKind({
+  key: 'advertising.funds.payment_failed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.payment_failed.title',
+  bodyKey: 'advertising.funds.payment_failed.body',
+});
+
+/** A payment needs a person first: to confirm it, to save a card or to complete the address. */
+export const ADVERTISING_FUNDS_ACTION_NEEDED = defineNotificationKind({
+  key: 'advertising.funds.action_needed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.action_needed.title',
+  bodyKey: 'advertising.funds.action_needed.body',
+});
+
+// The kinds of tenant payments (autobuild/SPEC.md Q45.905, Q45.907), raised by the job `payments.tell`
+// (`tenant-payments/notices.ts`) for the tenant's administrators. The subject holds the payment's
+// id, the code and, for a dispute that is open, the last day to answer: no payer and no sum. Their
+// feature is `core`, because the payments of a tenant that was switched off are still worked off.
+
+/** Money came in, but not the sum or the currency that was agreed. */
+export const PAYMENTS_DIFFERS = defineNotificationKind({
+  key: 'payments.differs',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.differs.title',
+  bodyKey: 'payments.differs.body',
+});
+
+/** A payer's bank asks for the money of a payment back. */
+export const PAYMENTS_DISPUTE = defineNotificationKind({
+  key: 'payments.dispute',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.dispute.title',
+  bodyKey: 'payments.dispute.body',
+});
+
+/** The bank has decided. */
+export const PAYMENTS_DISPUTE_CLOSED = defineNotificationKind({
+  key: 'payments.dispute_closed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.dispute_closed.title',
+  bodyKey: 'payments.dispute_closed.body',
+});
+
+/** A refund did not reach the payer, or nobody can find out here whether it did (Q45.907). */
+export const PAYMENTS_REFUND_FAILED = defineNotificationKind({
+  key: 'payments.refund_failed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.refund_failed.title',
+  bodyKey: 'payments.refund_failed.body',
+});
+
+/**
+ * A member of the platform's staff looked at the tenant's own tests (design part 43; TAB1S09a): raised
+ * by `commitStaffRead` (`experiments/staff-read.ts`) for the tenant's administrators, once per staff
+ * member and UTC day (`dedupeKey`). Its feature is the inbox and not `experiments.core`: staff can read
+ * the tests of a tenant that lost that feature. It names nobody, has no subject and leads nowhere.
+ */
+export const STAFF_READ_TESTS = defineNotificationKind({
+  key: 'staff.read_tests',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'staff.read_tests.title',
+  bodyKey: 'staff.read_tests.body',
+});
+
+// The kinds of a shared screen (docs/design/part-46.md, track TAS5): the sender is told when the
+// job that mails a share could not do all of it. Neither names an address, a title or a reason; both
+// lead to the page of one's own shares, which lists every share with the state of each address.
+
+/** Where a notification about a share leads: one's own shares. */
+const sharedLink = (): string => '/settings/shared';
+
+/**
+ * The sender's rights or the set-up of the workspace changed since they shared a copy, so a mail
+ * that had not gone out yet was not sent; others of the same share may be out.
+ */
+export const SCREEN_SHARE_RIGHTS_CHANGED = defineNotificationKind({
+  key: 'screens.share.rights_changed',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.rights_changed.title',
+  bodyKey: 'screens.share.rights_changed.body',
+  link: sharedLink,
+});
+
+/** Some or all mails of a share did not go out, or nobody knows whether they did. */
+export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
+  key: 'screens.share.not_sent',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.not_sent.title',
+  bodyKey: 'screens.share.not_sent.body',
+  link: sharedLink,
 });

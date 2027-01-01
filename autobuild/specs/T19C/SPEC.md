@@ -167,6 +167,12 @@ Authoring, approval and activation (T19B); the console (T19S); a script as a but
 incoming webhook or a schedule of its own (through workflows, design 2.22); caching script rows;
 masking values in logs (design 2.24).
 
+Noted by chain F (review R6, L2), to be decided when this track is planned: module state and
+`globalThis` of an isolate persist between runs of one script version, so a script can break its own
+later runs (for example by replacing a built-in it needs itself, or `globalThis.console`). A frozen
+console or `fetch` no longer does. It stays within one script version, so one tenant. A clean start for
+every run needs a fresh isolate per run.
+
 ## Decisions taken by default
 
 - Five hooks through two plus workflows (2.22).

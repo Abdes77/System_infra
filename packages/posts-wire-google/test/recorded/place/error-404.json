@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/get",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page says nothing about a place that is gone; this is the general rule of Google, our reading.",
+  "answer": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 404,
+        "message": "Invented words.",
+        "status": "NOT_FOUND",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "not_found",
+    "code": "gone",
+    "retryAfterMs": null
+  }
+}

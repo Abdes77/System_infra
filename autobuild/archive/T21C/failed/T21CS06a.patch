@@ -1,0 +1,2624 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 143ef4b15..adc4a99ef 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -282,7 +282,7 @@ frozen-contract change. A Fable second look is owed for each. Open: 8 (T21CS09 o
+ | --- | --- | --- | --- |
+ | T21C | T21CS01 | independent review (tenant isolation and permissions) of `offline.check`, `checkItems` shared with `device.open`, the device conditions of `offlineEligibility` and the feed subject of an admin revocation (done on Opus at high) | see `git log --grep '^T21CS01'` |
+ | T21C | T21CS02b | independent review (sign-in and permissions: the key that opens a copy without the server) of `erp-device` version 2, the non-extractable offline key, `wrap`, the stamp and `windowOpen` with the clock guard (done on Opus at high) | see `git log --grep '^T21CS02b'` |
+-| T21C | T21CS06a | independent review (who sends what, design 2.17; isolation of the queue) of `binding.ts`: one replaying tab per profile, the profile check before every send, the senders and `submit` (done on Opus at high) | see `git log --grep '^T21CS06a'` |
++| T21C | T21CS06c | independent review (who sends what, design 2.17; isolation of the queue) of `binding.ts`: one replaying tab per profile, the profile check before every send, the senders and `submit` (done on Opus at high) | see `git log --grep '^T21CS06c'` |
+ | T21C | T21CS09d | independent review (sign-in: a start without the server) of `bootOffline` and the `offline` option of `bootDevice`: window, clock guard, only this profile's stores (done on Opus at high) | see `git log --grep '^T21CS09d'` |
+ | T21C | T21CS09e | independent review (sign-in: the start and the session without the server) of the app's offline start, the one connection, the policy read and the lazily loaded binding (done on Opus at high) | see `git log --grep '^T21CS09e'` |
+ | T21C | T21CS09f | independent review of the frozen clause `docs/contracts/permissions.md` §5.5 against the code it describes (done on Opus at high) | see `git log --grep '^T21CS09f'` |
+diff --git a/packages/runtime/src/data/feed.ts b/packages/runtime/src/data/feed.ts
+index dcdd2ec65..5126a5480 100644
+--- a/packages/runtime/src/data/feed.ts
++++ b/packages/runtime/src/data/feed.ts
+@@ -508,13 +508,13 @@ export function readFeedAnswer(value: unknown): FeedAnswer | null {
+ }
+ 
+ /** The page's lock manager, when the browser has one. */
+-function pageLocks(): FeedLocks | undefined {
++export function pageLocks(): FeedLocks | undefined {
+   const locks = (globalThis.navigator as { locks?: Partial<FeedLocks> } | undefined)?.locks;
+   return typeof locks?.request === 'function' ? (locks as FeedLocks) : undefined;
+ }
+ 
+ /** A channel of `name`, when the browser has `BroadcastChannel`. */
+-function pageChannel(name: string): FeedChannel | undefined {
++export function pageChannel(name: string): FeedChannel | undefined {
+   const Channel = (globalThis as { BroadcastChannel?: new (name: string) => FeedChannel })
+     .BroadcastChannel;
+   if (typeof Channel !== 'function') return undefined;
+diff --git a/packages/runtime/src/offline-app/binding.ts b/packages/runtime/src/offline-app/binding.ts
+new file mode 100644
+index 000000000..8cbccda81
+--- /dev/null
++++ b/packages/runtime/src/offline-app/binding.ts
+@@ -0,0 +1,896 @@
++// Offline use of one signed-in profile in one tab (docs/design/part-21.md 2.9, 2.10, 2.12, 2.17,
++// 4.3; Q21.38): T21A's queue on IndexedDB and its replayer, bound to the API, the cache and the
++// other tabs of the profile.
++//
++// One writer. The tab that holds the Web Lock `erp.offline.<tenant id>:<user id>` alone writes the
++// queue and sends it: the storage of every other tab refuses a write, and what a user changes there
++// goes over the channel of the same name to the holder (`route`). After each write the holder tells
++// the others, which read the queue again. A request is asked again when another tab takes over; its
++// id is the command id of the item it makes, so a change that already reached the queue or the
++// server is not made twice. A holder that stops gives the lock back only after its last write
++// ended. Without locks or a channel the tab is alone and is the writer.
++//
++// Who sends (2.17). The replayer sees the connection as `offline` until `me.get` answered, in this
++// page and since the connection last returned, that the session is the queue's tenant and user. A
++// `me` from the device or from a cache never confirms anything; one that names somebody else stops
++// the sending. Every command goes through `records.create`, `records.update` or `records.remove`
++// under the session's own rights.
++//
++// Nothing here logs; the offline key goes to `idbQueueStorage` and nowhere else.
++import type { TenantContract } from '@erp/api-contract';
++import type { ResolvedRecordType } from '@erp/config';
++import { newId as freshId } from '@erp/db/id';
++import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
++import type { ContractRouterClient } from '@orpc/contract';
++import type { QueryClient } from '@tanstack/react-query';
++import { markFresh } from '../data/cache.ts';
++import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
++import { type FeedChannel, type FeedLocks, pageChannel, pageLocks } from '../data/feed.ts';
++import { ME_KEY, typeKey } from '../data/keys.ts';
++import { dropRow, replaceRow } from '../data/optimistic.ts';
++import { retryDelay } from '../offline/backoff.ts';
++import type { Connection, ConnectionState } from '../offline/connection.ts';
++import type { PendingView } from '../offline/overlay.ts';
++import { createOfflineQueue, type OfflineQueue, type QueueProfile } from '../offline/queue.ts';
++import { createReplayer, REPLAY_TIMEOUT_MS } from '../offline/replay.ts';
++import type { QueueItem, QueueState, QueueStorage, SendOutcome } from '../offline/types.ts';
++import {
++  fromWireError,
++  type Landed,
++  type OfflineMessage,
++  offlineTabsName,
++  type QueueOp,
++  readOfflineMessage,
++  toWireError,
++} from './channel.ts';
++import { idbQueueStorage, isRow } from './idb-queue.ts';
++import type { OfflineRuntime, SubmitAnswer } from './runtime.ts';
++import { createReadSource } from './source.ts';
++
++/** A request the holder has not answered for this long is asked again. */
++const ASK_AGAIN_MS = REPLAY_TIMEOUT_MS + 5_000;
++/** How many answered requests the holder remembers, to answer a repeated one from memory. */
++const ANSWERS_KEPT = 200;
++
++type Client = ContractRouterClient<TenantContract>;
++
++/** The part of the tenant API the binding calls. */
++export interface OfflineApi {
++  records: Pick<Client['records'], 'create' | 'update' | 'remove' | 'get'>;
++  me: Pick<Client['me'], 'get'>;
++}
++
++export interface StartOfflineOptions {
++  api: OfflineApi;
++  /** The runtime's query client at this moment, or none yet: rows and re-reads go there. */
++  client: () => QueryClient | undefined;
++  connection: Connection;
++  /** Whose queue it is: the signed-in tenant and user. */
++  profile: QueueProfile;
++  /** The offline key of the profile's grant (`loadGrant`). */
++  offlineKey: CryptoKey;
++  /** The record types of the user's configuration, for the lists shown without a connection. */
++  recordTypes?: () => readonly ResolvedRecordType[];
++  /** Default: the browser's (`pageLocks`, `pageChannel`); without both the tab is alone. */
++  locks?: FeedLocks;
++  channel?: FeedChannel;
++  now?: () => number;
++  newId?: () => string;
++  /** The session ended: the queue is kept, and the user signs in again. */
++  onAuth: () => void;
++  /** The server needs a newer build of the app: the queue is kept. */
++  onRefresh: () => void;
++}
++
++export type OfflineBinding = OfflineRuntime & {
++  /**
++   * The queue as this tab sees it. A change made through it is made by the writing tab; only the
++   * binding's own replayer marks and settles items.
++   */
++  queue: OfflineQueue;
++  /** Ends offline use in this tab; resolves once it writes nothing more and the lock is free. */
++  stop(): Promise<void>;
++};
++
++/** A final outcome of a send, with the error the send ended in. */
++interface Settled {
++  item: QueueItem;
++  outcome: SendOutcome;
++  error: unknown;
++}
++
++/** A submit that follows its item: `seen` until it knows which one, `done` from then on. */
++interface Watch {
++  seen: Settled[];
++  commandId: string | null;
++  done: ((settled: Settled | null) => void) | null;
++}
++
++/** A change this tab asked for and has no answer to yet. */
++interface Asked {
++  op: QueueOp;
++  /** The holder said that the change is in the queue. */
++  taken: { item: QueueItem | null } | null;
++  /** Cancels asking again. */
++  cancel: () => void;
++  resolve: (answer: SubmitAnswer) => void;
++  reject: (error: unknown) => void;
++}
++
++const noop = (): void => {};
++
++function safely(callback: () => void): void {
++  try {
++    callback();
++  } catch {
++    // The caller's own failure is its own.
++  }
++}
++
++/**
++ * Starts offline use of `profile` in this tab. Resolves once the queue is read; the lock, the
++ * server's confirmation and the first send follow by themselves.
++ */
++export async function startOffline(options: StartOfflineOptions): Promise<OfflineBinding> {
++  const { api, connection, profile } = options;
++  const { tenantId, userId } = profile;
++  const now = options.now ?? Date.now;
++  const makeId = options.newId ?? freshId;
++  const name = offlineTabsName(profile);
++
++  let stopped = false;
++  /** This tab may write: it holds the lock, or is alone. */
++  let writer = false;
++  /** The writer has taken over: it answers requests and replays. */
++  let ready = false;
++
++  // ---------- timers ----------
++
++  const timers = new Set<ReturnType<typeof setTimeout>>();
++  /** Runs `work` after `ms` unless the binding stopped; answers the way to cancel it. */
++  function later(work: () => void, ms: number): () => void {
++    if (stopped) return noop;
++    const timer = setTimeout(() => {
++      timers.delete(timer);
++      work();
++    }, ms);
++    timers.add(timer);
++    return () => {
++      timers.delete(timer);
++      clearTimeout(timer);
++    };
++  }
++
++  // ---------- the channel ----------
++
++  function post(message: OfflineMessage): void {
++    // A closed channel takes nothing; whoever waits asks the next holder.
++    safely(() => channel?.postMessage({ tenantId, userId, ...message }));
++  }
++
++  // ---------- the storage: only the writer writes, and every write is told ----------
++
++  const stored = idbQueueStorage({ profile: `${tenantId}:${userId}`, key: options.offlineKey });
++  /** While the queue is created: its first load must not touch what another tab is sending. */
++  let opening = true;
++  /** Settles when the storage call under way ended. */
++  let writing: Promise<unknown> = Promise.resolve();
++  /** The items as last read or written, for what a write says of its types. */
++  let known = new Map<number, { typeId: string; state: QueueState }>();
++  /** While another tab is the writer: the items this tab has read and not been told are gone. */
++  let followed: QueueItem[] = [];
++
++  function asWriter<T>(work: () => Promise<T>): Promise<T> {
++    if (!writer || stopped) return Promise.reject(new OfflineError());
++    const run = work();
++    writing = run.then(noop, noop);
++    return run;
++  }
++
++  const storage: QueueStorage = {
++    async load() {
++      const items = await stored.load();
++      if (!writer && !opening) {
++        // The storage may be ahead of the messages. An item stays until its writer's message says
++        // it is gone: the row the server answered came with the message before that one.
++        const read = new Set(items.map((i) => i.seq));
++        items.push(...followed.filter((i) => !read.has(i.seq)));
++        followed = items;
++      }
++      known = new Map(items.map((i) => [i.seq, { typeId: i.typeId, state: i.state }]));
++      return items;
++    },
++    async write(put, remove) {
++      if (opening) return;
++      await asWriter(() => stored.write(put, remove));
++      // A command that left the queue, or whose send ended, may have changed the server's rows.
++      const types = new Set<string>();
++      for (const seq of remove) {
++        const was = known.get(seq);
++        if (was) types.add(was.typeId);
++        known.delete(seq);
++      }
++      for (const { seq, typeId, state } of put) {
++        if (known.get(seq)?.state === 'sending' && state !== 'sending') types.add(typeId);
++        known.set(seq, { typeId, state });
++      }
++      post({ kind: 'wrote', types: [...types], gone: [...remove] });
++    },
++    nextSeq: () => asWriter(() => stored.nextSeq()),
++    bytes: () => stored.bytes(),
++  };
++
++  // ---------- the queue ----------
++
++  /** The request being carried out: its id becomes the command id of what it adds. */
++  let commandFor: string | null = null;
++  const queue = await createOfflineQueue({
++    storage,
++    profile,
++    newId: () => {
++      const id = commandFor;
++      commandFor = null;
++      return id ?? makeId();
++    },
++    now,
++  });
++  opening = false;
++
++  const listeners = new Set<() => void>();
++  const tell = (): void => {
++    for (const listener of [...listeners]) safely(listener);
++  };
++  let view: PendingView | null = null;
++  queue.subscribe(() => {
++    view = null;
++    tell();
++  });
++  const byCommand = (commandId: string): QueueItem | null =>
++    queue.items().find((item) => item.commandId === commandId) ?? null;
++
++  const device = await createReadSource({
++    profile,
++    now,
++    recordTypes: options.recordTypes ?? (() => []),
++    onChange: tell,
++  });
++
++  // From here to the last `reload` nothing waits, so no message finds half a binding.
++  const locks = options.locks ?? pageLocks();
++  const channel = locks ? (options.channel ?? pageChannel(name)) : undefined;
++
++  // ---------- the cache ----------
++
++  /** Puts the server's answer in place of the row; reads under way cannot put the old one back. */
++  async function place({ kind, typeId, recordId, row }: Landed): Promise<void> {
++    const client = stopped ? undefined : options.client();
++    if (!client) return;
++    await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
++    if (stopped) return;
++    if (kind === 'remove') dropRow(client, tenantId, typeId, recordId);
++    else if (row) replaceRow(client, tenantId, row);
++  }
++
++  function readAgain(typeId: string): void {
++    const client = stopped ? undefined : options.client();
++    if (!client) return;
++    markFresh(client, tenantId, typeId);
++    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
++  }
++
++  // ---------- who the session is ----------
++
++  /** The server confirmed the profile, in this page and since the connection last returned. */
++  let confirmed = false;
++  let confirming = false;
++  /** Raised when the connection goes: an answer asked for before that confirms nothing. */
++  let epoch = 0;
++  let confirmTries = 0;
++  let cancelConfirm = noop;
++  /** The server refused this build: nothing more is sent from this page. */
++  let outdated = false;
++  /** The last send stopped because the session is not the queue's profile. */
++  let turnedAway = false;
++
++  /** The connection as the replayer sees it: none until the profile is confirmed. */
++  const linkListeners = new Set<(state: ConnectionState) => void>();
++  const linkState = (): ConnectionState => (confirmed ? connection.state() : 'offline');
++  let toldState: ConnectionState = 'offline';
++  function tellLink(): void {
++    const state = linkState();
++    if (state === toldState) return;
++    toldState = state;
++    for (const listener of [...linkListeners]) safely(() => listener(state));
++  }
++  const link: Connection = {
++    state: linkState,
++    subscribe(listener) {
++      linkListeners.add(listener);
++      return () => {
++        linkListeners.delete(listener);
++      };
++    },
++    // A send this tab itself ended (`stop`) says nothing of the connection.
++    reportFailure: (error) => {
++      if (!stopped) connection.reportFailure(error);
++    },
++    reportAnswer: (ms) => {
++      if (!stopped) connection.reportAnswer(ms);
++    },
++    stop: noop,
++  };
++
++  function setConfirmed(value: boolean): void {
++    confirmed = value;
++    tellLink();
++  }
++
++  /** Asks `me.get`, at most `REPLAY_TIMEOUT_MS`. */
++  async function askMe() {
++    const abort = new AbortController();
++    let cancel = noop;
++    const late = new Promise<never>((_resolve, reject) => {
++      cancel = later(() => {
++        const error = new DOMException('timeout', 'TimeoutError');
++        reject(error);
++        abort.abort(error);
++      }, REPLAY_TIMEOUT_MS);
++    });
++    try {
++      return await Promise.race([api.me.get(undefined, { signal: abort.signal }), late]);
++    } finally {
++      cancel();
++    }
++  }
++
++  /** Asks the server who the session is; the replay runs only once it is the queue's profile. */
++  async function confirm(): Promise<void> {
++    if (stopped || !ready || confirmed || confirming || outdated) return;
++    if (connection.state() === 'offline') return;
++    cancelConfirm();
++    confirming = true;
++    const began = epoch;
++    let me: Awaited<ReturnType<typeof askMe>>;
++    try {
++      me = await askMe();
++    } catch (error) {
++      confirming = false;
++      if (!stopped) notConfirmed(error);
++      return;
++    }
++    confirming = false;
++    if (stopped) return;
++    if (began !== epoch) {
++      void confirm();
++      return;
++    }
++    confirmTries = 0;
++    if (me?.tenant?.id !== tenantId || me.user?.id !== userId) {
++      // Somebody else is signed in: nothing is sent and the queue stays for its own user.
++      release();
++      return;
++    }
++    setConfirmed(true);
++    replayer.start();
++  }
++
++  function notConfirmed(error: unknown): void {
++    release();
++    const code = errorCodeOf(error);
++    if (code === 'UNAUTHENTICATED') {
++      safely(options.onAuth);
++      return;
++    }
++    if (code === 'REFRESH_REQUIRED') {
++      outdated = true;
++      safely(options.onRefresh);
++      return;
++    }
++    connection.reportFailure(error);
++    // Without a connection its return asks again.
++    confirmTries += 1;
++    cancelConfirm = later(() => void confirm(), retryDelay(confirmTries, Math.random));
++  }
++
++  /** The runtime's own `me` names somebody else (a sign-in in another tab): it may only stop. */
++  function seesSomebodyElse(): boolean {
++    const me = options
++      .client()
++      ?.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
++    if (!me) return false;
++    return me.tenant?.id !== tenantId || me.user?.id !== userId;
++  }
++
++  // ---------- the replay ----------
++
++  /** The command of the send under way. */
++  let sending: string | null = null;
++  let abortSend = noop;
++  /** The error each command's last send ended in, until its outcome is stored. */
++  const sendErrors = new Map<string, unknown>();
++
++  /** Throws unless the session is known to be the profile of `item`. */
++  function checkProfile(item: QueueItem): void {
++    const own = item.tenantId === tenantId && item.userId === userId;
++    if (own && confirmed && !seesSomebodyElse()) return;
++    throw new RuntimeDataError('UNAUTHENTICATED', 'The session is not the one of the queue.');
++  }
++
++  async function send(item: QueueItem, signal?: AbortSignal): Promise<RecordRow | null> {
++    // Raised while nothing is sent yet: a refusal of the server is told from this one by it.
++    turnedAway = true;
++    checkProfile(item);
++    turnedAway = false;
++    sending = item.commandId;
++    const abort = new AbortController();
++    const end = () => abort.abort(signal?.reason);
++    signal?.addEventListener('abort', end);
++    abortSend = end;
++    const { typeId, recordId: id, commandId } = item;
++    const call = { signal: abort.signal };
++    // An update or a remove always has the version it was made on.
++    const expectedVersion = item.base ?? 0;
++    try {
++      if (item.kind === 'create') {
++        const values = item.values as Values;
++        return (await api.records.create({ typeId, id, values, commandId }, call)) as RecordRow;
++      }
++      if (item.kind === 'update') {
++        const values = item.values as ValuesPatch;
++        const input = { typeId, id, expectedVersion, values, commandId };
++        return (await api.records.update(input, call)) as RecordRow;
++      }
++      await api.records.remove({ typeId, id, expectedVersion, commandId }, call);
++      return null;
++    } catch (thrown) {
++      const error = withReadableCurrent(thrown);
++      sendErrors.set(commandId, error);
++      throw error;
++    } finally {
++      abortSend = noop;
++      signal?.removeEventListener('abort', end);
++    }
++  }
++
++  async function verifyCreate(item: QueueItem): Promise<boolean> {
++    checkProfile(item);
++    const row = await api.records.get({ typeId: item.typeId, id: item.recordId });
++    checkProfile(item);
++    return row !== null && row.createdBy === userId;
++  }
++
++  const replayer = createReplayer({
++    queue: {
++      ...queue,
++      async settle(seq, outcome) {
++        if (outcome.kind !== 'applied') return queue.settle(seq, outcome);
++        const item = queue.items().find((i) => i.seq === seq);
++        if (!item) return queue.settle(seq, outcome);
++        const { kind, typeId, recordId } = item;
++        const landed: Landed = { kind, typeId, recordId, row: outcome.row };
++        // The row first, in every tab: once the item is gone, nothing covers the old one on screen.
++        post({ kind: 'landed', landed });
++        await place(landed);
++        try {
++          await queue.settle(seq, outcome);
++        } finally {
++          readAgain(typeId);
++        }
++      },
++    },
++    send,
++    verifyCreate,
++    connection: link,
++    now,
++    // `settle` above put the row into the cache and asked for the type again.
++    onApplied: noop,
++    onSettled(item, outcome) {
++      const error = sendErrors.get(item.commandId);
++      sendErrors.delete(item.commandId);
++      if (sending === item.commandId) sending = null;
++      emit({ item, outcome, error });
++      if (outcome.kind === 'applied') merged.delete(item.commandId);
++    },
++    onAuth() {
++      const refused = !turnedAway;
++      turnedAway = false;
++      setConfirmed(false);
++      release();
++      if (refused) safely(options.onAuth);
++    },
++    onRefresh() {
++      outdated = true;
++      setConfirmed(false);
++      release();
++      safely(options.onRefresh);
++    },
++  });
++
++  // ---------- following a submitted change ----------
++
++  const watches = new Set<Watch>();
++  /** Commands that carry more than one change: a refusal keeps them, whoever is waiting. */
++  const merged = new Set<string>();
++
++  function emit(settled: Settled): void {
++    for (const watch of [...watches]) {
++      if (!watch.done) watch.seen.push(settled);
++      else if (watch.commandId === settled.item.commandId) watch.done(settled);
++    }
++  }
++
++  /** Nothing is sent for now: whoever waits gets `queued`, except for a send still under way. */
++  function release(all = false): void {
++    for (const watch of [...watches]) {
++      if (all || watch.commandId !== sending) watch.done?.(null);
++    }
++  }
++
++  /** What the send of `commandId` came to; null when it did not end in time. */
++  function outcomeOf(watch: Watch, commandId: string): Promise<Settled | null> {
++    const seen = watch.seen.find((settled) => settled.item.commandId === commandId);
++    if (seen) return Promise.resolve(seen);
++    return new Promise((resolve) => {
++      const cancel = later(() => resolve(null), REPLAY_TIMEOUT_MS);
++      watch.commandId = commandId;
++      watch.done = (settled) => {
++        cancel();
++        resolve(settled);
++      };
++    });
++  }
++
++  // ---------- the writer's side ----------
++
++  let turns: Promise<unknown> = Promise.resolve();
++  /** One request at a time: `commandFor` belongs to the request being carried out. */
++  function inTurn<T>(work: () => Promise<T>): Promise<T> {
++    const run = turns.then(work);
++    turns = run.then(noop, noop);
++    return run;
++  }
++
++  /** Makes the change `op` in the queue; answers the item that carries it. */
++  function change(request: string, op: QueueOp): Promise<QueueItem | null> {
++    return inTurn(async () => {
++      commandFor = request;
++      try {
++        switch (op.op) {
++          case 'submit':
++          case 'enqueue':
++            // Asked of an earlier holder, which put it into the queue before it went.
++            return byCommand(request) ?? (await queue.enqueue(op.change));
++          case 'resolve':
++            return await queue.resolveConflict(op.seq, op.keep);
++          case 'retry':
++            return await queue.retry(op.seq);
++          case 'discard':
++            await queue.discard(op.seq);
++            return null;
++        }
++      } finally {
++        commandFor = null;
++      }
++    });
++  }
++
++  /**
++   * Removes the refused command `item` of a user who is looking at it; false when it could not be.
++   * With a create go the later changes of its record: whoever waits for one hears the same error.
++   */
++  function discardRefused({ item, outcome, error }: Settled): Promise<boolean> {
++    return inTurn(async () => {
++      const after = queue
++        .items()
++        .filter((i) => i.typeId === item.typeId && i.recordId === item.recordId)
++        .filter((i) => i.seq > item.seq);
++      await queue.discard(item.seq);
++      const left = new Set(queue.items().map((i) => i.seq));
++      for (const gone of after) if (!left.has(gone.seq)) emit({ item: gone, outcome, error });
++      return true;
++    }).catch(() => false);
++  }
++
++  /** Carries out a request; `taken` hears that the change is in the queue. */
++  async function run(
++    request: string,
++    op: QueueOp,
++    taken: (item: QueueItem | null) => void = noop,
++  ): Promise<SubmitAnswer> {
++    const watch: Watch = { seen: [], commandId: null, done: null };
++    watches.add(watch);
++    try {
++      const item = await change(request, op);
++      const queued = (): SubmitAnswer => ({
++        kind: 'queued',
++        item: item && (byCommand(item.commandId) ?? item),
++      });
++      taken(item);
++      const adds = op.op === 'submit' || op.op === 'enqueue';
++      if (adds && item && item.commandId !== request) merged.add(item.commandId);
++      if (confirmed) replayer.kick();
++      else void confirm();
++      if (op.op !== 'submit' || !item || !goesNow(item)) return queued();
++
++      const settled = await outcomeOf(watch, item.commandId);
++      if (settled?.outcome.kind === 'applied') return { kind: 'applied', row: settled.outcome.row };
++      if (settled?.outcome.kind !== 'conflict' && settled?.outcome.kind !== 'refused') {
++        return queued();
++      }
++      // A command that carries an earlier change too stays for the user to look at.
++      if (merged.has(item.commandId) || !(await discardRefused(settled))) return queued();
++      throw settled.error;
++    } finally {
++      watches.delete(watch);
++    }
++  }
++
++  /** True when `item` may be sent within the time a submit waits. */
++  function goesNow(item: QueueItem): boolean {
++    if (stopped || outdated || connection.state() === 'offline') return false;
++    if (item.state !== 'pending') return false;
++    const { nextAttemptAt } = item;
++    return nextAttemptAt === null || Date.parse(nextAttemptAt) <= now() + REPLAY_TIMEOUT_MS;
++  }
++
++  /** The requests of other tabs and what each came to, so that a repeated one is not done twice. */
++  const answered = new Map<string, Promise<OfflineMessage>>();
++
++  function onAsk(request: string, op: QueueOp): void {
++    let answer = answered.get(request);
++    if (!answer) {
++      answer = run(request, op, (item) => post({ kind: 'taken', request, item })).then(
++        (value): OfflineMessage => ({ kind: 'answer', request, answer: value }),
++        (error: unknown): OfflineMessage => ({ kind: 'error', request, error: toWireError(error) }),
++      );
++      answered.set(request, answer);
++      for (const old of answered.keys()) {
++        if (answered.size <= ANSWERS_KEPT) break;
++        answered.delete(old);
++      }
++    }
++    void answer.then(post);
++  }
++
++  // ---------- the other tabs' side ----------
++
++  const asked = new Map<string, Asked>();
++
++  /** Has the change made by the writer: here, or by the tab that holds the lock. */
++  function route(op: QueueOp): Promise<SubmitAnswer> {
++    if (stopped) return Promise.reject(new OfflineError());
++    const request = makeId();
++    if (ready) return run(request, op);
++    return new Promise((resolve, reject) => {
++      asked.set(request, { op, taken: null, cancel: noop, resolve, reject });
++      ask(request);
++    });
++  }
++
++  function ask(request: string): void {
++    const waiting = asked.get(request);
++    if (!waiting || ready) return;
++    post({ kind: 'ask', request, op: waiting.op });
++    waiting.cancel();
++    waiting.cancel = later(() => void askAgain(request), ASK_AGAIN_MS);
++  }
++
++  async function askAgain(request: string): Promise<void> {
++    if (!asked.has(request)) return;
++    if (!(await answerFromQueue(request))) ask(request);
++  }
++
++  /** Answers a request whose change is known to be in the queue; false when it is not. */
++  async function answerFromQueue(request: string): Promise<boolean> {
++    await queue.reload().catch(noop);
++    const waiting = asked.get(request);
++    if (!waiting) return true;
++    const item = byCommand(request) ?? waiting.taken?.item ?? null;
++    if (!item && !waiting.taken) return false;
++    asked.delete(request);
++    waiting.resolve({ kind: 'queued', item: item && (byCommand(item.commandId) ?? item) });
++    return true;
++  }
++
++  async function onMessage(message: OfflineMessage): Promise<void> {
++    if (stopped) return;
++    if (message.kind === 'ask') {
++      // Not the writer: the next one says so, and the request comes again.
++      if (ready) onAsk(message.request, message.op);
++      return;
++    }
++    if (message.kind === 'kick') {
++      void confirm();
++      return;
++    }
++    if (message.kind === 'landed') {
++      await place(message.landed);
++      return;
++    }
++    if (message.kind === 'wrote') {
++      followed = followed.filter((item) => !message.gone.includes(item.seq));
++      await queue.reload().catch(noop);
++      for (const typeId of message.types) readAgain(typeId);
++      return;
++    }
++    if (ready) return;
++    if (message.kind === 'holder') {
++      // What the last writer removed without a word is told by nobody: the storage says it.
++      followed = [];
++      await queue.reload().catch(noop);
++      for (const [request, waiting] of [...asked]) {
++        if (!waiting.taken || !(await answerFromQueue(request))) ask(request);
++      }
++      return;
++    }
++    const waiting = asked.get(message.request);
++    if (!waiting) return;
++    if (message.kind === 'taken') {
++      waiting.taken = { item: message.item };
++      return;
++    }
++    // This tab's queue first: what is on screen is made of the cached row and of `pending()`.
++    await queue.reload().catch(noop);
++    if (!asked.delete(message.request)) return;
++    if (message.kind === 'answer') waiting.resolve(message.answer);
++    else waiting.reject(fromWireError(message.error));
++  }
++
++  let heard: Promise<unknown> = Promise.resolve();
++  channel?.addEventListener('message', (event) => {
++    const message = readOfflineMessage(event.data, profile);
++    if (!message) return;
++    // In order: a row is there before its item goes, an answer comes after the write it follows.
++    heard = heard.then(() => onMessage(message)).catch(noop);
++  });
++
++  // ---------- the lock ----------
++
++  /** This tab is the writer from here on. */
++  async function takeOver(tries = 1): Promise<void> {
++    if (stopped) return;
++    writer = true;
++    try {
++      await queue.reload();
++      for (const item of queue.items()) {
++        // Cut off mid-send with the tab that held the lock: it may have landed, so the attempt
++        // counts, and it is sent again under its own command id.
++        if (item.state === 'sending') await queue.settle(item.seq, { kind: 'verify' });
++      }
++    } catch {
++      later(() => void takeOver(tries + 1), retryDelay(tries, Math.random));
++      return;
++    }
++    if (stopped) return;
++    ready = true;
++    post({ kind: 'holder' });
++    for (const [request, { op, taken, resolve, reject }] of [...asked]) {
++      if (taken && (await answerFromQueue(request))) continue;
++      if (asked.delete(request)) run(request, op).then(resolve, reject);
++    }
++    void confirm();
++  }
++
++  const waitingForLock = new AbortController();
++  let giveLock = noop;
++  if (locks && channel) {
++    locks
++      .request(name, { signal: waitingForLock.signal }, () => {
++        if (stopped) return undefined;
++        return new Promise<void>((resolve) => {
++          giveLock = resolve;
++          void takeOver();
++        });
++      })
++      .catch(() => {
++        // Refused by the browser, not given up by `stop`: nobody can hold it, so the tab is alone.
++        void takeOver();
++      });
++    post({ kind: 'kick' });
++  } else {
++    void takeOver();
++  }
++
++  const unfollow: () => void = connection.subscribe((state) => {
++    if (state === 'offline') {
++      epoch += 1;
++      setConfirmed(false);
++      release();
++    } else if (confirmed) {
++      tellLink();
++    } else {
++      confirmTries = 0;
++      void confirm();
++    }
++    void device.reread();
++  });
++
++  // ---------- the end ----------
++
++  let ending: Promise<void> | null = null;
++  function stop(): Promise<void> {
++    if (ending) return ending;
++    stopped = true;
++    writer = false;
++    ready = false;
++    replayer.stop();
++    abortSend();
++    unfollow();
++    device.stop();
++    for (const timer of timers) clearTimeout(timer);
++    timers.clear();
++    release(true);
++    for (const { taken, resolve, reject } of asked.values()) {
++      if (taken) resolve({ kind: 'queued', item: taken.item });
++      else reject(new OfflineError());
++    }
++    asked.clear();
++    waitingForLock.abort();
++    ending = writing.then(() => {
++      giveLock();
++      safely(() => channel?.close());
++    });
++    return ending;
++  }
++
++  const byReplayer = (): Promise<never> =>
++    Promise.reject(new TypeError('Only the replayer of the binding marks and settles items.'));
++  const itemOf = (answer: SubmitAnswer): QueueItem | null =>
++    answer.kind === 'queued' ? answer.item : null;
++
++  // What another tab wrote before this one listened: no message tells it.
++  followed = [];
++  await queue.reload().catch(noop);
++
++  return {
++    connection,
++    source: device.source,
++    pending: () => {
++      view ??= queue.pending();
++      return view;
++    },
++    subscribe(listener) {
++      const own = () => listener();
++      listeners.add(own);
++      return () => {
++        listeners.delete(own);
++      };
++    },
++    writes: {
++      active: device.granted,
++      submit: (submitted) => route({ op: 'submit', change: submitted }),
++    },
++    queue: {
++      ...queue,
++      enqueue: async (added) => itemOf(await route({ op: 'enqueue', change: added })),
++      resolveConflict: async (seq, keep) =>
++        itemOf(await route({ op: 'resolve', seq, keep: { ...keep } })),
++      discard: async (seq) => {
++        await route({ op: 'discard', seq });
++      },
++      retry: async (seq) => itemOf(await route({ op: 'retry', seq })) as QueueItem,
++      markSending: byReplayer,
++      settle: byReplayer,
++    },
++    stop,
++  };
++}
++
++/**
++ * The error of a send, without a `current` that is not a record row: the queue could not store it,
++ * and the command would stay in front of all others.
++ */
++function withReadableCurrent(error: unknown): unknown {
++  const { status, message, data } = (error ?? {}) as {
++    status?: unknown;
++    message?: unknown;
++    data?: { current?: unknown };
++  };
++  if (errorCodeOf(error) !== 'CONFLICT' || !data?.current || isRow(data.current)) return error;
++  const { current: _current, ...rest } = data;
++  return Object.assign(new Error(typeof message === 'string' ? message : 'CONFLICT'), {
++    code: 'CONFLICT',
++    status,
++    data: rest,
++  });
++}
+diff --git a/packages/runtime/src/offline-app/channel.ts b/packages/runtime/src/offline-app/channel.ts
+new file mode 100644
+index 000000000..2e12c2087
+--- /dev/null
++++ b/packages/runtime/src/offline-app/channel.ts
+@@ -0,0 +1,220 @@
++// What the tabs of one profile say to each other about its offline queue (docs/design/part-21.md
++// 2.9, 4.3; T21CS06a), over the `BroadcastChannel` `erp.offline.<tenant id>:<user id>`. The tab
++// that holds the Web Lock of the same name is the queue's only writer: the others ask it for a
++// change (`ask`) and follow what it wrote (`wrote`). Every message names its tenant and user and
++// is read through `readOfflineMessage`, which answers only messages of this profile, holding only
++// the fields named here. The offline key is in no message.
++import type { RecordRow } from '@erp/records/model';
++import { toDataError } from '../data/errors.ts';
++import { QUEUE_FORMAT } from '../device/format.ts';
++import { QueueFullError, QueueRecordGoneError } from '../offline/errors.ts';
++import type { QueueProfile } from '../offline/queue.ts';
++import type { QueueChange, QueueItem, QueueKind } from '../offline/types.ts';
++import { isRow, QUEUE_READERS } from './idb-queue.ts';
++import type { SubmitAnswer } from './runtime.ts';
++
++/** A change of the queue that only its writer makes. `submit` also waits for the server. */
++export type QueueOp =
++  | { op: 'submit' | 'enqueue'; change: QueueChange }
++  | { op: 'discard' | 'retry'; seq: number }
++  | { op: 'resolve'; seq: number; keep: Record<string, 'mine' | 'theirs'> };
++
++/** A command the server took: `row` is its answer (`null`: none came, or a remove). */
++export interface Landed {
++  kind: QueueKind;
++  typeId: string;
++  recordId: string;
++  row: RecordRow | null;
++}
++
++export type OfflineMessage =
++  /** The sender is the writer from now on: whoever still waits for an answer asks again. */
++  | { kind: 'holder' }
++  /** A tab started: a writer the server has not confirmed (any more) asks it again. */
++  | { kind: 'kick' }
++  /**
++   * The queue was written. `types`: the types whose rows on the server may have changed by it;
++   * `gone`: the items it removed.
++   */
++  | { kind: 'wrote'; types: string[]; gone: number[] }
++  /** The server took a command; its item leaves the queue in the next write. */
++  | { kind: 'landed'; landed: Landed }
++  | { kind: 'ask'; request: string; op: QueueOp }
++  /** The asked change is in the queue (`item` carries it), whatever becomes of its send. */
++  | { kind: 'taken'; request: string; item: QueueItem | null }
++  | { kind: 'answer'; request: string; answer: SubmitAnswer }
++  | { kind: 'error'; request: string; error: WireError };
++
++/** An error as it goes over the channel; `toDataError` reads it like an API error. */
++export interface WireError {
++  code: string;
++  status?: number;
++  message: string;
++  data: {
++    current?: RecordRow;
++    fields?: string[];
++    reason?: string;
++    issues?: { path: string; code: string }[];
++    /** Of a full queue: how many changes wait. */
++    count?: number;
++  };
++}
++
++/** The name of the Web Lock and of the channel of `profile`. */
++export const offlineTabsName = ({ tenantId, userId }: QueueProfile): string =>
++  `erp.offline.${tenantId}:${userId}`;
++
++// ---------- errors ----------
++
++export function toWireError(error: unknown): WireError {
++  const { code, message, current, fields, reason, issues } = toDataError(error);
++  const status = (error as { status?: unknown } | null)?.status;
++  return {
++    code,
++    message,
++    ...(typeof status === 'number' ? { status } : {}),
++    data: {
++      ...(current ? { current } : {}),
++      ...(fields ? { fields } : {}),
++      ...(reason ? { reason } : {}),
++      ...(issues ? { issues } : {}),
++      ...(error instanceof QueueFullError ? { count: error.count } : {}),
++    },
++  };
++}
++
++/** The error to reject with: the queue's own two by their class, any other as an API error. */
++export function fromWireError({ code, status, message, data }: WireError): Error {
++  if (code === 'QUEUE_FULL') return new QueueFullError(data.count ?? 0);
++  if (code === 'QUEUE_RECORD_GONE') return new QueueRecordGoneError();
++  return Object.assign(new Error(message), {
++    code,
++    ...(status === undefined ? {} : { status }),
++    data,
++  });
++}
++
++// ---------- readers ----------
++
++type Fields = Record<string, unknown>;
++
++const isObject = (value: unknown): value is Fields =>
++  typeof value === 'object' && value !== null && !Array.isArray(value);
++const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
++const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
++const isWhole = (value: unknown, min: number): value is number =>
++  Number.isSafeInteger(value) && (value as number) >= min;
++const isKind = (value: unknown): value is QueueKind =>
++  value === 'create' || value === 'update' || value === 'remove';
++
++/** `value` as a row of the record, or undefined. */
++function readRow(value: unknown): RecordRow | undefined {
++  if (!isRow(value)) return undefined;
++  const row = value as RecordRow;
++  return isText(row.typeId) && isText(row.createdAt) && isText(row.updatedAt) ? row : undefined;
++}
++
++/** An item of `profile`'s queue; null for none, undefined when it is not one. */
++function readItem(value: unknown, profile: QueueProfile): QueueItem | null | undefined {
++  if (value === null) return null;
++  const item = QUEUE_READERS[QUEUE_FORMAT]?.(value);
++  if (item?.tenantId !== profile.tenantId || item.userId !== profile.userId) return undefined;
++  return item;
++}
++
++function readChange(value: unknown): QueueChange | null {
++  if (!isObject(value)) return null;
++  const { kind, typeId, recordId, base, values } = value;
++  if (!isKind(kind) || !isText(typeId) || !isText(recordId)) return null;
++  if (kind !== 'create' && !isWhole(base, 0)) return null;
++  if (kind !== 'remove' && !isObject(values)) return null;
++  const change =
++    kind === 'create'
++      ? { kind, typeId, recordId, values }
++      : kind === 'update'
++        ? { kind, typeId, recordId, base, values }
++        : { kind, typeId, recordId, base };
++  return change as QueueChange;
++}
++
++function readOp(value: unknown): QueueOp | null {
++  if (!isObject(value)) return null;
++  const { op, seq, keep } = value;
++  if (op === 'submit' || op === 'enqueue') {
++    const change = readChange(value.change);
++    return change ? { op, change } : null;
++  }
++  if (!isWhole(seq, 1)) return null;
++  if (op === 'discard' || op === 'retry') return { op, seq };
++  if (op !== 'resolve' || !isObject(keep)) return null;
++  if (!Object.values(keep).every((side) => side === 'mine' || side === 'theirs')) return null;
++  return { op, seq, keep: { ...keep } as Record<string, 'mine' | 'theirs'> };
++}
++
++function readLanded(value: unknown): Landed | null {
++  if (!isObject(value)) return null;
++  const { kind, typeId, recordId } = value;
++  if (!isKind(kind) || !isText(typeId) || !isText(recordId)) return null;
++  const row = value.row === null ? null : readRow(value.row);
++  if (row === undefined || (row && (row.typeId !== typeId || row.id !== recordId))) return null;
++  return { kind, typeId, recordId, row };
++}
++
++function readAnswer(value: unknown, profile: QueueProfile): SubmitAnswer | null {
++  if (!isObject(value)) return null;
++  if (value.kind === 'applied') {
++    const row = value.row === null ? null : readRow(value.row);
++    return row === undefined ? null : { kind: 'applied', row };
++  }
++  if (value.kind !== 'queued') return null;
++  const item = readItem(value.item, profile);
++  return item === undefined ? null : { kind: 'queued', item };
++}
++
++function readError(value: unknown): WireError | null {
++  if (!isObject(value) || !isObject(value.data)) return null;
++  const { code, status, message, data } = value;
++  if (!isText(code) || typeof message !== 'string') return null;
++  const current = readRow(data.current);
++  const clean = toWireError({ code, status, message, data: { ...data, current } });
++  return isWhole(data.count, 0) ? { ...clean, data: { ...clean.data, count: data.count } } : clean;
++}
++
++/** `value` as a well-formed message of `profile`; null when it is not one. */
++export function readOfflineMessage(value: unknown, profile: QueueProfile): OfflineMessage | null {
++  if (!isObject(value)) return null;
++  if (value.tenantId !== profile.tenantId || value.userId !== profile.userId) return null;
++  const { kind, request } = value;
++  if (kind === 'holder' || kind === 'kick') return { kind };
++  if (kind === 'wrote') {
++    const { types, gone } = value;
++    if (!isTexts(types) || !Array.isArray(gone) || !gone.every((seq) => isWhole(seq, 1)))
++      return null;
++    return { kind, types: [...types], gone: [...gone] };
++  }
++  if (kind === 'landed') {
++    const landed = readLanded(value.landed);
++    return landed && { kind, landed };
++  }
++  if (!isText(request)) return null;
++  switch (kind) {
++    case 'ask': {
++      const op = readOp(value.op);
++      return op ? { kind, request, op } : null;
++    }
++    case 'taken': {
++      const item = readItem(value.item, profile);
++      return item === undefined ? null : { kind, request, item };
++    }
++    case 'answer': {
++      const answer = readAnswer(value.answer, profile);
++      return answer ? { kind, request, answer } : null;
++    }
++    case 'error': {
++      const error = readError(value.error);
++      return error ? { kind, request, error } : null;
++    }
++    default:
++      return null;
++  }
++}
+diff --git a/packages/runtime/src/offline-app/idb-queue.ts b/packages/runtime/src/offline-app/idb-queue.ts
+index 789ebe9e7..75a507207 100644
+--- a/packages/runtime/src/offline-app/idb-queue.ts
++++ b/packages/runtime/src/offline-app/idb-queue.ts
+@@ -69,7 +69,7 @@ function isIssue(value: unknown): value is { path: string; code: string } {
+ }
+ 
+ /** What the engine and the overlay read of the server's current row. */
+-function isRow(value: unknown): boolean {
++export function isRow(value: unknown): boolean {
+   return isObject(value) && isText(value.id) && isWhole(value.version, 0) && isObject(value.values);
+ }
+ 
+diff --git a/packages/runtime/src/offline-app/index.ts b/packages/runtime/src/offline-app/index.ts
+index 231711b93..dec7af006 100644
+--- a/packages/runtime/src/offline-app/index.ts
++++ b/packages/runtime/src/offline-app/index.ts
+@@ -1,5 +1,8 @@
+ // Offline use in the app (docs/design/part-21.md 4.3, track T21C): the modules that bind T21A's
+-// engine (`src/offline`) to the browser's storage, clock and API.
++// engine (`src/offline`) to the browser's storage, clock and API. The binding itself (binding.ts)
++// is not exported as a value: only a device with a grant loads it (`loadStartOffline`), so it stays
++// out of the shell's first load (K6).
++export type { OfflineApi, OfflineBinding, StartOfflineOptions } from './binding.ts';
+ export {
+   enrollDevice,
+   forgetGrant,
+@@ -24,3 +27,8 @@ export type {
+   OfflineWrites,
+   SubmitAnswer,
+ } from './runtime.ts';
++
++/** Loads the code of the binding: `startOffline`. */
++export async function loadStartOffline(): Promise<typeof import('./binding.ts').startOffline> {
++  return (await import('./binding.ts')).startOffline;
++}
+diff --git a/packages/runtime/src/offline-app/source.ts b/packages/runtime/src/offline-app/source.ts
+new file mode 100644
+index 000000000..da0a3d342
+--- /dev/null
++++ b/packages/runtime/src/offline-app/source.ts
+@@ -0,0 +1,109 @@
++// What this device may answer a read with when the server gives no answer (docs/design/part-21.md
++// 2.5, 2.13, 4.3; T21CS06a): the `OfflineReadSource` of one profile, over its own grant and its
++// own device copy, never another's. It is open only while the grant's window is
++// (`windowOpen`), and tells the caller when that changes, the end of the window by time included.
++// Working sets come with T21CS08a: until then the device keeps none of any type.
++import type { ResolvedRecordType } from '@erp/config';
++import { type DeviceStore, openDeviceStore } from '../device/store.ts';
++import type { QueueProfile } from '../offline/queue.ts';
++import { loadGrant, type OfflineGrant, unwrapDeviceKey, windowOpen } from './grant.ts';
++import type { OfflineReadSource } from './runtime.ts';
++
++/** The longest delay `setTimeout` takes. */
++const LONGEST_TIMER_MS = 2 ** 31 - 1;
++
++export interface ReadSourceOptions {
++  profile: QueueProfile;
++  /** Epoch milliseconds. */
++  now: () => number;
++  /** The record types of the user's configuration, as it is now. */
++  recordTypes: () => readonly ResolvedRecordType[];
++  /** `source.open()` answers something else than before. */
++  onChange: () => void;
++}
++
++export interface ProfileSource {
++  source: OfflineReadSource;
++  /** True while the profile has a grant on this device. */
++  granted(): boolean;
++  /** Reads the grant again (another tab, or a re-check, may have renewed or removed it). */
++  reread(): Promise<void>;
++  stop(): void;
++}
++
++export async function createReadSource(options: ReadSourceOptions): Promise<ProfileSource> {
++  const { profile, now, recordTypes, onChange } = options;
++  const name = `${profile.tenantId}:${profile.userId}`;
++  let grant: OfflineGrant | null = null;
++  let told = false;
++  let stopped = false;
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  /** The device copy, opened with the device key of one `wrap`. */
++  let copy: { wrap: string; store: Promise<DeviceStore | null> } | null = null;
++
++  const open = (): boolean => !stopped && grant !== null && windowOpen(grant.stamp, now());
++
++  /** Looks again when the window ends by time. */
++  function arm(): void {
++    if (timer !== undefined) clearTimeout(timer);
++    timer = undefined;
++    if (stopped || !grant || !open()) return;
++    const left = Date.parse(grant.stamp.until) - now();
++    timer = setTimeout(() => void reread(), Math.min(LONGEST_TIMER_MS, Math.max(0, left)));
++  }
++
++  async function reread(): Promise<void> {
++    const read = await loadGrant(name).catch(() => null);
++    if (stopped) return;
++    grant = read;
++    arm();
++    if (open() === told) return;
++    told = !told;
++    onChange();
++  }
++
++  /** The device copy under the device key the grant wraps now; null without one. */
++  async function deviceCopy(wrap: string): Promise<DeviceStore | null> {
++    if (copy?.wrap !== wrap) {
++      const opening = unwrapDeviceKey(name).then((key) =>
++        key ? openDeviceStore(name, key) : null,
++      );
++      copy = { wrap, store: opening };
++      opening.catch(() => {
++        if (copy?.store === opening) copy = null;
++      });
++    }
++    return copy.store;
++  }
++
++  const typeOf = (typeId: string): ResolvedRecordType | null =>
++    recordTypes().find((type) => type.id === typeId) ?? null;
++
++  await reread();
++
++  return {
++    source: {
++      open,
++      async stored(queryKey) {
++        const held = grant;
++        if (!held?.wrap || !open()) return undefined;
++        const entry = await (await deviceCopy(held.wrap.data))?.read(queryKey);
++        // An entry of other rights or another configuration than the last re-check's may hold what
++        // the user no longer sees.
++        if (!entry || entry.permissionsVersion !== held.stamp.permissionsVersion) return undefined;
++        return entry.configVersion === held.stamp.configVersion ? entry.value : undefined;
++      },
++      workingSet: async () => null,
++      labelFieldId: (typeId) => typeOf(typeId)?.labelFieldId ?? null,
++      type: typeOf,
++      scope: () => ({ user: { id: profile.userId }, now: new Date(now()).toISOString() }),
++    },
++    granted: () => !stopped && grant !== null,
++    reread,
++    stop() {
++      stopped = true;
++      if (timer !== undefined) clearTimeout(timer);
++      timer = undefined;
++    },
++  };
++}
+diff --git a/packages/runtime/test/feed-tabs.test.ts b/packages/runtime/test/feed-tabs.test.ts
+index 66cab126d..c8ab88fd0 100644
+--- a/packages/runtime/test/feed-tabs.test.ts
++++ b/packages/runtime/test/feed-tabs.test.ts
+@@ -2,9 +2,7 @@
+ // `erp.feed.<tenant id>.<user id>` polls and posts each answer on the `BroadcastChannel` of the
+ // same name; the other tabs apply what they hear. The tabs of one page are simulated: each has its
+ // own visibility (`focus`), query client and API client; the lock manager and the channels are
+-// fakes that behave like the browser's where it matters: one holder per name with queued
+-// requests and abortable waits, and messages delivered a task later to every other instance of
+-// the name (never back to the sender), as a structured clone.
++// the fakes of tabs-fakes.ts.
+ import { QueryClient, QueryObserver } from '@tanstack/react-query';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import {
+@@ -12,140 +10,17 @@ import {
+   type FeedAnswer,
+   type FeedApi,
+   type FeedFocus,
+-  type FeedLocks,
+   feedTabsName,
+   readFeedAnswer,
+   startFeed,
+ } from '../src/data/feed.ts';
++import { FakeChannel, FakeLocks } from './tabs-fakes.ts';
+ 
+ const T = 't1';
+ 
+ // ---------------------------------------------------------------------------------------------
+ // The fakes.
+ 
+-type Grant = {
+-  name: string;
+-  callback: (lock: unknown) => Promise<void> | undefined;
+-  signal: AbortSignal | undefined;
+-  resolve: (value: unknown) => void;
+-  reject: (reason: unknown) => void;
+-  onAbort?: () => void;
+-};
+-
+-/** `navigator.locks`: one holder per name, the others wait in order; a wait can be aborted. */
+-class FakeLocks implements FeedLocks {
+-  readonly holders = new Map<string, Grant>();
+-  readonly queues = new Map<string, Grant[]>();
+-  /** Every grant, in order: the name and the tab that held it. */
+-  readonly granted: { name: string; tab: string }[] = [];
+-  /** The tab whose request is being made (set by the test's tab around its calls). */
+-  current = '';
+-
+-  request(
+-    name: string,
+-    options: { signal?: AbortSignal },
+-    callback: (lock: unknown) => Promise<void> | undefined,
+-  ): Promise<unknown> {
+-    const tab = this.current;
+-    return new Promise((resolve, reject) => {
+-      const signal = options.signal;
+-      if (signal?.aborted) {
+-        reject(new DOMException('aborted', 'AbortError'));
+-        return;
+-      }
+-      const grant: Grant = {
+-        name,
+-        callback: (lock) => {
+-          this.granted.push({ name, tab });
+-          return callback(lock);
+-        },
+-        signal,
+-        resolve,
+-        reject,
+-      };
+-      if (signal) {
+-        grant.onAbort = () => {
+-          const queue = this.queues.get(name) ?? [];
+-          const at = queue.indexOf(grant);
+-          if (at < 0) return;
+-          queue.splice(at, 1);
+-          reject(new DOMException('aborted', 'AbortError'));
+-        };
+-        signal.addEventListener('abort', grant.onAbort);
+-      }
+-      const queue = this.queues.get(name) ?? [];
+-      queue.push(grant);
+-      this.queues.set(name, queue);
+-      this.next(name);
+-    });
+-  }
+-
+-  holds(name: string): boolean {
+-    return this.holders.has(name);
+-  }
+-
+-  private next(name: string): void {
+-    if (this.holders.has(name)) return;
+-    const grant = this.queues.get(name)?.shift();
+-    if (!grant) return;
+-    if (grant.onAbort) grant.signal?.removeEventListener('abort', grant.onAbort);
+-    this.holders.set(name, grant);
+-    // Granted in a later task, as the browser does.
+-    setTimeout(() => {
+-      void Promise.resolve()
+-        .then(() => grant.callback({ name }))
+-        .then(
+-          (value) => {
+-            this.holders.delete(name);
+-            grant.resolve(value);
+-            this.next(name);
+-          },
+-          (error: unknown) => {
+-            this.holders.delete(name);
+-            grant.reject(error);
+-            this.next(name);
+-          },
+-        );
+-    }, 0);
+-  }
+-}
+-
+-/** `BroadcastChannel`: a message reaches every other open instance of the name a task later. */
+-class FakeChannel {
+-  static open = new Map<string, Set<FakeChannel>>();
+-  private readonly listeners = new Set<(event: MessageEvent) => void>();
+-  private closed = false;
+-
+-  constructor(readonly name: string) {
+-    const set = FakeChannel.open.get(name) ?? new Set();
+-    set.add(this);
+-    FakeChannel.open.set(name, set);
+-  }
+-
+-  postMessage(message: unknown): void {
+-    if (this.closed) throw new DOMException('closed', 'InvalidStateError');
+-    const data = structuredClone(message);
+-    for (const other of FakeChannel.open.get(this.name) ?? []) {
+-      if (other === this) continue;
+-      setTimeout(() => {
+-        if (other.closed) return;
+-        for (const listener of other.listeners) {
+-          listener(new MessageEvent('message', { data: structuredClone(data) }));
+-        }
+-      }, 0);
+-    }
+-  }
+-
+-  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+-    if (type === 'message') this.listeners.add(listener);
+-  }
+-
+-  close(): void {
+-    this.closed = true;
+-    FakeChannel.open.get(this.name)?.delete(this);
+-  }
+-}
+-
+ /** A tab's visibility. */
+ function fakeFocus(visible: boolean): FeedFocus & { set(visible: boolean): void } {
+   let now = visible;
+diff --git a/packages/runtime/test/offline-app/binding.test.ts b/packages/runtime/test/offline-app/binding.test.ts
+new file mode 100644
+index 000000000..eee5011ff
+--- /dev/null
++++ b/packages/runtime/test/offline-app/binding.test.ts
+@@ -0,0 +1,1015 @@
++// The binding of the offline queue (T21CS06a, docs/design/part-21.md 2.9, 2.10, 2.12, 2.17, 4.3;
++// Q21.38; case T21C 13): tabs of one profile on one fake IndexedDB, over the fake lock manager and
++// channels of tabs-fakes.ts, against the fake server of the queue's reference model, which
++// remembers command ids and logs one entry per write as the audit does. Every tab gets its own
++// `CryptoKey` object of the same key, so what a tab sealed (and so wrote) is known by the key.
++import { QueryClient } from '@tanstack/react-query';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { isFresh } from '../../src/data/cache.ts';
++import { ME_KEY, recordKey } from '../../src/data/keys.ts';
++import { openDeviceStore, wipeAllDeviceCopies } from '../../src/device/store.ts';
++import {
++  type Connection,
++  type ConnectionState,
++  createOfflineQueue,
++  DEVICE_DB,
++  enrollDevice,
++  forgetGrant,
++  idbQueueStorage,
++  importDeviceKey,
++  loadStartOffline,
++  QUEUE_MAX_ITEMS,
++  QueueFullError,
++  type QueueItem,
++  QueueRecordGoneError,
++  REPLAY_TIMEOUT_MS,
++  toDataError,
++} from '../../src/index.ts';
++import {
++  type OfflineApi,
++  type OfflineBinding,
++  type StartOfflineOptions,
++  startOffline,
++} from '../../src/offline-app/binding.ts';
++import { rawKey } from '../device/fake-idb.ts';
++import { FakeServer, TYPE_ID } from '../offline/model/server.ts';
++import { FakeChannel, FakeLocks } from '../tabs-fakes.ts';
++
++const A = { tenantId: 'ten', userId: 'user-a' };
++const B = { tenantId: 'ten', userId: 'user-b' };
++const NAME = 'erp.offline.ten:user-a';
++const NOW = Date.UTC(2026, 11, 22, 9, 0, 0);
++
++// ---------- time ----------
++
++const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
++
++/** Taken before the clock is faked. */
++const realTimeout = globalThis.setTimeout;
++
++/**
++ * Lets IndexedDB, Web Crypto and the fakes work until `check` holds. The fake clock goes on by one
++ * millisecond per turn, so a message arrives a turn after it was posted. Web Crypto works in real
++ * time: on a busy machine the later turns wait for it, for some seconds at most.
++ */
++async function until(check: () => boolean, what: string): Promise<void> {
++  for (let i = 0; i < 3_000; i += 1) {
++    if (check()) return;
++    if (i < 500) await turn();
++    else await new Promise<void>((resolve) => realTimeout(resolve, 2));
++    await vi.advanceTimersByTimeAsync(1);
++  }
++  throw new Error(`never: ${what}`);
++}
++
++/** What `promise` came to, while time goes on by itself. */
++async function ended<T>(promise: Promise<T>): Promise<T> {
++  let over = false;
++  const mark = () => {
++    over = true;
++  };
++  promise.then(mark, mark);
++  await until(() => over, 'the promise settled');
++  return promise;
++}
++
++/** Everything that is going to happen now has happened. */
++async function quiet(): Promise<void> {
++  for (let i = 0; i < 80; i += 1) {
++    await turn();
++    await vi.advanceTimersByTimeAsync(1);
++  }
++}
++
++// ---------- the server ----------
++
++interface Call {
++  tab: string;
++  kind: 'create' | 'update' | 'remove' | 'get';
++  input: Record<string, unknown>;
++}
++
++type Answer = () => unknown;
++
++let server: FakeServer;
++let calls: Call[];
++/** How often each tab asked `me.get`. */
++let asks: string[];
++/** Who the server says is signed in (one cookie for all tabs). */
++let session: { tenantId: string; userId: string };
++/** Stands between a call and the server: may hold it, fail it, or lose its answer. */
++let onCall: (call: Call, answer: Answer, signal?: AbortSignal) => unknown;
++let onMe: (answer: Answer) => unknown;
++
++const writes = () => calls.filter((call) => call.kind !== 'get');
++/** The records' share of the calls, by tab. */
++const senders = () => [...new Set(writes().map((call) => call.tab))];
++
++function apiOf(tab: string): OfflineApi {
++  const call =
++    (kind: Call['kind'], answer: (input: never) => unknown) =>
++    async (input: never, options?: { signal?: AbortSignal }) => {
++      const made: Call = { tab, kind, input: structuredClone(input) };
++      calls.push(made);
++      await turn();
++      return onCall(made, () => answer(input), options?.signal);
++    };
++  type Input = { id: string; commandId: string; expectedVersion: number; values: never };
++  return {
++    records: {
++      create: call('create', (i: Input) => server.create(session.userId, i)),
++      update: call('update', (i: Input) => server.update(session.userId, i.id, i)),
++      remove: call('remove', (i: Input) => {
++        server.remove(session.userId, i.id, i);
++        return { id: i.id };
++      }),
++      get: call('get', (i: Input) => server.get(i.id)),
++    },
++    me: {
++      get: async () => {
++        asks.push(tab);
++        await turn();
++        return onMe(() => ({ tenant: { id: session.tenantId }, user: { id: session.userId } }));
++      },
++    },
++  } as unknown as OfflineApi;
++}
++
++const apiError = (code: string, status: number, data?: unknown) =>
++  Object.assign(new Error(`${code} message`), { code, status, data });
++
++/** A gate a call waits at. */
++function gate() {
++  let open = () => {};
++  const passed = new Promise<void>((resolve) => {
++    open = resolve;
++  });
++  return { passed, open: () => open() };
++}
++
++// ---------- the tabs ----------
++
++function fakeConnection(state: ConnectionState = 'online') {
++  const listeners = new Set<(state: ConnectionState) => void>();
++  let current = state;
++  const set = (next: ConnectionState) => {
++    if (next === current) return;
++    current = next;
++    for (const listener of [...listeners]) listener(next);
++  };
++  const connection: Connection = {
++    state: () => current,
++    subscribe(listener) {
++      listeners.add(listener);
++      return () => {
++        listeners.delete(listener);
++      };
++    },
++    reportFailure(error) {
++      const { code, name } = error as { code?: unknown; name?: string };
++      if (typeof code !== 'string' && (error instanceof TypeError || name === 'TimeoutError')) {
++        set('offline');
++      }
++    },
++    reportAnswer: () => {},
++    stop: () => {},
++  };
++  return { ...connection, set };
++}
++
++let raw: Uint8Array<ArrayBuffer>;
++let locks: FakeLocks;
++let tabs: OfflineBinding[];
++/** The names of the tabs that sealed something, in order. */
++let sealed: string[];
++const keys = new Map<CryptoKey, string>();
++
++const keyOf = (): Promise<CryptoKey> =>
++  crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
++
++async function openTab(id: string, over: Partial<StartOfflineOptions> = {}) {
++  const connection = fakeConnection();
++  const client = new QueryClient();
++  const onAuth = vi.fn();
++  const onRefresh = vi.fn();
++  const offlineKey = await keyOf();
++  keys.set(offlineKey, id);
++  locks.current = id;
++  const binding = await ended(
++    startOffline({
++      api: apiOf(id),
++      client: () => client,
++      connection,
++      profile: A,
++      offlineKey,
++      locks,
++      channel: new FakeChannel(NAME),
++      onAuth,
++      onRefresh,
++      ...over,
++    }),
++  );
++  tabs.push(binding);
++  const submit = (change: Parameters<NonNullable<OfflineBinding['writes']>['submit']>[0]) =>
++    (binding.writes as NonNullable<OfflineBinding['writes']>).submit(change);
++  return { id, binding, connection, client, onAuth, onRefresh, submit };
++}
++
++const create = (recordId: string, values: Record<string, string> = { a: '1' }) =>
++  ({ kind: 'create', typeId: TYPE_ID, recordId, values }) as const;
++const update = (recordId: string, base: number, values: Record<string, string>) =>
++  ({ kind: 'update', typeId: TYPE_ID, recordId, base, values }) as const;
++const remove = (recordId: string, base: number) =>
++  ({ kind: 'remove', typeId: TYPE_ID, recordId, base }) as const;
++
++/** The queue as it is stored, read outside every tab. */
++const storedItems = async (): Promise<QueueItem[]> =>
++  ended(idbQueueStorage({ profile: 'ten:user-a', key: await keyOf() }).load());
++
++/** Puts changes into the stored queue before any tab starts. */
++async function seed(...changes: Parameters<OfflineBinding['queue']['enqueue']>[0][]) {
++  const storage = idbQueueStorage({ profile: 'ten:user-a', key: await keyOf() });
++  const queue = await ended(
++    createOfflineQueue({ storage, profile: A, newId: () => crypto.randomUUID(), now: Date.now }),
++  );
++  for (const change of changes) await ended(queue.enqueue(change));
++}
++
++beforeEach(async () => {
++  await new Promise((resolve, reject) => {
++    const request = indexedDB.deleteDatabase(DEVICE_DB);
++    request.onsuccess = resolve;
++    request.onerror = reject;
++  });
++  vi.useFakeTimers({
++    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
++    now: NOW,
++  });
++  raw = crypto.getRandomValues(new Uint8Array(32));
++  locks = new FakeLocks();
++  FakeChannel.open.clear();
++  tabs = [];
++  keys.clear();
++  sealed = [];
++  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
++  vi.spyOn(crypto.subtle, 'encrypt').mockImplementation((algorithm, key, data) => {
++    const tab = keys.get(key);
++    if (tab) sealed.push(tab);
++    return encrypt(algorithm, key, data);
++  });
++  server = new FakeServer(() => Date.now());
++  calls = [];
++  asks = [];
++  session = { ...A };
++  onCall = (_call, answer) => answer();
++  onMe = (answer) => answer();
++});
++
++afterEach(async () => {
++  for (const tab of tabs) await ended(tab.stop());
++  await quiet();
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++});
++
++// ---------------------------------------------------------------------------------------------
++
++describe('one writer and one sender per profile', () => {
++  it('only the tab with the lock writes and sends; payloads carry commandId and the base', async () => {
++    const a = await openTab('a');
++    const b = await openTab('b');
++    expect(locks.holds(NAME)).toBe(true);
++    const made = await ended(b.submit(create('r1')));
++    expect(made).toMatchObject({ kind: 'applied', row: { id: 'r1', version: 1 } });
++    const changed = await ended(b.submit(update('r1', 1, { b: '2' })));
++    expect(changed).toMatchObject({ kind: 'applied', row: { version: 2 } });
++    expect(await ended(a.submit(update('r1', 2, { c: '3' })))).toMatchObject({ kind: 'applied' });
++    expect(await ended(b.submit(remove('r1', 3)))).toEqual({ kind: 'applied', row: null });
++
++    expect(new Set(sealed)).toEqual(new Set(['a']));
++    expect(senders()).toEqual(['a']);
++    expect(new Set(asks)).toEqual(new Set(['a']));
++    const id = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f-]{27}$/);
++    expect(writes().map((call) => [call.kind, call.input])).toEqual([
++      ['create', { typeId: TYPE_ID, id: 'r1', values: { a: '1' }, commandId: id }],
++      [
++        'update',
++        { typeId: TYPE_ID, id: 'r1', expectedVersion: 1, values: { b: '2' }, commandId: id },
++      ],
++      [
++        'update',
++        { typeId: TYPE_ID, id: 'r1', expectedVersion: 2, values: { c: '3' }, commandId: id },
++      ],
++      ['remove', { typeId: TYPE_ID, id: 'r1', expectedVersion: 3, commandId: id }],
++    ]);
++    expect(new Set(writes().map((call) => call.input.commandId)).size).toBe(4);
++    expect(await storedItems()).toEqual([]);
++    expect(b.binding.queue.items()).toEqual([]);
++  });
++
++  it('keeps and sends every change the other tab makes while an item is marked, sent and settled', async () => {
++    server.create(A.userId, { id: 'r1', values: { a: '0' } });
++    const a = await openTab('a');
++    const b = await openTab('b');
++    const answers: Promise<unknown>[] = [];
++    // One change from each tab at every state the first item goes through.
++    const seen = new Set<string>();
++    let n = 0;
++    const stop = a.binding.queue.subscribe(() => {
++      const first = a.binding.queue.items()[0];
++      const state = first ? `${first.seq} ${first.state}` : 'none';
++      if (seen.has(state) || seen.size >= 6) return;
++      seen.add(state);
++      n += 1;
++      answers.push(b.submit(update('r1', 1, { [`b${n}`]: 'x' })));
++      answers.push(b.submit(create(`from-b${n}`)));
++      answers.push(a.submit(create(`from-a${n}`)));
++    });
++    answers.push(a.submit(update('r1', 1, { a: 'first' })));
++    await until(() => seen.size >= 3, 'the first item was pending, sending and gone');
++    stop();
++    const all = await ended(Promise.all(answers));
++    await until(() => a.binding.queue.items().length === 0, 'the queue is empty');
++    expect(n).toBeGreaterThanOrEqual(3);
++    expect(all.every((answer) => (answer as { kind: string }).kind === 'applied')).toBe(true);
++    expect(server.get('r1')?.values.a).toBe('first');
++    for (let i = 1; i <= n; i += 1) {
++      expect(server.get('r1')?.values[`b${i}`], `b${i}`).toBe('x');
++      expect(server.get(`from-a${i}`), `from-a${i}`).not.toBeNull();
++      expect(server.get(`from-b${i}`), `from-b${i}`).not.toBeNull();
++    }
++    expect(senders()).toEqual(['a']);
++    expect(new Set(sealed)).toEqual(new Set(['a']));
++    expect([...server.applications.values()].every((times) => times === 1)).toBe(true);
++  });
++
++  it('hands over when the holder closes in the middle of a send; nothing is lost or doubled', async () => {
++    const a = await openTab('a');
++    const b = await openTab('b');
++    const hang = gate();
++    onCall = async (call, answer) => {
++      const row = answer();
++      // The server took A's create, but its answer never comes.
++      if (call.tab === 'a') await hang.passed;
++      return row;
++    };
++    const mine = a.submit(create('r1'));
++    const theirs = b.submit(create('r2'));
++    await until(() => a.binding.queue.items()[0]?.state === 'sending', 'r1 is being sent');
++    await until(() => b.binding.queue.items().length === 2, 'both wait');
++    const stopping = a.binding.stop();
++    // Asked while nobody holds the lock.
++    const later = b.submit(update('r2', 1, { b: '2' }));
++    await ended(stopping);
++    expect(await ended(mine)).toMatchObject({ kind: 'queued', item: { recordId: 'r1' } });
++    await ended(theirs);
++    await ended(later);
++    await until(() => b.binding.queue.items().length === 0, 'b sent all of it');
++    hang.open();
++    await quiet();
++
++    expect(locks.granted.map((g) => g.tab)).toEqual(['a', 'b']);
++    const first = writes().filter((call) => call.input.id === 'r1');
++    expect(first.map((call) => call.tab)).toEqual(['a', 'b']);
++    expect(first[0]?.input.commandId).toBe(first[1]?.input.commandId);
++    expect(server.get('r2')?.values).toEqual({ a: '1', b: '2' });
++    expect([...server.applications.values()].every((times) => times === 1)).toBe(true);
++    // B asked the server who is signed in before it sent anything.
++    expect(asks).toEqual(['a', 'b']);
++    // A wrote nothing after it stopped.
++    expect(sealed.lastIndexOf('a')).toBeLessThan(sealed.indexOf('b'));
++  });
++
++  it('a stopped tab refuses changes, writes nothing more and frees the lock', async () => {
++    const a = await openTab('a');
++    const hang = gate();
++    onCall = async (_call, answer) => {
++      await hang.passed;
++      return answer();
++    };
++    const pending = a.submit(create('r1'));
++    await until(() => writes().length === 1, 'the send is under way');
++    await ended(a.binding.stop());
++    await quiet();
++    expect(locks.holds(NAME)).toBe(false);
++    expect(await ended(pending)).toMatchObject({ kind: 'queued' });
++    expect(a.connection.state()).toBe('online');
++    hang.open();
++    await quiet();
++    expect((await storedItems()).map((i) => [i.recordId, i.state])).toEqual([['r1', 'sending']]);
++    expect(a.client.getQueryData(recordKey('ten', TYPE_ID, 'r1'))).toBeUndefined();
++    await expect(a.submit(create('r2'))).rejects.toMatchObject({ code: 'OFFLINE' });
++    expect(a.binding.writes?.active()).toBe(false);
++  });
++
++  it('a request is carried out once, however often it is asked', async () => {
++    await openTab('a');
++    const other = new FakeChannel(NAME);
++    const heard: Record<string, unknown>[] = [];
++    other.addEventListener('message', (event) => heard.push(event.data));
++    await until(() => locks.holds(NAME), 'a holds the lock');
++    const request = crypto.randomUUID();
++    const ask = { ...A, kind: 'ask', request, op: { op: 'submit', change: create('r1') } };
++    other.postMessage(ask);
++    await until(() => heard.some((m) => m.kind === 'answer'), 'the first answer');
++    other.postMessage(ask);
++    await until(() => heard.filter((m) => m.kind === 'answer').length === 2, 'the same answer');
++    expect(writes()).toHaveLength(1);
++    expect(writes()[0]?.input.commandId).toBe(request);
++    other.close();
++  });
++
++  it('asks again while nobody answers, and makes the change itself once it holds the lock', async () => {
++    let free = () => {};
++    // A tab that holds the lock and says nothing.
++    void locks.request(NAME, {}, () => new Promise<void>((resolve) => (free = resolve)));
++    const silent = new FakeChannel(NAME);
++    const heard: { kind: string; request?: string }[] = [];
++    silent.addEventListener('message', (event) => heard.push(event.data));
++    const b = await openTab('b');
++    const change = b.submit(create('r1'));
++    const requests = () => heard.filter((m) => m.kind === 'ask').map((m) => m.request);
++    await until(() => requests().length === 1, 'asked');
++    await vi.advanceTimersByTimeAsync(REPLAY_TIMEOUT_MS + 6_000);
++    await until(() => requests().length === 2, 'asked again');
++    expect(new Set(requests()).size).toBe(1);
++    expect(sealed).toEqual([]);
++    free();
++    expect(await ended(change)).toMatchObject({ kind: 'applied', row: { id: 'r1' } });
++    expect(writes().map((call) => call.input.commandId)).toEqual([requests()[0]]);
++    silent.close();
++  });
++
++  it('ignores malformed messages and those of another tenant or user', async () => {
++    const a = await openTab('a');
++    const b = await openTab('b');
++    const intruder = new FakeChannel(NAME);
++    const ask = { kind: 'ask', request: 'q', op: { op: 'submit', change: create('evil') } };
++    const foreign = { ...server.create('x', { id: 'x1', values: { a: 'foreign' } }) };
++    const landed = { kind: 'update', typeId: TYPE_ID, recordId: 'x1', row: foreign };
++    b.client.setQueryData(recordKey('ten', TYPE_ID, 'x1'), 'as it was');
++    for (const message of [
++      null,
++      'text',
++      ask,
++      { ...ask, ...B },
++      { ...ask, tenantId: 'other', userId: A.userId },
++      { ...ask, ...A, op: { op: 'submit', change: { kind: 'create', typeId: TYPE_ID } } },
++      { ...ask, ...A, op: { op: 'settle', seq: 1 } },
++      { ...ask, ...A, op: { op: 'submit', change: { ...update('x', 1, {}), base: 'one' } } },
++      { ...B, kind: 'landed', landed },
++      { ...A, kind: 'landed', landed: { ...landed, recordId: 'x2' } },
++      { ...A, kind: 'wrote', types: 'all', gone: [] },
++      { ...A, kind: 'wrote', types: [TYPE_ID], gone: ['1'] },
++      { ...A, kind: 'answer', request: 'q', answer: { kind: 'applied', row: { id: 'x' } } },
++      { ...A, kind: 'nonsense', request: 'q' },
++    ]) {
++      intruder.postMessage(message);
++    }
++    await quiet();
++    expect(writes()).toEqual([]);
++    expect(a.binding.queue.items()).toEqual([]);
++    expect(b.client.getQueryData(recordKey('ten', TYPE_ID, 'x1'))).toBe('as it was');
++    intruder.close();
++  });
++
++  it('without a lock manager the tab is alone: it writes and sends itself', async () => {
++    const alone = fakeConnection();
++    const binding = await ended(
++      startOffline({
++        api: apiOf('solo'),
++        client: () => undefined,
++        connection: alone,
++        profile: A,
++        offlineKey: await keyOf(),
++        onAuth: () => {},
++        onRefresh: () => {},
++      }),
++    );
++    tabs.push(binding);
++    const answer = await ended(
++      (binding.writes as NonNullable<OfflineBinding['writes']>).submit(create('r1')),
++    );
++    expect(answer).toMatchObject({ kind: 'applied' });
++    expect(server.live()).toHaveLength(1);
++  });
++
++  it('the queue handed out has its changes made by the writer; nobody else marks or settles', async () => {
++    onCall = () => {
++      throw apiError('FORBIDDEN', 403);
++    };
++    await seed(create('r1'), create('r2'));
++    const a = await openTab('a');
++    const b = await openTab('b');
++    await until(() => a.binding.queue.counts().attention === 2, 'both were refused');
++    await until(() => b.binding.queue.counts().attention === 2, 'b follows');
++    const [one, two] = b.binding.queue.items() as [QueueItem, QueueItem];
++    onCall = (_call, answer) => answer();
++    await ended(b.binding.queue.discard(one.seq));
++    expect(await ended(b.binding.queue.retry(two.seq))).toMatchObject({ recordId: 'r2' });
++    await until(() => a.binding.queue.items().length === 0, 'the retried one was sent');
++    expect(server.ids()).toEqual(['r2']);
++    expect(new Set(sealed)).toEqual(new Set(['a']));
++    await expect(a.binding.queue.markSending(1)).rejects.toBeInstanceOf(TypeError);
++    await expect(a.binding.queue.settle(1, { kind: 'retry' })).rejects.toBeInstanceOf(TypeError);
++  });
++});
++
++describe('who sends: only the profile the server confirmed', () => {
++  it.each([
++    ['another user', B],
++    ['another tenant', { ...A, tenantId: 'other' }],
++  ])('sends nothing while me.get answers %s, whatever the seeded me says', async (_name, who) => {
++    await seed(create('r1'));
++    session = { ...who };
++    const client = new QueryClient();
++    client.setQueryData(ME_KEY, { tenant: { id: A.tenantId }, user: { id: A.userId } });
++    const a = await openTab('a', { client: () => client });
++    await until(() => asks.length === 1, 'the server was asked');
++    await quiet();
++    expect(await ended(a.submit(create('r2')))).toMatchObject({ kind: 'queued' });
++    await vi.advanceTimersByTimeAsync(10 * 60_000);
++    await quiet();
++    expect(calls).toEqual([]);
++    expect(await storedItems()).toHaveLength(2);
++    expect(a.onAuth).not.toHaveBeenCalled();
++    // The same user signed in to the same tenant again; the connection returns.
++    session = { ...A };
++    a.connection.set('offline');
++    a.connection.set('online');
++    await until(() => a.binding.queue.items().length === 0, 'the queue was sent');
++    expect(server.ids()).toEqual(['r1', 'r2']);
++  });
++
++  it('asks again after every return of the connection and sends nothing before the answer', async () => {
++    const a = await openTab('a');
++    await until(() => asks.length === 1, 'asked at the start');
++    a.connection.set('offline');
++    expect(await ended(a.submit(create('r1')))).toMatchObject({
++      kind: 'queued',
++      item: { recordId: 'r1' },
++    });
++    const held = gate();
++    onMe = async (answer) => {
++      await held.passed;
++      return answer();
++    };
++    a.connection.set('online');
++    await until(() => asks.length === 2, 'asked again');
++    await quiet();
++    expect(calls).toEqual([]);
++    // Gone and back meanwhile: the answer under way is of before, so it is asked once more.
++    a.connection.set('offline');
++    a.connection.set('online');
++    held.open();
++    await until(() => a.binding.queue.items().length === 0, 'sent');
++    expect(asks).toHaveLength(3);
++    expect(server.ids()).toEqual(['r1']);
++  });
++
++  it('stops when the runtime sees somebody else signed in, and keeps the queue', async () => {
++    const a = await openTab('a');
++    await ended(a.submit(create('r1')));
++    a.client.setQueryData(ME_KEY, { tenant: { id: A.tenantId }, user: { id: B.userId } });
++    session = { ...B };
++    expect(await ended(a.submit(create('r2')))).toMatchObject({ kind: 'queued' });
++    await quiet();
++    expect(server.ids()).toEqual(['r1']);
++    expect((await storedItems()).map((i) => [i.recordId, i.state, i.attempts])).toEqual([
++      ['r2', 'pending', 0],
++    ]);
++    expect(a.onAuth).not.toHaveBeenCalled();
++  });
++
++  it('asks me.get again later after a server error', async () => {
++    let failures = 1;
++    onMe = (answer) => {
++      if (failures-- > 0) throw apiError('INTERNAL_SERVER_ERROR', 500);
++      return answer();
++    };
++    await seed(create('r1'));
++    const a = await openTab('a');
++    await until(() => asks.length === 1, 'asked');
++    await quiet();
++    expect(calls).toEqual([]);
++    await vi.advanceTimersByTimeAsync(6_000);
++    await until(() => a.binding.queue.items().length === 0, 'sent');
++  });
++
++  it('a me.get without an answer for 20 seconds counts as no connection; its return asks again', async () => {
++    onMe = () => new Promise(() => {});
++    await seed(create('r1'));
++    const a = await openTab('a');
++    await until(() => asks.length === 1, 'asked');
++    await vi.advanceTimersByTimeAsync(REPLAY_TIMEOUT_MS + 100);
++    await until(() => a.connection.state() === 'offline', 'the connection is offline');
++    onMe = (answer) => answer();
++    a.connection.set('online');
++    await until(() => a.binding.queue.items().length === 0, 'sent');
++    expect(server.ids()).toEqual(['r1']);
++  });
++
++  it('auth: keeps the queue, calls onAuth and goes on once the user signed in again', async () => {
++    const a = await openTab('a');
++    onCall = () => {
++      throw apiError('UNAUTHENTICATED', 401);
++    };
++    // The session ends after the confirmation at the start.
++    await until(() => asks.length === 1, 'confirmed');
++    await quiet();
++    onMe = () => {
++      throw apiError('UNAUTHENTICATED', 401);
++    };
++    expect(await ended(a.submit(create('r1')))).toMatchObject({ kind: 'queued' });
++    expect(a.onAuth).toHaveBeenCalledTimes(1);
++    await vi.advanceTimersByTimeAsync(10 * 60_000);
++    await quiet();
++    expect(writes()).toHaveLength(1);
++    expect((await storedItems()).map((i) => [i.recordId, i.state])).toEqual([['r1', 'pending']]);
++    // `me.get` that says so leads there as well.
++    await ended(a.submit(create('r2')));
++    expect(a.onAuth).toHaveBeenCalledTimes(2);
++    // Signed in again, seen by a tab that starts.
++    onCall = (_call, answer) => answer();
++    onMe = (answer) => answer();
++    await openTab('b');
++    await until(() => a.binding.queue.items().length === 0, 'the kept queue was sent');
++    expect(server.ids()).toEqual(['r1', 'r2']);
++  });
++
++  it('refresh: keeps the queue, calls onRefresh and sends nothing more from this page', async () => {
++    const a = await openTab('a');
++    onCall = () => {
++      throw apiError('REFRESH_REQUIRED', 426);
++    };
++    expect(await ended(a.submit(create('r1')))).toMatchObject({ kind: 'queued' });
++    expect(a.onRefresh).toHaveBeenCalledTimes(1);
++    expect(a.onAuth).not.toHaveBeenCalled();
++    a.connection.set('offline');
++    a.connection.set('online');
++    expect(await ended(a.submit(create('r2')))).toMatchObject({ kind: 'queued' });
++    await quiet();
++    expect(writes()).toHaveLength(1);
++    expect(await storedItems()).toHaveLength(2);
++  });
++});
++
++describe('what a send comes to', () => {
++  it('T21C 13: a create whose answer is lost is sent again with its command id; one record, one audit entry', async () => {
++    const a = await openTab('a');
++    let lost = 1;
++    onCall = (_call, answer) => {
++      const row = answer();
++      if (lost-- > 0) throw new TypeError('Failed to fetch');
++      return row;
++    };
++    expect(await ended(a.submit(create('r1')))).toMatchObject({
++      kind: 'queued',
++      item: { recordId: 'r1' },
++    });
++    expect(a.connection.state()).toBe('offline');
++    expect(a.binding.pending().get(TYPE_ID)?.created.has('r1')).toBe(true);
++    a.connection.set('online');
++    await until(() => a.binding.queue.items().length === 0, 'sent again');
++    expect(writes()).toHaveLength(2);
++    expect(writes()[0]?.input).toEqual(writes()[1]?.input);
++    expect(server.live()).toHaveLength(1);
++    expect(server.log).toHaveLength(1);
++  });
++
++  it('an applied row is in the runtime client of every tab before its item leaves the queue', async () => {
++    server.create(A.userId, { id: 'r1', values: { a: '0' } });
++    server.create(A.userId, { id: 'r2', values: { a: '0' } });
++    const a = await openTab('a');
++    const b = await openTab('b');
++    const key = recordKey('ten', TYPE_ID, 'r1');
++    const list = ['records', 'ten', TYPE_ID, 'list', {}];
++    for (const { client } of [a, b]) {
++      client.setQueryData(key, server.get('r1'));
++      client.setQueryData(list, {
++        pages: [{ rows: server.live(), nextCursor: null }],
++        pageParams: [undefined],
++      });
++    }
++    const gone: (string | undefined)[] = [];
++    for (const { binding, client } of [a, b]) {
++      binding.subscribe(() => {
++        if (binding.pending().size > 0) return;
++        const row = client.getQueryData<{ values: Record<string, string> }>(key);
++        gone.push(row?.values.a);
++      });
++    }
++    // Nobody waits for it: put into the queue, then sent by the replay alone.
++    await ended(b.binding.queue.enqueue(update('r1', 1, { a: 'new' })));
++    await until(() => gone.length === 2, 'both tabs saw it leave');
++    expect(gone).toEqual(['new', 'new']);
++    await until(() => b.client.getQueryState(list)?.isInvalidated === true, 'b re-reads the type');
++    expect(a.client.getQueryState(list)?.isInvalidated).toBe(true);
++    expect(isFresh(a.client, 'ten', TYPE_ID)).toBe(true);
++    await ended(b.submit(remove('r2', 1)));
++    for (const { client } of [a, b]) {
++      const data = client.getQueryData<{ pages: { rows: { id: string }[] }[] }>(list);
++      expect(data?.pages[0]?.rows.map((row) => row.id)).toEqual(['r1']);
++      expect(client.getQueryData(recordKey('ten', TYPE_ID, 'r2'))).toBeNull();
++    }
++  });
++
++  it('another tab keeps an item the storage lost until the writer says so, or a new writer comes', async () => {
++    // A writer the test plays: it holds the lock and speaks for itself.
++    let free = () => {};
++    void locks.request(
++      NAME,
++      {},
++      () =>
++        new Promise<void>((resolve) => {
++          free = resolve;
++        }),
++    );
++    const voice = new FakeChannel(NAME);
++    server.create(A.userId, { id: 'r1', values: { a: 'new' } });
++    await seed(update('r1', 1, { a: 'new' }), update('r2', 1, { a: 'x' }));
++    const b = await openTab('b');
++    const key = recordKey('ten', TYPE_ID, 'r1');
++    const held = () => b.binding.queue.items().map((i) => i.recordId);
++    expect(held()).toEqual(['r1', 'r2']);
++    const storage = idbQueueStorage({ profile: 'ten:user-a', key: await keyOf() });
++    await ended(storage.write([], [1, 2]));
++    // The storage is ahead of the messages.
++    await ended(b.binding.queue.reload());
++    expect(held()).toEqual(['r1', 'r2']);
++    let atLeaving: unknown;
++    const stop = b.binding.subscribe(() => {
++      atLeaving = b.client.getQueryData(key);
++    });
++    const landed = {
++      kind: 'update',
++      typeId: TYPE_ID,
++      recordId: 'r1',
++      row: server.get('r1'),
++    };
++    voice.postMessage({ ...A, kind: 'landed', landed });
++    voice.postMessage({ ...A, kind: 'wrote', types: [TYPE_ID], gone: [1] });
++    await until(() => held().length === 1, 'r1 is gone');
++    expect(atLeaving).toEqual(server.get('r1'));
++    stop();
++    // The writer closed before it told of r2.
++    voice.postMessage({ ...A, kind: 'holder' });
++    await until(() => held().length === 0, 'r2 is gone');
++    voice.close();
++    free();
++  });
++
++  it('id_taken: applied when this user made the record, refused when somebody else did', async () => {
++    const a = await openTab('a');
++    server.create(A.userId, { id: 'mine', values: { a: 'old' } });
++    server.create(B.userId, { id: 'theirs', values: { a: 'old' } });
++    expect(await ended(a.submit(create('mine')))).toEqual({ kind: 'applied', row: null });
++    const refused = await ended(a.submit(create('theirs')).catch((error: unknown) => error));
++    expect(toDataError(refused)).toMatchObject({
++      code: 'VALIDATION',
++      issues: [{ path: 'id', code: 'id_taken' }],
++    });
++    expect(calls.filter((call) => call.kind === 'get').map((call) => call.input)).toEqual([
++      { typeId: TYPE_ID, id: 'mine' },
++      { typeId: TYPE_ID, id: 'theirs' },
++    ]);
++    expect(await storedItems()).toEqual([]);
++  });
++
++  it('a refused or clashing new change is taken back and rejects with the error of the server', async () => {
++    server.create(B.userId, { id: 'r1', values: { a: '0' } });
++    server.update(B.userId, 'r1', { expectedVersion: 1, values: { a: 'colleague' } });
++    const a = await openTab('a');
++    const b = await openTab('b');
++    for (const tab of [a, b]) {
++      const error = await ended(tab.submit(update('r1', 1, { a: 'mine' })).catch((e) => e));
++      expect(error).toMatchObject({ code: 'CONFLICT', status: 409 });
++      expect(toDataError(error)).toMatchObject({
++        fields: ['a'],
++        current: { id: 'r1', version: 2, values: { a: 'colleague' } },
++      });
++      expect(tab.binding.queue.items()).toEqual([]);
++    }
++    expect(await storedItems()).toEqual([]);
++  });
++
++  it('a conflict whose current is no record row is refused, not tried for ever', async () => {
++    server.create(B.userId, { id: 'r1', values: { a: '0' } });
++    const a = await openTab('a');
++    onCall = () => {
++      throw apiError('CONFLICT', 409, { current: { id: 7 }, reason: 'odd' });
++    };
++    await ended(a.binding.queue.enqueue(update('r1', 1, { a: 'x' })));
++    await until(() => a.binding.queue.counts().attention === 1, 'it needs attention');
++    expect(a.binding.queue.items()[0]).toMatchObject({
++      state: 'refused',
++      problem: { code: 'CONFLICT', reason: 'odd' },
++    });
++  });
++
++  it('a change merged into an earlier item answers queued and the item needs attention', async () => {
++    server.create(B.userId, { id: 'r1', values: { a: '0' } });
++    server.update(B.userId, 'r1', { expectedVersion: 1, values: { a: 'colleague' } });
++    const a = await openTab('a');
++    await until(() => asks.length === 1, 'asked');
++    a.connection.set('offline');
++    await ended(a.submit(update('r1', 1, { a: 'mine' })));
++    const held = gate();
++    onMe = async (answer) => {
++      await held.passed;
++      return answer();
++    };
++    a.connection.set('online');
++    const second = a.submit(update('r1', 1, { b: 'more' }));
++    await until(() => a.binding.queue.items()[0]?.values?.b === 'more', 'merged');
++    held.open();
++    expect(await ended(second)).toMatchObject({
++      kind: 'queued',
++      item: { state: 'conflict', values: { a: 'mine', b: 'more' } },
++    });
++    expect(a.binding.queue.counts()).toEqual({ waiting: 0, attention: 1 });
++  });
++
++  it('a new item another change merged into is kept when it is refused: neither change is lost', async () => {
++    server.create(B.userId, { id: 'r1', values: { a: '0' } });
++    server.update(B.userId, 'r1', { expectedVersion: 1, values: { a: 'colleague' } });
++    const held = gate();
++    onMe = async (answer) => {
++      await held.passed;
++      return answer();
++    };
++    const a = await openTab('a');
++    const b = await openTab('b');
++    const first = a.submit(update('r1', 1, { a: 'mine' }));
++    await until(() => a.binding.queue.items().length === 1, 'queued');
++    const second = b.submit(update('r1', 1, { b: 'more' }));
++    await until(() => a.binding.queue.items()[0]?.values?.b === 'more', 'merged');
++    held.open();
++    for (const answer of [first, second]) {
++      expect(await ended(answer)).toMatchObject({ kind: 'queued', item: { state: 'conflict' } });
++    }
++    expect((await storedItems())[0]?.values).toEqual({ a: 'mine', b: 'more' });
++  });
++
++  it('a refused create takes a later change of its record along, and says so to whoever waits', async () => {
++    const a = await openTab('a');
++    const held = gate();
++    onCall = async () => {
++      await held.passed;
++      throw apiError('FORBIDDEN', 403);
++    };
++    const first = a.submit(create('r1')).catch((error: unknown) => error);
++    await until(() => writes().length === 1, 'the create is under way');
++    const second = a.submit(update('r1', 1, { b: '2' })).catch((error: unknown) => error);
++    await until(() => a.binding.queue.items().length === 2, 'the update waits behind it');
++    held.open();
++    expect(await ended(first)).toMatchObject({ code: 'FORBIDDEN' });
++    expect(await ended(second)).toMatchObject({ code: 'FORBIDDEN' });
++    expect(await storedItems()).toEqual([]);
++  });
++
++  it('answers queued when no answer came for 20 seconds, and the send is repeated', async () => {
++    const a = await openTab('a');
++    await until(() => asks.length === 1, 'asked');
++    let aborted = 0;
++    onCall = (_call, _answer, signal) =>
++      new Promise((_resolve, reject) => {
++        signal?.addEventListener('abort', () => {
++          aborted += 1;
++          reject(signal.reason);
++        });
++      });
++    let answer: unknown;
++    void a.submit(create('r1')).then((value) => {
++      answer = value;
++    });
++    await until(() => writes().length === 1, 'the send is under way');
++    await vi.advanceTimersByTimeAsync(REPLAY_TIMEOUT_MS - 1_000);
++    await quiet();
++    expect(answer).toBeUndefined();
++    await vi.advanceTimersByTimeAsync(1_000);
++    await until(() => answer !== undefined, 'the submit answered');
++    expect(answer).toMatchObject({ kind: 'queued', item: { recordId: 'r1' } });
++    await until(() => aborted === 1, 'the send was aborted');
++    expect(a.binding.pending().get(TYPE_ID)?.created.has('r1')).toBe(true);
++    onCall = (_call, reply) => reply();
++    a.connection.set('offline');
++    a.connection.set('online');
++    await until(() => a.binding.queue.items().length === 0, 'sent');
++    expect(writes()[0]?.input.commandId).toBe(writes()[1]?.input.commandId);
++  });
++
++  it('offline: answers queued at once, null for a remove that cancels a create', async () => {
++    const a = await openTab('a');
++    const b = await openTab('b');
++    a.connection.set('offline');
++    const queued = await ended(b.submit(create('r1')));
++    expect(queued).toMatchObject({ kind: 'queued', item: { recordId: 'r1', state: 'pending' } });
++    // The change is on screen in the tab that made it, before the answer.
++    const view = b.binding.pending();
++    expect(view.get(TYPE_ID)?.created.has('r1')).toBe(true);
++    expect(b.binding.pending()).toBe(view);
++    expect(await ended(b.submit(remove('r1', 1)))).toEqual({ kind: 'queued', item: null });
++    expect(b.binding.pending().size).toBe(0);
++    expect(calls).toEqual([]);
++  });
++
++  it('a full queue and a removed record reject with the errors of the queue, in every tab', async () => {
++    const a = await openTab('a');
++    const b = await openTab('b');
++    a.connection.set('offline');
++    await ended(b.submit(remove('r1', 1)));
++    for (const tab of [a, b]) {
++      const gone = await ended(tab.submit(update('r1', 1, { a: 'x' })).catch((e) => e));
++      expect(gone).toBeInstanceOf(QueueRecordGoneError);
++    }
++    const storage = idbQueueStorage({ profile: 'ten:user-a', key: await keyOf() });
++    const [one] = await ended(storage.load());
++    const many = Array.from({ length: QUEUE_MAX_ITEMS }, (_, i) => ({
++      ...(one as QueueItem),
++      seq: i + 1,
++      recordId: `x${i}`,
++    }));
++    await ended(storage.write(many, []));
++    for (const tab of [a, b]) {
++      const full = await ended(tab.submit(create('r9')).catch((error: unknown) => error));
++      expect(full).toBeInstanceOf(QueueFullError);
++      expect((full as QueueFullError).count).toBe(QUEUE_MAX_ITEMS);
++    }
++  });
++});
++
++describe('what the runtime reads of the binding', () => {
++  const me = {
++    user: { id: A.userId },
++    tenant: { id: A.tenantId },
++    permissionsVersion: 3,
++    configVersion: 5,
++  };
++  const enrol = (key: string, hours: number) =>
++    ended(
++      enrollDevice(
++        {
++          offline: {
++            enroll: async () => ({
++              deviceId: 'dev',
++              until: new Date(Date.now() + hours * 3_600_000).toISOString(),
++              maxDays: 3,
++            }),
++          },
++        } as unknown as Parameters<typeof enrollDevice>[0],
++        'test',
++        me,
++        key,
++      ),
++    );
++
++  it('without a grant nothing is written through it and nothing stored is shown', async () => {
++    const a = await openTab('a');
++    expect(a.binding.writes?.active()).toBe(false);
++    expect(a.binding.source.open()).toBe(false);
++    expect(await ended(a.binding.source.stored(['x']))).toBeUndefined();
++  });
++
++  it('opens the source for the window of the grant and tells when time ends it', async () => {
++    const { raw: deviceKey } = rawKey();
++    const grant = await enrol(deviceKey, 2);
++    const type = { id: TYPE_ID, key: 'deal', labelFieldId: 'a', fields: [] } as never;
++    const a = await openTab('a', { offlineKey: grant.key, recordTypes: () => [type] });
++    const { source, writes: via } = a.binding;
++    expect([via?.active(), source.open()]).toEqual([true, true]);
++    expect([source.type(TYPE_ID), source.labelFieldId(TYPE_ID)]).toEqual([type, 'a']);
++    expect([source.type('no'), source.labelFieldId('no')]).toEqual([null, null]);
++    expect(source.scope()).toMatchObject({ user: { id: A.userId } });
++    expect(await source.workingSet(TYPE_ID)).toBeNull();
++
++    const store = await ended(openDeviceStore('ten:user-a', await importDeviceKey(deviceKey)));
++    await ended(store.setProfile({ storeId: 's', branding: null }));
++    const versions = { permissionsVersion: 3, configVersion: 5, items: [], digest: null };
++    await ended(store.put(['now'], 'record', TYPE_ID, 'kept', versions));
++    await ended(
++      store.put(['old'], 'record', TYPE_ID, 'old', { ...versions, permissionsVersion: 2 }),
++    );
++    await ended(store.put(['config'], 'record', TYPE_ID, 'old', { ...versions, configVersion: 4 }));
++    expect(await ended(source.stored(['now']))).toBe('kept');
++    expect(await ended(source.stored(['old']))).toBeUndefined();
++    expect(await ended(source.stored(['config']))).toBeUndefined();
++
++    const told = vi.fn();
++    a.binding.subscribe(told);
++    await vi.advanceTimersByTimeAsync(2 * 3_600_000 + 1_000);
++    await until(() => told.mock.calls.length === 1, 'the end of the window was told');
++    expect(source.open()).toBe(false);
++    expect(await ended(source.stored(['now']))).toBeUndefined();
++    // The grant itself stays: what the user changes still goes into the queue.
++    expect(via?.active()).toBe(true);
++    await ended(forgetGrant('ten:user-a'));
++    a.connection.set('weak');
++    await until(() => via?.active() === false, 'the forgotten grant was seen');
++    await ended(wipeAllDeviceCopies());
++  });
++
++  it('is loaded on demand', async () => {
++    expect(await loadStartOffline()).toBe(startOffline);
++  });
++});
+diff --git a/packages/runtime/test/tabs-fakes.ts b/packages/runtime/test/tabs-fakes.ts
+new file mode 100644
+index 000000000..dcc4d4e03
+--- /dev/null
++++ b/packages/runtime/test/tabs-fakes.ts
+@@ -0,0 +1,128 @@
++// The tabs of one page as the tests simulate them: a lock manager and channels that behave like the
++// browser's where it matters: one holder per name with queued requests and abortable waits, and
++// messages delivered a task later to every other instance of the name (never back to the sender),
++// as a structured clone.
++import type { FeedLocks } from '../src/data/feed.ts';
++
++type Grant = {
++  name: string;
++  callback: (lock: unknown) => Promise<void> | undefined;
++  signal: AbortSignal | undefined;
++  resolve: (value: unknown) => void;
++  reject: (reason: unknown) => void;
++  onAbort?: () => void;
++};
++
++/** `navigator.locks`: one holder per name, the others wait in order; a wait can be aborted. */
++export class FakeLocks implements FeedLocks {
++  readonly holders = new Map<string, Grant>();
++  readonly queues = new Map<string, Grant[]>();
++  /** Every grant, in order: the name and the tab that held it. */
++  readonly granted: { name: string; tab: string }[] = [];
++  /** The tab whose request is being made (set by the test's tab around its calls). */
++  current = '';
++
++  request(
++    name: string,
++    options: { signal?: AbortSignal },
++    callback: (lock: unknown) => Promise<void> | undefined,
++  ): Promise<unknown> {
++    const tab = this.current;
++    return new Promise((resolve, reject) => {
++      const signal = options.signal;
++      if (signal?.aborted) {
++        reject(new DOMException('aborted', 'AbortError'));
++        return;
++      }
++      const grant: Grant = {
++        name,
++        callback: (lock) => {
++          this.granted.push({ name, tab });
++          return callback(lock);
++        },
++        signal,
++        resolve,
++        reject,
++      };
++      if (signal) {
++        grant.onAbort = () => {
++          const queue = this.queues.get(name) ?? [];
++          const at = queue.indexOf(grant);
++          if (at < 0) return;
++          queue.splice(at, 1);
++          reject(new DOMException('aborted', 'AbortError'));
++        };
++        signal.addEventListener('abort', grant.onAbort);
++      }
++      const queue = this.queues.get(name) ?? [];
++      queue.push(grant);
++      this.queues.set(name, queue);
++      this.next(name);
++    });
++  }
++
++  holds(name: string): boolean {
++    return this.holders.has(name);
++  }
++
++  private next(name: string): void {
++    if (this.holders.has(name)) return;
++    const grant = this.queues.get(name)?.shift();
++    if (!grant) return;
++    if (grant.onAbort) grant.signal?.removeEventListener('abort', grant.onAbort);
++    this.holders.set(name, grant);
++    // Granted in a later task, as the browser does.
++    setTimeout(() => {
++      void Promise.resolve()
++        .then(() => grant.callback({ name }))
++        .then(
++          (value) => {
++            this.holders.delete(name);
++            grant.resolve(value);
++            this.next(name);
++          },
++          (error: unknown) => {
++            this.holders.delete(name);
++            grant.reject(error);
++            this.next(name);
++          },
++        );
++    }, 0);
++  }
++}
++
++/** `BroadcastChannel`: a message reaches every other open instance of the name a task later. */
++export class FakeChannel {
++  static open = new Map<string, Set<FakeChannel>>();
++  private readonly listeners = new Set<(event: MessageEvent) => void>();
++  private closed = false;
++
++  constructor(readonly name: string) {
++    const set = FakeChannel.open.get(name) ?? new Set();
++    set.add(this);
++    FakeChannel.open.set(name, set);
++  }
++
++  postMessage(message: unknown): void {
++    if (this.closed) throw new DOMException('closed', 'InvalidStateError');
++    const data = structuredClone(message);
++    for (const other of FakeChannel.open.get(this.name) ?? []) {
++      if (other === this) continue;
++      setTimeout(() => {
++        if (other.closed) return;
++        for (const listener of other.listeners) {
++          listener(new MessageEvent('message', { data: structuredClone(data) }));
++        }
++      }, 0);
++    }
++  }
++
++  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
++    if (type === 'message') this.listeners.add(listener);
++  }
++
++  close(): void {
++    this.closed = true;
++    FakeChannel.open.get(this.name)?.delete(this);
++  }
++}

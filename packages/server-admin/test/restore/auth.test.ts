@@ -16,8 +16,8 @@
 // Captures and copies are dropped in `afterAll`.
 import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { roleRank } from '../../src/auth/tenant-restore.ts';
 import { ACCESS_LISTS } from '../../src/restore/access.ts';
 import {
@@ -35,6 +35,13 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const kit = restoreKit('admin-restore-auth');
 const HOOK_MS = 120_000;
@@ -381,6 +388,8 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
   const expected = (): JsonObject => ({
     membersRemoved: [castA.n],
     membersNotRestored: sort([castA.rm, castA.d, castA.e]),
+    // Not RM, who only left; ids only, as everywhere in the report.
+    membersGone: sort([castA.d, castA.e]),
     membersRestored: [],
     rolesLowered: [castA.l],
     rolesRaised: [],
@@ -398,6 +407,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
       expect([dry.state, dry.errorCode]).toEqual(['done', null]);
       dryLists = lists(dry);
       expect(dryLists).toEqual(expected());
+      expect(JSON.stringify(dry.report)).not.toContain('@');
       expect(await authState(a.tenantId, [x, a.ownerId])).toEqual(aBefore);
     },
     RUN_CASE_MS,
@@ -473,6 +483,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
         add: [],
         invitations: [castA.newInvitation],
         notRestored: sort([castA.rm, castA.d, castA.e]),
+        gone: sort([castA.d, castA.e]),
         keptLive: [castA.k],
         sessionUsers: sort([a.ownerId, x, castA.n]),
         ownerAfter: true,
@@ -494,6 +505,23 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
       expect((again.report.access as JsonObject).appliedAt).toBe(
         (run.report.access as JsonObject).appliedAt,
       );
+      // A plan saved before `membersGone` existed, its report not written yet: the list is left out
+      // (not known), it is not empty.
+      const { gone: _gone, ...older } = plan;
+      await platform((q) =>
+        q(
+          `update platform.tenant_restore_runs
+              set state = 'auth', phase_cursor = $2::text::jsonb, finished_at = null,
+                  lease_owner = null, lease_until = null, report = report - 'access'
+            where id = $1::uuid`,
+          [run.id, JSON.stringify({ plan: older })],
+        ),
+      );
+      const old = await runToEnd(run.id);
+      expect(lists(old)).toMatchObject({
+        membersNotRestored: plan.notRestored,
+        membersGone: null,
+      });
     },
     RUN_CASE_MS,
   );
@@ -548,6 +576,7 @@ describe('C: a real run with restoreRemovedAccess', () => {
     expect(lists(run)).toEqual({
       membersRemoved: [castC.n],
       membersNotRestored: sort([castC.d, castC.e]),
+      membersGone: sort([castC.d, castC.e]),
       membersRestored: [castC.rm],
       rolesLowered: [castC.l],
       rolesRaised: [castC.k],
