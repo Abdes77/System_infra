@@ -445,7 +445,7 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
+    // The default `rules` part of the fleet tick runs these eleven rules after those of T11D (five),
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
     // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing

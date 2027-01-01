@@ -20663,14 +20663,15 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TAB3S16: the steps of this track ran in another order than the outline: S02 and S03 are cut apart (the tables and the missing rules before the stories), the check before an act came after the report of a touch, S09c and S09d were added, and acceptance comes before the documents.
 - TAB3S16: KTB 7 to KTB 9 are not in the acceptance list, like KTB 1 to 4: its time is full (16,200 of 16,200 s).
 
-### Final build, track TAB3: merge of main 2efc83bb8f (31 December 2026)
+## Final build, track TAB3: merge of main 2efc83bb8f (31 December 2026)
 
 - `packages/db/src/platform-api.ts`: `main` gave four questions to the registry a time limit and sends the parameters of a limited call typed as `text`; the track had split the module into `platformApi` and `platformApiIn` (a transaction that is open). Both hold: the limited call of `platformApi` sends typed parameters, and `platformApiIn` goes on refusing every call with a limit, now `databases_list`, `database_region`, `database_endpoint` and `dispatch_endpoint` too. Nothing asks these inside a transaction.
 - `packages/db/test/tenant-tables.test.ts`: 82 tables kept (81 of `main` and `experiment_applies`), 68 restored. `main` brought no migration of part 43 and changed nothing under `experiments`.
 - CONTRACT 2026-12-31 | file: `docs/contracts/tenancy.md` | sha256: 996d9a9d7dc0a175bc6f681b7e488746fe1b15527ff9f6310c0de875e295f6de | clause: §3, this track's rows of the table of platform functions as they stand in ee336cf5d19f2bc9c402f4c54b6d564c537704f450f3555f3a510e4bb6efa01e, no other line | reason: the track's rows unchanged on top of `main`'s file 057e429eb8f69e8983ccf55cb464960f6c3675c7ac0c6555f949e3a47a238df3 (merge of main 2efc83bb8f, 31 December 2026); written first as a merge line of those two hashes, made a change record at the merge of main 20ffb91152, because a merge line of `main` also names 057e429e as a parent and a hash can be a merge parent once (docs/HOWTO.md, "How to change a frozen contract", 3) | review: autobuild/reports/TAB3S14d.review.md
 
-### Final build, track TAB3: merge of main 20ffb91152 (1 January 2027)
+## Final build, track TAB3: merge of main 20ffb91152 (1 January 2027)
 
+- Two merge lines of `docs/contracts/tenancy.md` of this track (ee336cf5… and 996d9a9d…) are change records now, because merge lines of `main` name a parent of each; the texts are unchanged.
 - `packages/server-admin/src/experiments/walk.ts`: `main` moved `answerOf` and `NoAnswer` to `packages/server-admin/src/fleet/budget.ts`, which other parts of the tick use too. The track's `NO_ANSWER`, the code its watch asks for, moved with them, so the class and the code stay in one place; walk.ts goes on giving both out. The rest of the track's walk.ts is unchanged.
 - `packages/server/src/health/facts.ts`: `main` took the queue constants out, the track the deadline helper (now `packages/server/src/deadline.ts`); both are gone.
 - `packages/db/test/tenant-tables.test.ts`: 82 tables kept, 69 restored (`personal_pages` of `main` is the new one).
