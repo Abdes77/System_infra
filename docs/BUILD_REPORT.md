@@ -11115,7 +11115,8 @@ calculated fields that read it.
 **Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
 procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
 and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
-`TUI02mergea2562ec47.review.md` in the same folder).
+`TUI02mergea2562ec47.review.md` in the same folder), and the join with bundle 23 as well
+(`TUI02merge523eda7cf8.review.md`).
 
 **Joined with bundle 23** (523eda7cf8) after these readings: every figure of this section was read on c4d9233538, before
 that join. Read on the joined tree: first load 323.93 kB (the bundle alone 323.6 kB); `pnpm test:pwa` 19 passed; 24
