@@ -36,7 +36,3 @@ You may try things: a scratch copy outside this checkout, a test file you delete
 - the report has, each at the first column: `Verdict: pass`, `Reviewed: <the 40 characters of git rev-parse HEAD>`, and one line for each question above with what was tried and seen ("read, not run" where that is so)
 - `Frozen files:` none: `git diff --name-only "$(git merge-base origin/main HEAD)" -- docs/contracts 'packages/*/test/contract'` prints nothing
 - `git status --short` shows nothing but your report
-
-## Agreed with the chain session on 31 December 2026
-
-Answer this too, with the evidence per way: does every way a draft or a published configuration is written pass the rule for `blocks.general` (editor, import, template, rollback, the assistant's proposals, API)?

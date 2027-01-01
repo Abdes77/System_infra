@@ -4,21 +4,18 @@
   "started_at": "2026-12-31T21:58:22Z",
   "runner": "01LiNex2zXJDG5PA9eM2weve",
   "lean": true,
-  "current": {
-    "id": "TBLK4S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2190f936602da530e1caf8dcf08aa74e3f71b3cb",
-    "issued": true,
-    "issued_at": "2026-12-31T22:21:36Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "6542f6bddb55e2f873a4db34630697a3fbdb58c9"
-  },
+  "current": null,
   "steps": {
     "TBLK4S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T00:36:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tblk4-main-shell"
+      ]
     },
     "TBLK4S02": {
       "status": "todo",
