@@ -565,7 +565,8 @@ a migration.
 | `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages`, `name_later` (`bool`, default false; `name_later`: the member said "Later" when asked for their own name, migration `5941`, no part of the layer), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
 | `personal_pages` | `id`, `user_id`, `title` (check 1 to 120 characters), `screen jsonb` (check at most 65,536 bytes as `jsonb` writes it; people meet `PERSONAL_LIMITS.pageBytes`, 32,768 bytes of JSON), `position int` (check 0 or more), `version int` (default 1), `command_id`, `created_at`, `updated_at`; primary key `(tenant_id, id)`, unique `(tenant_id, user_id, command_id)`, index `(tenant_id, user_id, position)`; the pages members made for themselves, at most 30 each; restore kind `restore`; in no export; migration `4730_personal_pages.sql`, track TUP3 (`tenant.personal_pages`; "Own pages" below) |
 
-`tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
+`tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it, and only
+for a tenant that a deletion closed in the same database (migration `tenant/3002`, "No write past the line").
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
 owner too) and deletes table by table in repeated passes, so tables that reference each other
 are emptied whatever their order.
@@ -786,15 +787,16 @@ Schema `hosting`, in every tenant database (tenant migration `3001_hosting.sql`)
 `tenant` so that `tenant_fn.purge_tenant` leaves it:
 
 - `hosting.settings` (`key`, `value`): the database's own id under `database_id`;
-- `hosting.tenants` (`tenant_id`, `state`, `moved_to`, `changed_at`; forced row-level security):
-  `active`, `read_only`, `incoming`, `moved` (with `moved_to`), `restored`;
+- `hosting.tenants` (`tenant_id`, `state`, `moved_to`, `closed_for`, `changed_at`; forced row-level security):
+  `active`, `read_only`, `incoming`, `moved` (with `moved_to`), `restored`; `closed_for` is `deletion`
+  on a `read_only` row that a deletion wrote, else empty;
 - `hosting.enter(tenant, database_id, write)`: sets `app.tenant_id`, then refuses
   `DATABASE_MISMATCH` (before any row is read) when the own id is known and differs; a write
   takes the shared advisory lock `erp:hosting:<tenant>`; then the tenant's row: none, a write
   inserts `active` once the own id is known; `read_only` refuses writes (`TENANT_MOVING`);
   `incoming` and `restored` refuse (`TENANT_NOT_HOSTED`); `moved` refuses (`TENANT_MOVED`, detail
   `moved_to`);
-- `hosting.set_state(tenant, state, moved_to)`: sets the row, or deletes it for a null state;
+- `hosting.set_state(tenant, state, moved_to)`: sets the row and empties `closed_for`, or deletes the row for a null state;
   no grant, owner only.
 
 The app roles hold `USAGE` on `hosting` and `EXECUTE` on `enter`, nothing else. `pnpm
@@ -12818,6 +12820,8 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 **The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end, but for an automatic one before its first removal: it asks once more for posted documents while it ends the tenant's writes (below, and "Financial documents" in section 13), and takes its mark back when there is one, or when that failed and the tenant is proven to be open still. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
 
 **No write past the line (chain F, repairs 22).** Right after the mark the runner calls `closeTenantToChanges`, for an automatic deletion `closeTenantUnless`, which closes and counts the posted documents in one transaction (both `packages/db/src/purge.ts`; owner function `tenant_fn.close_tenant_writes`, migration `tenant/1136`): it takes the tenant's hosting lock whole, so it waits for the writes under way (2 s at most, then the tick tries again), and sets the tenant's row of `hosting.tenants` to `read_only`. `hosting.enter`, the first statement of every write of an app role, then refuses it with `TENANT_MOVING` in every process, whatever database id that process still holds; reads go on. The tail of the audit log is written after it, so no audit row can come later. The call is repeated in each slice of `purge` and before `platform` (there a tenant that was still open goes back to the look for late rows), for a deletion that began with an earlier release. The row stays when the deletion fails and after it is done; `staffTenantDb` and the request of a restore then answer `CONFLICT` `deletion_begun`. The certificate and the entry of the deletion that ends `done` count what it and every earlier failed one past the line removed and kept (`removedInAll`). Only the owner opens it again (`docs/RUNBOOK.md`, "A deleted workspace put back").
+
+**Only a closed tenant can be emptied (chain F, 1 January 2027).** The closing writes its reason beside the state, `closed_for = 'deletion'`, and `tenant_fn.purge_tenant_batch` and `tenant_fn.purge_tenant` remove rows for `erp_admin` only where it stands (migration `tenant/3002`). The platform's rows may lie in another database, so the proof is in the tenant's own. Any other state is no proof, a `read_only` of somebody else, `incoming`, `moved` and `restored` among them: the closing refuses it (`TenantNotBeingDeletedError`), and the deletion ends `failed` with `not_closed_for_deletion` before its first removal. `deleteTenant` closes the tenant itself before it removes anything. Tests and `tools/db/prune-test-tenants.mjs` empty open tenants as the owner.
 
 ## The AI's part in mapping a file (track TIMPA)
 

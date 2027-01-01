@@ -165,6 +165,8 @@ export {
   closeTenantUnless,
   purgeOrder,
   purgeTenantBatch,
+  purgeTenantData,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   tenantIsOpen,
   tenantRowsLeft,
@@ -223,7 +225,6 @@ export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
-  purgeTenantData,
   setTransactionLimitMs,
 } from './tenant-db.ts';
 export {

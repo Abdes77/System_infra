@@ -223,7 +223,9 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
       const seen = await inTenant('admin', target, b, async (c) => {
         const rows = `select count(*)::int as n from ${tbl('user_roles')}`;
         const [before] = await c.query(rows);
-        await c.query('select tenant_fn.purge_tenant($1::uuid)', [newTenantId()]);
+        const other = newTenantId();
+        await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [other]);
+        await c.query('select tenant_fn.purge_tenant($1::uuid)', [other]);
         const [setting] = await c.query(`select current_setting('app.tenant_id', true) as value`);
         const [after] = await c.query(rows);
         return { setting: setting?.value, before: Number(before?.n), after: Number(after?.n) };
