@@ -1,2 +1,0 @@
-S02 at its turn: apply TOF1S02-ahead.patch, run the five browser files, whole client suite + ui/blocks/..., look at the page (360/desktop, both directions), run the edited pictures file.
-The form must not repeat "14 days free." or the read-only sentence of the code step: plan-and-settings.spec.ts would pass its wait too early and getByLabel('Code') could match "Offer code". Change the FORM's texts, not the test.

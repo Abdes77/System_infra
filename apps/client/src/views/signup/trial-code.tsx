@@ -5,9 +5,10 @@ import { Button, Input, Label } from '@erp/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { showSwitch } from '../login';
-import { OfferTerms } from './offer-terms';
+import { TermsView } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import { issuesOf } from './rules';
+import type { Terms } from './terms';
 import { mustSignIn } from './who';
 
 /** The least time between two codes of this page. */
@@ -41,6 +42,7 @@ function refusalOf(error: unknown): 'selfSignupOff' | 'planGone' | 'seatsGone' |
 
 export function TrialCode({
   days,
+  terms,
   signupId,
   onVerified,
   onResend,
@@ -48,6 +50,8 @@ export function TrialCode({
   onSignedOut,
 }: {
   days: number;
+  /** What was read before `signup.start`. */
+  terms: Terms;
   signupId: string;
   onVerified: (signupId: string) => void;
   onResend: () => Promise<Resent>;
@@ -129,7 +133,7 @@ export function TrialCode({
   const refused = message?.kind === 'alert' && message.key === 'codeRefused';
   return (
     <form onSubmit={confirm} className="flex flex-col gap-4">
-      <OfferTerms id="trial-terms" days={days} card={false} />
+      <TermsView id="trial-terms" terms={terms} trial={{ days, card: false }} />
       <div className="flex flex-col gap-2">
         <p id="trial-code-note" className="text-sm text-muted-foreground">
           {t('billing:signup.codeMailed')}
