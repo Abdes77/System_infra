@@ -13,7 +13,7 @@ Pull request 281 is the old draft of this track; the new one is opened for the f
 - T12HS08c: closed, both gates green; its review ran on Opus and is owed on Fable (`autobuild/FABLE_OWED.md`), as every review from now on while Fable stands near 70 percent (order 1420).
 - `autobuild/ab.mjs` holds the keeper's short gate after a review (order 1469, cherry-picked 59ac544988).
 - Main 5a021f0f7d is merged, repaired and reviewed (8372ec6540, a2930e671e, a1b434b9e0; `autobuild/reports/T12HmergeMain10.md`, `.review.md`; owed on Fable).
-- The plan has shared gates (orders 1214, 1454): T12HS08d with 09a; 11, 11b and 12; 13 with 14; 15 with 15b. T12HS08d is closed. **Under way:** the whole `pnpm verify` for T12HS08b, 08c and 08d on this machine; green: three lines in `autobuild/GITHUB_VERIFY.md`, then `resume`, `next`: T12HS09a.
+- The plan has shared gates (orders 1214, 1454): T12HS08d with 09a; 11, 11b and 12; 13 with 14; 15 with 15b. T12HS08d is closed. **Under way:** the whole run for T12HS08b, 08c and 08d on GitHub, in the track's own draft pull request (base `claude/final-build-bundle-18-a`, whose head is contained here: a draft against main cannot run while it conflicts). Green: three lines in `autobuild/GITHUB_VERIFY.md`, then the gate of T12HS09a opens.
 - The next join: main a068347301 (bundle 7) or newer, between two steps. **The restore rule:** our 4583 runs behind main's 3817 (TWS8, `site_entries`) and 3818 (TWS3, `tenant.site_consents`) and would take their tables out again.
   The join that brings one of them makes the rule once more from the newest body, with `staff_reach.staff_role()`, as tenant 4588 (4589 for a later one), and adds it to the lists of T12HS17.
 
