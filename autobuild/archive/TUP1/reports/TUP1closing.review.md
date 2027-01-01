@@ -76,6 +76,53 @@ and no test changed. Verdict: **ship**. One low finding, no fault in the product
   the page of the person who signed out, as with every session that ends elsewhere. The new reminder of a
   cancelled subscription stands inside the part drawn anew for each user.
 
+## The third merge of bundle 23
+
+02be43f722 (c63b8ad799 and 0a6a9472f7, base 7158ad2158), judged by reading alone in its separate working copy: nothing
+was run, nothing changed there. Verdict: **ship once C9 is repaired**. C10 is open and blocks nothing.
+
+- **C9 (MUST, a red check and a wrong answer of the assistant).** The joined catalogues took the bundle's title of
+  `personal.pages.get`, "Open a page of your own". That is the text of the merge base; TUP1S12 had changed it to "Show a
+  page of your own" on purpose, and the bundle never touched it. A word of a title counts 5 in `findActions`, a word of
+  `words` 3: "open a deal" and "open a company" now find the own page (5) before `records.get` (3). By reading, two cases
+  of `packages/server/test/assistant/find.test.ts` must be red: `"open a deal" finds records.get before every row of the
+  personal layer`, and `"show my pages" still finds personal.pages.get among every action` (45 titles hold "show"; this
+  one no longer does and falls out of the ten). Repair, three lines: "Show a page of your own" in
+  `packages/server/src/assistant/locales/en.json:320` and `packages/i18n/locales/en.json:9790`, and
+  "⟦Šĥöŵ á þáĝé öƒ ýöüŕ öŵñ⟧" in `packages/i18n/locales/ar-XB.json:9790`. Change no test.
+- **C10 (SHOULD, low, open).** `packages/runtime/src/render/RecordHead.tsx:46`: the head only follows what a block of the
+  page reads (`useHeldRecord`, `RuntimeDataProvider.tsx:778`) and never asks. That is a decision of TUI01S20, made when
+  nobody could hide that block. Now a user can: with the `detail` block hidden, nobody reads the record. The title then
+  stays "Deal" and does not say which one, or shows a name and a status left in the cache from an earlier read. These
+  stay as they were: the feed and the polling pass over a query that only a disabled reader follows
+  (`data/feed.ts:202`). With the tab "Details" hidden or moved back, the loader still reads the record once, so the name
+  is there, but it is not refreshed until that tab is opened. Nothing is shown that the role does not allow. Repair: in
+  `RecordHead`, look for the record in `personalRoot(page)` too, without the slots of tabs that are no longer in
+  `settings.tabs`, and let `useHeldRecord` ask when it is not there. The key is the block's, so nothing is asked twice.
+  With a case for a hidden block and one for a hidden tab, and a line in `docs/DECISIONS.md` beside TUI01S20's.
+
+1. **The head gets the company's `page`: right.** Which record a page is about is the company's word; by the arranged tree
+   a user who moved a second `detail` block up would get another record's name as the title. The name and the status come
+   from the configuration cut to the role and from the server's answer, so a field the role may not read is not there. A
+   field the user only hid for themselves still stands in the head: that is their own order, not a right, and the title
+   is no container one can arrange. The record's id is in the key and no earlier answer is kept, so no other
+   record's name shows. While the layer's code loads, the whole content waits (`AppRuntime`), the head with it; if that code
+   comes after the 3 seconds, the head stays in place and only the blocks are laid anew. No flicker from this join.
+2. **The way back: right.** `listPageOf` reads the company's menu and `openable`. A list the user hid or moved in the menu
+   still opens, so the link leads somewhere; hiding takes no right away. If they hid the list block on that page, the
+   link leads to the page without it.
+3. **Prefetch: right.** The blocks come from `rootOf`, so the module views too are read for drawn blocks only. Which page
+   opens, its parameters and `loadRecordHead` go by the company's page. The blocks of a hidden tab are still read ahead,
+   as TUP1S07 recorded.
+4. **Own pages: not touched.** `/my/<id>` has its own title and draws through `AnswerScreen`, which names the reads it
+   passes on one by one, so neither the new head nor the module views reach it. "Account security" stands in the user
+   menu, which the layer does not arrange, and not in a support session.
+5. **Lost, doubled, contradictory: only C9.** Compared key by key and line by line, the catalogues, the lists and the
+   documents hold what each side added, once. The new view of the audit log (`views.audit.entries`) leaves out the rows of
+   the personal layer by the same condition as `audit.list` (`hiddenFromTenant`). Of the code of the personal layer, the
+   restore, `auth/instance.ts` and `packages/config/src` the merge changes nothing. `define.test.ts` has its
+   record line. Not judged: the size of the first load, to which both sides added; only the build's report tells.
+
 ## Checked
 
 - The files of C1 to C5 and `shell-personal.test.tsx` together, after the changes: 6 files, 67 passed.
