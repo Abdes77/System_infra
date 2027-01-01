@@ -19,6 +19,11 @@ const FEATURE_NAMES: Record<string, string> = {
   'records.search': 'search',
 };
 
+/** The names of feature keys that are left out, each once, in the words of the catalog. */
+export const leftOutNames = (keys: readonly string[], t: (key: string) => string): string[] => [
+  ...new Set(keys.map((key) => t(`signup.feature.${FEATURE_NAMES[key] ?? 'other'}`))),
+];
+
 export function TermsView({
   id,
   terms,
@@ -50,11 +55,7 @@ export function TermsView({
     : otherRule
       ? { kind: card ? 'charged' : 'read_only', title: undefined }
       : terms.after;
-  const leftOut = [
-    ...new Set(
-      (offer?.featuresOff ?? []).map((key) => t(`signup.feature.${FEATURE_NAMES[key] ?? 'other'}`)),
-    ),
-  ];
+  const leftOut = leftOutNames(offer?.featuresOff ?? [], t);
   const money = (amount: number, currency: string) =>
     formatMoney({ amount, currency: currency.toUpperCase() }, i18n.language);
   const perSeat =

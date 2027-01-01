@@ -4,7 +4,7 @@
 // where there is no payment yet, "Add payment"; with `billing.self_service` the choice of plan and
 // seats (`change-plan.tsx`). Everyone else is told whom to ask. No card is asked for here: paying
 // happens at an address the server answers with.
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -17,6 +17,7 @@ import { billingStatusQuery } from './billing';
 import { billingPlansQuery, ChangePlan } from './change-plan';
 import { cancelledOf, endableOf, endedOf } from './end-state';
 import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
+import { endlessOf, NextOfferPart, OfferHolds } from './next-offer';
 import { ToPayLines } from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
 import { Subscription } from './subscription';
@@ -605,6 +606,11 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   // Cancelled and still running; nothing is charged at its end.
   const cancelled = data.endsAt && cancelledOf(data) ? { date: day(data.endsAt) } : null;
   const end = endedOf(data);
+  const endless = end === null ? endlessOf(data) : null;
+  const endlessSaid = () => {
+    const title = endless?.title ? text(endless.title, i18n.language) : '';
+    return title ? t('page.stateNoEnd', { title }) : t('page.stateNoEndPlain');
+  };
   // The banner above the page then says that nothing can be saved, and whom to ask.
   const bannered = me?.stage === 'restricted';
   const overdue = () => {
@@ -632,19 +638,27 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
       : data.pastDueSince && data.lockAt
         ? overdue()
         : trial === 'ended'
-          ? t(bannered ? 'page.stateTrialEndedShort' : 'page.stateTrialEnded')
+          ? t(
+              data.nextOffer
+                ? 'page.stateTrialEndedNext'
+                : bannered
+                  ? 'page.stateTrialEndedShort'
+                  : 'page.stateTrialEnded',
+            )
           : data.state === 'trialing'
             ? cancelled && trial === 'card'
               ? t('page.stateTrialCancelled', cancelled)
               : t('page.stateTrial')
-            : data.portal === false
-              ? t('page.stateNoPayment')
-              : data.subscribed === false
-                ? t('page.stateNoSubscription')
-                : cancelled
-                  ? t('page.stateCancelled', cancelled)
-                  : // Nobody but the payer is told whether there is a subscription at all.
-                    t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
+            : endless
+              ? endlessSaid()
+              : data.portal === false
+                ? t('page.stateNoPayment')
+                : data.subscribed === false
+                  ? t('page.stateNoSubscription')
+                  : cancelled
+                    ? t('page.stateCancelled', cancelled)
+                    : // Nobody but the payer is told whether there is a subscription at all.
+                      t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
@@ -715,11 +729,17 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
           </p>
         ) : null}
         {seesTrial ? <TrialLines status={data} /> : null}
+        {endless ? (
+          <div className="text-sm">
+            <OfferHolds offer={endless} leftOut={endless.featuresOff} />
+          </div>
+        ) : null}
         {data.billingUser ? (
           // A part of one user: another one starts it anew.
           me ? (
             <Subscription key={me.user.id} status={data}>
               <Payment userId={me.user.id} status={data} checkoutDone={checkoutDone} />
+              <NextOfferPart status={data} plansKey={billingPlansQuery().queryKey} />
             </Subscription>
           ) : null
         ) : data.pastDueSince || trial === 'ended' ? (

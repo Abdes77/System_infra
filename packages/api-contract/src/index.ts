@@ -27,9 +27,11 @@ export {
   BILLING_CANCEL_REFUSALS,
   BILLING_CHANGE_REFUSALS,
   BILLING_CHECKOUT_REFUSALS,
+  BILLING_TAKE_OFFER_REFUSALS,
   type BillingCancelRefusal,
   type BillingChangeRefusal,
   type BillingCheckoutRefusal,
+  type BillingTakeOfferRefusal,
 } from './contract/billing.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
