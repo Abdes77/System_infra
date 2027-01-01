@@ -4,7 +4,9 @@
 // rule stands here. Times are whole seconds from the `now()` of the transaction; `null`: none; `Infinity`
 // as in the database. Each file has a scratch database of its own: thousands of workspaces in one
 // transaction would hold up every file that locks one of these tables, and the cursor of the pass over
-// Stripe's list is one for all.
+// Stripe's list is one for all. That does not make a long transaction harmless: the horizon of the change
+// feed is the oldest open one of the whole server, so the files that read the feed wait for it. A case with
+// many workspaces takes them in parts, each in a transaction of a few seconds, or stores them (`storedFor`).
 import { readFileSync } from 'node:fs';
 import { beforeAll } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
@@ -133,6 +135,33 @@ export async function rolledBack<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T
       await c.query('rollback');
     }
   });
+}
+
+/**
+ * `fn` with what it writes stored, for a case that takes long over many workspaces; then all of it is
+ * removed. What has to be undone in between goes into `undone`.
+ */
+export async function storedFor<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> {
+  return onDatabase(async (c) => {
+    await c.query(`set timezone = 'UTC'`);
+    try {
+      return await fn(c);
+    } finally {
+      await c.query('truncate platform.tenants, auth.organization, auth.subscription cascade');
+      await c.query('truncate platform.billing_end_checks, platform.billing_notices');
+      await c.query('drop schema if exists ended_cost cascade');
+      await c.query('reset timezone');
+    }
+  });
+}
+/** `fn` in a transaction of its own that is rolled back. */
+export async function undone<T>(c: SqlRunner, fn: () => Promise<T>): Promise<T> {
+  await c.query('begin');
+  try {
+    return await fn();
+  } finally {
+    await c.query('rollback');
+  }
 }
 
 /** A time as text the database reads (`secs` below). */
