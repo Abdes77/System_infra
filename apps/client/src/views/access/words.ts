@@ -100,7 +100,8 @@ export const verdictText = (t: T, verdict: Verdict): string => say(t, `access:ex
 
 // ---------- names ----------
 
-const BUILT_IN_ACTIONS = ['read', 'create', 'update', 'delete', 'export'];
+/** The actions the product itself asks for (`builder:roles.action.*`); any other is said by its key. */
+const BUILT_IN_ACTIONS = ['read', 'create', 'update', 'delete', 'export', 'pay', 'post'];
 const BUILT_IN_TAGS = ['personal', 'financial', 'secret'];
 
 export const actionName = (t: T, action: string): string =>

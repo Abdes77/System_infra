@@ -721,6 +721,20 @@ describe('the answers', () => {
 });
 
 describe('the words of a role', () => {
+  it('says the actions of an invoice in words, one of the workspace by its key, and what is not listed', async () => {
+    fake.explain = () =>
+      answerOf(roleOf({ actions: ['read', 'post', 'pay', 'approve'].map((key) => action(key)) }));
+    await mount();
+    const named = [...card().querySelectorAll('[data-action] .font-semibold')];
+    expect(named.map((n) => n.textContent)).toEqual([
+      'Read',
+      'Issue invoices and credit notes',
+      'Record and void payments',
+      'approve',
+    ]);
+    expect(said()).toContain('This page does not list the pages, data sources, workflows');
+  });
+
   it('names a unit and a company: "Branch is North", "Company is Acme"', async () => {
     fake.explain = () =>
       answerOf(
