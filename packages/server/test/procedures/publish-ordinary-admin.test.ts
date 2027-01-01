@@ -60,7 +60,9 @@ async function judged(before: ConfigStack, after: ConfigStack, roleId: string = 
     lastFields: async () => new Map(),
     lastHeld: async () => new Map(),
   };
-  const check = publishCheck({ userId: USER, staffId: null }, {}, {} as TenantDb);
+  // Who publishes is in no unit and no group.
+  const db = { read: async (run: (tx: object) => unknown) => run({ query: async () => [] }) };
+  const check = publishCheck({ userId: USER, staffId: null }, {}, db as unknown as TenantDb);
   return check(input).then(
     () => [],
     (error: { issues?: { path: string; code: string; message?: string }[] }) => {
