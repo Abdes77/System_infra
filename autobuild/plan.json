@@ -1194,6 +1194,212 @@
         "effort": "high"
       },
       "skip_verify": true
+    },
+    {
+      "id": "TUP1S11",
+      "title": "Who comes back counts anew (the rest of TUP5-F6)",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Asked by the chain session on 31 December 2026 after the acceptance. A step of its own, because it touches how somebody becomes a member and is reviewed as a change of permissions. Its whole run is that of the merged head, with TUP1S12.",
+      "depends_on": [
+        "TUP1S10"
+      ],
+      "covers": [
+        "Q47.107"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S11 'Red first:' 'Ways in:' 'Callers:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S11",
+        "node autobuild/steps/tup1-checks.mjs surface track",
+        "node autobuild/steps/tup1-checks.mjs owed",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S11",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/return.test.ts 'return=3'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/personal packages/db/test/personal-users-table.test.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/checks/lib.mjs",
+        "tools/checks/frozen.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "packages/db/online",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP1S12",
+      "title": "Together with the user's own pages",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Track TUP3 lands first (bundle 22); whoever lands second joins the two. Built on the merged main, so its last gate asks for the whole run and the measures of that head.",
+      "depends_on": [
+        "TUP1S11"
+      ],
+      "covers": [
+        "Q47.103",
+        "Q47.110"
+      ],
+      "checks": [
+        "node autobuild/steps/tup1-checks.mjs lines TUP1S12 'Red first:' 'Joined:' 'Callers:'",
+        "node autobuild/steps/tup1-checks.mjs surface TUP1S12",
+        "node autobuild/steps/tup1-checks.mjs surface track",
+        "node autobuild/steps/tup1-checks.mjs owed",
+        "node autobuild/steps/tup1-checks.mjs docs",
+        "node autobuild/steps/tup1-checks.mjs reviewed TUP1S12",
+        "node autobuild/steps/tup1-checks.mjs whole TUP1S12 TUP1S12",
+        "node autobuild/steps/tup1-checks.mjs measured",
+        "node autobuild/steps/tup1-checks.mjs readings TUP1S12 K1 K2 K3 K5 K6 KUP1 KUP3 KUP4 KUP5 KUP9",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/runtime/test/personal/own-pages-menu.test.tsx 'own menu=6'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server/test/personal/return.test.ts 'return=4'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/personal packages/runtime/test/nav apps/client/test/personal-layout.test.tsx packages/config/test/personal-apply.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/personal packages/db/test/personal-users-table.test.ts packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/record-version.test.ts packages/server-admin/test/export-delete/export-delete.test.ts packages/server-admin/test/export-delete/personal-layer.test.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/checks/lib.mjs",
+        "tools/checks/frozen.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "packages/db/online",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "autobuild/UI_DEFERRED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
     }
   ]
 }

@@ -109,7 +109,9 @@
     "TUP1S07",
     "TUP1S08",
     "TUP1S09",
-    "TUP1S10"
+    "TUP1S10",
+    "TUP1S11",
+    "TUP1S12"
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-30T17:05:43Z",

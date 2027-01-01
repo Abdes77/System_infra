@@ -24,7 +24,7 @@
 //   node autobuild/steps/tup1-checks.mjs remote <group>               reads GitHub's run and writes autobuild/reports/<group>.verify.md
 //   node autobuild/steps/tup1-checks.mjs verify <group>               the local stand-in, started detached; writes the same file
 //   node autobuild/steps/tup1-checks.mjs measure                      the measures of the acceptance, started detached; writes
-//                                                                     autobuild/reports/TUP1S10.measures.md
+//                                                                     autobuild/reports/TUP1S12.measures.md
 //   node autobuild/steps/tup1-checks.mjs reading <KPI id>...          runs the KPIs that are test files and records them (used by measure)
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -107,9 +107,13 @@ const OWNS = {
     /^packages\/server\/src\/personal\/(load|layouts|keep|parts\/layout)\.ts$/, /^packages\/config\/src\/personal\/(lists|places|apply|ops|stay)\.ts$/],
   TUP1S09: [/^packages\/server\/test\/personal\/layout-attacks\.test\.ts$/, /^docs\/THREAT_MODEL\.md$/, /^autobuild\/(FINDINGS|FABLE_OWED)\.md$/],
   TUP1S10: [/^docs\/(ARCHITECTURE|HOWTO|HUMAN_TODO)\.md$/, /^autobuild\/(UI_DEFERRED|FINDINGS)\.md$/],
+  TUP1S11: [/^packages\/server\/src\/auth\/instance\.ts$/, /^packages\/server\/src\/personal\//, /^packages\/server-admin\/src\/auth\/tenant-restore\.ts$/, /^packages\/server\/test\/personal\/return\.test\.ts$/, /^docs\/(ARCHITECTURE|THREAT_MODEL)\.md$/, /^autobuild\/FINDINGS\.md$/],
+  TUP1S12: [/^packages\/server\/(src|test)\/personal\//, /^docs\/(ARCHITECTURE|HOWTO)\.md$/],
 };
 /** The independent review repairs what it finds, in any path of the track. */
 OWNS.TUP1S09.push(...Object.entries(OWNS).filter(([id]) => id < 'TUP1S09').flatMap(([, list]) => list));
+// The step that joins the track with TUP3 repairs what the merge left, in any path of the track.
+OWNS.TUP1S12.push(...OWNS.TUP1S09);
 /** Written by every step, by the orchestrator or by a measurement. */
 const ALWAYS = [/^docs\/(DECISIONS|KPI_LOG)\.md$/, /^docs\/acceptance\//, /^autobuild\/(reports|failed|steps|archive|specs)\//, /^autobuild\/(state|kpi|plan)\.json$/, /^autobuild\/(SPEC|PLAN_REVIEW)\.md$/];
 /** No reason in a report opens these. */
@@ -310,6 +314,8 @@ const GROUPS = {
   // Steps that stand on each other, one run on the last commit that holds them (board order 1214).
   TUP1S08: { of: 'TUP1S06, TUP1S06a, TUP1S07 and TUP1S08', commits: /^TUP1S0[678][a-z]?: /, local: [VERIFY] },
   TUP1S10: { of: 'the whole track on the merged main', commits: /^TUP1S10[a-z]?: /, local: [VERIFY, ['E2E', 'pnpm accept:run --only test:e2e --strict']], last: true },
+  // Two steps asked for after the acceptance; the head that is merged is the one after TUP1S12.
+  TUP1S12: { of: 'the whole track on main with TUP3', commits: /^TUP1S1[12][a-z]?: /, local: [VERIFY, ['E2E', 'pnpm accept:run --only test:e2e --strict']], last: true },
 };
 const groupOf = (id) => GROUPS[id] ?? stop(`"${id}" closes no group; these do: ${Object.keys(GROUPS).join(', ')}`);
 const verifyOf = (id) => `autobuild/reports/${id}.verify.md`;
@@ -481,7 +487,7 @@ async function reading() {
 }
 
 const MEASURES = {
-  file: 'autobuild/reports/TUP1S10.measures.md',
+  file: 'autobuild/reports/TUP1S12.measures.md',
   head: 'The measures of the acceptance',
   // Documents are not measured, so a correction of their text does not ask for the measures again.
   skip: [...NOT_SOURCE, /^docs\//],
@@ -499,7 +505,7 @@ const MEASURES = {
 };
 const measure = () => runAll(MEASURES);
 function measured() {
-  if (building('TUP1S10')) return finish('TUP1S10 is not reviewed yet: the measures come after its review');
+  if (building('TUP1S12')) return finish('TUP1S12 is not reviewed yet: the measures come after its review');
   const text = read(MEASURES.file).split('\n');
   const todo = 'the track session runs them as autobuild/steps/TRACK_SESSION.md says, before it calls this gate';
   if (text.join('') === '') stop(`${MEASURES.file} is missing: ${todo}`);
