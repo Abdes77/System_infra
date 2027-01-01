@@ -421,7 +421,7 @@ const ENTRIES: readonly Entry[] = [
     file: 'staff-tasks/kinds/advertising-funds.ts',
     expression: 'const opened = (context: StaffTaskContext) => getTenantDb(loggedTenant(context));',
     kind: 'logged',
-    reason: `the work of advertisingFunds.fees.setTenant and funds.get, list, adjust and refund ${TASK}`,
+    reason: `the work of advertisingFunds.fees.setTenant and funds.get, list, adjust, refund and compare ${TASK}`,
   },
   {
     file: 'staff-tasks/kinds/totals-rollups.ts',
@@ -525,6 +525,7 @@ const BY_TASK = [
   'procedures/experiments.ts',
   'procedures/lifecycle.ts',
   'procedures/payments.ts',
+  'procedures/advertising/funds.ts',
 ];
 
 /**
@@ -809,7 +810,7 @@ describe('the source guard', () => {
     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');
   });
 
-  it('the files whose tenant work is staff tasks name no opener, not staffTenantDb either (T12HS07b, T12HS08a, T12HS08b)', () => {
+  it('the files whose tenant work is staff tasks name no opener, not staffTenantDb either (T12HS07b, T12HS08a to T12HS08d)', () => {
     for (const rel of BY_TASK) {
       const text = files.find((f) => f.rel === rel)?.text ?? '';
       expect(text, rel).toMatch(/\brunStaffTask\b/);

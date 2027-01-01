@@ -289,6 +289,13 @@ export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
     }),
   },
   'advertisingFunds.funds.refund': { ...moneyMove, input: money },
+  'advertisingFunds.funds.compare': {
+    access: 'config_read',
+    input: async (tenantId) => {
+      const line = { accountId: 'act_1', month: '2026-12', invoicedMinor: 100, currency: 'EUR' };
+      return { lines: [{ ...(await money(tenantId)), ...line }] };
+    },
+  },
   'jobs.retry': { access: 'job_retry', input: failure },
   'jobs.discard': { access: 'job_discard', input: failure },
   'recordStorage.tenant': { access: 'storage_read', input: async (tenantId) => ({ tenantId }) },

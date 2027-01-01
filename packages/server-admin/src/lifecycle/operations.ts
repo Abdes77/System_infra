@@ -329,6 +329,16 @@ export async function deletionRunning(tenantId: string): Promise<boolean> {
   return (await authDb('admin').query(DELETION_RUNNING_SQL, [tenantId])).length > 0;
 }
 
+/** Whether a deletion of any of these tenants is `running`: the same question, asked once for all. */
+export async function anyDeletionRunning(tenantIds: readonly string[]): Promise<boolean> {
+  const running = await authDb('admin').query(
+    `select 1 as one from platform.tenant_operations
+      where tenant_id = any($1::uuid[]) and kind = 'delete' and state = 'running' limit 1`,
+    [tenantIds],
+  );
+  return running.length > 0;
+}
+
 // ---- the switch of the automatic deletion, and the database's clock ----
 
 /** The key without which no closed tenant is deleted by itself; staff set it per tenant. */

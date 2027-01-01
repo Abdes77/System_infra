@@ -1,6 +1,6 @@
 // The staff tasks of one tenant's advertising money (track T12H; the requests and what they are for are
 // in `../../procedures/advertising/funds.ts`): `advertisingFunds.fees.setTenant`, `funds.get`, `list`,
-// `adjust` and `refund`. The rules are the engine's (`advertising/funds/` of @erp/server); what it
+// `adjust`, `refund` and `compare`. The rules are the engine's (`advertising/funds/` of @erp/server); what it
 // refuses comes out of the task with the same issue or reason as it came out of the request.
 //
 // None of it happens twice. A correction is booked under the id of its request, so each request is a
@@ -14,9 +14,12 @@
 import { getTenantDb } from '@erp/db';
 import {
   adjustFunds,
+  type checkInvoiced,
+  compareSpend,
   FundsError,
   fundsOverview,
   fundsRows,
+  ledgerSpendOf,
   setFeeOverride,
   staffRefund,
 } from '@erp/server';
@@ -129,5 +132,32 @@ registerStaffTaskKind<OfTenant, { refundMinor: number }>({
     return {
       output: await refusing(() => staffRefund(opened(context), actorOf(context), {}, { sliceMs })),
     };
+  },
+});
+
+/** A month of an account as a platform invoiced it to us, and the tenant whose money it was. */
+export type InvoicedLine = OfTenant & Parameters<typeof checkInvoiced>[0];
+/** What our ledger says of such a line. */
+export type ComparedLine = Pick<InvoicedLine, 'tenantId' | 'accountId' | 'month'> &
+  ReturnType<typeof compareSpend>;
+
+// The lines of one tenant; the request has a task for each tenant it names (`runStaffTasksOf`).
+registerStaffTaskKind<{ lines: InvoicedLine[] }, { lines: ComparedLine[] }>({
+  name: 'advertisingFunds.funds.compare',
+  ...READS,
+  async tenantOf({ lines }) {
+    const [tenantId, ...more] = new Set(lines.map((line) => line.tenantId.toLowerCase()));
+    if (tenantId === undefined || more.length > 0) throw errors.NOT_FOUND();
+    return knownTenant({ tenantId });
+  },
+  async run({ lines }, context) {
+    const db = opened(context);
+    const compared: ComparedLine[] = [];
+    for (const line of lines) {
+      const { tenantId, accountId, month } = line;
+      const spend = await ledgerSpendOf(db, { accountId, month });
+      compared.push({ tenantId, accountId, month, ...compareSpend(spend, line) });
+    }
+    return { output: { lines: compared } };
   },
 });

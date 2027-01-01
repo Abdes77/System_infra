@@ -4338,10 +4338,10 @@ written before the link is made (`logLink` of `procedures/lifecycle.ts`, by a st
 link without it. The retained file of a deleted tenant is linked without a row: its log is gone.
 
 Track T12H takes the staff API's reach into tenant databases away. The runner of the staff tasks writes
-the same row, one per task (T12HS07b, T12HS08a, T12HS08b, T12HS08c): for `job_retry`, `job_discard`,
+the same row, one per task (T12HS07b, T12HS08a to T12HS08d): for `job_retry`, `job_discard`,
 `storage_read`, `totals_read`, `totals_write`, `tests_read`, `tests_write`, `payments_read`,
-`payments_write`, the two links and the advertising money of one tenant (`advertisingFunds.fees.setTenant`,
-`funds.get`, `list`, `adjust`, `refund`) no request opens the tenant any more. `funds.compare` still does.
+`payments_write`, the two links and the advertising money of a tenant (`advertisingFunds.fees.setTenant`,
+`funds.get`, `list`, `adjust`, `refund`, `compare`) no request opens the tenant any more.
 The tasks that show a tenant's test, `experiments.decide` and `undo` among them, write the record of the
 look (`noteStaffRead`) after that row and before anything else.
 
@@ -4411,6 +4411,14 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   Equal requests of one staff member join one open task, unless the kind is `perRequest`: then the input of
   the row also holds the id of the request, so that only the same request sent again joins, and a call with
   the header is compared under the request id of the task it names.
+- **A call about several tenants** (T12HS08d; `runStaffTasksOf` in `request.ts`) has one task for each tenant.
+  All are made in one transaction, or none: not while a deletion of one of them runs, nor when no host
+  reaches the database of one. They share the `request_id`; one that is open already for the same question is
+  joined. The request starts one pass, waits up to 8 seconds for all and answers how each ended, in the order
+  asked; what a failed, expired or interrupted one means is the caller's. `task_pending` names the first task
+  alone. A repeated call finds the others by their own question, the one of the first task's request before
+  any other, makes none, and is `NOT_FOUND` when one is gone. A repeat that leaves out tenants after the first is
+  answered for those it names, all of them tasks of the same staff member.
 - **The runner** (`runner.ts`) claims by a lease of 60 seconds and only what this host reaches. Before the
   work: the row against its audit row (staff member, kind, tenant, hash of the input), the tenant of the
   input, the staff member's permission now, no running deletion, the tenant's log row
@@ -4461,6 +4469,12 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   `STRIPE_SECRET_KEY`; hosted without it a refund is a 500 with nothing taken off the ledger, and a
   correction is booked and leaves the invoice it replaced to the job. `startFundsPort` must have run there
   (`createAdminApp` and `registerStaffJobs` call it), so that an alarm reaches a person.
+- **The comparison with platform invoices** (T12HS08d): `advertisingFunds.funds.compare` takes up to 500 lines
+  and has a task for each tenant they name, with that tenant's lines. The answer has every line in the order
+  given, or is the error of the first line whose task failed. A pass takes its tasks one after the other, the
+  oldest first, so a comparison of many tenants holds up the staff tasks asked for after it, and one that
+  takes longer than the 2 minutes the page repeats (500 tenants at more than 0.24 seconds each) ends there
+  with `task_pending`.
 - **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
   error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
   answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of
@@ -17836,7 +17850,8 @@ and fee, totals, unfinished charges, waiting and failed refunds, ledger, correct
 `apps/admin/src/routes/money/`: `page.tsx`, `tenant.tsx`, `fees.tsx`, `compare.tsx`, `actions.tsx`, `queries.ts`.
 `advertising.read` shows them (`support` and `owner`), `advertising.money` acts (`owner`). The procedures are
 `advertisingFunds.fees.list`, `setPlan`, `setTenant` and `advertisingFunds.funds.get`, `list`, `adjust`, `refund`,
-`compare`. All but `fees.list`, `fees.setPlan` and `compare` are staff tasks (T12H, "Staff tasks").
+`compare`. All but `fees.list` and `fees.setPlan` are staff tasks (T12H, "Staff tasks"); `compare` is one for each
+tenant it names.
 
 ### Where this differs from the design, and what is not built
 

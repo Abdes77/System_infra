@@ -1,4 +1,4 @@
-// The kinds of staff task of the product (T12HS07b, T12HS08a, T12HS08b, T12HS08c), each over its row in `kind-inputs.ts`: it
+// The kinds of staff task of the product (T12HS07b, T12HS08a to T12HS08d), each over its row in `kind-inputs.ts`: it
 // does its work by the reach of the database, after one row in the log of its tenant, and an id of
 // another tenant is not found; without that row it does nothing. Then `jobs.retry` and `jobs.discard` as
 // the staff API answers them: a runner that dies halfway, a repeated call, a deletion of the tenant. Then
@@ -251,6 +251,20 @@ describe.each(KINDS)('%s', (kind, { access }) => {
     expect(opened).toEqual([]);
     expect(await rowsOf(a)).toEqual(before);
   });
+});
+
+it('advertisingFunds.funds.compare: lines of A and B, or none, in a task for A are not found, and nothing is opened', async () => {
+  const kind = 'advertisingFunds.funds.compare';
+  const linesOf = async (tenantId: string) => (await planted(kind, tenantId)).lines as unknown[];
+  const [own, foreign] = [await linesOf(a), await linesOf(b)];
+  const before = { a: await rowsOf(a), b: await rowsOf(b) };
+  for (const lines of [[...own, ...foreign], [...foreign, ...own], []]) {
+    const id = await queued(kind, a, { lines });
+    expect((await t.pass()).tasks).toEqual({ failed: 1 });
+    expect((await t.row(id))?.error).toMatchObject({ type: 'contract', code: 'NOT_FOUND' });
+  }
+  expect(opened).toEqual([]);
+  expect({ a: await rowsOf(a), b: await rowsOf(b) }).toEqual(before);
 });
 
 describe.each(BY_FAILURE)('%s', (kind, { access }) => {

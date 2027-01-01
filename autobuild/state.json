@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS08d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2497b7ea4561187668cde21a3a1824890dd7a16e",
+    "issued": false,
+    "issued_at": "2027-01-01T15:36:49Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -235,7 +244,14 @@
     },
     "T12HS08d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-01T16:12:30Z"
+        }
+      }
     },
     "T12HS11b": {
       "status": "todo",
@@ -281,6 +297,5 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0,
-  "reason": "merge of main 954aa3f539 and the plan change for shared gates, between T12HS08c and T12HS08d"
+  "push_failures": 0
 }
