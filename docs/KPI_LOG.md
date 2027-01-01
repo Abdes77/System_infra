@@ -4059,3 +4059,4 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 5502 ms, p95 8322 ms; queue empty after 27 s | target met; pnpm rehearse:upgrade |
 | 2027-01-01 | S066 | K5 | signup 9.77 s; provisioning 1.62 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2027-01-01 | S081 | K6 | navigation p95 94.9 ms; shell 349.92 kB gzip | target met; visited p95 85.5 ms, hovered p95 94.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 86.4 ms; shell 327.83 kB gzip | target met; visited p95 86.4 ms, hovered p95 78.6 ms; browser test e2e/perf/navigation.spec.ts |

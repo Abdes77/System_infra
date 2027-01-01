@@ -86,7 +86,7 @@ jobs:
   # The test phase of `pnpm verify`: Vitest gives every file to exactly one part (by a hash of its
   # path), whatever project it is in. Every part runs to its end, so one run names every failure.
   # 40 minutes: a part needs 15 to 28, and a slow machine needs more (1 January 2027: one was cut off
-  # at 30 with 2,569 test files passed and none failed).
+  # at 30, twice, with 540 of 541 test files passed and none failed).
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
