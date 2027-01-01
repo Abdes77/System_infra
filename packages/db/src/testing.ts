@@ -451,17 +451,22 @@ export async function purgeTenant(tenantId: string): Promise<void> {
 
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** How long a test waits for the open transactions of other files: some of them take half a minute. */
+export const HORIZON_MS = 60_000;
+/** The limit of a case or hook that waits for the horizon: that wait, and its own work. */
+export const HORIZON_CASE_MS = 90_000;
+
 /**
- * Resolves once the horizon of the change feed in one tenant database (the lowest transaction
- * still running there) is above `txid`, so a poll returns what that transaction wrote. The
- * horizon is shared by the whole database: another test file's open transaction holds it back,
- * so a test waits here instead of asserting its first poll. Polls every 50 ms on one connection
+ * Resolves once the horizon of the change feed (the lowest writing transaction still running) is
+ * above `txid`, so a poll of that tenant database returns what that transaction wrote. The horizon
+ * is one for the whole PostgreSQL server: another test file's open transaction holds it back, also
+ * from a database of its own, so a test waits here instead of asserting its first poll. Polls every 50 ms on one connection
  * of the migrator, outside any transaction; rejects after `timeoutMs`.
  */
 export async function waitForHorizonPast(
   databaseId: string,
   txid: bigint | string,
-  timeoutMs = 10_000,
+  timeoutMs = HORIZON_MS,
 ): Promise<void> {
   const wanted = BigInt(txid);
   const db = tenantDatabases().find((d) => d.id === databaseId.toLowerCase());

@@ -26,7 +26,10 @@ import {
   coversMovedMember,
   coversPlacedRole,
   grantsOf,
+  type OpenedField,
   type OrgChange,
+  openedBeyond,
+  type RoleDef,
   type RolePlaces,
   type UserAttributes,
   usesRoleVars,
@@ -61,7 +64,8 @@ export interface Delegation {
   portalRoles: ReadonlySet<string>;
   /**
    * One `exceeds_own_rights` issue (`roleIds.<id>`) per role added or removed that the holder of
-   * `actorRoleIds` does not cover, by path. `audience`: who the roles are handed to or taken from.
+   * `actorRoleIds` does not cover, by path; and one with the message `field_opened` per field that a
+   * role added, which they do cover, opens beside another (permissions.md §2.17). `audience`: who the roles are handed to or taken from.
    * A role of the other audience is judged as one that is no longer live: handing it out is
    * refused, taking it away needs no rights (it gave nothing). The actor is a member whatever the
    * audience: a portal role among their ids counts for nothing. A role of members that something of
@@ -118,6 +122,22 @@ function ruleOf(loaded: Published): Delegation {
   return delegation;
 }
 
+/** What `opened` (`openedBeyond`) says of each change of a set of roles, every field once per role. */
+function openedFields(
+  opened: ReturnType<typeof openedBeyond>,
+  rolesFor: (ids: readonly string[]) => RoleDef[],
+  sets: readonly (readonly [readonly string[], readonly string[]])[],
+  places: RolePlaces,
+): OpenedField[] {
+  const found = new Map<string, OpenedField>();
+  for (const [before, after] of sets) {
+    for (const o of opened(rolesFor(before), rolesFor(after), places)) {
+      found.set(`${o.roleId} ${o.fieldId}`, o);
+    }
+  }
+  return [...found.values()];
+}
+
 /** A set that refuses to be changed: freezing alone leaves a `Set` open to `add` and `delete`. */
 function frozenSet(ids: readonly string[]): ReadonlySet<string> {
   const refuse = () => {
@@ -153,6 +173,8 @@ function delegationIn(loaded: Published): Delegation {
   const hasOpenings = openingsIn(effective);
   const rolesHeldBy = (ids: readonly string[]) =>
     [...new Set(ids)].flatMap((id) => byAudience.members.get(id) ?? []);
+  const rolesOfAudience = (audience: RoleAudience) => (ids: readonly string[]) =>
+    [...new Set(ids)].flatMap((id) => byAudience[audience].get(id) ?? []);
   const applied = (policy: AccessPolicy) => [effectivePolicy(policy, schemaOf())];
   const movable = [...byAudience.members.values()].filter((r) => usesRoleVars(r.rules));
   return Object.freeze<Delegation>({
@@ -189,9 +211,28 @@ function delegationIn(loaded: Published): Delegation {
       };
       const added = after.filter((id) => !before.includes(id) && !covered(id, false));
       const removed = before.filter((id) => !after.includes(id) && !covered(id, true));
-      return [...new Set([...added, ...removed])]
-        .sort()
-        .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
+      const refused = new Set([...added, ...removed]);
+      // What a role that is given opens beside each role that its holder keeps, or may hold besides.
+      const given = after.filter((id) => !before.includes(id) && !refused.has(id));
+      const opened = openedFields(
+        openedBeyond(actorRoles, { linked: audience === 'portal', applied }),
+        rolesOfAudience(audience),
+        [[before, after], ...given.flatMap((id) => beside.map((b) => [[b], [b, id]] as const))],
+        places.given,
+      ).filter((o) => given.includes(o.roleId));
+      const issues: ValidationIssue[] = [...refused].map((id) => ({
+        path: `roleIds.${id}`,
+        code: 'exceeds_own_rights',
+      }));
+      for (const { roleId, fieldId } of opened) {
+        issues.push({
+          path: `roleIds.${roleId}`,
+          code: 'exceeds_own_rights',
+          message: 'field_opened',
+          ...(fieldId === undefined ? {} : { fieldId }),
+        });
+      }
+      return issues.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     },
     movable: frozenSet(movable.map((r) => r.id)),
     mayMove: (actorRoleIds, heldRoleIds, changes) =>

@@ -47,6 +47,7 @@ import {
   serviceUnavailable,
   tenantBusyResponse,
 } from '../middleware/errors.ts';
+import { cookieNamesStage } from '../middleware/host-cookie.ts';
 import {
   hostingRefusal,
   hostingRefusalResponse,
@@ -70,6 +71,7 @@ import {
   portalSignOutLimit,
 } from './routes/signin.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
+import { isLocalPlainHttp, PORTAL_COOKIE } from './session.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalShutStage, portalStateStage } from './state.ts';
 import { portalUsageStage } from './usage.ts';
@@ -158,6 +160,10 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   // The shared stages are written for the member app's variables, which the portal's extend.
   const shared = app as unknown as Hono<AppEnv>;
 
+  // 0. cookies whose name only looks like one of ours (../middleware/host-cookie.ts).
+  // On a plain-http local stack the name of before is the name still.
+  const [renamed, asBefore] = [cookieNamesStage([PORTAL_COOKIE]), cookieNamesStage([])];
+  shared.use('*', (c, next) => (isLocalPlainHttp(c.req.url) ? asBefore : renamed)(c, next));
   // 1. request id (never the sent one), headers, origin, body limit, settings refusal.
   shared.use(
     '*',

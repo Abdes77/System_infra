@@ -1012,6 +1012,11 @@ export interface RecordOpener {
   open(typeId: string, id: string): void;
 }
 
+/** The way from a record to the page that says who can see it. */
+export interface RecordAccess {
+  open(typeId: string, recordId: string): void;
+}
+
 /**
  * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
  * block-facing hooks of this module call them and add nothing.
@@ -1048,6 +1053,11 @@ export interface BlockRuntime {
   usePageScope(): PageScope;
   /** Opens a record at the page that shows it, on an open page or not. */
   useRecordOpener?(): RecordOpener;
+  /**
+   * Shows who can see a record, at the app's own page; absent for whom the app does not offer it,
+   * and a block then draws no sign of it.
+   */
+  recordAccess?: RecordAccess;
   /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
@@ -1188,6 +1198,10 @@ export function useLabels(typeId: string, ids: readonly string[]): LabelsState {
 /** Runs actions and record changes. */
 export function useAction(): ActionRunner {
   return useBlockRuntime('useAction').useAction();
+}
+/** Shows who can see a record; `null` for whom the app does not offer it. */
+export function useRecordAccess(): RecordAccess | null {
+  return useBlockRuntime('useRecordAccess').recordAccess ?? null;
 }
 /** CSV import and export; `null` when the tenant does not have `records.csv`. */
 export function useCsv(): CsvTransfer | null {

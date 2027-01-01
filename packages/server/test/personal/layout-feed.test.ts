@@ -3,7 +3,7 @@
 // user, once, and to nobody else. Every call goes over HTTP with real sessions, and `changes.since`
 // is polled until its answer covers the change. What the browser then does is
 // apps/client/test/personal-layout.test.tsx.
-import { pollUntil, waitForHorizonPast } from '@erp/db/testing';
+import { HORIZON_CASE_MS as CASE_MS, pollUntil, waitForHorizonPast } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseCursor } from '../../src/feed/cursor.ts';
 import type { SinceAnswer } from '../../src/feed/since.ts';
@@ -20,8 +20,6 @@ import {
 } from './support.ts';
 
 const WAIT_MS = 10_000;
-/** A case waits for the horizon of the database, and then for the answers. */
-const CASE_MS = 30_000;
 
 let w: PersonalWorld;
 /** A member without a grant, and the same member in a second browser. */
@@ -61,7 +59,7 @@ async function lastChange(databaseId: string): Promise<bigint> {
     ),
   );
   if (!row?.t) throw new Error('the workspace has no change');
-  await waitForHorizonPast(databaseId, row.t, WAIT_MS);
+  await waitForHorizonPast(databaseId, row.t);
   return BigInt(row.t);
 }
 

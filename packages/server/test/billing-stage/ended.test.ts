@@ -390,7 +390,13 @@ beforeAll(async () => {
   await seedPortalUser({ tenantId, email, name: 'Visitor' });
   const portalHost = portalHostFor(host.split('.')[0] as string);
   portal = { host: portalHost, email, cookie: (await portalSignIn(email, portalHost)).cookie };
-  const { id, secret } = await createHook(ws.db, actor, { id: newId(), workflowId: WORKFLOW.id });
+  const { id, secret } = await createHook(
+    ws.db,
+    actor,
+    { id: newId(), workflowId: WORKFLOW.id },
+    // Who may have a secret is asked by the procedures (workflows/hook-rights.test.ts), not here.
+    async () => {},
+  );
   hook = { id, secret };
   await bindInbox(ws.db, actor, await publishedSchema(tenantId));
   chat = await widgetChannel(ws as unknown as InboxTenant);

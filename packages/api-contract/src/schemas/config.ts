@@ -394,6 +394,8 @@ export const issueSchema = z.object({
   message: z.string().optional(),
   /** The record type rule that refused a save (`rule_failed`, `rule_error`). */
   ruleId: z.string().optional(),
+  /** The field a role opens (`exceeds_own_rights` with the message `field_opened`). */
+  fieldId: z.string().optional(),
   /** The current `peopleKey` of the two leads (`inbox_leads_strangers`, `inbox_leads_changed`). */
   peopleKey: z.string().optional(),
 });

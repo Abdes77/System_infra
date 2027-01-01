@@ -2786,7 +2786,7 @@ Since this track there are also named actions, and a fourth file,
   `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
   `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The tag and
   action editors are built ("Who may see and do what, on screen (track TUI02)" below). The page "Check access"
-  is not built (`autobuild/UI_DEFERRED.md`).
+  is described there too.
 
 ## 8. Configuration
 
@@ -3178,7 +3178,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `subscriptionEndsAt`, `ended`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`, `askName`) |
 | `me` (for a member without a name) | `setName`, `nameLater` (the signed-in member gives their account its first name, once: over an empty name only, `signin_user_name_first`; or is not asked again in this workspace, `tenant.personal_users.name_later`. Never in a preview or a support session; both in `packages/server/src/personal/name-ask.ts`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
-| `signup` (scope `app`) | `regions`, `start`, `verify`, `status` |
+| `signup` (scope `app`) | `regions`, `terms`, `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
@@ -3517,6 +3517,11 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   `signin_sign_out`, migration `platform/1291`; a later sign-in there joins it by the cookie
   `erp.browser`, `auth/signin-browser.ts`; never refused for a count; a page goes on only after its
   `200`, `@erp/ui/sign-out`).
+- Cookie names: on https every cookie of ours has the prefix `__Host-` and `Path=/`, which a browser takes
+  from the host itself alone (`middleware/host-cookie.ts`; the library gets it as its cookie prefix). This
+  document names them without it, as a plain-http local stack does (`erp.signin_step`, `erp.browser`,
+  `erp.sso_state`, `erp.sso_saml`, `erp_portal`). `cookieNamesStage`, first in each app, drops a name that
+  only looks like one of them.
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
@@ -3817,9 +3822,10 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - Features and limits: effective set = plan features, then per-tenant overrides. Seat limit =
   the quantity of the newest `active`, `trialing` or `past_due` subscription, capped by the
   plan's and overrides' `limits.seats` when present; a tenant without a subscription (staff or
-  seed made) keeps its plan limits. Seats in use = members plus open invitations;
+  seed made) keeps its plan limits. While a trial runs, with or without a card, the offer's own
+  number holds where it names one. Seats in use = members plus open invitations;
   `members.invite` refuses with `SEAT_LIMIT` (402, `{ used, limit }`) and the organization
-  plugin's `membershipLimit` uses the same limit.
+  plugin's `membershipLimit` uses the same limit, both through `seatsInForce` (track TOF1).
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
 - Billing stages (track T01A, T01AS05, T01AS22, design part 1 section 2.5): `billing_stage` (§3)
@@ -4363,9 +4369,11 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
 
-**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest, passing by those that only hold for their domains (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
 
-**Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
+**Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end); one with names of the tenant's own goes from `platform` to `names` and back before it removes anything there (below). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
+
+**The names of its own** (chain E, DOM-D1). The staff project has no access to the hosting, so the client project takes a deleted tenant's domains off it. In the phase `names` (`lifecycle/names.ts`), after the data is gone and before the certificate and the platform rows, the deletion looks every minute whether the tenant still has a custom name in `platform.tenant_domains` or a name in `platform.portal_domains`; it shows `waitingFor: 'names'`, `names` and `waitingSince` in its progress and raises `deletion_names` after 6 hours. It answers the tick `hold`, not `wait`: it stays `running`, its lease lasting until the next look, so that nobody cancels it, takes it over, switches it off or opens the tenant again. The client's job `domain-release` (`packages/server/src/domain-release.ts`, a job of the deployment in the scheduled route) reads `platform_api.hostnames_leaving` (migration `2091`, its own region only) and for each name writes the note of `hostname_holds` if it was connected, takes it off the hosting and removes its row; an error keeps the row. A tenant without such names never holds, nor does any outside production (`releasesNames`).
 
 **Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`, platform migration `4172`; the payments of invoices, `invoicing_payments`, voided ones too: kind `payments`, platform migration `4175`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). A stored file that is missing (a read answered `NoSuchKey`; any other 404 is a storage that does not answer) or altered ends the deletion, after a look through all stored files in slices (`cursor.documents.look`) that counts them: `documentFilesMissing`, `documentFilesAltered`, `documentFilesInAll` in the progress and in the answer's `fields`. Unless its request carries `acceptLostFiles` with a reason and a number, `files`, and no more than that many are lost (step S5b): kept in `cursor.acceptLostFiles` and written to the staff audit row in the transaction that makes the operation, or replaced, or taken away, when a later request takes a `queued` one over; the documents are then written anew. The bundle holds `<kind>.missing.json` or `<kind>.altered.json` for it, and the certificate's entry of the bundle its number, `lost`. Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money and the payments are (the payments by the day they were recorded).
 
@@ -4394,7 +4402,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.archives` | `audit.read` |
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
-The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again), `restore_source_refused` (critical, a restore of the last 7 days whose stored reference named a copy that is not its own). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling), `deletion_names` (warning, a deletion has held 6 hours for domains still at the hosting) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again), `restore_source_refused` (critical, a restore of the last 7 days whose stored reference named a copy that is not its own). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
 
 ### The staff's view of the registry (track TS6B)
 
@@ -5221,10 +5229,10 @@ The files of `packages/server/src/workflows/` and what each owns:
 | `runs.ts` | `startRun` (every way a run starts), `cancelRun`, `retryRun`, the run and step run row types |
 | `advance.ts` | `advanceRun`, the one writer of a run's progress (done, wait, hold, fail), and `queueStepRun` |
 | `principal.ts` | `principalFor` and `principalOf`, the principal of a run, and `publishedConfig` |
-| `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
+| `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and `tries.ts` (the keys with which a step that a person retried goes on, so that no mail, record or call is made twice) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
 | `triggers.ts` | `matchRecordEvent`: which published workflows a record event starts |
 | `schedules.ts`, `clock.ts` | schedule rows and their delayed jobs; the one clock (`clockNow`, `setClock` for tests) |
-| `approvals.ts` | `decideApproval` and the reads of approvals |
+| `approvals.ts` | `decideApproval`, `settleLeft` (somebody who was asked has left) and the reads of approvals |
 | `hooks.ts`, `hook-signature.ts` | incoming endpoints, `receiveHook`, signing and checking of `x-erp-signature` |
 | `limits.ts`, `usage.ts` | the four plan limits and their defaults; the day's usage counts |
 | `plans.ts`, `render.ts`, `env.ts` | formula plans against the current schema, `{{ formula }}` templates, the formula type environment |
@@ -5238,7 +5246,7 @@ The files of `packages/server/src/workflows/` and what each owns:
 
 `defineStepRunner(type, run)` registers the runner of a step type once. A runner gets a `StepContext` (`job`, `run`, `stepRun`, `step`, `body`, `principal`, `evaluate`, `features`, `limits`), works with no transaction open and answers a `StepOutcome`: `done` (with `branch`, `output`, `vars`), `wait`, `hold` (an approval) or `fail` (a `RunErrorCode`). `done`, `hold` and `fail` may carry `inCommit`, work that runs inside the step's own commit after the step run is recorded (a notification, an approval's rows); what it returns joins the output. A thrown error is a transient failure: the job is retried (5 attempts).
 
-The six jobs:
+The seven jobs:
 
 | Job | Queue | Started by | What it does |
 | --- | --- | --- | --- |
@@ -5247,7 +5255,8 @@ The six jobs:
 | `workflows.arm` | `automation` | every `config.published` event (publish, rollback, upgrade) | makes the schedule rows and the first `workflows.fire` of each published schedule workflow |
 | `workflows.fire` | `automation` | `workflows.arm` and itself | one firing: `startRun` with key `sch:<at>`, then queues the next firing |
 | `workflows.escalate` | `automation` | the approval step, for the due time | passes an open approval to `escalateTo` and notifies them |
-| `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched |
+| `workflows.leave` | `automation` | the change that takes the roles and the open approval tasks of somebody who left (`clearLeftRoles`, `src/auth/left-roles.ts`) | decides each approval by who is left (`settleLeft`): approved when all of them had approved, rejected with `no_approvers` when nobody is left, which the workflow's owner is told (who published the configuration the run started from, else the administrators), else still open |
+| `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched. It also closes the open approval tasks of people who are no members (`closeLeftTasks`) |
 
 The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and protected):
 
@@ -9900,6 +9909,7 @@ value is a `Badge` in `detail` and `list` only.
 | --- | --- |
 | Make a record ("New quote", "Add line") | `list/CreateButton.tsx` |
 | "Edit", "Delete" and the "Download PDF" of the record's page (`printPage`) | `detail/Actions.tsx` |
+| "Who can see this?" (`recordAccess`, for whom the app gives it) | `detail/Actions.tsx`, `../record-access.tsx` |
 | "Save", "Cancel" | the footer of `form/Component.tsx` |
 | "Log a call", "Log a meeting", "Log an e-mail" | `timeline/AddButtons.tsx` |
 | "Download PDF" of a print template | `print.button/Component.tsx` |
@@ -10134,6 +10144,8 @@ Tests, one for each door: `packages/server/test/inbox/widget/closed.test.ts`, `t
 
 **A closed workspace gets its advertising money back.** The daily job `advertising.funds-closeout` is `account: 'settles'`, so it also comes to a closed workspace until its deletion began to remove rows. Its first run there ends collection (`funds/closing.ts`), as a stop with `refundNow` does: no renewal, every unpaid charge void at Stripe too, and what is left due back 7 days later; the runs after that pay it back once no spending is open. It charges and renews nothing, and needs neither staff nor a deletion. A workspace that was stopped before keeps the day of that stop. Money that arrives after the end has the day of every late payment, 30 days later. Opened again, collection stays ended until the customer sets a budget; a budget set while the run was about to end collection stands (`agreed_at`, compared under the lock).
 
+**So does one that was cancelled and is over, though it is only shut** (track TUI26, decision D14). "Over" is `isOver` of `funds/closing.ts`: status `closed`, asked first, or, only for an `active` workspace, a `gone_at` of `workspace_end`. The closing job asks it before the feature key, since such a workspace keeps the key of its plan, and once more before it ends collection. One that is still open, held, or whose last day is not known has no `gone_at`; neither has one with an open debt, cancelled or not: there collection is not ended by this. Bought again, collection stays ended until the customer sets a budget, as after an opening.
+
 **Deleting a tenant settles its advertising money first.** In the phase `check` of the operation, for staff and automatic deletions alike, after the looks that only read (closed, store, restore, export, open refunds) and before a subscription is cancelled, the runner calls `settleFundsForDeletion` (`packages/server/src/advertising/funds/deletion.ts`) through `packages/server-admin/src/lifecycle/open-funds.ts`, with the time its slice has left. It stops collection, voids what can still be paid, reads every advertising invoice at Stripe, follows every open refund, and pays back what is left once spending and lead finding are over. Until that is done the operation waits: it goes back to `queued` for an hour (`DELETE_FUNDS_WAIT_MS`), with `waitingFor: 'advertising'`, `advertising` (the reason) and `waitingSince` in its progress, and nothing is cancelled or removed. A wait is no failed attempt, whether money is open or Stripe gives no answer, so no number of them ends the deletion. `tenants.delete` answers `CONFLICT` `advertising_not_settled` or `advertising_refund_open` with the operation's id then, and the deletion stands. It is over 35 days after the stop at the latest, except for a refund that waits at Stripe or failed (alert `deletion_advertising`). What came in since is asked for twice more: before the first removal in `objects` when the last settling is over an hour old, and in the transaction that ends the tenant's writes (`fundsUnsettled`, database only), which takes the closing back; then the deletion waits and settles again, and the kept rows are written anew. After the closing nothing of the money needs a write. In a database that an earlier deletion closed for good nothing can be settled: it goes on, with the reason as `fundsUnsettled` in the result and in the staff audit. A tenant without a row in `ads_funds` and `ads_charges` passes without a call to Stripe. `{ cancelSubscriptions: false }` skips it.
 
 With many invoices it takes several calls: each begins nothing new after 14 seconds, reads or pays back four invoices at a time, and refuses until all were read within the last 7 days and nothing is left (300 invoices that all go back: about 19 calls of at most 17 seconds, with answers of 150 ms). Calls a day apart get there too. The last call reads again as many invoices as its time allows, the one read longest ago first.
@@ -10141,6 +10153,22 @@ With many invoices it takes several calls: each begins nothing new after 14 seco
 **Staff are told once of one invoice and one cause.** `ads_funding.alarms` (migration 4109, `packages/server/src/advertising/funds/alarmed.ts`) keeps the alarms `invoice_mismatch` and `paid_without_money` that stand, as `<code>:<invoice>`, written in the transaction of the sync. A sync that finds the invoice right takes the entry away, so the same fault can be told of again.
 
 **How an alarm of the money reaches a person.** `startFundsPort` runs in the client app, the staff app and the worker and registers `tellStaff` (`funds/tell-staff.ts`) as the listener, unless one listens already. It writes the ids to the log, counts the code for the tenant in `platform.ads_alarms` under the platform `stripe` (`ads_alarm_note`, migration 4173; an invoice that leads to no tenant under the nil id), and sends an error report, at most one in ten minutes for a tenant and a code. The fleet rules `ads_funds_alarm` and `ads_funds_stranger` (`packages/server-admin/src/fleet/funds-rules.ts`) make one critical alert and one mail of the counts of today and yesterday. What stands in `ads_funding.alarms` is answered by `funds.get` (`alarms`) and shown on `/money/<tenant id>`. A process that dies between the commit and the alarm loses the alert; of an invoice the entry on the page stays.
+
+### Signup says what it gives (track TOF1)
+
+**`signup.terms`** (scope `app`, signed in, feature `core`, a read that writes nothing) takes `planKey?`, `offer?` and `seats?`, each as `signup.start` takes it, and answers the plan (key, name, description), the offer that applies (version id, days or null, `cardRequired`, the features of the plan it leaves out, the limits on users and records in force while it runs) or null, the price per user (`amount`, `currency`, `interval`, `tax`) or null, the seats, the total, and `after`: `charged` with a card, `read_only` without one, null without an offer. The plan, the seats and the offer are found by the functions `start` uses; the limits are put together by the ones a workspace is run by (`limitsWithSeats`, `applyTrial`). While the payment service does not answer, an offer without a card is answered with `priceUnknown` and no price; any other question ends in the error, never in "no price". The signup page shows all of it before any button that confirms. The contract's optional members `offer.title`, `offer.description`, `offer.kinds` and `seller` are not sent yet.
+
+**`seen`** (optional in `signup.start`): `offerId`, `days`, `amount`, `currency`, `interval` and `tax` as the page showed them. It is compared before the first write and never used: a difference is `VALIDATION` with `seen` / `terms_changed`, and nothing is started. While the price cannot be read and no card is needed, the offer and the days are compared only. Without `seen`, `start` does what it did. It does not carry the card rule, the limits or what is left out; a change of those under the same offer id is not noticed until every change of an offer gets a new id (second half of the track).
+
+**The price** comes from `salePriceOf(planKey)` (`packages/server/src/billing/sale-price.ts`), read fresh. Nothing of the payment service leaves it (no price id, lookup key or type), so the work on prices (TOF2S06) changes its inside and no caller.
+
+**`platform_api.offer_get(offer_id)`** (migration `4200_offer_get.sql`; security definer, fixed `search_path`, revoked from public, granted to `erp_client` and `erp_admin`) answers, for an active offer only, the plan's name, description and two limits, the features of that plan the offer leaves out, and the offer's own two limits; null for every other id. Never the code, the address, the uses, who made it or a date.
+
+**Shared limits.** `terms` and `start` count in the same buckets for tries with a code, per user and per client address; `terms` also has a limit of its own per user. Every call is counted before anything is looked up, and an unknown, retired or non-public plan and every kind of code that gives nothing have one answer.
+
+**One number of users** (`seatsInForce`, `packages/server/src/billing/index.ts`): a running trial's own number where its offer names one, else the number of the plan, the overrides and the bought seats. `members.invite` and the membership limit of the sign-in library ask it, read at that moment, so every way of joining holds the same number. A joining that fails on the tenant's side after the membership was written is taken back and the invitation opens again.
+
+**Start values.** `pnpm seed:platform --start-values` adds the first trial offer once, in the name of the first staff owner (`tools/seed/start-values.mjs`, the only place of its numbers besides tests). They are start values: staff change them on `/trials`, and what staff made, changed or ended is never written again. No code is named after an offer.
 
 ## Tenant limits (track T06C)
 
@@ -14000,8 +14028,27 @@ does, and it checks every call again.
 
   The network page's file names the entry `members` (`export const entry`), so that a list kept without the key can
   still be read and removed at its address. Staff raise `roles.perUser` on the plan tab of the staff app.
-- **Server only.** `access.explain` and `access.viewers` (section 7, "Tags, named actions and the delegation rule
-  (track T12D)") are procedures that no screen calls yet.
+- **Check access** (`/settings/access-explain?member=&type=&record=`; `screens/settings.access-explain.tsx`,
+  `views/access/`). One address with three views: no member, a person is chosen first; a member, what they may do and
+  which role gives it, for a type or one record (`access.explain`); a type and a record without a member, "Who can see
+  this record?" (`access.viewers`, 20 members a page). Feature key `access.explain`, grant `manageMembers`. It has no
+  entry of its own: the file names the entry `members`, and the page asks for the key itself. The way in is a link at
+  each person of the members page and the button on a record.
+  - The page works out no right. `null` reads "Depends on something you cannot see", and no id is ever shown. About a
+    type an answer with a condition reads "Only under a condition", or "Under a condition that cannot be shown here".
+    `holds` of `create` is not about the record given. In the table for all roles an answer about a type says no more than
+    the one for reading, `create` apart (`verdictOf`, `totalVerdictOf` in `views/access/words.ts`).
+  - Names in a condition are said of the person ("the person's units"); the words come from
+    `@erp/builder/condition/words`, without the editor.
+  - Not answered: what a role opens by its id (pages, data sources, workflows, approvals; "What a role opens by its id" in
+    section 7), which the page says; customers of the portal and people with a public link, which the list says.
+- **The button "Who can see this?"** is the last of the block `detail` (`packages/blocks/src/record-access.tsx`, drawn in
+  `blocks/detail/Actions.tsx`). It has no setting. The client's shell gives `AppRuntime` the prop `onRecordAccess` for
+  the key `access.explain` and the grant `manageMembers`; the runtime hands it on as `BlockRuntime.recordAccess`, which a
+  block reads with `useRecordAccess()`. Without the prop (the portal, the builder's previews) nothing is drawn, and
+  `AnswerScreen` does not pass it on (an answer of the assistant, a shared screen, a person's own page).
+- **Rolling back** names the version the list showed as the newest when the question was opened (`expectedVersion` of
+  `builder.rollback` and the staff's `tenantConfig.rollback`): somebody else's version published meanwhile stays.
 
 ## The public door and safe pictures (track TWS18)
 
@@ -18278,7 +18325,8 @@ no right of its own, `packages/server/src/procedures/approvals.ts`) and `workflo
 **The secret of an address** is stored sealed with the row of the endpoint (`tenant.workflow_hooks`,
 `sealSecrets` in `packages/server/src/workflows/hooks.ts`) and answered once, by create and rotate. On the client
 it lives only in the answer of that mutation and in the dialog (`SecretDialog.tsx`): never in a query, an address,
-a log or a toast.
+a log or a toast. Both ask for every right of the role the workflow runs as; `list` says in `mayIssue` whether
+the caller has them, and the drawer then offers the two buttons.
 
 **What it costs.** A normal page of the app makes no added request. The editor, the pages and the parser are
 loaded when opened; the first load was 343.33 kB gzip (main 342.12 kB; `docs/KPI_LOG.md`, TUI04S18). The editor

@@ -578,17 +578,18 @@ describe('the document is locked before its lines', () => {
 const FOUND = (table: string) =>
   `select l.from_record_id::text as id from tenant.record_links l join ${table} r on r.tenant_id = l.tenant_id and r.id = l.from_record_id where l.tenant_id = $1::uuid and l.to_record_id = $2::uuid and l.from_type_id = $3::uuid and l.field_id in (select jsonb_array_elements_text($4::jsonb)::uuid) and r.type_id = $3::uuid and r.deleted_at is null group by l.from_record_id order by l.from_record_id limit $5::int`;
 const LIVE =
-  'select <columns> from T r where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null';
+  'select <columns> from T r where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null and r.tenant_id = $3::uuid';
 /**
  * What the delete rules (one `clear`, one `cascade`) and the recalculation of one new formula send
  * for a sample type, as recorded from the store before this step (commit 78e8cd6c9): how many
  * statements, and the texts of those that find, read and lock the records. `T` is the type's table.
+ * Those that find records by their ids name the tenant since 1 January 2027 (`ofTenant`, get.ts).
  */
 const BEFORE = {
   rules: [LIVE, `${LIVE} for update of r`, LIVE, `${LIVE} for update of r`],
   recalc: [
     'select <columns> from T r where r.type_id = $1::uuid and r.deleted_at is null and ($2::uuid is null or r.id > $2::uuid) order by r.id limit $3::int for update of r',
-    'select <columns> from T r where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null order by r.id for update of r',
+    'select <columns> from T r where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null and r.tenant_id = $3::uuid order by r.id for update of r',
   ],
   // `recalc`: 10, and the one with which `writeComputed` switches off the stored totals that name a
   // changed field (`switchOffRollupsOf`, merged from main on 25 December 2026).

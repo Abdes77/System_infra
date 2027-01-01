@@ -11,6 +11,7 @@ import { connect } from '../../packages/db/src/migrate.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
 import {
   BASIC_PLAN,
+  parseOptions,
   STAFF_ROLE_NAMES,
   STANDARD_PLAN,
   seedPlan,
@@ -185,6 +186,25 @@ describe('seed:platform', () => {
       for (const k of [STANDARD_PLAN.key, key]) {
         expect(await featuresOfPlan(sql, k)).not.toContain('staff');
       }
+    } finally {
+      await sql.end({ timeout: 5 });
+      await dropPlan(key);
+    }
+  });
+
+  // The start offers are behind `--start-values` alone (./start-values.test.ts runs the command).
+  it('without the option no offer is written, and only the known option is taken', async () => {
+    expect(parseOptions([])).toEqual({ startValues: false });
+    expect(parseOptions(['--', '--start-values'])).toEqual({ startValues: true });
+    expect(parseOptions(['--start-values', '--target=e2e'])).toEqual({ unknown: '--target=e2e' });
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const key = planKey('nooffer');
+    try {
+      await seedPlatform(sql, { key, name: 'No offer', features: STANDARD_PLAN.features });
+      const offers = await sql.unsafe('select 1 from platform.trial_offers where plan_key = $1', [
+        key,
+      ]);
+      expect(offers).toHaveLength(0);
     } finally {
       await sql.end({ timeout: 5 });
       await dropPlan(key);

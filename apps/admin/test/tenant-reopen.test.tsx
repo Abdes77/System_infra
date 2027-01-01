@@ -199,8 +199,8 @@ describe('a closed tenant', () => {
     },
   );
 
-  it.each(['ended', undefined])(
-    'that stays shut says that nobody can use it yet, not that it reaches its members (%s)',
+  it.each(['ended', 'pending', undefined])(
+    'that stays shut says once that nobody can use it yet and what it needs (%s)',
     async (subscription) => {
       stored = closed({ reopen: { needsUntil: false, deletionStarted: false } });
       reopened = async () => ({ id: 't1', shut: true, subscription });
@@ -209,9 +209,8 @@ describe('a closed tenant', () => {
       expect(dialog().textContent).not.toContain('Billing tab does not show');
       await type(reason(), 'x');
       await click(confirm());
-      const after = subscription ? ` ${tx(`reopen.after.${subscription}`)}` : '';
       expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(
-        `${tx('reopen.saidShut')}${after}`,
+        tx('reopen.saidShut'),
       );
     },
   );

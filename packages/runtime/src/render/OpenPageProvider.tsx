@@ -24,6 +24,7 @@ import { ownCache } from '../data/cache.ts';
 import { browserTimeZone, RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
+import { childNodes } from '../print/children.ts';
 import { isVisible } from './BlockTree.tsx';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
@@ -94,7 +95,7 @@ function printRefused(
         // a block whose settings do not open prints nothing
       }
     }
-    for (const child of [node.children, ...Object.values(node.slots ?? {})]) child?.forEach(visit);
+    childNodes(node, features).forEach(visit);
   };
   if (types.some((t) => t.access.export?.allow === false)) visit(page.root);
   return (

@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-31T18:06:51Z",
+  "runner": "016RdqYjw5Dt2n5Zn6rMyhTe",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TOF1S01": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TOF1S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2027-01-01T00:55:10Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF1S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T02:32:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF1S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T03:44:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF1S04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2027-01-01T04:30:03Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T07:32:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF1S01a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-31T21:36:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TOF1S01a",
+    "TOF1S03",
+    "TOF1S03b",
+    "TOF1S02",
+    "TOF1S04",
+    "TOF1S05"
+  ],
+  "watchdog": null,
+  "runner_started_at": "2026-12-31T18:06:55Z",
+  "finished_at": "2027-01-01T07:36:35Z"
+}
