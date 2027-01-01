@@ -34,6 +34,8 @@ Every invitation a test makes is revoked after it; no seeded member is changed. 
 
 **The combined diff** (`git diff origin/main...HEAD -- packages apps tools e2e docs/contracts`), read as one: two names for one thing, a helper written twice, a text said in two ways, a member nobody reads, a default that differs from its `DECISIONS` line.
 
+**From the reviews of S03 and S04:** a key answers the question only 500 ms after everything in it can be read, so a case that confirms by keyboard waits for that. Nobody has seen the question in a real browser yet: look at it there, on a phone's width too, in both directions of writing. See what the browser's Back does while the form or the question stands.
+
 ## Done when
 
 - `tblk3.sh browser` exits 0; `pnpm test:e2e e2e/blocks-actions.spec.ts e2e/modal.spec.ts e2e/builder-page.spec.ts` exits 0

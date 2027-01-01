@@ -49,6 +49,8 @@ Make the workspaces once per file and share them; the matrix file ends in under 
 
 NOT FROM BLOCKS: none: this step has no screen.
 
+**From the review of S04:** an operation that gives access declares `confirm.tone: 'danger'` as one that removes does; the question then begins at the button that does nothing.
+
 ## Done when
 
 - `node tools/checks/module-catalogue.mjs` passes and `pnpm modules:catalogue` changes nothing; the four entries carry feature, scope, grant and effect of their procedures

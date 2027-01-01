@@ -2,9 +2,9 @@
 
 **Going on since 1 January, 08:35 UTC (board order 1420); what this block says replaces the lines below where they differ.**
 
-- Closed and reviewed: S01, S02a, S02b, S03. Next: S04, then S06, S06b, S09, S05, S07, S08, S10 to S13 (15 steps; whole runs at S01, S03, S06b, S09, S08, S11 and the closing).
-- The whole run of S03 holds S02a and S02b too; it runs on GitHub on e224cbc5c8 (`bash autobuild/steps/tblk3.sh await TBLK3S03`). S04's review gate asks for it.
-- Main is merged up to 954aa3f539 (bundles 23, 5, 24, 6). First load: main 328.14 kB, limit 330.14, this branch 329.96.
+- Closed and reviewed: S01, S02a, S02b, S03. S04 is built and reviewed (four repairs), its review gate waits for the whole run. Next: S06, S06b, S09, S05, S07, S08, S10 to S13 (15 steps; whole runs at S01, S03, S06b, S09, S08, S11 and the closing).
+- **Owed: the whole run of S03, which now holds S02a, S02b, S03 and S04.** The first (53130028845) was cancelled by the chain session for go-live tracks. Start: `bash autobuild/steps/tblk3.sh publish TBLK3S03`, then `await TBLK3S03`; only after `AWAIT-END 0` `node autobuild/ab.mjs gate --wait 540` closes S04.
+- Main is merged up to 5a021f0f7d. First load: main 328.17 kB, limit 330.17, this branch 329.86.
 - The reviews of S04, S09, S08 and S10 run on Opus while the account is at its Fable limit, each with a row in `autobuild/FABLE_OWED.md`.
 - Left open by reviews for S10 and S11: the browser's Back leaves the small form open over another page (`TBLK3S03.review.md`); three low points of `TBLK3S02b.review.md`.
 - Points 3 and 4 of "What the next builder does first" are done.
