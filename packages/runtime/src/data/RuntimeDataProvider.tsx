@@ -381,6 +381,8 @@ export interface RuntimeDataProviderProps {
   dataSources?: readonly ResolvedDataSource[];
   /** The builder's preview as oneself (`BlockRuntime.building`). */
   building?: boolean;
+  /** Opens the page that says who can see a record (`BlockRuntime.recordAccess`). */
+  onRecordAccess?: (typeId: string, recordId: string) => void;
   /**
    * Offline use of this device (docs/design/part-21.md 2.13, 2.14), for a device whose user turned
    * it on. Without it nothing is read from the device and no change waits in a queue.
@@ -1455,6 +1457,7 @@ export function RuntimeDataProvider({
   recordTypes,
   dataSources,
   building = false,
+  onRecordAccess,
   offline: given,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
@@ -1496,6 +1499,7 @@ export function RuntimeDataProvider({
         recordTypes={recordTypes}
         dataSources={dataSources}
         building={building}
+        onRecordAccess={onRecordAccess}
         offline={offline}
       >
         {children}
@@ -1515,6 +1519,7 @@ function MeGate({
   recordTypes,
   dataSources,
   building,
+  onRecordAccess,
   offline,
 }: {
   api: RuntimeApi;
@@ -1527,6 +1532,7 @@ function MeGate({
   recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
   building: boolean;
+  onRecordAccess: ((typeId: string, recordId: string) => void) | undefined;
   offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
@@ -1898,6 +1904,7 @@ function MeGate({
             ...(meetings ? { meetings } : {}),
             ...(building ? { building } : {}),
             ...(modules ? { modules } : {}),
+            ...(onRecordAccess ? { recordAccess: { open: onRecordAccess } } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1959,6 +1966,7 @@ function MeGate({
       meetings,
       building,
       modules,
+      onRecordAccess,
     ],
   );
 

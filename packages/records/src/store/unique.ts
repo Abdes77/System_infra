@@ -110,8 +110,9 @@ async function holds(
 ): Promise<boolean> {
   const [raw] = await tx.query<{ vals: Values | null }>(
     `select ${rowColumns(type)} from ${tableOf(type)} r
-     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null`,
-    [type.id, id],
+     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+       and r.tenant_id = $3::uuid`,
+    [type.id, id, tx.tenantId],
   );
   if (!raw) return false;
   return uniqueHash(field, raw.vals?.[field.id]) === hash;

@@ -10,7 +10,8 @@
 //     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
 //     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
 //     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
-//     not hold back the notices, the expiries and the archive copies until it ends;
+//     not hold back the notices, the expiries and the archive copies until it ends; one that only
+//     holds (`hold`) is passed by and the next one due has its turn, HOLDING_LOOKS of them at most;
 //   2 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
 //     `<prefix>.hourly.<name>`, one per part): before the archive copy, which takes nearly all it
 //     finds and goes on at the next tick, while an hourly part cut short waits an hour;
@@ -103,6 +104,7 @@ export interface LifecycleTickOptions {
 export type SliceOutcome =
   | 'more'
   | 'waiting'
+  | 'holding'
   | 'done'
   | 'failed'
   | 'cancelled'
@@ -394,6 +396,14 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
         [answer.wait.toISOString()],
       );
       if (waited) return 'waiting';
+    } else if ('hold' in answer) {
+      const holds = await fenced(
+        run,
+        held,
+        'lease_until = $3::timestamptz, attempts = 0, error_code = null',
+        [answer.hold.toISOString()],
+      );
+      if (holds) return 'holding';
     } else if ('done' in answer) {
       const ok = await fenced(
         run,
@@ -418,6 +428,9 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
     return 'stopped';
   }
 }
+
+/** At most this many operations that only hold are looked at in one tick. */
+export const HOLDING_LOOKS = 20;
 
 /** One tick; see the top of this file. It never throws. */
 export async function runLifecycleTick(
@@ -462,11 +475,19 @@ export async function runLifecycleTick(
     summary.stoppedEarly = true;
   } else {
     try {
-      const claimed = await claimOperation(run, null);
-      if (claimed) {
-        const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
-        const slice: Run = { ...run, left: () => run.left() - reserve };
+      const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
+      const slice: Run = { ...run, left: () => run.left() - reserve };
+      // A look that found its operation still holding is no work: the next one due has its turn too, so
+      // that many that hold slow down nothing. Each holds for a while, so none comes twice.
+      for (
+        let looks = 0;
+        looks < HOLDING_LOOKS && (looks === 0 || slice.left() >= LIFECYCLE_STOP_MARGIN_MS);
+        looks += 1
+      ) {
+        const claimed = await claimOperation(run, null);
+        if (!claimed) break;
         summary.operation = { kind: claimed.kind, outcome: await runSlice(slice, claimed) };
+        if (summary.operation.outcome !== 'holding') break;
       }
     } catch (error) {
       countError(run, 'claim', error);

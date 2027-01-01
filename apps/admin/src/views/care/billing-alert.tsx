@@ -16,6 +16,7 @@ const IDS = {
   billing_unattached: ['subscriptionId', 'invoiceId'],
   billing_unprovisioned: ['signupId', 'subscriptionId', 'invoiceId'],
   billing_unmatched: ['sessionId', 'signupId', 'subscriptionId', 'invoiceId'],
+  billing_end_refused: ['subscriptionId'],
 } as const;
 type BillingRule = keyof typeof IDS;
 
@@ -25,6 +26,7 @@ const REASONS = {
   billing_unattached: ['workspace_closed', 'other_customer', 'customer_of_another_workspace'],
   billing_unprovisioned: ['address_taken', 'failed'],
   billing_unmatched: ['other_reference', 'unknown_signup', 'other_subscription', 'other_purchase'],
+  billing_end_refused: ['refused', 'no_answer', 'back_refused', 'back_no_answer', 'ends_too_early'],
 } as const;
 
 /** The reasons whose own words say all of what to do about the money. */
@@ -69,7 +71,8 @@ export function paymentToSettle(
   alert: AlertEntry,
 ): { subscription: string | null; mayStay: boolean } | null {
   const rule = billingRule(alert);
-  if (rule === null) return null;
+  // Of an end at Stripe no payment is to be settled: the general question fits it.
+  if (rule === null || rule === 'billing_end_refused') return null;
   if (rule === 'billing_duplicate') {
     return { subscription: param(alert, 'duplicateSubscriptionId'), mayStay: false };
   }
@@ -211,6 +214,29 @@ function useTold(alert: AlertEntry, rule: BillingRule, elsewhere: boolean): Told
 
   const cause = param(alert, 'reason');
   const told = reasonOf(alert, rule);
+  if (rule === 'billing_end_refused') {
+    const code = param(alert, 'code');
+    return {
+      what: [
+        t(`alerts.billing.billing_end_refused.cause.${told}`),
+        ...unknown(cause, told === 'other' ? undefined : told),
+        ...(code === null ? [] : [t('alerts.billing.billing_end_refused.code', { code })]),
+      ],
+      next: settled
+        ? [
+            t(
+              closedByStaff(alert)
+                ? 'alerts.billing.billing_end_refused.closedByStaff'
+                : 'alerts.billing.nothingToDo',
+            ),
+          ]
+        : [
+            t(`alerts.billing.billing_end_refused.next.${told}`),
+            t('alerts.billing.billing_end_refused.keepDebt'),
+            t('alerts.billing.billing_end_refused.closes'),
+          ],
+    };
+  }
   const whole = WHOLE.includes(told);
   const subscription = param(alert, 'subscriptionId');
   return {

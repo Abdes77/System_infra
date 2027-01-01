@@ -162,6 +162,25 @@ describe('the PDF button of a calendar', () => {
     await open(both(never), types);
     expect(pdf('calendar')).not.toBeNull();
   });
+
+  it('goes with a record in a tab, but not in one that the plan leaves out', async () => {
+    const tabs = (feature: string) => ({
+      ...node('tabs', {
+        variable: 'tab',
+        tabs: [
+          { id: 'plan', label: { en: 'Plan' } },
+          { id: 'record', label: { en: 'Record' }, feature },
+        ],
+      }),
+      slots: { plan: [calendar([ITEM])], record: [detail()] },
+    });
+    const types = [answering(itemType(), { allow: false }), item(undefined)];
+    await open(tabs('core'), types);
+    expect(pdf('calendar')).toBeNull();
+    await app?.unmount();
+    await open(tabs('crm.extra'), types);
+    expect(pdf('calendar')).not.toBeNull();
+  });
 });
 
 describe('pressing it', () => {

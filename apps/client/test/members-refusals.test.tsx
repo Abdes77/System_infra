@@ -55,6 +55,7 @@ vi.mock('../src/api', async () => {
               { id: 'r-viewer', name: { en: 'Viewer' } },
               { id: 'r-customer', name: { en: 'Customer' }, audience: 'portal' },
             ],
+            recordTypes: [{ id: 't1', fields: [{ id: 'f1', key: 'pay', name: { en: 'Pay' } }] }],
           },
         }),
       }),
@@ -83,13 +84,13 @@ const i18n = await initI18n({
 });
 
 const ROLE =
-  'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too.';
+  'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far, or every record where the person has not joined yet or a company directory places them.';
 const OTHER =
-  'This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too.';
+  'This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far, or every record where the person has not joined yet or a company directory places them.';
 const LAST = 'Nobody would be left who can manage members.';
 const MANY = 'This person would hold more roles than this workspace allows.';
 
-type Issue = { path: string; code: string };
+type Issue = { path: string; code: string; message?: string; fieldId?: string };
 const refusal = (...issues: Issue[]) =>
   Object.assign(new Error('Invalid input'), { code: 'VALIDATION', data: { issues } });
 const exceeds = (id: string): Issue => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' });
@@ -169,6 +170,18 @@ describe('the dialog that changes roles', () => {
     expect(host.querySelector('[data-member="bea@example.test"]')?.textContent).toContain('Viewer');
   });
 
+  it('names the field that a role would open beside the others, unless it is hidden', async () => {
+    const opens = { ...exceeds('r-admin'), message: 'field_opened' };
+    stub.setRoles.mockRejectedValueOnce(refusal({ ...opens, fieldId: 'f1' }));
+    await change('bea');
+    await choose('edit-role-r-admin');
+    await press('Save roles');
+    expect(described('edit-role-r-admin')).toContain('see or change the field “Pay” where you may');
+    stub.setRoles.mockRejectedValueOnce(refusal(opens));
+    await press('Save roles');
+    expect(described('edit-role-r-admin')).toContain('a field that is hidden from you');
+  });
+
   it('tries again: the sentence of a changed role goes, and the dialog when it is saved', async () => {
     stub.setRoles.mockRejectedValueOnce(refusal(exceeds('r-admin'), exceeds('r-viewer')));
     await change('bea');
@@ -189,6 +202,15 @@ describe('the dialog that changes roles', () => {
     // Opened again it holds nothing of the refusal.
     await change('bea');
     expect(alerts(dialog())).toEqual([]);
+  });
+
+  it('drops what Check access kept, so that it is not answered from before the change', async () => {
+    const list = ['access', 'viewers', 'type', 'record'];
+    queryClient.setQueryData(list, { pages: [], pageParams: [] });
+    await change('bea');
+    await choose('edit-role-r-sales');
+    await press('Save roles');
+    expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
   });
 
   it.each([

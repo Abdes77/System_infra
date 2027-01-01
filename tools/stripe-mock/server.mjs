@@ -18,6 +18,8 @@
 //   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
 //        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
 //   POST /v1/billing_portal/sessions
+//   GET  /mock/counts   how many customers, Checkout sessions, subscriptions and invoices it
+//          holds: `{ customers, sessions, subscriptions, invoices }`.
 // Subscription changes (T06BS05; the calls of packages/server/src/billing/stripe.ts):
 //   POST   /v1/subscriptions/:id   items[0][id|price|quantity], proration_behavior, proration_date:
 //          changes the item's price and quantity and sends customer.subscription.updated with
@@ -2802,6 +2804,15 @@ export async function startStripeMock(options = {}) {
         ...(how && { how }),
       }));
       return json(res, 200, sent);
+    }
+    if (req.method === 'GET' && path === '/mock/counts') {
+      const { customers, sessions, subscriptions, invoices } = state;
+      return json(res, 200, {
+        customers: customers.size,
+        sessions: sessions.size,
+        subscriptions: subscriptions.size,
+        invoices: invoices.size,
+      });
     }
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
     return html(res, 404, page('Not found', '<h1>Not found</h1>'));

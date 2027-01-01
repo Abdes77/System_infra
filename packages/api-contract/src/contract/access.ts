@@ -49,7 +49,11 @@ export const conditionLineSchema = z.object({
 export const actionExplainSchema = z.object({
   /** `read`, `create`, `update`, `delete`, or the key of a named action (`export` always). */
   action: z.string(),
-  /** Whether the action is allowed on the type at all (with or without a condition). */
+  /**
+   * Whether the action is allowed on the type at all (with or without a condition). `update` and
+   * `delete` are answered by their own rule: that the store asks for `read` of the record as well is
+   * not in it, so `true` may stand beside a `read` that allows nothing or less.
+   */
   allow: z.boolean(),
   /**
    * `none`: the action has no condition and no link, or no role is meant to allow it. `lines`:
@@ -60,8 +64,10 @@ export const actionExplainSchema = z.object({
   /** The conditions; empty when the action has none, or is not allowed by any role. */
   conditions: z.array(conditionLineSchema),
   /**
-   * Whether the member may do the action on the record. `null` without `recordId`, and when the
-   * answer depends on something the caller cannot see.
+   * Whether the member may do the action on the record, `read` of it included. `null` without
+   * `recordId`, and when the answer depends on something the caller cannot see. Of `create` it says
+   * whether they may read this record and the rule of `create` holds on it, never whether they may
+   * create one: that is `allow`.
    */
   holds: z.boolean().nullable(),
   /**
