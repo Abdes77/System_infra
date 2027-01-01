@@ -15,3 +15,7 @@
 ## Agreed with the main session, 01:20 UTC
 - `sites.forms` comes with S01a. `PartSite.privacy` (optional) is a seam of TWS7 and is named in the report. The content member `questions` comes with S02.
 - Done at 01:30 UTC: both tests are written. S02 must add `q1` to `q8` and their kinds of field to the lists of the group `form` in attack.test.ts, and the case of a forbidden question; the same rule holds there: an agent who did not build the questions writes it.
+
+## Third ruling, 1 January 2027, 01:33 UTC
+- packages/site/test/parts/conformance.test.ts: for the part `form` and its text `thanks` alone the words are looked for on the page after the sending, and must not be seen before. Same conditions as the first two.
+- Should more tests of TWS7 meet the form, they are collected and the chain session is asked once.

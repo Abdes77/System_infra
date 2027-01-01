@@ -29,13 +29,29 @@ import { createRenderer } from '../../src/render/page.tsx';
 import { byClass, one, read, testBase } from '../render/read.ts';
 import { type HostileSite, hostileSite, optionsFor, putAt, valueAt } from '../support/hostile.ts';
 import { intrusions } from '../support/read-page.ts';
-import { ALL_PARTS, TEST_DATA, TEST_SAMPLES, WRONG_PARTS } from '../support/test-parts.tsx';
+import {
+  ALL_PARTS,
+  TEST_DATA,
+  TEST_SAMPLES,
+  THANKING_PART,
+  THANKING_SAMPLES,
+  WRONG_PARTS,
+} from '../support/test-parts.tsx';
 
 /** The parts of presentation: each has two or three variants. */
 const PRESENTATION = new Set([
   ...['area', 'contact', 'cta', 'faq', 'gallery', 'hero'],
   ...['hours', 'legal', 'quotes', 'services', 'team', 'text'],
 ]);
+/**
+ * The one text that the ordinary page rightly does not show: a form thanks only after a sending, on
+ * the page that answers it. There it must be seen, and before it must not.
+ */
+const AFTER_SENDING = {
+  part: 'form',
+  path: 'thanks',
+  data: { 'form.answer': { state: 'sent' } },
+} as const;
 const LANGUAGES = ['en', 'ar'] as const;
 const HOSTILE_SEEDS = 6;
 
@@ -387,7 +403,27 @@ function shownIn(section: Root['children'][number]): string {
   return out.map(squeeze).join('\n');
 }
 
-/** The texts of a content that its page does not show. */
+const isAfterSending = (part: Part, { path }: Pick<FoundField, 'path'>): boolean =>
+  part.key === AFTER_SENDING.part && path === AFTER_SENDING.path;
+
+/** The page of a content, and what its section shows. */
+function pageOf(
+  render: Render,
+  part: Part,
+  variant: string,
+  language: string,
+  content: unknown,
+  data: Record<string, Data> = {},
+): { html: string; shown: string } {
+  const doc = siteWith(part, variant, content);
+  const html = render({ doc, pageKey: 'home', language, data, base: testBase() });
+  const root = read(html);
+  const [section] = byClass(`part-${part.key}`, one('main', root));
+  if (section === undefined) throw new Error('the section is not in the page');
+  return { html, shown: shownIn(section) };
+}
+
+/** The texts of a content that its page does not show; the one of `AFTER_SENDING` on its own page. */
 function lostTexts(
   render: Render,
   part: Part,
@@ -395,22 +431,35 @@ function lostTexts(
   language: string,
   content: unknown,
 ): FoundField[] {
-  const doc = siteWith(part, variant, content);
-  const html = render({ doc, pageKey: 'home', language, data: {}, base: testBase() });
-  const root = read(html);
-  const [section] = byClass(`part-${part.key}`, one('main', root));
-  if (section === undefined) throw new Error('the section is not in the page');
-  const shown = shownIn(section);
+  const { html, shown } = pageOf(render, part, variant, language, content);
   return fieldsOf(part.schema, content).filter((field) => {
     if (!isText(field)) return false;
     const text = (field.value as Text)[language] ?? '';
-    if (linesOf(text, field.kind === 'markdown').every((line) => shown.includes(line)))
-      return false;
+    const seen = isAfterSending(part, field)
+      ? pageOf(render, part, variant, language, content, { s1: AFTER_SENDING.data }).shown
+      : shown;
+    if (linesOf(text, field.kind === 'markdown').every((line) => seen.includes(line))) return false;
     // A variant may leave out a picture, and its text with it.
     const picture = /^(.*\.)?alt$/.exec(field.path);
     const image = picture && valueAt(content, `${picture[1] ?? ''}image`);
     return typeof image !== 'string' || html.includes(`/_s/image/${image}/`);
   });
+}
+
+/** The text of `AFTER_SENDING` where a line of it is seen before anything was sent. */
+function earlyTexts(
+  render: Render,
+  part: Part,
+  variant: string,
+  language: string,
+  content: unknown,
+): FoundField[] {
+  const early = fieldsOf(part.schema, content).filter((f) => isText(f) && isAfterSending(part, f));
+  if (early.length === 0) return [];
+  const { shown } = pageOf(render, part, variant, language, content);
+  return early.filter(({ value, kind }) =>
+    linesOf((value as Text)[language] ?? '', kind === 'markdown').some((l) => shown.includes(l)),
+  );
 }
 
 const above = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('.')));
@@ -448,7 +497,13 @@ function textFaults(render: Render, part: Part, variant: string, sample: unknown
         );
         lost = lost.filter((field) => !isBeside(field) || still.has(field.path));
       }
-      for (const { path } of lost) faults.add(`${path} is not in the page (${language})`);
+      for (const field of lost) {
+        const when = isAfterSending(part, field) ? ' after a sending' : '';
+        faults.add(`${field.path} is not in the page${when} (${language})`);
+      }
+      for (const { path } of earlyTexts(render, part, variant, language, content)) {
+        faults.add(`${path} is in the page before a sending (${language})`);
+      }
     }
   }
   return [...faults];
@@ -648,6 +703,25 @@ describe('the rules themselves', () => {
     // And it is that one place alone: the rest of the part is honest.
     const others = faultsOf(part, given).filter((fault) => !says.test(fault));
     expect(others).toEqual([]);
+  });
+
+  it('excuse one text of one part, and no other', () => {
+    expect(AFTER_SENDING).toEqual({
+      ...{ part: 'form', path: 'thanks' },
+      data: { 'form.answer': { state: 'sent' } },
+    });
+    const excused = new Set<string>();
+    for (const part of [...PARTS, ...ALL_PARTS]) {
+      for (const sample of [...own(SAMPLES, part.key), ...own(TEST_SAMPLES, part.key)]) {
+        for (const field of fieldsOf(part.schema, sample)) {
+          if (isAfterSending(part, field)) excused.add(`${part.key} ${field.path}`);
+        }
+      }
+    }
+    expect([...excused]).toEqual(['form thanks']);
+    // A part that thanks as it should; those of `WRONG_PARTS` differ from it in one place each.
+    const given = { samples: { form: THANKING_SAMPLES }, loaded, legal: testLegal };
+    expect(faultsOf(THANKING_PART, given)).toEqual([]);
   });
 
   it('see a list that does not agree with its folders', () => {

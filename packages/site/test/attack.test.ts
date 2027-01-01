@@ -991,6 +991,21 @@ describe('7. a false page', () => {
       }
     });
 
+    it('asks nothing more on the page that thanks, whatever the thanks say', () => {
+      const sent = { 'site.mode': 'open', 'form.answer': { state: 'sent' } };
+      for (const value of FORM_WORDS) {
+        const turn = (sample: Loose) => ({
+          ...sample,
+          thanks: text(value),
+        });
+        for (const { html } of shown(sent, {}, turn)) {
+          const names = all('*', read(html)).map(({ name }) => name);
+          expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+          expect(words(one('main', read(html)))).toContain(value);
+        }
+      }
+    });
+
     it('has no form and no field at all when the site takes nothing', () => {
       for (const { html } of shown({ 'site.mode': 'pages' })) {
         const names = all('*', read(html)).map(({ name }) => name);

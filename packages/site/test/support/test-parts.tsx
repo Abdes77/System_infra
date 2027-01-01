@@ -515,6 +515,58 @@ const wrongPair = (
   }),
 });
 
+type ThanksContent = { title: Text; intro: Text | null; thanks: Text | null };
+type Seen = { intro: boolean; thanks: boolean };
+/** A part that asks and, once something was sent, thanks; `sees` says what is seen when. */
+const thanking = (
+  key: string,
+  sees: (sent: boolean, input: PartRenderInput<ThanksContent>) => Seen = (sent) => ({
+    intro: true,
+    thanks: sent,
+  }),
+): PartDef<ThanksContent> =>
+  definePart<ThanksContent>({
+    ...two,
+    key,
+    schema: z.strictObject({
+      title: textField(80),
+      intro: textField(300).nullable(),
+      thanks: textField(300).nullable(),
+    }),
+    render: (all) => {
+      const { content, ...input } = all;
+      const answer = input.data['form.answer'] as { state?: unknown } | undefined;
+      const seen = sees(answer?.state === 'sent', all);
+      return (
+        <>
+          <SectionTitle input={input} text={content.title} />
+          <p hidden={!seen.intro}>
+            <T input={input} text={content.intro} />
+          </p>
+          <p hidden={!seen.thanks}>
+            <T input={input} text={content.thanks} />
+          </p>
+        </>
+      );
+    },
+  });
+/** The honest one, under the key of the part that may do so. */
+export const THANKING_PART: PartDef<unknown> = thanking('form');
+export const THANKING_SAMPLES: readonly unknown[] = [
+  {
+    title: both('Write to us', 'اكتب إلينا'),
+    intro: both('We answer everybody', 'نجيب الجميع'),
+    thanks: both('Your words are here', 'وصلت كلماتك'),
+  },
+  { title, intro: null, thanks: null },
+];
+const wrongThanks = (
+  what: string,
+  says: RegExp,
+  key: string,
+  sees?: Parameters<typeof thanking>[1],
+): WrongPart => ({ what, says, samples: THANKING_SAMPLES, part: thanking(key, sees) });
+
 const RED = ['#', 'c00'].join('');
 const SIDE = 'left';
 
@@ -624,6 +676,29 @@ export const WRONG_PARTS: readonly WrongPart[] = [
       </div>
     ),
   }),
+  wrongThanks(
+    'words of thanks that another part shows only after a sending',
+    /thanks is not in the page \(/,
+    'wrong',
+  ),
+  wrongThanks(
+    'another text of a form that is seen only after a sending',
+    /intro is not in the page \(/,
+    'form',
+    (sent) => ({ intro: sent, thanks: sent }),
+  ),
+  wrongThanks(
+    'a form that does not thank in one variant',
+    /^wide.*thanks is not in the page after a sending/m,
+    'form',
+    (sent, { variant }) => ({ intro: true, thanks: sent && variant === 'plain' }),
+  ),
+  wrongThanks(
+    'a form that thanks before anything was sent, in one language',
+    /thanks is in the page before a sending \(ar\)/,
+    'form',
+    (sent, { language }) => ({ intro: true, thanks: sent || language === 'ar' }),
+  ),
   wrongTitle('an exception in one variant', /throws: no such variant/, {
     render: (input) => {
       if (input.variant === 'wide') throw new Error('no such variant');
