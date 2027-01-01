@@ -369,6 +369,18 @@ describe('the list', () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it('does not say "every record" of a role that gives nothing any more', async () => {
+    fake.viewers = () => page([member(1, { roleIds: [BRANCH] })]);
+    fake.explain = () => {
+      const now = explained();
+      Object.assign(now.roles[1]?.actions[0] ?? {}, { allow: false, holds: false });
+      return now;
+    };
+    await mount();
+    const rule = main().querySelector(`[data-rule="${BRANCH}"]`);
+    expect(rule?.textContent).toBe(`Branch manager${text.ruleFailed}`);
+  });
+
   it('has no rules where no role gives the record', async () => {
     fake.viewers = () => page([member(1, { visible: false, roleIds: [] })]);
     await mount();
@@ -529,5 +541,19 @@ describe('one person of the list', () => {
     await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
     expect(rows()).toHaveLength(2);
     expect(document.activeElement).toBe(rows()[1]?.querySelector('a'));
+  });
+
+  it('is forgotten with everything else when the reader signs out', async () => {
+    const { router } = await mount();
+    await act(async () => rows()[0]?.querySelector('a')?.click());
+    await settle();
+    const { queryClient } = await import('../src/api.ts');
+    // What `signOut` does; then somebody else opens the same list.
+    await act(async () => queryClient.clear());
+    await act(async () => router.history.push(LIST));
+    await settle();
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(rows()).toHaveLength(1);
+    expect(document.activeElement).not.toBe(rows()[0]?.querySelector('a'));
   });
 });

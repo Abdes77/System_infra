@@ -10,6 +10,7 @@ import {
   type ActionExplain,
   actionName,
   fieldName,
+  isAboutRecord,
   nodeOf,
   type RecordType,
   type RoleExplain,
@@ -34,7 +35,7 @@ export function RuleWords({
   type: RecordType | undefined;
   types: readonly RecordType[];
   names: Names;
-  /** About one record: each link says whether this record is reached through it. */
+  /** About one record: each link says whether the action is allowed on it through the link. */
   onRecord: boolean;
 }) {
   const { t, i18n } = useTranslation(['access', 'builder', 'records']);
@@ -73,7 +74,7 @@ export function RuleWords({
               // A link has no identity but its place.
               <li key={i} className="wrap-anywhere">
                 {linkWords(branch)}
-                {onRecord && action.allow ? (
+                {isAboutRecord(action.action, onRecord) && action.allow ? (
                   <span className="text-muted-foreground">
                     {' '}
                     (

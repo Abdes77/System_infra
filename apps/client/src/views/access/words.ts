@@ -54,15 +54,42 @@ type T = (key: never, values: never) => unknown;
 export type Verdict = 'yes' | 'some' | 'other' | 'no' | 'depends';
 
 /**
+ * Whether an answer is about the record given. `create` never is: it makes another record, and its
+ * `holds` asks whether the person may read this one, so it would say "No" of somebody who may create.
+ */
+export const isAboutRecord = (action: string, onRecord: boolean): boolean =>
+  onRecord && action !== 'create';
+
+/**
  * `allow` is read first: a rule the engine refused says "No" whatever stands beside it. About a
  * record `holds` decides, and `null` depends on something the reader cannot see. About a type a
  * condition that the lines do not say (`other`) is never a yes.
  */
 export function verdictOf(action: ActionExplain, onRecord: boolean): Verdict {
   if (!action.allow) return 'no';
-  if (onRecord) return action.holds === null ? 'depends' : action.holds ? 'yes' : 'no';
+  if (isAboutRecord(action.action, onRecord)) {
+    return action.holds === null ? 'depends' : action.holds ? 'yes' : 'no';
+  }
   if (action.condition === 'none') return 'yes';
   return action.condition === 'lines' ? 'some' : 'other';
+}
+
+/** The answers about a type, the least first. */
+const REACH: readonly Verdict[] = ['no', 'other', 'some', 'yes'];
+
+/**
+ * The answer about a type for all roles together: whatever is done to a record needs `read` of it
+ * too, so no such answer says more than the one for `read`. About a record the server has done so.
+ */
+export function totalVerdictOf(
+  action: ActionExplain,
+  read: ActionExplain | undefined,
+  onRecord: boolean,
+): Verdict {
+  const own = verdictOf(action, onRecord);
+  if (onRecord || read === undefined || action.action === 'create') return own;
+  const most = verdictOf(read, onRecord);
+  return REACH.indexOf(most) < REACH.indexOf(own) ? most : own;
 }
 
 /** A call of `t` with a key that is put together. */

@@ -17,6 +17,7 @@ const fake = vi.hoisted(() => ({
   me: null as unknown,
   config: null as unknown,
   members: [] as unknown[],
+  membersFail: false,
   /** The answer of `access.explain` for an input; a `code` in it is thrown. */
   explain: null as unknown as (input: Record<string, unknown>) => unknown,
   lookups: 'answer' as 'answer' | 'fail' | 'absent',
@@ -50,6 +51,7 @@ function fakeApi(): unknown {
       case 'tenants.mine':
         return [];
       case 'members.list':
+        if (fake.membersFail) return fail('INTERNAL');
         return {
           members: structuredClone(fake.members),
           invitations: [],
@@ -314,6 +316,7 @@ beforeEach(() => {
     { userId: ALICE, email: 'alice@acme.test', name: 'Alice', roleIds: [] },
     { userId: BOB, email: 'bob@acme.test', name: 'Bob', roleIds: [ROLE] },
   ];
+  fake.membersFail = false;
   fake.explain = () => answerOf();
   fake.lookups = 'answer';
   fake.names = { [NORTH]: 'North', [SOUTH]: 'South', [ACME]: 'Acme', [KIM]: 'Kim' };
@@ -420,6 +423,21 @@ describe('the states', () => {
     expect(verdict('read')).toBe(text.yes);
   });
 
+  it('says that the people could not be loaded beside an answer, and tries again', async () => {
+    fake.membersFail = true;
+    await mount();
+    expect(result('read')).not.toBeNull();
+    expect(page().querySelector('[role="alert"]')?.textContent).toContain(en.common.loadFailed);
+    fake.membersFail = false;
+    const again = [...page().querySelectorAll('button')].find(
+      (b) => b.textContent === en.common.tryAgain,
+    );
+    await act(async () => again?.click());
+    await settle();
+    expect(page().querySelector('[role="alert"]')).toBeNull();
+    expect([...page().querySelectorAll('select')][0]?.value).toBe(BOB);
+  });
+
   it('says one sentence for what is not here, also for a member removed meanwhile', async () => {
     let gone = false;
     fake.explain = () => (gone ? { code: 'NOT_FOUND' } : answerOf());
@@ -470,9 +488,11 @@ describe('the answers', () => {
       expect(cardAction('read').querySelector('[data-slot="access-verdict"]')?.textContent).toBe(
         text[key],
       );
-      // The roles that give it, only under a yes.
+      // The roles that give it, only under a yes; "No role" only under a no.
       const by = result('read').querySelectorAll('td')[1]?.textContent;
-      expect(by).toBe(key === 'yes' ? 'Sales' : `—${text.noRoleGives}`);
+      expect(by).toBe(
+        { yes: 'Sales', no: `—${text.noRoleGives}`, depends: `—${text.depends}` }[key],
+      );
     },
   );
 
@@ -485,6 +505,111 @@ describe('the answers', () => {
     });
     await mount(person(`&type=${DEAL}&record=${DEAL_RECORD}`));
     expect(result('read').textContent).toContain(text.together);
+  });
+
+  it('does not say that no role gives it alone where that depends on something unseen', async () => {
+    const hidden = roleOf({ actions: [action('read', { holds: null })] });
+    const other = roleOf({ roleId: OTHER_ROLE, actions: [action('read', { holds: false })] });
+    fake.explain = () => ({
+      roles: [hidden, other],
+      total: roleOf({ roleId: null, actions: [action('read', { holds: true })] }),
+      record: { visible: true, fields: [] },
+    });
+    await mount(person(`&type=${DEAL}&record=${DEAL_RECORD}`));
+    expect(verdict('read')).toBe(text.yes);
+    expect(result('read').textContent).toContain(text.roleDepends);
+    expect(result('read').textContent).not.toContain(text.together);
+  });
+
+  it('beside a record says of "Create" what holds for the type, with the role that gives it', async () => {
+    // May create and read nothing: the server's `holds` of `create` asks for reading this record.
+    const creator = roleOf({
+      actions: [
+        action('read', { allow: false, holds: false }),
+        action('create', {
+          condition: 'lines',
+          holds: false,
+          branches: [{ field: CUSTOMER, holds: false }],
+        }),
+        action('update', { holds: false }),
+      ],
+    });
+    const reader = roleOf({
+      roleId: OTHER_ROLE,
+      name: { en: 'Reader' },
+      actions: [
+        action('read', { holds: true }),
+        action('create', { allow: false, holds: false }),
+        action('update', { allow: false, holds: false }),
+      ],
+    });
+    let sees = true;
+    fake.explain = () => ({
+      roles: [creator, reader],
+      total: roleOf({
+        roleId: null,
+        actions: [
+          action('read', { holds: sees }),
+          action('create', { condition: 'lines', holds: sees }),
+          action('update', { holds: sees }),
+        ],
+      }),
+      record: { visible: sees, fields: [] },
+    });
+    const { router } = await mount(person(`&type=${DEAL}&record=${DEAL_RECORD}`));
+    expect(verdict('create')).toBe(text.some);
+    expect(result('create').querySelectorAll('td')[1]?.textContent).toBe('Sales');
+    expect(cardAction('create').textContent).toBe(`Create: ${text.some}linked through Company`);
+    // To change this one takes the right of one role and the reading of the other.
+    expect(verdict('update')).toBe(text.yes);
+    expect(result('update').textContent).toContain(text.together);
+    // Also where this record is not one they may read.
+    sees = false;
+    await act(async () =>
+      router.history.push(person(`&type=${DEAL}&record=${DEAL_RECORD.replace(/0$/, '1')}`)),
+    );
+    await settle();
+    expect(verdict('update')).toBe(text.no);
+    expect(verdict('create')).toBe(text.some);
+  });
+
+  const LINES = { condition: 'lines', conditions: [line(STATE, 'eq', [{ value: 'open' }])] };
+  it.each([
+    ['every record', {}, ['yes', 'yes', 'yes', 'some', 'other']],
+    ['some records', LINES, ['some', 'yes', 'some', 'some', 'other']],
+    ['what cannot be shown', { condition: 'other' }, ['other', 'yes', 'other', 'other', 'other']],
+    ['nothing', { allow: false }, ['no', 'yes', 'no', 'no', 'no']],
+  ])('about a type promises no more than reading, which reaches %s', async (_name, read, said) => {
+    const actions = [
+      action('read', read),
+      action('create'),
+      action('update'),
+      action('delete', LINES),
+      action('approve', { condition: 'other' }),
+    ];
+    fake.explain = () => answerOf(roleOf({ actions }));
+    await mount();
+    expect(actions.map((a) => verdict(a.action))).toEqual(said.map((key) => text[key]));
+    expect(page().textContent?.includes(text.needsRead)).toBe(said[2] !== 'yes');
+  });
+
+  it('about a type names beside "Yes" the roles that say yes, or that it takes several', async () => {
+    const some = { condition: 'lines', conditions: [line(STATE, 'eq', [{ value: 'open' }])] };
+    const sales = roleOf({ actions: [action('read', some), action('approve', { allow: false })] });
+    const manager = roleOf({
+      roleId: OTHER_ROLE,
+      name: { en: 'Branch manager' },
+      actions: [action('read'), action('approve', { allow: false })],
+    });
+    fake.explain = () => ({
+      roles: [sales, manager],
+      total: roleOf({ roleId: null, actions: [action('read'), action('approve')] }),
+    });
+    await mount();
+    const by = (name: string) => result(name).querySelectorAll('td')[1]?.textContent;
+    expect(by('read')).toBe('Branch manager');
+    expect(verdict('approve')).toBe(text.yes);
+    expect(by('approve')).toBe(text.together);
   });
 
   it('about a type, without a record in the answer', async () => {
@@ -709,6 +834,8 @@ describe('the words of a role', () => {
       `linked through a field you cannot see (${text.linkDepends})`,
     ]);
     expect(cardAction('read').textContent).toContain(text.anyLink);
+    // `false` also stands for a link that is there and gives nothing: the words claim no more.
+    expect([text.linkYes, text.linkNo].join()).not.toContain('linked');
   });
 
   it('says how many the names stand for, none and more than 10,000 too', async () => {

@@ -249,6 +249,10 @@ function Person({ at, me, types }: { at: At; me: PageMe; types: readonly RecordT
           </p>
         </div>
       ) : null}
+      {/* Without the names nothing says whose answer stands below. */}
+      {at.member && members.isError && !members.data ? (
+        <PageStateView state={{ kind: 'error', onRetry: () => void members.refetch() }} />
+      ) : null}
       {content}
     </div>
   );

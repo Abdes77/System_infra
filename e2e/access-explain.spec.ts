@@ -220,6 +220,10 @@ test('from the members page to what a person with two roles may see and do', asy
   await expect(
     main(page).locator('[data-slot="access-result"] [data-action="read"] td').first(),
   ).toHaveText('Yes');
+  // To create is no question about this record: the role that may only create gives it alone.
+  await expect(
+    main(page).locator('[data-slot="access-result"] [data-action="create"] td'),
+  ).toHaveText(['Yes', s.creator.name]);
   await picture(page, 'check-access-record');
 
   // A person without the right: not found, nothing asked, and the server refuses as well.

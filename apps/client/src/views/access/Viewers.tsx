@@ -47,8 +47,11 @@ export const viewersQuery = (typeId: string, recordId: string) =>
 const isCursorRefusal = (error: unknown) =>
   issuesOf(error).some((i) => i.path === 'cursor' && i.code === 'invalid_cursor');
 
-/** The person last opened from a list, by that list's address: coming back goes to them. */
-const opened = new Map<string, string>();
+/**
+ * The person last opened from a list, by that list's address: coming back goes to them. Kept beside
+ * the list in the app's client, so that signing out forgets both.
+ */
+const openedKey = (address: string) => ['access', 'opened', address] as const;
 
 export function Viewers({
   typeId,
@@ -131,13 +134,13 @@ export function Viewers({
   // Back from a person: to the same place in the list.
   const at = hrefOf({ member: '', type: typeId, record: recordId });
   useEffect(() => {
-    const userId = opened.get(at);
+    const userId = queryClient.getQueryData<string>(openedKey(at));
     if (userId === undefined) return;
     const link = [...(box.current?.querySelectorAll<HTMLElement>('[data-viewer] a') ?? [])].find(
       (a) => a.closest('[data-viewer]')?.getAttribute('data-viewer') === userId,
     );
     if (!link) return;
-    opened.delete(at);
+    queryClient.removeQueries({ queryKey: openedKey(at), exact: true });
     // After the router has put the page at the top.
     requestAnimationFrame(() => {
       link.focus({ preventScroll: true });
@@ -209,7 +212,7 @@ export function Viewers({
           // A new tab or window is the browser's own.
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
-          opened.set(at, m.userId);
+          queryClient.setQueryData(openedKey(at), m.userId);
           router.history.push(href);
         }}
       >
@@ -239,7 +242,8 @@ export function Viewers({
                 className="min-w-0 rounded-lg border bg-card p-4 text-card-foreground"
               >
                 <p className="font-semibold wrap-anywhere">{roleName(roleId)}</p>
-                {read === undefined ? (
+                {/* Not allowed: the rule was changed since the list was read. */}
+                {read?.allow !== true ? (
                   <p role="status">
                     {pending ? t('common:loading') : t('access:viewers.ruleFailed')}
                   </p>
