@@ -19265,6 +19265,15 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS04: a pause after a page with which the vendor asked for a wait keeps that wait: who goes on at once still waits for it.
 - TIMPVWS04: `maxItems` of `readList` does not hold for `fields`, of which no count is saved; its bounds are the 2,000 pages and the 500 columns of a table. More pages than that leave the object out as `too_many_items`.
 - TIMPVWS04 (review): the wait a vendor asks for with a page holds also when that page is not kept (its table was emptied, somebody signed in meanwhile), and over every pause: the next question, the one for the account too, comes no sooner.
+- TIMPVWS04a: a read of changes goes on from the newest run that is done and read the object to its end, also when that run kept nothing for the object: then it is whole. An older run that kept something does not stand in for it, for the brief wants the next read whole after `changes_not_kept`, `too_many_folders` and a mark that did not fit. A run that left the object out is passed over.
+- TIMPVWS04a: a run the sweep cut down to its marks is the last one that is asked: it no longer says which objects it read without keeping a mark, so an object it names none for is read whole.
+- TIMPVWS04a: an object that was started again in a run is read whole, whatever started it, also when a person went on after a pause in between. That costs calls and never misses a change.
+- TIMPVWS04a: how a source tells the changes of an object (`SourceObject.changes`) is asked for with its list of objects, and only when a page brings a row older than `since.at` and no mark was used; that page is then read again. Asked before every object it would cost an Airtable account two calls a base for each table, where no row ever has a time. The word is kept in `ObjectPlace.asking`, which the rows do not use, because `state.ts` was frozen for this step; a member of its own would be clearer.
+- TIMPVWS04a: a source that refuses that list, or does not name the object in it, gets every row it gives staged: too many rows cost time, one too few would be a change nobody hears of.
+- TIMPVWS04a: `rows_repeated` is counted page by page, since the difference at the end would also count the rows that were passed over and those a deletion took out.
+- TIMPVWS04a: the ids of small pages of deletions are put together, up to 1,000 a page, so that a new start can remove them all in its one commit (Outlook may name one id a page).
+- TIMPVWS04a: the pages of ids go in `save` whenever the count of an object falls to 0, so that no way to start an object again can forget them, those in `lists.ts` and `guard.ts` included.
+- TIMPVWS04a: `goneOf` also answers null when the ids that are there are not as many as the run counted: a later run of the project writes its pages under the same numbers.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 

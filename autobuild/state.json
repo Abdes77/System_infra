@@ -6,11 +6,14 @@
   "lean": true,
   "current": {
     "id": "TIMPVWS04a",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "08b0633ad77234359a5883ff44c2ba2a8d717b20",
     "issued": false,
-    "issued_at": "2027-01-01T00:12:54Z"
+    "issued_at": "2027-01-01T02:18:18Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPVWS01": {
@@ -68,7 +71,9 @@
     },
     "TIMPVWS04a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TIMPVWS05a": {
       "status": "todo",
@@ -125,7 +130,15 @@
     "TIMPVWS06c",
     "TIMPVWS08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016wNaT1HEgcHukLsf8V2BE3",
   "runner_started_at": "2026-12-30T11:06:13Z",
-  "taken_over_at": "2027-01-01T01:29:19Z"
+  "taken_over_at": "2027-01-01T01:29:19Z",
+  "last_failure": {
+    "id": "TIMPVWS04a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPVWS04a.md) says:\n# TIMPVWS04a · What changed\n\nThe step is built and every item under \"Done when\" holds. It is blocked by one assertion in a file this step may not change: `packages/server/test/intake/connected/stops.test.ts`. The plan's `tests` command runs that file, and the plan's `paths` check refuses a change to it.\n\n## What blocks it\n\nTest: ``CW19: a `since` that was kept goes with the table`` (stops.test.ts, line 1109, written in S04):\n\n```ts\nexpect((await kit.place(runId)).progress.objects.orders).not.toHaveProperty('since');\n```\n\nThe test plants a `since` on a finished object, empties its table, lets the run read the object again to its end, and then asks that the object has **no** `since`. That held only because nothing kept one before this step. The brief now wants one kept \"at the end of each object that is `done`, in both kinds of run\", so the second read keeps its own. The planted one is gone, which is what the title says. Leaving the time out for such an object would satisfy the test and contradict the brief, so I did not do it.\n\nCorrection, in place of that line:\n\n```ts\n    // What the second read of it keeps is its own.\n    expect((await kit.place(runId)).progress.objects.orders?.si",
+    "log": null,
+    "at": "2027-01-01T02:18:06Z"
+  }
 }

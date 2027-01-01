@@ -9,7 +9,8 @@ import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import type { Collector } from '../../../src/intake/collect.ts';
-import { registerCollector } from '../../../src/intake/collect.ts';
+import { commitInSlice, registerCollector } from '../../../src/intake/collect.ts';
+import { goneOf } from '../../../src/intake/connected/gone.ts';
 import {
   type ConnectedCollectorOptions,
   connectedCollector,
@@ -23,9 +24,10 @@ import {
   startCollect,
 } from '../../../src/intake/store.ts';
 import { runIntakeCollect } from '../../../src/jobs/intake-collect.ts';
+import { endRun, moving, takeUp, workOnRun } from '../../../src/jobs/intake-run.ts';
 import { runIntakeSweep } from '../../../src/jobs/intake-sweep.ts';
 import type { StartedSource } from '../sources/kit.ts';
-import { sql } from '../support.ts';
+import { addRun, sql } from '../support.ts';
 
 /** What the kit needs of a started source; a file with a vendor of its own gives as much. */
 export type Vendor = Pick<StartedSource, 'actor' | 'clock' | 'connectionId' | 'db' | 'features'> & {
@@ -109,6 +111,41 @@ export async function withCollectors<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * One slice of a run of the kind `changes`, which no job runs yet: the project's collector between
+ * the same commits as in `intake.collect`.
+ */
+const sliceOfChanges = (ctx: JobContext): Promise<JobResult> =>
+  workOnRun(ctx, 'changes', async (at, owner, limits) => {
+    const run = await takeUp(ctx, at.run);
+    const rest = { owner, limits, sliceMs: 15_000, clock: Date.now };
+    const answer = await byProject({ ctx, ...at, ...rest, run });
+    if (answer.state === 'again') {
+      await commitInSlice(ctx, moving(ctx, run, 'run.progress', { state: 'running' }));
+      return { again: { afterSeconds: answer.afterSeconds } };
+    }
+    if (answer.state === 'paused') {
+      await commitInSlice(
+        ctx,
+        moving(ctx, run, 'run.pause', { state: 'paused', code: answer.code }),
+      );
+      return;
+    }
+    if (answer.state === 'stopped') {
+      return endRun(ctx, run, { state: 'failed', code: answer.code });
+    }
+    const end = moving(ctx, run, 'run.end', { state: 'done' });
+    await ctx.commit({
+      ...end,
+      apply: async (tx) => {
+        if (answer.confirm && !(await answer.confirm(tx))) {
+          throw new Error('kit: a table went out of date at the end of a read of changes');
+        }
+        return end.apply(tx);
+      },
+    });
+  });
+
 export interface RunRow {
   state: RunState;
   code: string | null;
@@ -164,8 +201,12 @@ export async function connectedProject(
       ...more,
     };
   };
+  /** The runs of changes of this kit. */
+  const ofChanges = new Set<string>();
   const slice = (runId: string, more: Partial<JobContext> = {}): Promise<JobResult> =>
-    withCollectors(() => runIntakeCollect(contextOf(runId, more)));
+    withCollectors(() =>
+      (ofChanges.has(runId) ? sliceOfChanges : runIntakeCollect)(contextOf(runId, more)),
+    );
 
   const runRow = async (runId: string): Promise<RunRow> => {
     const [row] = await sql<RunRow>(
@@ -193,6 +234,37 @@ export async function connectedProject(
     use,
     /** Starts to read, or goes on with the paused run, as the person does. */
     start: (): Promise<string> => startCollect(db, actor, userId, projectId),
+    /** Starts a read of what changed, or goes on with this one, which is paused, as TIMPD will. */
+    async startChanges(paused?: string): Promise<string> {
+      if (paused === undefined) {
+        const runId = await addRun({ tenantId }, { projectId, kind: 'changes' });
+        ofChanges.add(runId);
+        return runId;
+      }
+      await sql(
+        { tenantId },
+        `update tenant.intake_runs set state = 'queued', error_code = null, progress_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid and state = 'paused'`,
+        [paused],
+      );
+      return paused;
+    },
+    /** Who is gone as `goneOf` says it, in order; null when it says nothing. */
+    async gone(runId: string, object: string): Promise<string[] | null> {
+      const ids = await getTenantDb(tenantId).read((tx) => goneOf(tx, runId, object));
+      return ids && [...ids].sort();
+    },
+    /** The ids kept of a run as they are saved, believed or not. */
+    async keptAsGone(runId: string, object: string): Promise<string[]> {
+      const pages = await sql<{ items: string[] }>(
+        { tenantId },
+        `select items from tenant.intake_source_info
+          where tenant_id = $1::uuid and project_id = $2::uuid and run_id = $3::uuid
+            and kind = 'deleted' and object = $4`,
+        [projectId, runId, object],
+      );
+      return pages.flatMap(({ items }) => items).sort();
+    },
     /** One slice, as the queue runs it: what the job answers. */
     slice,
     /**

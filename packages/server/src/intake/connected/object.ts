@@ -15,14 +15,19 @@ import {
   SOURCE_LIMITS,
   type SourceField,
   type SourceNotice,
+  type SourceObject,
+  type SourcePage,
 } from '../sources/index.ts';
 import { addSourceInfo, beginObject, cleanText } from '../stage.ts';
+import { askPage, firstAsking } from './ask.ts';
+import { readFrom } from './from.ts';
 import { paceMs, startAnew, turn } from './guard.ts';
 import { type ListPage, readList } from './lists.ts';
 import { verdictOf } from './outcome.ts';
 import {
   type ConnectedSlice,
   isEmptied,
+  isOlder,
   isoAfter,
   kept,
   markStale,
@@ -39,7 +44,7 @@ import {
   usedMs,
   waits,
 } from './save.ts';
-import type { ObjectPlace } from './state.ts';
+import type { Asking, ObjectPlace, Since } from './state.ts';
 
 /** Null: go on with what is next; else the answer that ends the slice. */
 type Step = Promise<CollectAnswer | null>;
@@ -141,13 +146,74 @@ async function readFields(slice: ConnectedSlice, at: ObjectPlace): Step {
 
 // ---------- its rows ----------
 
+type Changes = SourceObject['changes'];
+
+/**
+ * How the source tells the changes of an object, known from the time it mattered (`learnChanges`).
+ * The place has no member for it: the word stands in `asking`, which the rows do not use, as the
+ * cursor of a list that is over.
+ */
+const known = (changes: Changes): Asking => ({
+  ...firstAsking,
+  cursor: changes,
+  kept: changes,
+  pages: 1,
+});
+const changesOf = ({ asking, from }: ObjectPlace): string | null =>
+  // Only an object read by mark has one.
+  from !== null && from.mark !== null ? 'mark' : asking.cursor;
+
+/**
+ * From where the object is asked for. One that was started again in this run is read whole: the mark
+ * may fail each time. It is known by its count, and after a pause, which sets that to 0, by the size
+ * of its pages (`startAnew`).
+ */
+async function fromOf(slice: ConnectedSlice, { object, size }: ObjectPlace): Promise<Since | null> {
+  const { restarts } = progressOfObject(slice.state.progress, object);
+  if (restarts > 0 || size !== null) return null;
+  const from = await readFrom(slice.ctx.db, slice.project, slice.run);
+  return from.get(object)?.since ?? null;
+}
+
+/**
+ * Asks for the list of objects, one page a call, until it says how the source tells the changes of
+ * this one; the rows then go on where they stood. A source that does not say it gets what it gives
+ * staged: too many rows cost time, and a row too few would be a change nobody hears of.
+ */
+async function learnChanges(slice: ConnectedSlice, { object, asking }: ObjectPlace): Step {
+  const { open, source, params, clock } = slice;
+  const over = await turn(slice);
+  if (over) return over;
+  const asked = await askPage(open, source, 'objects', { params }, asking, clock.now());
+  const isPage = asked.state === 'page';
+  const changes = isPage ? asked.items.find(({ key }) => key === object)?.changes : undefined;
+  const next = isPage && changes === undefined ? asked.next : null;
+  const paced = isoAfter(clock.now(), paceMs(slice));
+  await save(slice, {
+    action: 'run.changes_told',
+    fromVendor: true,
+    apply: (_tx, draft) => {
+      const at = placeOfObject(draft);
+      if (next === null) Object.assign(at, { part: 'rows', asking: known(changes ?? 'since') });
+      // The wait is that of the run, below.
+      else at.asking = { ...next, notBefore: null };
+      draft.place.idle = 0;
+      draft.place.notBefore = asked.state === 'wait' ? asked.next.notBefore : paced;
+    },
+  });
+  slice.got = true;
+  return null;
+}
+
 /**
  * Empties the table and opens it for the pages. `beginObject` commits by itself and knows neither the
  * place of the run nor its signal, so both are asked before every call; a job that is overtaken
  * between the two is noticed by the page of the other one (`refuseEmptied` of save.ts).
  */
-async function begin(slice: ConnectedSlice, { object }: ObjectPlace): Step {
+async function begin(slice: ConnectedSlice, at: ObjectPlace): Step {
   const { ctx, run } = slice;
+  const { object } = at;
+  const from = await fromOf(slice, at);
   const columns = (await fieldsOf(slice, object)).map((field) => field.column);
   const table = { projectId: run.projectId, runId: run.id, objectKey: object, name: object };
   for (;;) {
@@ -160,7 +226,7 @@ async function begin(slice: ConnectedSlice, { object }: ObjectPlace): Step {
   await save(slice, {
     action: 'run.begin',
     apply: (_tx, draft) => {
-      Object.assign(placeOfObject(draft), { part: 'rows', read: null, staged: 0, seq: 0 });
+      Object.assign(placeOfObject(draft), { part: 'rows', from, read: null, staged: 0, seq: 0 });
     },
   });
   return null;
@@ -180,9 +246,22 @@ const firstReadOf = (size: number): ReadState => ({
   refusals: null,
 });
 
+/**
+ * Why a page of a read of changes is not saved: `whole`, the source could not keep to the changes, so
+ * the object is read anew without them; `changes`, whether its older rows are staged hangs on how the
+ * source tells changes, which is asked first.
+ */
+function unsavedFor(at: ObjectPlace, page: SourcePage): 'whole' | 'changes' | null {
+  if (at.from === null) return null;
+  if (page.notices?.some(({ code }) => code === 'changes_not_kept')) return 'whole';
+  const hasOlder = page.changedAt.some((changedAt) => isOlder(at, changedAt));
+  return hasOlder && changesOf(at) === null ? 'changes' : null;
+}
+
 async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
   const { open, source, params, clock } = slice;
-  const { object } = at;
+  const { object, from } = at;
+  const since = from && { at: from.at, ...(from.mark !== null && { mark: from.mark }) };
   // `read` null: from the first page on.
   const read = at.read ?? (at.size === null ? null : firstReadOf(at.size));
   const fields = await fieldsOf(slice, object);
@@ -191,12 +270,18 @@ async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
   const limits = intakeLimitsOf(slice.limits);
   /** What a page could not be saved for: the runner answers `again` for any reason. */
   let failed: { error: unknown } | null = null;
+  let unsaved: { why: 'whole' | 'changes'; read: ReadState } | null = null;
+  const budgetMs = slice.budgetMs - usedMs(slice);
   const result = await readSlice(
     open,
-    { object, fields, params, since: null, state: read },
+    { object, fields, params, since, state: read },
     {
-      clock,
-      budgetMs: slice.budgetMs - usedMs(slice),
+      // After a page that is not saved no other one is asked for: the time of the slice is over.
+      clock: {
+        now: () => (unsaved ? new Date(clock.now().getTime() + budgetMs) : clock.now()),
+        sleep: (ms) => clock.sleep(ms),
+      },
+      budgetMs,
       limits: {
         rows: Math.min(SOURCE_LIMITS.objectRows, limits.rows),
         bytes: Math.min(SOURCE_LIMITS.objectBytes, limits.stagedBytes),
@@ -204,7 +289,14 @@ async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
       async onPage(page, state) {
         try {
           const at = placeOfObject(slice.state);
-          await kept(slice, at, state.notBefore, () => savePage(slice, page, state));
+          const why = unsavedFor(at, page);
+          if (why !== null) {
+            unsaved = { why, read: state };
+            slice.owed = state.notBefore;
+            return;
+          }
+          const onlyChanged = changesOf(at) === 'full';
+          await kept(slice, at, state.notBefore, () => savePage(slice, page, state, onlyChanged));
           slice.got = true;
           slice.trusted = true;
         } catch (error) {
@@ -217,6 +309,19 @@ async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
   // Set in the hook, which the compiler does not follow.
   const thrown = failed as { error: unknown } | null;
   if (thrown !== null) throw thrown.error;
+  const left = unsaved as { why: 'whole' | 'changes'; read: ReadState } | null;
+  if (left?.why === 'whole') return judge(slice, at, 'cursor_expired', left.read);
+  if (left !== null) {
+    await save(slice, {
+      action: 'run.changes_asked',
+      apply: (_tx, draft) => {
+        Object.assign(placeOfObject(draft), { part: 'begin', asking: firstAsking });
+        draft.place.notBefore = owing(slice, draft.place.notBefore);
+      },
+    });
+    slice.got = true;
+    return null;
+  }
   if (result.state === 'done') return null;
   if (result.state === 'stopped') return judge(slice, at, result.code, result.read);
   const saved = placeOfObject(slice.state).read ?? read;
@@ -317,7 +422,8 @@ export async function readObject(slice: ConnectedSlice, at: ObjectPlace): Step {
       case 'fields':
         return await readFields(slice, at);
       case 'begin':
-        return await begin(slice, at);
+        // With a `from` the table is open already, and the rows wait for an answer.
+        return await (at.from === null ? begin(slice, at) : learnChanges(slice, at));
       case 'rows':
         return await readRows(slice, at);
       case 'end':

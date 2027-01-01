@@ -1096,17 +1096,21 @@ describe('a table that goes out of date beside the read', () => {
     const kit = await connectedProject(s, { objects: ['orders', 'people'] }, ONE);
     const runId = await kit.start();
     await kit.run(runId, { stopAt: atRows('people', 3) });
+    const planted = s.clock.now().toISOString();
     await sql(
       { tenantId },
       `update tenant.intake_runs
           set progress = jsonb_set(progress, '{objects,orders,since}', $3::jsonb)
         where tenant_id = $1::uuid and id = $2::uuid`,
-      [runId, JSON.stringify({ at: s.clock.now().toISOString(), mark: null, account: null })],
+      [runId, JSON.stringify({ at: planted, mark: null, account: null })],
     );
     await erase();
     s.clock.advance(1_000);
     expect(await kit.run(runId)).toMatchObject({ state: 'done' });
-    expect((await kit.place(runId)).progress.objects.orders).not.toHaveProperty('since');
+    // What the second read of it keeps is its own.
+    const since = (await kit.place(runId)).progress.objects.orders?.since;
+    expect(since).toMatchObject({ account: '4711' });
+    expect(since?.at).not.toBe(planted);
   });
 
   it('CW19: again and again: a pause after three new starts, and a person goes on', async () => {

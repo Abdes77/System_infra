@@ -34,10 +34,12 @@ import {
   touchStaging,
 } from '../store.ts';
 import { firstAsking } from './ask.ts';
+import { forgetGone, noteGone, notGone, unstage } from './gone.ts';
 import type { nextList, onListPage } from './lists.ts';
 import {
   type Binding,
   jsonOf,
+  keepSince,
   type ListPlace,
   noticed,
   type ObjectPlace,
@@ -279,6 +281,24 @@ async function writeState(
   await saveCursor(tx, { ...at, cursor });
 }
 
+/**
+ * Whatever starts an object again sets what it counted as gone to 0. Here, and nowhere else, the
+ * pages of ids go with it, so that none of an earlier try is ever believed. When rows took out the
+ * last id, the pages that go are empty.
+ */
+async function forgetStartedAgain(
+  tx: TenantWriteTx,
+  { run, state }: SliceAtWork,
+  draft: ReadStateOfRun,
+): Promise<void> {
+  const again = Object.entries(state.progress.objects)
+    .filter(([key, { gone }]) => gone > 0 && !draft.progress.objects[key]?.gone)
+    .map(([key]) => key);
+  if (again.length > 0) {
+    await forgetGone(tx, { projectId: run.projectId, runId: run.id }, again);
+  }
+}
+
 /** Commits a change of the state with what belongs to it, both or neither. */
 export function save<T>(slice: SliceAtWork, write: Write<T>): Promise<T> {
   slice.tried = null;
@@ -287,6 +307,7 @@ export function save<T>(slice: SliceAtWork, write: Write<T>): Promise<T> {
     if (write.fromVendor) await refuseOtherConnection(tx, slice);
     const draft = copyOf(slice.state);
     const result = await write.apply(tx, draft);
+    await forgetStartedAgain(tx, slice, draft);
     draft.place.rev += 1;
     slice.tried = draft;
     await writeState(tx, slice, draft);
@@ -442,11 +463,35 @@ async function refuseEmptied(
   }
 }
 
-/** Saves a page of rows with the place after it. */
+/** Whether the row stood like this already at the time the read of changes asks from. */
+export const isOlder = ({ from }: ObjectPlace, changedAt: string | null): boolean =>
+  // Times of one form (`isoTime`, `time` of state.ts) compare as texts.
+  from !== null && changedAt !== null && changedAt < from.at;
+
+/** The rows of the page that are staged: all, or with `onlyChanged` those that are not older. */
+function stagedOf(
+  { table, ids, changedAt }: SourcePage,
+  at: ObjectPlace,
+  onlyChanged: boolean,
+): Pick<SourcePage, 'table' | 'ids' | 'changedAt'> {
+  if (!onlyChanged) return { table, ids, changedAt };
+  const is = (_: unknown, i: number): boolean => !isOlder(at, changedAt[i] ?? null);
+  return {
+    table: { ...table, rows: table.rows.filter(is) },
+    ids: ids.filter(is),
+    changedAt: changedAt.filter(is),
+  };
+}
+
+/**
+ * Saves a page of rows with the place after it. Of a row and a deletion of one id the later one
+ * counts, and in one page the row, one that is not staged (`onlyChanged`) included: it is there.
+ */
 export function savePage(
   slice: ConnectedSlice,
   page: SourcePage,
   read: NonNullable<ObjectPlace['read']>,
+  onlyChanged: boolean,
 ): Promise<void> {
   const { projectId, id: runId } = slice.run;
   return save(slice, {
@@ -455,32 +500,69 @@ export function savePage(
     apply: async (tx, draft) => {
       const at = placeOfObject(draft);
       const { object } = at;
+      const told = progressOfObject(draft.progress, object);
+      const here = { projectId, runId, object };
       await refuseEmptied(tx, projectId, at);
-      if (page.ids.length > 0) {
+      const { table, ids, changedAt } = stagedOf(page, at, onlyChanged);
+      if (ids.length > 0) {
         const staged = await stagePage(tx, {
           projectId,
           runId,
           objectKey: object,
-          table: page.table,
-          readIds: page.ids,
-          changedAt: page.changedAt,
+          table,
+          readIds: ids,
+          changedAt,
           limits: slice.limits,
         });
         if ('refused' in staged) throw new PageRefused(staged.refused);
+        // An id that came twice is one row, the later one.
+        const count = ids.length - (staged.rows - at.staged);
+        told.notices = noticed(told.notices, [{ code: 'rows_repeated', count }]);
         at.staged = staged.rows;
+      }
+      if (told.gone > 0 && page.ids.length > 0) told.gone -= await notGone(tx, here, page.ids);
+      const rows = new Set(page.ids);
+      const gone = (page.deleted ?? []).filter((id) => !rows.has(id));
+      if (gone.length > 0) {
+        at.staged -= await unstage(tx, here, gone);
+        const { kept, full } = await noteGone(tx, { ...here, seq: at.seq }, gone);
+        told.gone += kept;
+        if (full) {
+          const count = gone.length - kept;
+          told.notices = noticed(told.notices, [{ code: 'deleted_not_kept', count }]);
+        }
       }
       await slice.onRows(tx, { object, page });
       at.read = read;
       at.part = read.done ? 'end' : 'rows';
       at.seq += 1;
       at.failures = 0;
-      const told = progressOfObject(draft.progress, object);
       told.rows = at.staged;
       told.notices = noticed(told.notices, page.notices);
       draft.place.idle = 0;
       draft.place.notBefore = read.notBefore;
     },
   });
+}
+
+/** How much earlier than its start the next read asks: two clocks differ, and a vendor may lag. */
+const SINCE_EARLIER_MS = 300_000;
+/** With one of these the next read has to be whole: the mark is none, or people were left out. */
+const NO_SINCE = ['changes_not_kept', 'too_many_folders'];
+
+/**
+ * Keeps from where the next read of the object asks: the start of this read of it, not of the run,
+ * and the mark of its last page. Nothing for an account without an id, for the next read may be that
+ * of another person.
+ */
+function keepFrom({ progress, place }: ReadStateOfRun, at: ObjectPlace): void {
+  const told = progressOfObject(progress, at.object);
+  const account = place.binding?.account ?? null;
+  if (account === null || NO_SINCE.some((code) => Object.hasOwn(told.notices, code))) return;
+  const from = isoAfter(new Date(at.startedAt), -SINCE_EARLIER_MS);
+  if (!keepSince(progress, at.object, { at: from, mark: at.read?.mark ?? null, account })) {
+    told.notices = noticed(told.notices, [{ code: 'mark_not_kept', count: 1 }]);
+  }
 }
 
 /** Ends the object under way: its table is `ready`, and the next object has its turn. */
@@ -498,9 +580,7 @@ export function saveEnd(slice: ConnectedSlice): Promise<void> {
       const told = progressOfObject(draft.progress, object);
       told.state = 'done';
       told.rows = staged;
-      // An id that came twice is one row, the later one.
-      const count = (at.read?.rows ?? staged) - staged;
-      told.notices = noticed(told.notices, [{ code: 'rows_repeated', count }]);
+      keepFrom(draft, at);
       draft.place.now = null;
     },
   });
