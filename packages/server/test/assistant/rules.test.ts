@@ -377,6 +377,8 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       // names the invoice of each payment without its type
       'invoicing.payments.list',
       'money.numbering.list',
+      'personal.pages.get',
+      'personal.pages.list',
       'screens.check',
       'screens.sharedList',
       'webhooks.deliveries',

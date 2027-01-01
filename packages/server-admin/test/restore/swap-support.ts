@@ -398,6 +398,7 @@ export const VERSIONED = [
   'legal_entities',
   'module_settings',
   'org_units',
+  'personal_pages',
   'records',
   'records_v2',
   'rt_sample',

@@ -1,0 +1,91 @@
+{
+  "title": {
+    "en": "E-mail"
+  },
+  "feature": "print.emails",
+  "params": [
+    {
+      "name": "id",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a2a8eb-8b5a-7d37-91e1-03f4c5265354",
+    "type": "email.document",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "subject": {
+        "en": "Your item sheet for {= x_title}: quantity, price, due date and status at a glance"
+      },
+      "preheader": {
+        "en": "The figures of your item"
+      }
+    },
+    "slots": {
+      "body": [
+        {
+          "id": "01a2a8eb-8b5a-77ae-91f1-a73840947bb7",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Item sheet: {= x_title}"
+            },
+            "style": "title"
+          }
+        },
+        {
+          "id": "01a2a8eb-8b5a-7ffd-9f2c-e6290bb5ce1c",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Here are the figures you asked for."
+            }
+          }
+        },
+        {
+          "id": "01a2a8eb-8b5a-765f-9a53-f07e90a7181d",
+          "type": "print.fields",
+          "v": 1,
+          "settings": {
+            "fields": [
+              {
+                "fieldId": "$id:x_quantity"
+              },
+              {
+                "fieldId": "$id:x_price"
+              },
+              {
+                "fieldId": "$id:x_due"
+              },
+              {
+                "fieldId": "$id:x_status"
+              }
+            ],
+            "columns": 2
+          }
+        },
+        {
+          "id": "01a2a8eb-8b5a-7e9a-9ae7-8ddb0b7b80dc",
+          "type": "print.divider",
+          "v": 1,
+          "settings": {}
+        },
+        {
+          "id": "01a2a8eb-8b5a-7b0f-93bf-ac9f6b2dd49c",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Gallery Trading Ltd"
+            },
+            "style": "muted"
+          }
+        }
+      ]
+    }
+  }
+}

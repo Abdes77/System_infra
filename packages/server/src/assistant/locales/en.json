@@ -408,6 +408,15 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "personal": {
+        "pages": {
+          "list": "List your own pages",
+          "get": "Open a page of your own",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
       }
     },
     "card": {
@@ -703,6 +712,7 @@
       "emailPageId": "Page of the email",
       "footer": "Text at the foot",
       "builtInPage": "the built-in page",
+      "ownPage": "Your own page",
       "map": "Fields"
     },
     "statement": {

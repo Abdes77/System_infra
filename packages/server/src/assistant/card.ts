@@ -42,6 +42,8 @@ export const IDS_SHOWN: Readonly<Record<string, string>> = {
     'the id of a block of the screen: it names nothing, the screen is kept with new ones, and the row leaves it out',
   'invoicing.settings.set.patch.peppolId':
     'the address of the legal entity in the Peppol network, as people write it; it names no row here',
+  'personal.pages.create.root.id': 'as in `screens.share`: the id of a block, which is not kept',
+  'personal.pages.update.root.id': 'as in `screens.share`: the id of a block, which is not kept',
   'builder.draftApply.ops':
     'inside the body of an object only: the id of a part (a block, a step, an option, a rule) that this same body brings with it',
 };

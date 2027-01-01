@@ -680,6 +680,55 @@ describe('the card of a screen to share', () => {
   });
 });
 
+describe('the card of an own page', () => {
+  const root = (settings: Obj, type = 'list') => ({ type, settings });
+  const deals = root({ typeId: DEAL, columns: [{ field: AMOUNT }] });
+  const at = (card: ActionCard, label: string) =>
+    rowsOf(card).find((r) => r.label?.en === label)?.value;
+
+  it('shows the title, the place and every setting, each id by its name', async () => {
+    const commandId = newId();
+    const made = await cardOf(owner, 'personal.pages.create', {
+      title: 'My deals',
+      root: deals,
+      commandId,
+    });
+    expect(shownAt(made, 'title')).toBe('My deals');
+    expect(at(made, 'screen')).toBe('list');
+    expect(at(made, 'screen.typeId')).toBe('Deal');
+    expect(at(made, 'screen.columns[1].field')).toBe('Amount');
+    expect(rowsOf(made)).toHaveLength(4);
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const input = { id, root: deals, position: 0, expectedVersion: 1 };
+    const changed = await cardOf(owner, 'personal.pages.update', input);
+    expect(shownAt(changed, 'ownPage')).toBe(`${w.a.sentinel} spare own page`);
+    expect(shownAt(changed, 'position')).toBe(0);
+    expect(at(changed, 'screen.typeId')).toBe('Deal');
+    const gone = await cardOf(owner, 'personal.pages.remove', { id });
+    expect(rowsOf(gone).map((r) => [labelOf(r), r.value])).toEqual([
+      ['assistant:card.ownPage', `${w.a.sentinel} spare own page`],
+    ]);
+  });
+
+  it("is hidden for a colleague's page and for a page that would be refused, and always asks", async () => {
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const change = { id, title: 'Mine now', expectedVersion: 1 };
+    expect((await cardOf(owner, 'personal.pages.update', change)).kind).toBe('card');
+    expect(await cardOf(limited, 'personal.pages.update', change)).toEqual(HIDDEN);
+    expect(await cardOf(limited, 'personal.pages.remove', { id })).toEqual(HIDDEN);
+    const refused = [deals, root({ url: 'https://a.example' }, 'frame'), null];
+    for (const page of refused) {
+      const input = { title: 'My page', root: page, commandId: newId() };
+      expect(await cardOf(limited, 'personal.pages.create', input)).toEqual(HIDDEN);
+    }
+    for (const name of ['create', 'update', 'remove']) {
+      const rule = ruleOf(`personal.pages.${name}`);
+      expect(rule?.class, name).toBe('always');
+      expect(rule, name).not.toHaveProperty('covers');
+    }
+  });
+});
+
 describe('what a card never leaves out', () => {
   // The action never gets it, so its name and its value would be the model's words and no more.
   it('F-64: an unknown member hides the card, for every row', async () => {

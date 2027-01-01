@@ -1,6 +1,7 @@
 // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
 // their required values and references, and every type is seeded after the types it requires. The
 // types acme's inbox demo makes (TUI17S17a) get no generic record, every other type its ten.
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -202,5 +203,50 @@ describe('generic records beside the inbox demo', () => {
     const store = memoryStore();
     await fillRecords(store, [visit, ...schema.types], options);
     for (const row of store.of(visit.id)) expect(row.values['f-lead']).toBe('demo-lead');
+  });
+});
+
+// The workspace of the browser tests of the workflows (TUI04S10): the seed makes it as every CRM
+// workspace, and only the start of the browser suite gives it the keys (KU4, `tui04-checks keys`).
+describe('the workspace flows', () => {
+  const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8');
+  // Written so that `tui04-checks keys`, which looks for a key in this folder, finds none.
+  const KEYS = [
+    ...['core', 'schedule', 'incoming', 'approvals', 'connectors', 'ai'].map(
+      (key) => `workflows.${key}`,
+    ),
+    'connectors.core',
+    'connectors.http',
+  ];
+
+  it('is made on the usual plan, without a first step of its own', () => {
+    expect(read('index.mjs')).toContain("await seedCrmTenant('flows', []);");
+  });
+
+  it('gets no key of the workflows from a seed: the one a seed names is of `fjord`', () => {
+    const seeds = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.mjs'));
+    expect(seeds).toContain('index.mjs');
+    // The workspace of the AI chat (TUI16S02) has the key of its button workflow, and only there.
+    const index = read('index.mjs');
+    const core = KEYS[0];
+    const ofFjord = `export const FJORD_FEATURES = ['ai.history', 'ai.actions', '${core}'];`;
+    expect(index.split(ofFjord)).toHaveLength(2);
+    for (const file of seeds) {
+      expect(read(file).replace(ofFjord, ''), file).not.toMatch(/['"`]workflows\.[\w$]/);
+    }
+    // The list and its function are used for `fjord` alone, with the id its own seed answered.
+    const code = index.replace(/^\s*(\/\/|\/?\*).*$/gm, '');
+    expect(code.match(/FJORD_FEATURES/g)).toHaveLength(3); // the list, the function, the log line
+    expect(code.match(/switchOnFjordFeatures/g)).toHaveLength(2); // the function and its one call
+    expect(code).toMatch(
+      /const \{ tenantId, ownerId \} = await seedCrmTenant\('fjord', \[\]\);\n.*\n\s*try \{\n\s*if \(await switchOnFjordFeatures\(sql, tenantId\)\)/,
+    );
+  });
+
+  it('gets its keys from the start of the browser suite, after the seed', () => {
+    const reset = read('../e2e/reset.mjs');
+    const given = /workspaceFeatures\('flows', \[([^\]]*)\]\)/.exec(reset);
+    expect([...(given?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(KEYS);
+    expect(given?.index).toBeGreaterThan(reset.indexOf("run('pnpm', ['seed'"));
   });
 });

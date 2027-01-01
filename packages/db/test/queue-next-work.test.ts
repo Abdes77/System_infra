@@ -107,6 +107,21 @@ describe('nextWork', () => {
     expectIn(await next(), MINUTE);
   });
 
+  it('next-infinite: a pointer that is never due is no work and hides none; one due since ever is due', async () => {
+    const planted = (runAt: string) =>
+      dispatch(
+        `insert into jobs.due (tenant_id, outbox_id, topic, run_at)
+         values ($1::uuid, $2::uuid, 'test.nextwork', $3::text::timestamptz)`,
+        [tenant, randomUUID(), runAt],
+      );
+    await planted('infinity');
+    expect(await next()).toBeNull();
+    await pointer(tenant, 20 * 60);
+    expectIn(await next(), 20 * MINUTE);
+    await planted('-infinity');
+    expect(await next()).toBeLessThanOrEqual(0);
+  });
+
   it('next-waiting-job: a job sent with startAfter counts at that time, one without is due, and a retry at its own', async () => {
     await queue.send('bulk', data(), { startAfter: inMinutes(30) });
     expectIn(await next(), 30 * MINUTE + 1_000);

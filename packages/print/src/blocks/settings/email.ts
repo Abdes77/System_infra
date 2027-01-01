@@ -2,7 +2,7 @@
 // record type it is about (none for an e-mail about no record), the subject with segments
 // `{= <formula> }` and the preheader, the short text a mail program shows after the subject.
 import { z } from 'zod';
-import { labeller, localizedText, type PrintSettingsDef, parseWith, uuid } from './common.ts';
+import { firstVersion, labeller, localizedText, uuid } from './common.ts';
 import { TEXT_SEGMENTS_MAX, textFormulas } from './segments.ts';
 
 const label = labeller('email.document');
@@ -22,10 +22,6 @@ export const emailSettings = z.object({
 export type EmailSettings = z.output<typeof emailSettings>;
 
 export const emailSettingsDef = {
-  type: 'email.document',
-  version: 1,
-  feature: 'print.emails',
-  settings: emailSettings,
-  migrate: parseWith(emailSettings),
+  ...firstVersion('email.document', 'print.emails', emailSettings),
   slots: ['body'] as const,
-} satisfies PrintSettingsDef<EmailSettings>;
+};

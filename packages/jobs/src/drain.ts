@@ -19,9 +19,9 @@
 // read means awake: such a pass runs as if there were no sleep, and writes nothing.
 import {
   appRegion,
+  appRegionProblem,
   type DatabaseEntry,
   type DbRole,
-  isRegionalDeployment,
   listDatabases,
   platformApi,
   touchDatabase,
@@ -33,6 +33,7 @@ import {
   openQueue,
   type Queue,
   queueDatabases,
+  servesMainUnlisted,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
@@ -45,6 +46,7 @@ import {
   namedDatabases,
   parseServesNote,
   type ServedDatabase,
+  type ServesNote,
   servesCursor,
   settlesWithin,
 } from './lane.ts';
@@ -109,8 +111,8 @@ export interface DrainOptions {
   build?: string | null;
   /**
    * Test seam: the time the heartbeat window ends at (default: the database's now), and the time
-   * the notes of workers and of sleeping databases are judged by, idling and sleeping counted by
-   * (default: this machine's).
+   * the notes of workers and of sleeping databases and the last list are judged by, idling and
+   * sleeping counted by (default: this machine's).
    */
   now?: Date;
   /** Test seam: look only at the heartbeat rows and notes of these workers ([] looks at none). */
@@ -118,10 +120,10 @@ export interface DrainOptions {
   /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
   schema?: string;
   /**
-   * Test seam: the tenant databases to drain, of the environment or the registry, whatever their
-   * region (default: `queueDatabases()`, those of the deployment's region; for the role `admin` of
-   * every region). A scratch
-   * `schema` exists in one database only, so a test that passes `schema` names that database.
+   * Test seam: the tenant databases to drain, of the environment or the registry (default:
+   * `queueDatabases()`: those the deployment's region serves, for the role `admin` those of every
+   * region). A scratch `schema` exists in one database only, so a test that passes `schema` names
+   * that database.
    */
   databaseIds?: readonly string[];
   /**
@@ -178,6 +180,12 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
   );
 }
 
+/** Whether a worker's note was written so lately, by the clock `now`, that its worker is alive. */
+export function servesNoteFresh(note: ServesNote, now: number): boolean {
+  const ageMs = now - Date.parse(note.at);
+  return ageMs < DRAIN_LIVE_SECONDS * 1000 && ageMs >= -NOTE_AHEAD_MS;
+}
+
 /**
  * The databases a worker of the kind says it serves; none when its note is missing, unreadable, not
  * fresh, or not one of `workerIds`: then each database is asked for a heartbeat, as without a note.
@@ -185,13 +193,13 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
  */
 async function servedByWorker(options: DrainOptions): Promise<ReadonlySet<string>> {
   const { kind, role, workerIds } = options;
-  if (workerIds?.length === 0) return new Set();
+  // The name of the note holds the region (`servesCursor`).
+  if (workerIds?.length === 0 || appRegionProblem() !== null) return new Set();
   const read = async () => platformApi(role).job_cursor_get(servesCursor(kind));
   const cursor = await answersWithin(NOTE_WAIT_MS, read()).catch(() => null);
   const note = parseServesNote(cursor);
   if (!note || (workerIds && !workerIds.includes(note.worker))) return new Set();
-  const ageMs = (options.now?.getTime() ?? Date.now()) - Date.parse(note.at);
-  if (ageMs >= DRAIN_LIVE_SECONDS * 1000 || ageMs < -NOTE_AHEAD_MS) return new Set();
+  if (!servesNoteFresh(note, options.now?.getTime() ?? Date.now())) return new Set();
   return new Set(note.serves);
 }
 
@@ -227,32 +235,43 @@ async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]):
   throw new OpeningTimeout(`no answer within ${ms} ms`);
 }
 
-/** The last list of databases this process read, by the region and the role it was read for. */
-const lastLists = new Map<string, readonly ServedDatabase[]>();
+/** How old the last list may be that a pass serves when a new one cannot be read. */
+export const LAST_LIST_MAX_AGE_MS = 15 * MINUTE_MS;
 
-/** Forgets the lists this process read, as in a process that starts anew (tests). */
-export function resetDrainLists(): void {
+/**
+ * The last list of databases this process read and when, per region and role (that of `admin` knows
+ * no region): one read for another region is never the answer when a list fails.
+ */
+const lastLists = new Map<string, { list: readonly ServedDatabase[]; at: number }>();
+
+/** Forgets the lists, as a process that has just started (tests; `@erp/jobs/testing`). */
+export function forgetLastLists(): void {
   lastLists.clear();
 }
 
 /**
  * The databases a worker of this deployment serves. When the platform does not answer within
  * `waitMs`, or refuses, one `drain.error` line and what is known to be its own: the last list this
- * process read, or `main` alone, in a regional deployment none. Whose another database of the
+ * process read, while that is younger than `LAST_LIST_MAX_AGE_MS` (a database may have been emptied
+ * and retired since), or `main` alone, in a regional deployment none. Whose another database of the
  * environment is, and whether it may be served, only the registry knows.
  */
 async function databasesToServe(
-  { kind, role }: DrainOptions,
+  { kind, role, now }: DrainOptions,
   waitMs: number,
 ): Promise<readonly ServedDatabase[]> {
-  const key = `${appRegion()} ${role}`;
+  const key = `${appRegion()}:${role}`;
+  const at = now?.getTime() ?? Date.now();
   try {
     const list = await answersWithin(waitMs, queueDatabases({ role }));
-    lastLists.set(key, list);
+    lastLists.set(key, { list, at });
     return list;
   } catch (error) {
     logError({ kind, step: 'databases' }, error);
-    return lastLists.get(key) ?? (isRegionalDeployment() ? [] : [{ id: 'main', kind: 'shared' }]);
+    const last = lastLists.get(key);
+    // A clock that was set back by more counts as too old as well.
+    if (last && Math.abs(at - last.at) < LAST_LIST_MAX_AGE_MS) return last.list;
+    return servesMainUnlisted(undefined, role) ? [{ id: 'main', kind: 'shared' }] : [];
   }
 }
 
@@ -445,13 +464,15 @@ async function restOf(
 
 /**
  * One bounded pass of the worker's job over the tenant databases the deployment's region serves (as
- * `admin`: over all). A database that a worker of `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
- * heartbeat of `kind` is skipped; none of them logs anything. The pass starts at another database
- * each minute (`firstDatabase`), so none is starved when the budget ends before the list does, and
- * one that hangs is given up, so that the others have their turn. One that the end of the budget
- * leaves too little time to open is not begun, and not called a failure. Throws `DbEnvError`
- * when the dispatch URL is not set (`assertDispatchConfigured`: never in a regional deployment) and `TypeError` for a database id without one; an error inside
- * one database is logged (`drain.error`) and the next database is tried.
+ * `admin`: over all; without a database nothing runs). A database that a worker of `kind` says it
+ * serves, or that is asleep, is left alone without a connection; one with a live heartbeat of
+ * `kind` is skipped; none of them logs anything. The pass starts at another database each minute
+ * (`firstDatabase`), so none is starved when the budget ends before the list does, and one that
+ * hangs is given up, so that the others have their turn. One that the end of the budget leaves too
+ * little time to open is not begun, and not called a failure. Throws `DbEnvError` when the dispatch
+ * URL is not set (`assertDispatchConfigured`: never in a regional deployment) and `TypeError` for a
+ * database id without one; an error inside one database is logged (`drain.error`) and the next
+ * database is tried.
  */
 export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const { budgetMs, role, kind, dispatch } = options;
@@ -461,7 +482,8 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   assertDispatchConfigured();
-  const named = options.databaseIds && (await namedDatabases(options.databaseIds, 'drainOnce'));
+  const named =
+    options.databaseIds && (await namedDatabases(options.databaseIds, 'drainOnce', role));
   const served = await servedByWorker(options);
   const databases = (named ?? (await databasesToServe(options, Math.max(0, left() / 2)))).filter(
     (database) => !served.has(database.id),

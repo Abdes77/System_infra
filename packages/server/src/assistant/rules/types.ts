@@ -96,6 +96,8 @@ export type IdKind =
   | 'draft'
   /** A screen the caller shared. */
   | 'share'
+  /** A page the caller made for themselves. */
+  | 'ownPage'
   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
   | 'block'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */

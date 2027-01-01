@@ -31,7 +31,10 @@ async function built(code: string, path = ''): Promise<string[]> {
     root,
     configFile: false,
     logLevel: 'silent',
-    resolve: { alias: { '@erp/blocks': join(repo, 'packages/blocks/src/index.ts') } },
+    // The main entry alone: the builder also imports others of the package (`/template-parts`).
+    resolve: {
+      alias: [{ find: /^@erp\/blocks$/, replacement: join(repo, 'packages/blocks/src/index.ts') }],
+    },
     plugins: [own, portalModules()],
     build: { write: false, minify: false, rolldownOptions: { input: entry } },
   });

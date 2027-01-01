@@ -101,7 +101,7 @@ export const printPreviewKey = (
 
 export const printEmailKey = (
   tenantId: string,
-  input: { pageId: string; recordId: string | null },
+  input: { pageId: string; recordId: string | null; lang: string | null; timeZone: string },
 ) => [...printKey(tenantId), 'email', input] as const;
 
 export const printOutputKey = (tenantId: string, outputId: string) =>

@@ -21,9 +21,9 @@
 // its own when a run of it has failed for the last time.
 //
 // The sign of life of a worker (`ServesNote`, TS6CS08) is here too, since the worker writes it and
-// the drain pass reads it: one job cursor of the platform per kind and region, `jobs.serves:<kind>`
-// (`regionCursor`: the workers of two regions never overwrite each other's), which
-// names the databases the worker serves, so the drain pass leaves them alone without asking them.
+// the drain pass reads it: one job cursor of the platform per kind and region,
+// `jobs.serves:<kind>`, which names the databases the worker serves, so the drain pass leaves them
+// alone without asking them.
 import { type DbRole, regionCursor, touchDatabase, withoutTouch } from '@erp/db';
 import {
   JobFailure,
@@ -205,19 +205,18 @@ export type ServedDatabase = Pick<QueueDatabase, 'id' | 'kind'>;
 
 /**
  * The databases a test names (`databaseIds`), whatever their region: one of the environment as it
- * is, without asking the platform; another one when the registry lets a queue run on it. Throws
- * `TypeError` for an id neither knows; `caller` stands in its message.
+ * is, without asking the platform; another one when the registry lets a queue of `role` run on it.
+ * Throws `TypeError` for an id neither knows; `caller` stands in its message.
  */
 export async function namedDatabases(
   ids: readonly string[],
   caller: string,
+  role: DbRole,
 ): Promise<ServedDatabase[]> {
   const configured = await localDispatchIds(undefined, 'admin');
   const beyond = ids.some((id) => !configured.includes(id));
   const listed = new Map(
-    beyond
-      ? (await queueDatabases({ role: 'admin' })).map((database) => [database.id, database.kind])
-      : [],
+    beyond ? (await queueDatabases({ role })).map((database) => [database.id, database.kind]) : [],
   );
   return ids.map((id) => {
     const kind = listed.get(id) ?? (configured.includes(id) ? 'shared' : undefined);
@@ -230,10 +229,14 @@ export async function namedDatabases(
 export type ServingKind = Extract<WorkerKind, 'worker' | 'staff'>;
 
 /**
- * The platform's job cursor that holds the last `ServesNote` of a worker of `kind` in this
- * deployment's region (finding TS6C-L2-4).
+ * The platform's job cursor that holds the last `ServesNote` of a worker of `kind`. Each region's
+ * deployment keeps its own (`regionCursor`): their workers serve different databases, and one note
+ * would overwrite the other (finding TS6C-L2-4). Not to be asked for while `APP_REGION` is unfit.
+ * `region`: the cursor of that region's deployment, for the staff process, which has none (default:
+ * this process's own).
  */
-export const servesCursor = (kind: ServingKind): string => regionCursor(`jobs.serves:${kind}`);
+export const servesCursor = (kind: ServingKind, region?: string): string =>
+  regionCursor(`jobs.serves:${kind}`, region === undefined ? process.env : { APP_REGION: region });
 
 /** What a worker says every `BEAT_MS` for all its databases at once (JSON in `servesCursor`). */
 export interface ServesNote {
