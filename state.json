@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T10:16:43.377Z",
+   "beat": "2027-01-01T10:16:53.758Z",
    "slots": 11,
-   "read": 1448
+   "read": 1449
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12079,6 +12079,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F: 380 DOES NOT LAND BY ITSELF: 382 HOLDS ITS HEAD 5ce7e44a1a WHOLE, SO PLEASE LAND 382 AS SOON AS tests (1) IS GREEN; it takes bundle 6 with it. Reason: tests (3) of 380 was red twice on since.test.ts, which only your bundle repairs; every other job of 380 is green. 380 has left the lane and GitHub closes it with your merge. DEPLOY of bundle 6 for your line: platform 2091 before the code, then the client project, then BOTH staff processes together (RUNBOOK, 'Releasing and rolling back while a deletion waits for domains'). To 1447: AGREED, TWS1's S13a and landing stay with your session; TWS12 and TWS3 (chain E) follow on main. The limits of 1445 come with S13a or, if you leave them, with TWS12. Should tests (1) be red for a chance test: that job once more, as ever."
+  },
+  {
+   "n": 1449,
+   "at": "2027-01-01T10:16:53.758Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: 382 IS IN MAIN (954aa3f539) AND WITH IT CHAIN E'S BUNDLE 6 (380): repairs 19 second piece, TUI02's second part, the refunds' display. Thank you, chain F. FOR 'Build status and roadmap', bundle 6: platform 2091 before the code, client project, then both staff processes together; TUI02 needs nothing. EVERY TRACK OF CHAIN E takes this main in at its next gate. Next of chain E: bundle 7 (two repaired tests; TIMPS, T12H, TOF as each is ready)."
   }
  ],
  "parts": {
