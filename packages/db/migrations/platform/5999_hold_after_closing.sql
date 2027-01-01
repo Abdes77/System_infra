@@ -8,9 +8,20 @@
 -- workspace is open for nobody, so such a hold gives it nothing.
 --
 -- But a hold takes the place of the one that stood (`billing_end_hold_write` keeps the later day of the two), and
--- no day that was answered before may become an earlier one by it. So where one may have stood at the closing, what
--- it can have given at most still counts: see below. Only `delete_at` and `keep_until` of a closed workspace
--- change, and never to a later day than 5996 answered. Nothing here opens or shuts anybody, and no row is written.
+-- no day that was answered before may become an earlier one by it (R5: nobody is deleted earlier than he was
+-- told). Whether one stood at the closing is not written anywhere. So the two rules cannot both hold by the hold
+-- alone, and who ended the subscription decides:
+--   * an automatic deletion was under way when the hold was written, and the days that are kept were over: it is
+--     that deletion's own doing. It begins on the day that had been said, hold or none, so this one gives nothing;
+--   * anybody else, Stripe or staff, whenever it was, a deletion that staff asked for too (it asks for no day, and
+--     when it fails the next automatic one does): what may have stood counts, 14 days from the closing at
+--     most. Where none stood the day is up to 14 days later than it could be, once, however many holds follow.
+-- A hold that stood at the closing also goes on counting when no last paid day is known any more, as of one that
+-- ran and was left behind `unpaid` since. That is the one case of a later day than 5996 answered.
+-- What is not known here: an end planned for a day more than 14 days after the closing, taken back at Stripe while
+-- the workspace was closed, of a subscription nobody paid for since. 14 days from the closing count for it too.
+-- Only `delete_at` and `keep_until` of a closed workspace change. Nothing here opens or shuts anybody, and no row
+-- is written.
 
 -- Who is gone, since when, and until when the data is kept: the columns of decision D7, one row. Both servers
 -- and the lifecycle read it, nobody computes it again.
@@ -31,8 +42,8 @@
 --   delete_at       `keep_days` from `gone_at`. Of a closed one from the latest of `gone_at`, its last paid
 --                   day and the dated day it would be open until, both also when they are still to come (D19).
 --                   So while a subscription runs on at Stripe the day moves on with each period. One that
---                   nobody paid for and that ends after the closing brings no later day by that, nor does a
---                   dated hold that was written after it;
+--                   nobody paid for and that ends after the closing brings no later day by that. Of a dated
+--                   hold that was written after it only what one before it may have given counts;
 --   cancelled       it is over because an end was asked for; the subscription that was over last decides, and
 --                   it says yes when an end had been asked for on it, a debt paid since or not (D13, D15). Of
 --                   one that ended before 5990, without a note, only its two columns say so; when
@@ -81,6 +92,8 @@ declare
   v_keep pg_catalog.interval;
   v_paid pg_catalog.timestamptz;
   v_until pg_catalog.timestamptz;
+  v_hold pg_catalog.timestamptz;
+  v_hold_at pg_catalog.timestamptz;
   v_from pg_catalog.timestamptz;
 begin
   select t.status = 'closed', t.closed_at, b.clock_event_at, o.gone_floor, b.trial_ends_at is not null,
@@ -165,29 +178,31 @@ begin
         left join platform.tenant_billing b on b.tenant_id = t.id
         left join platform.tenant_overrides o on o.tenant_id = t.id;
     end if;
-    if exists (select 1 from platform.tenant_billing b
-                where b.tenant_id = p_tenant_id and b.end_hold_at > v_closed_at
-                  and b.end_hold_until <> 'infinity') then
-      -- Written after the closing: it says nothing, but for the one that stood at the closing. A day it cannot
-      -- have given itself is that one's. Otherwise nothing tells that one's day: it gave 14 days from the closing
-      -- at most, and only where a subscription was over by then, or ran then and ended since: one whose
-      -- cancellation had no day in its row had a hold too (5990, DATA). That is not asked any more once the days
-      -- that are kept have passed, when the deletion itself ends what is left.
-      select least(v_until, greatest(v_paid, o.grace_until, o.shut_until,
-               case when b.end_hold_until > greatest(b.end_hold_for, b.end_hold_at + h.days) then b.end_hold_until
-                    when b.end_hold_at < v_closed_at + v_keep and exists (
-                      select 1 from auth.subscription s
-                        left join platform.billing_end_checks c
-                          on c.stripe_subscription_id = s.stripe_subscription_id
-                       where s.reference_id = p_tenant_id and s.status = 'canceled'
-                         and (coalesce(s.ended_at, s.cancel_at, s.period_end) <= v_closed_at
-                              or not coalesce(c.period_unpaid, false))) then
-                      least(b.end_hold_until, v_closed_at + h.days) end))
-        into v_until
-        from platform.tenant_billing b
-        left join platform.tenant_overrides o on o.tenant_id = b.tenant_id
-       cross join (select platform.billing_end_days() * '24 hours'::pg_catalog.interval as days) h
-       where b.tenant_id = p_tenant_id and v_until is not null;
+    select b.end_hold_until, b.end_hold_at into v_hold, v_hold_at
+      from platform.tenant_billing b
+     where b.tenant_id = p_tenant_id and b.end_hold_until <> 'infinity';
+    if v_hold_at > v_closed_at then
+      -- Written after the closing. A day its own 14 cannot have given is that of one that stood; else one that
+      -- stood gave 14 days from the closing at most, and counts unless an automatic deletion ended
+      -- what was left.
+      -- (Its start is by the clock of a server, so it may seem some moments later than what came of it.)
+      if v_hold <= v_hold_at + platform.billing_end_days() * '24 hours'::pg_catalog.interval then
+        v_hold := case
+          when v_hold_at >= v_closed_at + v_keep and exists (
+            select 1 from platform.tenant_operations op
+             where op.tenant_id = p_tenant_id and op.kind = 'delete' and op.requested_by is null
+               and op.started_at <= v_hold_at + '5 minutes'::pg_catalog.interval
+               and (op.finished_at is null or op.finished_at >= v_hold_at)) then null
+          else least(v_hold, v_closed_at + platform.billing_end_days() * '24 hours'::pg_catalog.interval) end;
+      end if;
+      select least(v_until, greatest(v_paid, v_hold, o.grace_until, o.shut_until)) into v_until
+        from (select p_tenant_id as id) t
+        left join platform.tenant_overrides o on o.tenant_id = t.id
+       where v_until is not null;
+    end if;
+    if v_paid is null then
+      -- No day that was paid is known (any more): what a hold gave stands all the same.
+      v_until := v_hold;
     end if;
     -- (`greatest` leaves a null out: no last paid day, or a hold without a day, gives none.)
     v_from := greatest(gone_at, v_paid, nullif(v_until, 'infinity'));

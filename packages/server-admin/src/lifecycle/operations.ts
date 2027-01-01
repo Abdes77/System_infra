@@ -70,6 +70,18 @@ export class LifecycleError extends Error {
   }
 }
 
+/**
+ * What a runner's `cleanup` throws when something nobody else would ever do is still to be done: the tick keeps
+ * the lease, so the cleanup is owed and comes again until it went through. Any other failure of it is reported
+ * and not tried again. `cause`: what failed.
+ */
+export class CleanupOwedError extends Error {
+  constructor(cause: unknown) {
+    super('a cleanup is still owed', { cause });
+    this.name = 'CleanupOwedError';
+  }
+}
+
 /** Kinds whose `running` operation staff may cancel (design 4.6: an export; a deletion is not). */
 export const CANCELLABLE_WHILE_RUNNING: ReadonlySet<OperationKind> = new Set(['export']);
 
@@ -422,6 +434,15 @@ export const switchedOffSql = (alias: string): string =>
   `(${pausedDeletionSql(alias)} or ${keyLostSql(alias)})`;
 
 /**
+ * The phases of a deletion in which nothing of the tenant was removed for good yet: in `objects` as long as its
+ * cursor has no `filesRemoved`. In every other one, also one this release does not know, the removal has begun.
+ */
+export const PHASES_BEFORE_REMOVAL: readonly string[] = ['check', 'retain', 'documents', 'objects'];
+/** Whether the phase of deletion `alias` says that its removal has begun, in SQL; null without a phase. */
+export const phaseBegunSql = (alias: string): string =>
+  `${alias}.cursor->>'phase' not in (${PHASES_BEFORE_REMOVAL.map((phase) => `'${phase}'`).join(', ')})`;
+
+/**
  * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that is or went
  * past the line (`beginRemoval` of `delete.ts`): it carries the mark, or, one of a release before the
  * mark, its phase or its count of files says that the removal began.
@@ -429,7 +450,7 @@ export const switchedOffSql = (alias: string): string =>
 export const removalBegunSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'removalStartedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${phaseBegunSql(alias)}
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /**
@@ -442,7 +463,7 @@ export const removalBegunSql = (alias: string): string =>
 export const removalSealedSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'sealedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${phaseBegunSql(alias)}
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /** The time of the platform database, whatever this process believes. */
@@ -501,7 +522,8 @@ export interface LifecycleRunner {
   run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer>;
   /**
    * Removes what an operation that ended without its runner finishing it left behind (an
-   * upload, a partial file, a branch). Idempotent; may be called more than once.
+   * upload, a partial file, a branch). Idempotent; may be called more than once. One that throws
+   * `CleanupOwedError` is called again until it does not.
    */
   cleanup(operation: Operation): Promise<void>;
 }

@@ -132,9 +132,19 @@
 // Nobody is told `closed` meanwhile (`billing_deletion_begun`, 5991). It is no closing of staff: nothing is left to
 // end at Stripe but what is `unpaid`, which `platform` cancels, so no end is asked for and none is noted.
 // An event that is missing is asked for there too: a subscription left `unpaid` whose debt was paid runs again at
-// Stripe (`runsAtStripe`). One that ends `failed` at the line, before it closed the database for good, gives the
-// tenant back in its `cleanup` (`giveBackFailed`).
-// Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
+// Stripe (`runsAtStripe`). The try that comes to the line asks right before it. One that finds the tenant past it,
+// for the try before died there or its database was away, asks again before it goes on, as long as nothing was
+// removed (`askAgain`): one that runs gives the tenant back. No answer: it is given back too and the deletion waits
+// an hour, so no silence of Stripe keeps it closed or uses up the tries. Only where an earlier try may have closed
+// its database for good it stays closed, and the next tick asks again. What is paid after the last question and
+// before the first removal, both of one try, is not seen.
+// One that ends `failed` at the line, before it closed the database for good, gives the
+// tenant back in its `cleanup` (`giveBackFailed`), which is owed until that went through.
+// Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed), whatever
+// became of the giving back and of the other files.
+// One that failed there with the database maybe closed for good leaves the tenant closed. The automatic deletion
+// after it asks the same of Stripe in `check`, right before it cancels what is left (`closedByFailed`): one that
+// runs and it ends `extended`; no answer and it waits an hour.
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
 // (T02A's limit), so the rows older than a minute before the retain phase began are all committed
@@ -155,6 +165,7 @@ import {
   TenantNotBeingDeletedError,
   TenantNotClosedError,
   type TenantReadTx,
+  tenantIsOpen,
   tenantRowsLeft,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -222,6 +233,7 @@ import {
 } from './open-refunds.ts';
 import {
   type ClaimedOperation,
+  CleanupOwedError,
   DELETE_AT_SQL,
   type DeletionClosing,
   EXTENDED,
@@ -234,6 +246,7 @@ import {
   NOT_DUE,
   type Operation,
   OTHER_REGION,
+  PHASES_BEFORE_REMOVAL,
   POSTED_DOCUMENTS,
   readOperationRow,
   removalBegunSql,
@@ -775,15 +788,6 @@ interface KeptPass {
   run: RetainRun;
 }
 
-const PHASES: readonly DeletePhase[] = [
-  'check',
-  'retain',
-  'documents',
-  'objects',
-  'purge',
-  'platform',
-];
-
 const newRun = (): RetainRun => ({ source: 0, after: null, file: null });
 
 function cursorOf(
@@ -794,7 +798,8 @@ function cursorOf(
   // The hourly part marks the row's progress, never its cursor.
   const paused = progress.paused ?? c.paused;
   return {
-    phase: PHASES.includes(c.phase as DeletePhase) ? (c.phase as DeletePhase) : 'check',
+    // One this release does not know stays as it is: past the line (`pastLine`), and no slice runs it.
+    phase: c.phase ?? 'check',
     tenant: c.tenant ?? null,
     retainBefore: c.retainBefore ?? null,
     keepYears: c.keepYears ?? DEFAULT_AUDIT_KEEP_YEARS,
@@ -1099,8 +1104,7 @@ const closingOf = (c: DeleteCursor): { at: string | null } | null =>
  */
 const pastLine = (c: DeleteCursor): boolean =>
   c.removalStartedAt !== null ||
-  c.phase === 'purge' ||
-  c.phase === 'platform' ||
+  !PHASES_BEFORE_REMOVAL.includes(c.phase) ||
   c.filesRemoved !== null;
 
 /** How often staff closed the tenant: a closing of theirs is not taken back by a deletion. */
@@ -1123,7 +1127,7 @@ async function openAgain(tx: SqlRunner, tenantId: string, closings: number): Pro
  * tries were used up while that was away, say): nothing else would ever open the tenant again, for staff may not
  * reopen one with the mark. Only where the cursor proves that nothing was closed for good: `sealedAt` is saved
  * before such a closing commits, and a runner that lost the operation cannot save it any more. Never beside another
- * deletion of the tenant that came to its line.
+ * deletion of the tenant that came to its line. Safe to repeat: once it went through, the cursor has nothing to give.
  */
 async function giveBackFailed({ id, tenantId }: Operation): Promise<void> {
   const opened = await authDb('admin').transaction(async (tx) => {
@@ -1150,6 +1154,21 @@ async function giveBackFailed({ id, tenantId }: Operation): Promise<void> {
     return openAgain(tx, tenantId, op.closings);
   });
   if (opened) await sendWaitingEvents(tenantId);
+}
+
+/**
+ * Whether a deletion before `operation` closed the tenant at its line and failed there, with nothing removed: then
+ * no staff closed it, and its people could not come back since.
+ */
+async function closedByFailed({ id, tenantId }: Operation): Promise<boolean> {
+  const [earlier] = await authDb('admin').query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.id <> $2::uuid and o.kind = 'delete' and o.state = 'failed'
+        and o.cursor->'closedHere' is not null and o.cursor->>'filesRemoved' is null
+      limit 1`,
+    [tenantId, id],
+  );
+  return earlier !== undefined;
 }
 
 /** Whether the tenant is not closed: then its payment page is ended before the line. */
@@ -1452,6 +1471,11 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       await options.afterGivenBack?.(operation.id);
       if (given.opened) await sendWaitingEvents(tenantId);
     };
+    const billingOf = () => ({
+      platform: platformApi('admin'),
+      db: authDb('admin'),
+      stripe: createStripeClient(),
+    });
     /**
      * Ends the payment page of a tenant that is only shut. `page`: it is over (null: there is none); else how
      * the deletion goes on. Somebody who paid, or may have, is waited for: the page is paid within minutes.
@@ -1460,11 +1484,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       // A fresh lease for the calls to Stripe.
       await save();
       try {
-        const billing = {
-          platform: platformApi('admin'),
-          db: authDb('admin'),
-          stripe: createStripeClient(),
-        };
+        const billing = billingOf();
         const ended = await endStoredCheckout(tenantId, billing);
         const uses = () => hasCurrentSubscription(authDb('admin'), tenantId);
         if (await uses()) return { answer: { cancelled: NOT_CLOSED } };
@@ -1484,6 +1504,42 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       c.pageSince ??= (await ctx.databaseNow()).toISOString();
       await save();
       return { answer: { wait: new Date(ctx.now.getTime() + DELETE_PAGE_WAIT_MS) } };
+    };
+    /**
+     * A try that finds the tenant closed by the line of an earlier one, and nothing removed: whether somebody
+     * uses it by now, asked of our rows and of Stripe (`runsAtStripe`) before it goes on. Null: nobody does. Else
+     * it is given back (`giveBack`), and how the deletion goes on. Without an answer it waits open, as before the
+     * line: a closed one would wait behind a switch that may go off, and never be opened. But where a try may have
+     * closed its database for good, its people could buy what they cannot use: closed it asks again at the
+     * next tick, which is no attempt either.
+     */
+    const askAgain = async (): Promise<SliceAnswer | null> => {
+      // A fresh lease for the calls to Stripe.
+      await save();
+      let uses: boolean | null = null;
+      try {
+        uses = await hasCurrentSubscription(authDb('admin'), tenantId);
+        const left =
+          uses || !cancelSubscriptions
+            ? []
+            : await openStripeSubscriptionIds(authDb('admin'), tenantId);
+        if (left.length > 0) uses = await runsAtStripe(left, billingOf());
+      } catch (error) {
+        uses = null;
+        console.error(`lifecycle: subscription.unanswered tenant ${tenantId} ${scrubError(error)}`);
+      }
+      if (uses === false) return null;
+      const open = c.sealedAt === undefined || (await tenantIsOpen(tenantId).catch(() => false));
+      if (uses === null && !open) return { more: true };
+      if (open) delete c.sealedAt;
+      if (uses) {
+        await giveBack();
+        // As for `bought`: when he cannot work in it, staff have to hear of that.
+        return open ? { cancelled: NOT_CLOSED } : { failed: NOT_CLOSED_FOR_DELETION };
+      }
+      c.pageSince ??= (await ctx.databaseNow()).toISOString();
+      await giveBack();
+      return { wait: new Date(ctx.now.getTime() + DELETE_PAGE_WAIT_MS) };
     };
     /**
      * Waits for `refunds` that nobody knows the end of: kept with the number, and since when. `keep` saves it:
@@ -1718,6 +1774,21 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           await save();
           // Of one that is only shut all are over, and one that is not was bought since the look.
           if (cancelSubscriptions && !look.shut) {
+            if (isAutomatic(operation) && (await closedByFailed(operation))) {
+              // Closed by a deletion before this one, not by staff: an old debt may have been paid since, and
+              // its event be missing. The row is right then, and the day moves on with it.
+              try {
+                const left = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+                if (await runsAtStripe(left, billingOf())) return { cancelled: EXTENDED };
+              } catch (error) {
+                console.error(
+                  `lifecycle: subscription.unanswered tenant ${tenantId} ${scrubError(error)}`,
+                );
+                return waitUntil(new Date(ctx.now.getTime() + DELETE_PAGE_WAIT_MS));
+              }
+              // A fresh lease for the calls that cancel.
+              await save();
+            }
             try {
               await cancelTenantSubscriptions(tenantId);
             } catch (error) {
@@ -1840,6 +1911,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (stop === 'again') break;
             if (stop) return stop;
             await options.afterLine?.(operation.id);
+          } else if (c.closedHere && c.filesRemoved === null) {
+            const back = await askAgain();
+            if (back) return back;
           }
           if (c.filesRemoved === null && c.documents) {
             let last: Awaited<ReturnType<typeof endWritesUnless>>;
@@ -2132,20 +2206,46 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           return { done: result };
         }
+        default:
+          // Of a newer release: nothing is written over its cursor. A server that knows it goes on, or it ends
+          // `failed`, past its line.
+          throw Object.assign(new Error('a deletion in a phase this release does not know'), {
+            code: 'unknown_phase',
+          });
       }
     }
   }
 
   async function cleanup(operation: Operation): Promise<void> {
-    const row = await readOperationRow(operation.id);
+    const row = await readOperationRow(operation.id).catch((error: unknown) => {
+      throw new CleanupOwedError(error);
+    });
     if (!row) return;
-    if (row.state === 'failed') await giveBackFailed(operation);
-    const store = opsStore();
-    if (!store) return;
+    /** What failed, each on its own: one that does holds up no other. */
+    const failed: unknown[] = [];
+    const attempt = async (one: () => Promise<void>, as = (error: unknown) => error) => {
+      try {
+        await one();
+      } catch (error) {
+        failed.push(as(error));
+      }
+    };
+    // First, and owed until it went through: nobody else would ever open the tenant.
+    if (row.state === 'failed') {
+      await attempt(
+        () => giveBackFailed(operation),
+        (error) => new CleanupOwedError(error),
+      );
+    }
     const c = cursorOf(row.cursor ?? {});
     for (const file of [c.retain.file, c.keep?.run.file, c.documents?.file, c.purge?.tail.file]) {
-      if (file) await leaveRetainedFile(store, operation.tenantId, file);
+      if (!file) continue;
+      await attempt(async () => {
+        const store = opsStore();
+        if (store) await leaveRetainedFile(store, operation.tenantId, file);
+      });
     }
+    if (failed.length > 0) throw failed[0];
   }
 
   return {

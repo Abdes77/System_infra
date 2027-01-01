@@ -4,10 +4,10 @@
 // Open refunds are in refunds.test.ts and advertising money in advertising.test.ts, each with its own rig. The
 // times are real ones, so nothing here moves a clock but the one of the runner. Stripe is the stand-in, behind a
 // proxy that can fail a call or look at it.
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { platformApi } from '@erp/db';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createStripeClient, type StripeClient } from '@erp/server';
@@ -21,9 +21,12 @@ import {
   DELETE_PAGE_WAIT_MS,
   type DeletePhase,
   type DeleteRunnerOptions,
+  removalBegun,
 } from '../../src/lifecycle/delete.ts';
 import { DOCUMENT_PASSES } from '../../src/lifecycle/documents.ts';
 import { KEPT_ROWS_PASSES } from '../../src/lifecycle/kept-tables.ts';
+import { getOperation } from '../../src/lifecycle/operations.ts';
+import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   inTenant,
@@ -62,7 +65,20 @@ const says = vi.hoisted(() => ({
   lost: new Set<string>(),
   /** Its database cannot be reached: nothing is closed, and nothing proves that. */
   away: new Set<string>(),
+  /** How often the platform database fails from now on when the row of a tenant is to be locked. */
+  blips: 0,
 }));
+vi.mock('../../src/tenant-lock.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/tenant-lock.ts')>();
+  return {
+    ...real,
+    lockTenant: (async (...args) => {
+      if (says.blips === 0) return real.lockTenant(...args);
+      says.blips -= 1;
+      throw new Error('the platform database gave no answer');
+    }) as typeof real.lockTenant,
+  };
+});
 vi.mock('../../src/lifecycle/documents.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/lifecycle/documents.ts')>();
   return {
@@ -102,6 +118,10 @@ vi.mock('@erp/db', async (importOriginal) => {
       };
       return real.closeTenantUnless(tenantId, fails, env);
     }) as typeof real.closeTenantUnless,
+    tenantIsOpen: (async (tenantId, env) => {
+      if (says.away.has(tenantId)) throw new Error('the database is away');
+      return real.tenantIsOpen(tenantId, env);
+    }) as typeof real.tenantIsOpen,
   };
 });
 
@@ -160,6 +180,7 @@ beforeEach(() => {
   says.fails.clear();
   says.lost.clear();
   says.away.clear();
+  says.blips = 0;
 });
 afterAll(async () => {
   await sql('delete from platform.tenant_operations where tenant_id = any($1::uuid[])', [made]);
@@ -208,6 +229,31 @@ async function go(w: World, options: DeleteRunnerOptions = {}, maxRuns = 200, be
   );
   return state;
 }
+/** One tick of the lifecycle for this workspace alone, `ms` after the last time. */
+const tick = (w: World, ms: number) => {
+  w.now += ms;
+  return quietly(() =>
+    runLifecycleTick({
+      budgetMs: 60_000,
+      now: new Date(w.now),
+      seams: {
+        cursorPrefix: unique('enl'),
+        tenantIds: [w.id],
+        runners: { delete: createDeleteRunner({ revenue: false }) },
+        perTick: [],
+        hourly: {},
+      },
+    }),
+  );
+};
+
+const attemptsOf = async (w: World) =>
+  (
+    await sql<{ attempts: number }>(
+      'select attempts from platform.tenant_operations where id = $1::uuid',
+      [w.opId],
+    )
+  )[0]?.attempts;
 const row = async (w: World) => {
   const found = await operationRow(w.opId);
   if (!found) throw new Error('no operation');
@@ -481,7 +527,9 @@ describe('a closed workspace with a subscription left unpaid that nobody had hea
       [id],
     );
     const opId = await deletionToldOf(id);
-    const w: World = { id, opId, now: Date.now(), goneAt: String((await standing(id))?.gone_at) };
+    // (`go` adds two hours: the deletion begins now, for the hold is written by the database's clock.)
+    const now = Date.now() - 2 * HOUR;
+    const w: World = { id, opId, now, goneAt: String((await standing(id))?.gone_at) };
     const dayOf = async () =>
       (
         await sql<{ day: string; hold: string | null }>(
@@ -515,20 +563,22 @@ describe('a closed workspace with a subscription left unpaid that nobody had hea
   });
 });
 
-describe('a subscription left unpaid whose debt was paid, and the event is not here', () => {
-  /** Stripe's own state of it is `status`; our row says `unpaid`. */
-  const withLeft = async (status: string) => {
-    const w = await shut();
-    const left = await pay(await page(w));
-    await sql(
-      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, period_end)
-       values (gen_random_uuid(), 'standard', $1::uuid, $2, 'unpaid', now() - interval '99 days')`,
-      [w.id, left],
-    );
-    mock.state.subscriptions.get(left).status = status;
-    return { w, left };
-  };
+/** Stripe's own state of it is `status`; our row says `unpaid`. */
+const withLeft = async (status: string) => {
+  const w = await shut();
+  const left = await pay(await page(w));
+  await sql(
+    `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, period_end)
+     values (gen_random_uuid(), 'standard', $1::uuid, $2, 'unpaid', now() - interval '99 days')`,
+    [w.id, left],
+  );
+  mock.state.subscriptions.get(left).status = status;
+  // Gone since the period of that one.
+  w.goneAt = String((await standing(w.id))?.gone_at);
+  return { w, left };
+};
 
+describe('a subscription left unpaid whose debt was paid, and the event is not here', () => {
   it('Stripe is asked at the line: it runs, so nothing is deleted', async () => {
     const { w, left } = await withLeft('active');
     await go(w);
@@ -549,7 +599,173 @@ describe('a subscription left unpaid whose debt was paid, and the event is not h
   });
 });
 
+describe('a debt paid while the tries go on past the line, and the event is not here', () => {
+  const silent = (left: string) => {
+    watch = (method, path) =>
+      method === 'GET' && path.startsWith(`/v1/subscriptions/${left}`) ? 'down' : undefined;
+  };
+  /** One left `unpaid`, whose deletion came to its line and no further: `then` is what stopped it there. */
+  const stopped = async (then: (w: World) => void) => {
+    const { w, left } = await withLeft('unpaid');
+    await go(w, { afterLine: () => then(w) }, 1);
+    expect(await row(w)).toMatchObject({ state: 'running' });
+    expect(await standing(w.id)).toMatchObject({ status: 'closed', closed_at: w.goneAt });
+    expect((await row(w)).cursor.removalStartedAt).toEqual(expect.any(String));
+    return { w, left };
+  };
+  const paid = (left: string) => {
+    mock.state.subscriptions.get(left).status = 'active';
+  };
+  const died = () => {
+    throw new Error('test death');
+  };
+
+  it.each<[string, (w: World) => void]>([
+    ['its database is away, and still is', (w) => void says.away.add(w.id)],
+    ['the process died', died],
+  ])('%s: the next try asks Stripe again, and gives it back', async (_what, then) => {
+    const { w, left } = await stopped(then);
+    paid(left);
+    await go(w);
+    await expectKept(w);
+    expect((await row(w)).cursor.removalStartedAt).toBeNull();
+    expect((await row(w)).cursor).not.toHaveProperty('closedHere');
+    expect(asked).toEqual([]);
+    expect(mock.state.subscriptions.get(left).status).toBe('active');
+  });
+
+  it('nobody paid: the next try asks, and goes on', async () => {
+    const { w, left } = await stopped(died);
+    let questions = 0;
+    watch = (method, path) => {
+      if (method === 'GET' && path.startsWith(`/v1/subscriptions/${left}`)) questions += 1;
+      return undefined;
+    };
+    await go(w, {
+      afterPhase(next) {
+        if (next === 'purge') expect(questions).toBe(1);
+      },
+    });
+    await expectGone(w);
+  });
+
+  it('Stripe is silent: it waits, open, however often, and goes on when it answers', async () => {
+    const { w, left } = await stopped((one) => void says.away.add(one.id));
+    silent(left);
+    for (let n = 0; n < 7; n += 1) {
+      await go(w);
+      await expectWaits(w);
+      expect(await attemptsOf(w)).toBe(0);
+    }
+    expect((await standing(w.id))?.gone_at).toBe(w.goneAt);
+    says.away.clear();
+    watch = () => undefined;
+    await go(w);
+    await expectGone(w);
+  });
+
+  it('its switch goes off while it waits: the workspace is not left closed', async () => {
+    const { w, left } = await stopped(died);
+    silent(left);
+    await go(w);
+    await sql(
+      `update platform.tenant_overrides set features = features - 'lifecycle.auto_delete' where tenant_id = $1::uuid`,
+      [w.id],
+    );
+    watch = () => undefined;
+    expect(await go(w)).toBe('queued');
+    await expectGivenBack(w.id, w.opId);
+    await expectWhole(w);
+  });
+
+  it('silent, and its database is closed for good: no try is used up, and it stays closed until Stripe answers', async () => {
+    for (const status of ['unpaid', 'active']) {
+      const { w, left } = await stopped((one) => void says.lost.add(one.id));
+      silent(left);
+      w.now += 2 * HOUR;
+      for (let n = 0; n < 14; n += 1) {
+        // From the seventh on nobody can say either whether it is.
+        if (n === 7) says.away.add(w.id);
+        const { operation } = await tick(w, 60_000);
+        expect(operation).toEqual({ kind: 'delete', outcome: 'more' });
+        expect(await attemptsOf(w)).toBe(0);
+      }
+      expect(await standing(w.id)).toMatchObject({ status: 'closed', closed_at: w.goneAt });
+      says.away.clear();
+      watch = () => undefined;
+      mock.state.subscriptions.get(left).status = status;
+      await go(w);
+      if (status === 'unpaid') {
+        await expectGone(w);
+        continue;
+      }
+      expect(await row(w)).toMatchObject({
+        state: 'failed',
+        error_code: 'not_closed_for_deletion',
+      });
+      expect(await standing(w.id)).toMatchObject({ status: 'active', state: 'active' });
+      expect((await row(w)).cursor.removalStartedAt).toBeNull();
+    }
+  });
+
+  it('silent, and the closing of its database did not last: it waits open', async () => {
+    const { w, left } = await stopped((one) => void says.lost.add(one.id));
+    await inTenant(w.id, (q) => q(`select hosting.set_state($1::uuid, 'active', null)`, [w.id]));
+    silent(left);
+    await go(w);
+    await expectWaits(w);
+    expect((await row(w)).cursor).not.toHaveProperty('sealedAt');
+  });
+});
+
 describe('its tries are used up at the line', () => {
+  it('the platform database fails when it is given back: that is tried until it went through', async () => {
+    const w = await shut();
+    await go(w, {
+      afterLine() {
+        says.away.add(w.id);
+        says.blips = 2;
+      },
+    });
+    expect(await row(w)).toMatchObject({ state: 'failed' });
+    expect(says.blips).toBe(1);
+    expect(await standing(w.id)).toMatchObject({ status: 'closed' });
+    // Its files are let go of all the same, though one of them cannot be.
+    const key = `retained/${w.id}/audit/2026-01-deletion-${w.opId}.jsonl.gz`;
+    const pending = join(stores.opsDir, `${key}.pending`);
+    mkdirSync(dirname(pending), { recursive: true });
+    writeFileSync(pending, 'a piece');
+    await sql(
+      `update platform.tenant_operations
+          set cursor = cursor || jsonb_build_object('retain', jsonb_build_object('file', jsonb_build_object('key', 'no key')),
+                                                    'purge', jsonb_build_object('tail', jsonb_build_object('file', jsonb_build_object('key', $2::text))))
+        where id = $1::uuid`,
+      [w.opId, key],
+    );
+    expect((await tick(w, HOUR)).cleanup).toEqual({ kind: 'delete' });
+    expect(says.blips).toBe(0);
+    expect(existsSync(pending)).toBe(false);
+    expect(await standing(w.id)).toMatchObject({ status: 'closed' });
+    expect((await tick(w, HOUR)).cleanup).toEqual({ kind: 'delete' });
+    expect(await standing(w.id)).toMatchObject({
+      status: 'active',
+      closed_at: null,
+      gone_at: w.goneAt,
+      state: 'shut',
+    });
+    // Done, so never again; and once more by hand changes nothing, not even for one that staff closed since.
+    expect((await tick(w, HOUR)).cleanup).toBeNull();
+    await sql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [w.id],
+    );
+    const op = await getOperation(w.opId);
+    await createDeleteRunner()
+      .cleanup(op as NonNullable<typeof op>)
+      .catch(() => undefined);
+    expect(await standing(w.id)).toMatchObject({ status: 'closed' });
+  });
+
   it('its database was away all the time: failed, and the workspace is given back to its people', async () => {
     const w = await shut();
     await go(w, { afterLine: () => void says.away.add(w.id) });
@@ -599,6 +815,91 @@ describe('its tries are used up at the line', () => {
     expect((await row(w)).cursor).not.toHaveProperty('removalStartedAt');
     expect(await standing(w.id)).toMatchObject({ status: 'closed', closed_at: w.goneAt });
   });
+});
+
+describe('the deletion after one that closed it and failed, its database maybe closed for good', () => {
+  /** One left `unpaid`; the first deletion is over, the second was told. */
+  const again = async () => {
+    const { w, left } = await withLeft('unpaid');
+    await go(w, { afterLine: () => void says.lost.add(w.id) }, 1);
+    says.away.add(w.id);
+    await go(w);
+    expect(await row(w)).toMatchObject({ state: 'failed' });
+    expect((await row(w)).cursor).toMatchObject({ closedHere: {}, sealedAt: expect.any(String) });
+    says.away.clear();
+    says.lost.clear();
+    expect(asked).toEqual([]);
+    w.opId = await deletionToldOf(w.id);
+    return { w, left };
+  };
+  const nothingGone = async (w: World, left: string) => {
+    expect(await standing(w.id)).toMatchObject({ status: 'closed', closed_at: w.goneAt });
+    expect((await rowCounts('tenant', w.id, ['file_objects'])).file_objects).toBe(1);
+    expect(asked).toEqual([]);
+    expect(mock.state.subscriptions.get(left).status).not.toBe('canceled');
+  };
+
+  it('its debt was paid, and the event is not here: nothing is cancelled and nothing deleted', async () => {
+    const { w, left } = await again();
+    mock.state.subscriptions.get(left).status = 'active';
+    await go(w);
+    expect(await row(w)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
+    await nothingGone(w, left);
+    const [saved] = await sql<{ status: string }>(
+      'select status from auth.subscription where stripe_subscription_id = $1',
+      [left],
+    );
+    expect(saved?.status).toBe('active');
+  });
+
+  it('Stripe is silent: it waits; nobody paid: it goes on', async () => {
+    const { w, left } = await again();
+    watch = (method, path) =>
+      method === 'GET' && path.startsWith(`/v1/subscriptions/${left}`) ? 'down' : undefined;
+    for (let n = 0; n < 2; n += 1) {
+      expect(await go(w)).toBe('queued');
+      await nothingGone(w, left);
+    }
+    watch = () => undefined;
+    await go(w);
+    await expectGone(w);
+  });
+});
+
+describe('a phase that this release does not know, of a newer one', () => {
+  it.each([
+    ['with its mark', true],
+    ['without one', false],
+  ])(
+    '%s: the removal has begun, so nothing is done over and the workspace is never opened again',
+    async (_what, mark) => {
+      const w = await shut();
+      await go(w, { afterLine: () => void says.away.add(w.id) }, 1);
+      says.away.clear();
+      await sql(
+        `update platform.tenant_operations
+          set cursor = (cursor ${mark ? '' : "- 'removalStartedAt'"}) || '{"phase": "names", "more": 1}'
+        where id = $1::uuid`,
+        [w.opId],
+      );
+      await buy(w);
+      await go(w);
+      expect(await row(w)).toMatchObject({ state: 'failed', error_code: 'unknown_phase' });
+      expect((await row(w)).cursor).toMatchObject({ phase: 'names', more: 1, closedHere: {} });
+      expect(await standing(w.id)).toMatchObject({ status: 'closed', closed_at: w.goneAt });
+      await expectWhole(w);
+      expect(await withConn('admin', 'platform', (c) => removalBegun(w.id, c))).toBe(true);
+      const [closed] = await sql<{ at: Date }>(
+        'select closed_at as at from platform.tenants where id = $1::uuid',
+        [w.id],
+      );
+      const input = { tenantId: w.id, reason: 'asked', expectedClosedAt: closed?.at.toISOString() };
+      const res = await app.call('tenants.reopen', input, owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(409);
+      expect(res.data).toMatchObject({ data: { reason: 'deletion_started' } });
+      expect(await standing(w.id)).toMatchObject({ status: 'closed' });
+    },
+  );
 });
 
 describe('two faults at once', () => {

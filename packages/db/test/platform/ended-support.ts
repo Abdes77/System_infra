@@ -84,6 +84,11 @@ export interface World {
   floor: Time;
   /** `tenant_retention.closed_keep_days`. */
   keep: number | null;
+  /**
+   * A deletion of it, by its days: since when it is under way, and when it ended (null: it has not). Made by
+   * the hourly part on its day, or `byStaff` on any.
+   */
+  deletion: { started: number; finished: Time; byStaff?: true } | null;
   subs: Sub[];
 }
 
@@ -119,6 +124,7 @@ export const world = (subs: Sub[] = [], more: Partial<World> = {}): World => ({
   shut: null,
   floor: null,
   keep: null,
+  deletion: null,
   subs,
   ...more,
 });
@@ -167,6 +173,9 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
     shut: text(w.shut),
     floor: text(w.floor),
     keep: w.keep === null ? null : String(w.keep),
+    started: text(w.deletion?.started ?? null),
+    finished: text(w.deletion?.finished ?? null),
+    staff: w.deletion?.byStaff ? 'yes' : null,
   }));
   const given = [JSON.stringify(tenants)];
   const x = rowsOf(Object.keys(tenants[0] ?? { id: '' }));
@@ -192,6 +201,15 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
   await c.query(
     `insert into platform.tenant_retention (tenant_id, closed_keep_days, reason, updated_by)
      select x.id::uuid, x.keep::int, 'test', x.id::uuid from ${x} where x.keep is not null`,
+    given,
+  );
+  await c.query(
+    `insert into platform.tenant_operations (id, tenant_id, kind, state, started_at, finished_at,
+                                             requested_by)
+     select gen_random_uuid(), x.id::uuid, 'delete',
+            case when x.finished is null then 'running' else 'cancelled' end,
+            ${secs('x.started')}, ${secs('x.finished')},
+            case when x.staff is not null then gen_random_uuid() end from ${x} where x.started is not null`,
     given,
   );
   await c.query(

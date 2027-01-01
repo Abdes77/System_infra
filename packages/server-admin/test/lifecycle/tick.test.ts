@@ -7,6 +7,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CleanupOwedError,
   cancelOperation,
   createOperation,
   getOperation,
@@ -458,6 +459,72 @@ describe('runLifecycleTick: the operation slice', () => {
     });
     expect(after.operation).toBeNull();
     expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cleanup that is still owed comes again until it went through; any other that fails does not', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const t = tenant();
+    const step = LIFECYCLE_LEASE_MS + 1_000;
+    for (const [error, times] of [
+      [new CleanupOwedError(coded('away')), 3],
+      [coded('away'), 1],
+    ] as const) {
+      const op = await createOperation(t, 'export');
+      let left = 2;
+      const cleanup = vi.fn(async () => {
+        left -= 1;
+        if (left >= 0) throw error;
+      });
+      const seams = seamsOf([t], { export: { run: async () => ({ failed: 'boom' }), cleanup } });
+      const now = soon();
+      const ticks = [];
+      for (let i = 0; i < 5; i += 1) {
+        ticks.push(await runLifecycleTick({ budgetMs: 10_000, now: later(now, i * step), seams }));
+      }
+      expect(cleanup).toHaveBeenCalledTimes(times);
+      expect(ticks.map((s) => s.errors['cleanup.export:away'] ?? 0)).toEqual(
+        times === 3 ? [1, 1, 0, 0, 0] : [1, 0, 0, 0, 0],
+      );
+      expect(await getOperation(op.id)).toMatchObject({ state: 'failed', errorCode: 'boom' });
+      expect((await rowOf(op.id))?.lease_until).toBeNull();
+    }
+  });
+
+  it('a cleanup that could not begin, for the platform database gave no answer, comes again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const t = tenant();
+    const op = await createOperation(t, 'export');
+    const cleanup = vi.fn(async () => {});
+    const real = authDb('admin');
+    let blip = false;
+    const db: typeof real = {
+      ...real,
+      query: (async (text: string, params?: readonly unknown[]) => {
+        if (blip && /^\s*select/.test(text)) {
+          blip = false;
+          throw coded('away');
+        }
+        return real.query(text, params);
+      }) as typeof real.query,
+    };
+    const run = async () => {
+      blip = true;
+      return { failed: 'boom' };
+    };
+    const seams = seamsOf([t], { export: { run, cleanup } }, { db });
+    const now = soon();
+    const first = await runLifecycleTick({ budgetMs: 10_000, now, seams });
+    expect(first.operation).toEqual({ kind: 'export', outcome: 'failed' });
+    expect(first.errors).toEqual({ 'cleanup.export:away': 1 });
+    expect(cleanup).not.toHaveBeenCalled();
+    const next = await runLifecycleTick({
+      budgetMs: 10_000,
+      now: later(now, LIFECYCLE_LEASE_MS + 1_000),
+      seams,
+    });
+    expect(next.cleanup).toEqual({ kind: 'export' });
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect((await rowOf(op.id))?.lease_until).toBeNull();
   });
 
   it('an operation whose not_before is in the future is not claimed', async () => {

@@ -484,7 +484,8 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     // Platform rows alone, for the tenant's own database may be what gives no answer. Either no deletion
     // was made though the hourly part would make one (`dueSql`, `blockedSql`, asked for a day ago), or one
-    // whose notice went out waits a day past its time, but not for refunds or advertising money (`deletion_refunds`, `deletion_advertising`). What changed within the last day has its day first: the
+    // whose notice went out waits a day past its time, but not for refunds or advertising money (`deletion_refunds`, `deletion_advertising`), or stands
+    // at its line for a day with nothing removed (Stripe does not say whether an old debt was paid, `askAgain`). What changed within the last day has its day first: the
     // switch, the retention, a deletion that ended.
     const late = `make_interval(secs => ${DELETION_STUCK_MS / 1000})`;
     const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
@@ -511,7 +512,12 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
                              and not ${switchedOffSql('o')}
                              and not coalesce(o.progress ? 'waitingFor', false)
                              and greatest(${DELETE_AT_SQL}, o.notice_sent_at + ${lead}) <= $1::timestamptz
-                             and o.notice_sent_at is not null))
+                             and o.notice_sent_at is not null)
+               or exists (select 1 from platform.tenant_operations o
+                           where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'running'
+                             and o.requested_by is null and o.reason = '${AUTOMATIC_REASON}'
+                             and o.cursor->>'filesRemoved' is null
+                             and (o.cursor->>'removalStartedAt')::timestamptz <= $1::timestamptz))
         order by t.id`,
       [
         new Date(ctx.now.getTime() - DELETION_STUCK_MS).toISOString(),

@@ -34,7 +34,7 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { neverPaid } from '../auth/tenant-data.ts';
 import { GONE_SQL, NOT_CLOSED } from '../lifecycle/auto.ts';
 import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
-import { removalBegunSql } from '../lifecycle/operations.ts';
+import { phaseBegunSql, removalBegunSql } from '../lifecycle/operations.ts';
 import { sendWaitingEvents } from '../lifecycle/waiting-events.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
@@ -54,7 +54,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * status says, so nothing opens then. A `running` one counts from the start of that phase already: it
  * may just stand at the line. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
  */
-const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or o.cursor->>'phase' in ('purge', 'platform')
+const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or ${phaseBegunSql('o')}
   or (o.cursor->>'phase' = 'objects'
       and (o.state = 'running' or o.cursor->>'filesRemoved' is not null)))`;
 
