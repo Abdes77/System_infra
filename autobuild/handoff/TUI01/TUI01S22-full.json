@@ -1,18 +1,36 @@
 {
   "step": "TUI01S22",
   "command": "pnpm verify",
-  "at": "2026-12-31T20:27:00.269Z",
-  "seconds": 4955,
-  "exitCode": 1,
+  "at": "2027-01-01T00:01:03.833Z",
+  "seconds": 5163,
+  "exitCode": 0,
   "signal": null,
-  "tree": "1f004b47e1d720ded945bdf2c8759eeadc5eb40097b79965746f927371953cc2",
+  "tree": "4ecca1759c2e6b82ebbdd2d03a1d245a30669b9bcb5358227a4df7eafc0d4b30",
   "changedWhileRunning": false,
   "counts": {
-    "passed": 174573,
-    "failed": 1,
+    "passed": 176279,
+    "failed": 0,
     "pending": 92,
-    "total": 174666
+    "total": 176371
   },
-  "vitestSha": "ea6933a1dfa20411f9c76485bbda382312e069e294e07d7ec003d82af1aa0cc5",
-  "earlier": []
+  "vitestSha": "3a4f5ae65112d79b4a948d88ec752be9a6936fab4193ec8782091ffefc1da197",
+  "earlier": [
+    {
+      "step": "TUI01S22",
+      "command": "pnpm verify",
+      "at": "2026-12-31T20:27:00.269Z",
+      "seconds": 4955,
+      "exitCode": 1,
+      "signal": null,
+      "tree": "1f004b47e1d720ded945bdf2c8759eeadc5eb40097b79965746f927371953cc2",
+      "changedWhileRunning": false,
+      "counts": {
+        "passed": 174573,
+        "failed": 1,
+        "pending": 92,
+        "total": 174666
+      },
+      "vitestSha": "ea6933a1dfa20411f9c76485bbda382312e069e294e07d7ec003d82af1aa0cc5"
+    }
+  ]
 }
