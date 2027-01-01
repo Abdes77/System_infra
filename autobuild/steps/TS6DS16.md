@@ -53,7 +53,7 @@ wrote is rewritten.
   project, and `grant pg_read_all_stats to erp_migrator;` on each hosted database (the throttle; a move is
   refused without it), with ids `TS6D-<n>`; nothing `docs/ACCOUNTS.md` already gives.
 - `docs/BUILD_REPORT.md`: `## Final build, track TS6D` in the form of the newest track's section: steps, the KPI
-  rows of `autobuild/reports/TS6DS15.md`, frozen clauses changed (tenancy §3 and §8), what is not verified (no
+  rows of `autobuild/reports/TS6DS15a.md`, frozen clauses changed (tenancy §3 and §8), what is not verified (no
   hosted database, no live grant), screens deferred.
 - `docs/KPI_LOG.md` already has the KDB rows (the commands wrote them): check, add nothing.
 - `autobuild/FINDINGS.md`, two lines at the end: `packages/server-admin/test/plans/billing-policies.test.ts` ("edits
@@ -96,7 +96,7 @@ refunds, none past it. It also says that the move of a tenant that is closed bef
 ## Read
 
 - `docs/design/part-30.md` 2.24 and 8; `autobuild/SPEC.md` "What changes for people using the app"
-- `autobuild/reports/TS6DS13b.md` (the measured move, second brief of the step TS6DS13c), `TS6DS11d.md`, `TS6DS11d.review.md`, `TS6DS14.md`, `TS6DS15.md`; of the others only `grep -h
+- `autobuild/reports/TS6DS13b.md` (the measured move, second brief of the step TS6DS13c), `TS6DS11d.md`, `TS6DS11d.review.md`, `TS6DS14.md`, `TS6DS14a.md`, `TS6DS14L.md`, `TS6D-merge-main-10.md` (their lines "For TS6DS16"), `TS6DS15a.md`; of the others only `grep -h
   'UI_DEFERRED:\|HUMAN_TODO:\|Findings:\|Plan changes needed:' autobuild/reports/TS6DS*.md`
 - `packages/db/src/copy/*.ts` (headers), the state table in `autobuild/steps/TS6DS07b.md`, `tools/db/move.mjs`
 - the headings of the documents named above, and the sections of tracks TS6A and T11F in them (the form)

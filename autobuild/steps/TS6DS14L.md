@@ -1,61 +1,36 @@
-# TS6DS15 · Acceptance: run and record
+# TS6DS14L · Main with the track of database removal, and a move whose database is lost or came back
 
 Group 2.
 
 ## Outcome
 
-The commands that say the track is finished were run on the branch and their results are recorded. Nothing is
-repaired here: a red command is reported with its output (the KPI table of `autobuild/SPEC.md`).
+Main 20ffb91152 (track TS6B: databases are created, drained and removed) and 07ecfa14fa are in this branch. A move never
+fills a database that is going, and a database that an open move names is not removed. A move whose database is lost for
+good can be ended by staff without emptying it. A switch that was cut off compares every row again before it goes on.
 
-Track T11F is in `main` and its archive in this branch since 24 December 2026 (`frozen.mjs --reviewed` reads
-`autobuild/archive/T11F/reports/T11FS01.review.md`). Should that file be missing, stop at once with `STATUS: BLOCKED`;
-do not copy or write it. In a shallow clone `frozen:reviewed` is red for want of old merge commits: run
-`git fetch --unshallow origin` first. The suites `copy`, `hosting-move` and `move-kpi` come from
-TS6DS13c (its third brief) with a command of their own, outside the acceptance run (order 764); the report says "not in the acceptance run yet".
-
-Run each once, in this order, one at a time (but for the first, which is the coordinator's), and stop every process you started. The gate runs none of them
-again: it reads what they recorded, and
-takes only what is newer than the last commit: nobody commits between the first of these commands and the gate, the coordinator neither.
-
-1. The full verify, to its end: the coordinator runs it once, on the tree this step leaves, and adds the line `Verify: exit 0` with the
-   parts and their times. Do not wait for it (the suite `verify` with its 1,000 s is not in the list below).
-2. `pnpm accept:moves`, then `pnpm accept:run --only
-   hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed
-   --strict`. A K3 reading without a ready record index is "not measured".
-3. `pnpm accept:run --only test:e2e,test:a11y --strict`, then `node tools/accept/run.mjs --floor`. No browser
-   test was added by this track.
-4. `pnpm kpi:move --gate --log` at 1,000,000 records, last, so that `autobuild/kpi.json` holds the full reading.
-
-The report has one row per KPI (K1 to K7, KDB5, KDB6, KDB7, browser, accessibility): target, reading before the
-track (the newest row of `docs/KPI_LOG.md` on `main`), reading now, verdict. "Not worse" is judged against the
-reading before; a worse one is named, not explained away.
-
-It also has a `Deploy:` line for the merge: every variable a process needs to start (none is expected), every
-start-up check, every migration (`3030` and any later one of this track), and that the two grants to
-`erp_migrator` are needed only before the first move. And a line `Left to others:` with what the report of TS6DS14
-says it left open for others, for the closing report (the four findings of T11F are in main).
+The code is written and read on the local branch `ts6d-joined` (458bb2ad80): merge it, then run everything.
 
 ## Read
 
-- `autobuild/SPEC.md` "KPIs of this track"; `docs/KPI_LOG.md` (the newest rows)
+- `autobuild/reports/TS6D-merge-main-10.md` and `autobuild/reports/TS6DS14L.md` on that branch: what was done, the run lists, the
+  table of guards to take out
+- `packages/db/src/copy/{lost,move,switch,clean,rows}.ts`, migrations `platform/3032` and `3033`
 
 ## Owns
 
-- `docs/acceptance/{suites,moves}.json`, `autobuild/kpi.json`, `docs/KPI_LOG.md` (all written by the commands)
-
-## Do not change
-
-- Any code, test, tool, limit, `minPassed` or contract.
+- every file the two reports name
 
 ## Done when
 
-- every command above exited 0, or the report names it with its output and says `STATUS: BLOCKED`
-- `node tools/checks/kpi-log.mjs KDB5`, `KDB6`, `KDB7` pass
-- the report has the KPI table, the `Deploy:` line and the line `Verify: exit 0` (added by the coordinator)
+- each case of the run lists is green, and each named guard, taken out alone, makes its case red; the guard is back afterwards
+- typecheck, lint, check, both frozen checks and `pnpm kpi:k1 --gate` exit 0; `pnpm kpi:move --gate --records 20000` exits 0 and
+  `autobuild/kpi.json` is put back after it (the full reading is TS6DS15a's)
+- both reports begin with `STATUS: DONE` and hold the real results; a red case is repaired in the code, and the reviewer sees each
+  change of code made after the readings
 
 ## Out of scope
 
-- Repairs, documents (TS6DS16).
+- the restore of one workspace (TS6E), a staff screen, the documents of TS6DS16
 
 ## Rules of every step of this plan
 

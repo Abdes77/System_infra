@@ -81,49 +81,49 @@
       "name": "Isolation leaks",
       "target": "0; every tenant table, procedure and job covered; the cases of design 5.4",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "K3",
       "name": "List page and grouped total",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k3",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "K5",
       "name": "As on main",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k5",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "K6",
       "name": "Shell size and navigation",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k6",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "K7",
       "name": "As on main",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k7",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     },
     {
       "id": "KDB5",
@@ -151,7 +151,7 @@
       "name": "Browser and accessibility suites",
       "target": "100 % pass; 0 serious findings; no new browser test",
       "how": "pnpm test:e2e, pnpm test:a11y through pnpm accept:run --strict",
-      "step": "TS6DS15"
+      "step": "TS6DS15a"
     }
   ],
   "milestones": [
@@ -1745,7 +1745,66 @@
       "skip_verify": true
     },
     {
-      "id": "TS6DS15",
+      "id": "TS6DS14L",
+      "title": "Main with the track of database removal, and a move whose database is lost or came back",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the creation and removal of tenant databases with the move and closes what the review of that merge requires before the track ends; it changes tenant isolation, so an independent Fable review is required.",
+      "depends_on": [
+        "TS6DS14"
+      ],
+      "covers": [
+        "Q30.52",
+        "Q30.53",
+        "Q30.54",
+        "Q30.55",
+        "Q30.56",
+        "Q30.57",
+        "Q30.63"
+      ],
+      "checks": [
+        "for i in TS6DS14L TS6D-merge-main-10; do [ \"$(head -n 1 autobuild/reports/$i.md 2>/dev/null)\" = 'STATUS: DONE' ] || { echo \"autobuild/reports/$i.md is missing or does not begin with STATUS: DONE\"; exit 1; }; done",
+        "git merge-base --is-ancestor 07ecfa14fa HEAD || { echo 'main 07ecfa14fa is not merged'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS14L.md || { echo 'autobuild/reports/TS6DS14L.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS14L.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "node tools/checks/frozen.mjs",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting packages/db/test/registry packages/db/test/migrate tools/db/test/move.test.ts tools/db/test/migrator-writers.test.ts tools/db/databases.test.ts packages/server-admin/test/databases.test.ts packages/server/test/isolation/hosting-move.test.ts packages/server/test/workflows/email-unconfirmed.test.ts tools/portal tools/config tools/money tools/kpi/test packages/server-admin/test/moves.test.ts packages/server-admin/test/databases packages/server-admin/test/tenant-access packages/server/test/regions",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server/test/share packages/server/test/auth packages/server/test/sso packages/server/test/scim packages/server/test/procedures/members packages/server/test/advertising/funds packages/server/test/automations packages/server/test/personal packages/server/test/connectors packages/server/test/webhooks packages/server/test/schedule packages/server/test/import-schedules packages/server/test/tenant-payments packages/server/test/jobs packages/server-admin/test/lifecycle/beside-move.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/experiments/tick.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS15a",
       "title": "Acceptance: run and record",
       "milestone": "M4",
       "group": 2,
@@ -1754,7 +1813,7 @@
       "effort": "medium",
       "why": "Runs the commands once and records what they say, repairs nothing; the gate reads the recorded entries, their times and the floors.",
       "depends_on": [
-        "TS6DS14"
+        "TS6DS14L"
       ],
       "covers": [
         "Q30.50",
@@ -1775,8 +1834,8 @@
       ],
       "checks": [
         "test -f autobuild/archive/T11F/reports/T11FS01.review.md || { echo 'track T11F is not in this branch through main: merge main first'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS15.md || { echo 'autobuild/reports/TS6DS15.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
-        "grep -q '^Deploy:' autobuild/reports/TS6DS15.md",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS15a.md || { echo 'autobuild/reports/TS6DS15a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "grep -q '^Deploy:' autobuild/reports/TS6DS15a.md",
         "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",
         "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct\"",
         "node -e \"const e=require('./docs/acceptance/moves.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=[];for(const id of process.argv[2].split(',')){const x=e.find((y)=>y.id===id);if(!x||x.result!=='pass'||Date.parse(x.at)<base)bad.push(id+': '+(x?x.result+' at '+x.at:'no entry'))}if(!base||bad.length){console.error('not passed since the step began: '+bad.join('; '));process.exit(1)}\" \"git log -1 --format=%ct\" copy,hosting-move,move-kpi",
@@ -1811,7 +1870,7 @@
       "effort": "medium",
       "why": "Writes down what the code and reports say; the document checks catch an omission and the Opus review compares each statement with the code.",
       "depends_on": [
-        "TS6DS15"
+        "TS6DS15a"
       ],
       "covers": [
         "Q30.65"
