@@ -318,7 +318,9 @@ describe('two at once', () => {
           `select mode, rev from platform.experiment_kinds where kind = 'family:offer'`,
         )
       )[0];
-    for (let round = 0; round < 100; round += 1) {
+    // Who comes first is chance: it goes on after the 100 rounds until both orders came, 1,000 at most.
+    let round = 0;
+    for (; round < 100 || (!(seen.seen && seen.waits) && round < 1_000); round += 1) {
       const kind = define({ family: 'offer' });
       await owner.query(`delete from platform.experiment_kinds where kind = 'family:offer'`);
       const log: string[] = [];
@@ -346,7 +348,7 @@ describe('two at once', () => {
       }
       expect(await familyIn(db)).toEqual({ mode: 'ai_applies', rev: 1 });
     }
-    expect(seen.seen + seen.waits).toBe(100);
+    expect(seen.seen + seen.waits).toBe(round);
     expect(seen.waits).toBeGreaterThan(0);
     expect(seen.seen).toBeGreaterThan(0);
   });
