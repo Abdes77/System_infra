@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:58:22Z",
   "runner": "01LiNex2zXJDG5PA9eM2weve",
   "lean": true,
@@ -130,5 +130,6 @@
     "TBLK4S14"
   ],
   "watchdog": "trig_01774k7EFevaP1yyBahUxi6G",
-  "runner_started_at": "2026-12-31T21:58:33Z"
+  "runner_started_at": "2026-12-31T21:58:33Z",
+  "reason": "rests by order 1420, chain E at 69 percent"
 }

@@ -34,3 +34,9 @@ Main 5a021f0f7d was merged after the review, with a change of its own (settings 
 
 Asked of GitHub: 01 January 2027, 14:37 UTC (added by the track session).
 Main a068347301 merged as well.
+
+GitHub's run 53153055264 on bd307b3b35 was cancelled while all its jobs were still queued, because the track rests (order 1420). No whole run of this step has been made: it is owed.
+
+## Join with main 5a021f0f7d, independent review (opus, high, read only; added by the track session)
+
+Verdict: pass, no finding against the join. `settings.module.*` answers as main's own code does for a module only staff know of, a mixed one, an unknown name and a write or reset; nothing of this track names such a setting to a customer's browser; each of six planted faults made tests fail; the staff side is unchanged. 628 tests in 27 files passed. Not checked: whole run, full selftest, browser suites. The merge of a068347301 after it had one conflict, in docs/DECISIONS.md (both sides kept), and was not reviewed.
