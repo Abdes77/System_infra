@@ -230,8 +230,10 @@ describe('what is let go', () => {
 
   it('a write the cap refuses; a visitor who is not asked where the law asks is told to ask', async () => {
     const { id, token } = await addVisitor(site.t, site.siteId, { basis: 'not_asked' });
-    const busy = appOf({ insert: () => Promise.reject(new TenantBusyError()) });
-    expect(await told(await send(busy, message(), { token }))).toEqual(TAKEN);
+    const full = () => Promise.reject(new TenantBusyError());
+    for (const deps of [{ insert: full }, { standing: full }]) {
+      expect(await told(await send(appOf(deps), message(), { token }))).toEqual(TAKEN);
+    }
     const asked = await send(appOf(), message(), {
       token,
       headers: { 'x-vercel-ip-country': 'SE' },
@@ -370,6 +372,19 @@ describe('the site as it is', () => {
     }
     log.mockRestore();
   });
+
+  it('a write the database ended, as one that waited too long for a lock, is 503 too', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { id, token } = await addVisitor(site.t, site.siteId);
+    for (const code of ['55P03', '57014', 'TRANSACTION_TIMEOUT']) {
+      const ended = () => Promise.reject(Object.assign(new Error('ended'), { code }));
+      expect(await told(await send(appOf({ insert: ended }), message(), { token }))).toEqual(
+        bare(503),
+      );
+    }
+    expect(await rows(site, id)).toEqual([]);
+    log.mockRestore();
+  });
 });
 
 describe('the limits', () => {
@@ -395,9 +410,15 @@ describe('the limits', () => {
     return { app, written };
   }
   /** Sends `n` messages of one visitor from one address; every answer is the same 204. */
-  async function many(app: App, visitor: string, ip: string, n: number): Promise<void> {
+  async function many(
+    app: App,
+    visitor: string,
+    ip: string,
+    n: number,
+    host = site.host,
+  ): Promise<void> {
     for (let i = 0; i < n; i += 1) {
-      const answer = await send(app, message(), { token: visitor, ip });
+      const answer = await send(app, message(), { token: visitor, ip, host });
       expect(answer.status).toBe(204);
     }
   }
@@ -427,6 +448,16 @@ describe('the limits', () => {
     const answer = await send(app, message(), { token: 'v10' });
     expect(answer.status).toBe(429);
     expect(written).toHaveLength(600);
+  });
+
+  it('an address has 600 at a site, by whichever of its names it asks', async () => {
+    const { app, written } = counting();
+    for (let v = 0; v < 12; v += 1) {
+      await many(app, `v${v}`, ADDRESS, 60, v % 2 === 0 ? site.host : own);
+    }
+    expect(written).toHaveLength(600);
+    await many(app, 'elsewhere', '192.0.2.9', 1);
+    expect(written).toHaveLength(601);
   });
 
   it.each<[string, number, (n: number) => string]>([

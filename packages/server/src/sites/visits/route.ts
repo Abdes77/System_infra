@@ -4,9 +4,10 @@
 // same 204, so that the answer tells nothing and a visitor's page never waits or shows an error for a
 // figure. 400, 403 and 413 say only that the request is no message of ours.
 //
-// The order: form and origin; who the visitor is; the limits of the visitor, of the networks and of
-// the site, each counted only while the one before holds, all in this process (the address stands in
-// memory only); the message; `insertBeacon`, which looks at the visitor's row again under its lock.
+// The order: form and origin; who the visitor is; the limits of the visitor, of the address, of the
+// networks around it and of the site, each counted only while the one before holds, all in this
+// process (the address stands in memory only); the message; `insertBeacon`, which looks at the
+// visitor's row again under its lock.
 import { getTenantDb, insertBeacon, isDbUnavailable, TenantBusyError } from '@erp/db';
 import { BEACON } from '@erp/site';
 import { clientIp } from '../../middleware/client-ip.ts';
@@ -25,7 +26,10 @@ import { type BeaconMessage, readMessage } from './message.ts';
 const MAX_ANNOUNCED_BYTES = 8 * 1024;
 /** How long the body may take to arrive. */
 const BODY_MS = 5_000;
-/** The most messages of an address and host a minute: an office behind one address. */
+/**
+ * The most messages of an address a minute: an office behind one address. The route counts it for
+ * each host; `room` counts it for the site, which may have several names.
+ */
 const ADDRESS_LIMIT = { windowSeconds: 60, max: 600 } as const;
 
 /** The database ended the change, for another one or for the time it took: nothing of it was done. */
@@ -53,6 +57,7 @@ export function visitRoutes(
 
   const limiter = (max: number) => createMemoryRateLimiter({ max, windowSeconds: 60, now });
   const visitors = limiter(BEACON.perMinute);
+  const addresses = limiter(ADDRESS_LIMIT.max);
   const lines = limiter(BEACON.networkPerMinute.line);
   const blocks = limiter(BEACON.networkPerMinute.block);
   const sites = limiter(BEACON.sitePerMinute);
@@ -61,7 +66,8 @@ export function visitRoutes(
   function room(request: Request, site: SiteRef, visitorId: string): boolean {
     const at = `${site.tenantId}/${site.siteId}`;
     if (!visitors.hit(`${at}/${visitorId}`).allowed) return false;
-    const { networks } = senderOf(clientIp(request));
+    const { address, networks } = senderOf(clientIp(request));
+    if (!addresses.hit(`${at}/${address}`).allowed) return false;
     if (networks !== null) {
       if (!lines.hit(`${at}/${networks.line}`).allowed) return false;
       if (!blocks.hit(`${at}/${networks.block}`).allowed) return false;
