@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS8S04n",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7bc5c77e7e70022316fd85e778f5b5daf1bec1df",
+    "issued": false,
+    "issued_at": "2027-01-01T19:50:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS8S01a": {
       "status": "done",
@@ -98,7 +107,17 @@
     },
     "TWS8S04n": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 9/9"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-01T23:04:58Z"
+        }
+      }
     },
     "TWS8S06n": {
       "status": "todo",

@@ -4147,7 +4147,9 @@
         "ai_requests": "AI requests",
         "ai_tokens": "AI tokens",
         "assistant_turns": "Turns with the assistant",
-        "datasource_calls": "Calls to outside systems"
+        "datasource_calls": "Calls to outside systems",
+        "site_entries_waiting": "Website enquiries that wait",
+        "site_entries_stuck": "Website enquiries that wait with an error"
       },
       "badRange": "Choose a first and a last day, at most {{max}} days.",
       "over": {
@@ -10227,6 +10229,13 @@
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "entries": {
+          "accept": "Make a lead of an enquiry from the website",
+          "discard": "Delete an enquiry from the website",
+          "forRecord": "Show what was sent through the website for a record",
+          "get": "Show an enquiry from the website",
+          "list": "List the enquiries from the website"
+        },
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -10561,6 +10570,7 @@
       "map": "Fields",
       "site": "Website",
       "siteVersion": "Version of the website",
+      "siteEntry": "Enquiry from the website",
       "siteRev": "Revision of the website",
       "file": "File",
       "doc": "Content of the website",
@@ -15123,6 +15133,30 @@
         "key": "Key",
         "portal": "For the customer portal"
       }
+    }
+  },
+  "sites": {
+    "acceptEntry": {
+      "label": "Accept",
+      "help": "Makes a lead of this enquiry, or tries again when it waits.",
+      "done": "Accepted. The lead appears in a moment."
+    },
+    "discardEntry": {
+      "label": "Discard",
+      "confirm": {
+        "title": "Discard this enquiry?",
+        "text": "What the sender wrote is deleted for good."
+      },
+      "done": "The enquiry was deleted."
+    },
+    "args": {
+      "entry": "Enquiry"
+    },
+    "errors": {
+      "gone": "This enquiry is no longer there.",
+      "in_work": "A lead is being made of this enquiry right now.",
+      "done": "This enquiry is a lead already. Delete the lead instead.",
+      "held": "This enquiry belongs to a booking or an order that is not decided yet."
     }
   }
 }

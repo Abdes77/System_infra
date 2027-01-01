@@ -80,6 +80,10 @@
       "title": "A staff member has no authenticator",
       "body": "The staff member {{staffId}} has had no authenticator for more than a day. Until one is set up, whoever reads that person's mail can sign in as them and set one up; three days after they were added this stops by itself. The page Users of the admin app shows who it is. Ask the person to sign in and set it up, open the setup again there if the three days are over, or disable the account."
     },
+    "site_entries_stuck": {
+      "title": "Enquiries from a website do not become leads",
+      "body": "Tenant {{tenantId}}: {{count}} enquiries that visitors sent through its website wait with an error. Most often the workspace has no record type chosen for leads, or a required field of it that a form does not ask for, so the lead is refused; a search for the lead that did not finish is tried again by itself. The tenant's administrators get a daily notice and can accept the enquiries again once the setting is right. Offer help when the number stays."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."

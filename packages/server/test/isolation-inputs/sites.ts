@@ -20,6 +20,10 @@ export function siteDocOf(name: string): SiteDoc {
 }
 
 const site: ProcedureEntry = { input: (t) => ({ siteId: t.siteId }), swap: { siteId: 'siteId' } };
+const entry: ProcedureEntry = {
+  input: (t) => ({ entryId: t.siteEntryId }),
+  swap: { siteEntryId: 'siteEntryId' },
+};
 const version = (t: TenantIds) => ({ siteId: t.siteId, versionId: t.siteVersionId });
 const swapVersion = { siteId: 'siteId', siteVersionId: 'siteVersionId' } as const;
 
@@ -78,6 +82,17 @@ export const procedures: ProcedureInputs = {
     swap: site.swap,
   },
   'sites.withdraw': { input: version, swap: swapVersion },
+  'sites.entries.list': {
+    input: (t) => ({ siteId: t.siteId, limit: 50 }),
+    swap: site.swap,
+  },
+  'sites.entries.get': entry,
+  'sites.entries.forRecord': {
+    input: (t) => ({ typeId: t.sharedTypeId, recordId: t.recordId }),
+    swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
+  },
+  'sites.entries.accept': entry,
+  'sites.entries.discard': entry,
   'siteImages.add': {
     input: (t) => ({ siteId: t.siteId, fileId: t.siteFileId }),
     swap: { siteId: 'siteId', siteFileId: 'siteFileId' },

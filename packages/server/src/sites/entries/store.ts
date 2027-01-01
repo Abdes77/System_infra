@@ -163,6 +163,9 @@ export async function storeEntry(
 /** The job that finds or makes the lead of an entry (`job.ts`); its payload is `{ entryId }`. */
 export const SITES_ENTRY_JOB = 'sites.entry';
 
+/** The job that tells people what came in and what waits (`tell.ts`); it finds both by itself. */
+export const SITES_TELL_JOB = 'sites.entries.tell';
+
 /**
  * What follows in the change that stores an entry, and again in the one that releases it. The one
  * place where the work on a `received` entry starts: a form that is not suspect at once, a booking
@@ -182,7 +185,12 @@ async function afterStored(
   if (!entry.released) {
     await writeEvent(tx, { topic: 'site.entry.stored', payload: { id: entry.id } });
   }
-  if (entry.state !== 'received' || entry.suspect) return;
+  if (entry.state !== 'received') return;
+  // Nothing works on a doubtful one until a person accepts it, so a person is told.
+  if (entry.suspect) {
+    await writeEvent(tx, { topic: `job.${SITES_TELL_JOB}`, payload: {} });
+    return;
+  }
   if (!entry.released && entry.kind !== 'form') return;
   await writeEvent(tx, { topic: `job.${SITES_ENTRY_JOB}`, payload: { entryId: entry.id } });
 }

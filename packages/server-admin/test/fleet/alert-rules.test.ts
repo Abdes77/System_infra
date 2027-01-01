@@ -416,6 +416,7 @@ describe('the rules', () => {
         },
       ],
       ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
+      ['site_entries_stuck', 'info', 'tenant', 3600, { tenantId: 'uuid', count: 'count' }],
       [
         'ads_wrong_account',
         'critical',
@@ -719,7 +720,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 25 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 26 });
     const opened = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; rule: string; severity: string }>(
         `select key, rule, severity from platform.alerts

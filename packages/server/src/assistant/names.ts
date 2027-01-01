@@ -484,6 +484,20 @@ export async function cardReader(
       }
       return null;
     },
+    // By who sent it, else by when it came; what stands there is a stranger's word.
+    siteEntry: async (id) => {
+      const entry = await call<{ page: string; at: string; person?: Members | null }>(
+        'sites.entries.get',
+        { entryId: id.toLowerCase() },
+      );
+      const rows = [row('page', oneLine(entry.page)), row('createdAt', entry.at, 'dateTime')];
+      const { name, email, phone } = entry.person ?? {};
+      return (
+        nameOf(name, rows) ??
+        nameOf(email, rows) ??
+        nameOf(phone, rows) ?? { value: entry.at, type: 'dateTime', rows: rows.slice(0, 1) }
+      );
+    },
     slot: async (id) => {
       const start = parseSlotId(id);
       return start === null ? null : { value: start.toISOString(), type: 'dateTime' };

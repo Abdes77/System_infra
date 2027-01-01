@@ -1,6 +1,7 @@
 // The form of a website (track TWS8, autobuild/SPEC.md Q45.802, Q45.803, Q45.811): `POST /_s/form`
 // takes what a person sent through the door, stores it once and leads to `GET /_s/form/sent`, which
-// thanks. In this order: the door, the place, the fields, the visitor, the one change, the answer.
+// thanks. In this order: the door, the place, the fields, the visitor, the one change, the
+// count of the day (./day.ts), the answer.
 //
 // `usedBy: 'caller'` (../door/index.ts, point 1): the change claims `ticket.command` for these very
 // words, so the same sending again gets the first answer, and other words with a used ticket are
@@ -46,6 +47,7 @@ import {
   wordsOf,
 } from './answer-page.ts';
 import type { EntryAnswer, EntryPerson } from './answers.ts';
+import { countStored, dayIsOver } from './day.ts';
 import { readFields, typedValues } from './fields.ts';
 import { FORM_PATH, type FormPlace, formPlace, sentFrom } from './place.ts';
 import { refusalPage } from './refusal-page.ts';
@@ -79,10 +81,10 @@ interface Sending {
 }
 
 /**
- * Stores the sending once. False: other words came with this ticket before, or nobody knows any more
- * which did; nothing was stored.
+ * Stores the sending once. `before`: these words came with this ticket before and are stored since.
+ * `other`: other words came with it before, or nobody knows any more which did; nothing was stored.
  */
-async function stored(sending: Sending): Promise<boolean> {
+async function stored(sending: Sending): Promise<'now' | 'before' | 'other'> {
   const { site, ticket, suspect, person, answers, visitor, landingUrl } = sending;
   const ref = refOf(site);
   const actor = { userId: null, staffId: null, requestId: newId() };
@@ -128,12 +130,12 @@ async function stored(sending: Sending): Promise<boolean> {
   };
   try {
     await commitChange(getTenantDb(site.tenantId), change);
-    return true;
+    return 'now';
   } catch (error) {
-    if (error instanceof SentBefore) return true;
-    if (error instanceof WordsForgotten) return false;
+    if (error instanceof SentBefore) return 'before';
+    if (error instanceof WordsForgotten) return 'other';
     if (error instanceof ValidationError && error.issues.some((i) => i.code === 'key_reused')) {
-      return false;
+      return 'other';
     }
     throw error;
   }
@@ -225,8 +227,10 @@ async function sendOrTellSo(request: Request, site: LiveSite, deps: DoorDeps): P
 
 async function send(request: Request, site: LiveSite, deps: DoorDeps): Promise<Response> {
   const ref = refOf(site);
-  const rule = lineOf('form', {});
-  if (rule === undefined) throw new TypeError('the form has no line in DOOR_RULES');
+  const line = lineOf('form', {});
+  if (line === undefined) throw new TypeError('the form has no line in DOOR_RULES');
+  // Over the day's limit everybody is asked for a sum, and nobody is refused for it.
+  const rule = (await dayIsOver(site.tenantId, deps)) ? { ...line, proofAfter: 0 } : line;
   const sent = await openDoor(request, ref, rule, deps);
   if (!sent.ok) {
     return 'ticket' in sent ? question(request, site, sent) : refused(request, site, sent);
@@ -261,8 +265,11 @@ async function send(request: Request, site: LiveSite, deps: DoorDeps): Promise<R
       })
     : Response.json({ state: 'sent' }, { headers: NO_STORE });
   const { person, answers } = fields;
-  const once = await stored({ site, ticket, suspect, person, answers, visitor, landingUrl });
-  return once ? done : question(request, site, askAgain(ref, { ticket, body }, deps));
+  const was = await stored({ site, ticket, suspect, person, answers, visitor, landingUrl });
+  if (was === 'other') return question(request, site, askAgain(ref, { ticket, body }, deps));
+  // The same sending once more used up its part of the day the first time.
+  if (was === 'now') await countStored(site.tenantId, deps);
+  return done;
 }
 
 /** The thanks, the same for everybody and whoever asks: no address of it says that a thing was sent. */

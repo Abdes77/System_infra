@@ -22,6 +22,7 @@ import {
   type SchemaView,
   searchWords,
   ValidationError,
+  type Values,
 } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, restrictStore } from '../../binding/by-keys.ts';
@@ -67,7 +68,9 @@ export interface NewLead {
 export interface EntryRecords {
   /**
    * The ids of the lead that has the e-mail and of the one that has the number; of several the one
-   * changed last. Read in `tx`. Throws `LeadSearchError` when it takes too long.
+   * changed last. With an `email` a lead that has the number and another e-mail is not one of them: a
+   * number is shared by people, an address is not. A lead whose e-mail field holds no address has
+   * none. Read in `tx`. Throws `LeadSearchError` when it takes too long.
    */
   findLeads(
     tx: TenantReadTx,
@@ -92,6 +95,10 @@ export interface EntryRecords {
    */
   leadKeys(tx: TenantReadTx, id: string): Promise<string[]>;
 }
+
+/** The key of a field's text; null for a field without one, or with a text that has none. */
+const keyIn = (value: unknown, keyOf: (text: string) => string | null): string | null =>
+  typeof value === 'string' ? keyOf(value) : null;
 
 export const LAST_ID = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
 
@@ -156,8 +163,7 @@ export function entryRecords(given: {
     tx: TenantReadTx,
     until: number,
     texts: readonly string[],
-    fieldId: string,
-    is: (value: string) => boolean,
+    is: (values: Values) => boolean,
   ): Promise<string | null> {
     const { typeId } = bound();
     const phrases = [...new Set(texts.map((text) => searchWords(text).join(' ')))].filter(Boolean);
@@ -177,8 +183,7 @@ export function entryRecords(given: {
       const ids = page.map((row) => row.id);
       const rows = ids.length === 0 ? [] : await store.getMany(typeId, ids);
       for (const row of rows) {
-        const value = row.values[fieldId];
-        if (typeof value !== 'string' || !is(value)) continue;
+        if (!is(row.values)) continue;
         const at = Date.parse(row.updatedAt);
         // The pages come newest id first, so of two changed at one moment the first stays.
         if (last === null || at > last.at) last = { id: row.id, at };
@@ -198,22 +203,23 @@ export function entryRecords(given: {
   return Object.freeze({
     async findLeads(tx, { email, phone }) {
       const ids = bound();
+      const emailOf = (values: Values) => keyIn(values[ids.email], normalizeEmailKey);
+      const phoneOf = (values: Values) =>
+        keyIn(values[ids.phone], (v) => phoneForms(v)?.key ?? null);
       const until = performance.now() + FIND_MS;
       try {
         const byEmail =
           email === null
             ? null
-            : await lastWith(tx, until, [email], ids.email, (v) => normalizeEmailKey(v) === email);
+            : await lastWith(tx, until, [email], (values) => emailOf(values) === email);
         const byPhone =
           phone === null
             ? null
-            : await lastWith(
-                tx,
-                until,
-                phone.search,
-                ids.phone,
-                (v) => phoneForms(v)?.key === phone.key,
-              );
+            : await lastWith(tx, until, phone.search, (values) => {
+                if (phoneOf(values) !== phone.key) return false;
+                const theirs = emailOf(values);
+                return email === null || theirs === null || theirs === email;
+              });
         return { byEmail, byPhone };
       } catch (error) {
         throw isStopped(error) ? new LeadSearchError() : withoutWords(error);

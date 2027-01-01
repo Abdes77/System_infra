@@ -22,6 +22,8 @@ export interface TenantIds {
   siteRev: number;
   /** A `clean` PNG of the owner (kind `attachment`, bytes stored) that no record holds; its name carries the sentinel. */
   siteFileId: string;
+  /** What a stranger sent to `siteId`, suspect and without a lead (TWS8S04n); it holds the sentinel. */
+  siteEntryId: string;
   /** The owner: holds every grant and every right on both record types. */
   ownerId: string;
   /** A member (user id) besides the owner. */

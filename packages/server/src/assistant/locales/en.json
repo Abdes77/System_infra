@@ -451,6 +451,13 @@
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "entries": {
+          "accept": "Make a lead of an enquiry from the website",
+          "discard": "Delete an enquiry from the website",
+          "forRecord": "Show what was sent through the website for a record",
+          "get": "Show an enquiry from the website",
+          "list": "List the enquiries from the website"
+        },
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -785,6 +792,7 @@
       "map": "Fields",
       "site": "Website",
       "siteVersion": "Version of the website",
+      "siteEntry": "Enquiry from the website",
       "siteRev": "Revision of the website",
       "file": "File",
       "doc": "Content of the website",

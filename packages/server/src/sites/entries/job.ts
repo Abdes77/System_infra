@@ -39,7 +39,7 @@ import {
   type WaitingEntry,
 } from './match.ts';
 import { type EntryRecords, entryRecords, isStopped } from './records.ts';
-import { ask, endWithoutLead, SITES_ENTRY_JOB, UUID } from './store.ts';
+import { ask, endWithoutLead, SITES_ENTRY_JOB, SITES_TELL_JOB, UUID } from './store.ts';
 
 /** How often one run begins again at a when the entry or its lead changed under it. */
 export const ROUNDS_MAX = 5;
@@ -60,13 +60,17 @@ export const entryHooks: {
   at?: (seam: 'a' | 'b' | 'c' | 'd', entryId: string) => void | Promise<void>;
 } = {};
 
-/** One change of an entry; its audit row and its one event hold ids and a code alone. */
+/**
+ * One change of an entry; its audit row and its event hold ids and a code alone. `tell`: somebody is
+ * to hear of it, by the job `sites.entries.tell`.
+ */
 function changeOf<T>(
   ctx: JobContext,
   entryId: string,
   action: string,
   apply: Change<T>['apply'],
   audit: Json = {},
+  tell = false,
 ): Change<T> {
   return {
     actor: ctx.actor,
@@ -76,7 +80,10 @@ function changeOf<T>(
     validate: async () => {},
     apply,
     audit: () => audit,
-    events: () => [{ topic: action, payload: { id: entryId } }],
+    events: () => [
+      { topic: action, payload: { id: entryId } },
+      ...(tell ? [jobEvent(SITES_TELL_JOB, {})] : []),
+    ],
   };
 }
 
@@ -113,6 +120,7 @@ async function letGo(
         );
       },
       { code },
+      code !== null,
     ),
   );
 }
@@ -275,6 +283,7 @@ async function finish(ctx: JobContext, was: MatchedEntry, records: EntryRecords)
         await entryHooks.at?.('d', entry.id);
       },
       { ...lead },
+      true,
     ),
   );
 }

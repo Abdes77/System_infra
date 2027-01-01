@@ -17,8 +17,8 @@
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
 // `staff_not_enrolled` of keeper repairs 16 (`staff-enrolment.ts`, warning, platform, 3600 s),
 // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
-// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), and one of track
-// TAB2 (`../experiments/figures.ts`):
+// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), `site_entries_stuck` of track
+// TWS8 (`site-rules.ts`, info, tenant, 3600 s), and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -107,6 +107,7 @@ import {
 } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
+import { SITE_ENTRIES_STUCK_RULE } from './site-rules.ts';
 import { STAFF_NOT_ENROLLED_RULE } from './staff-enrolment.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -611,6 +612,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   experimentWatchSilentRule,
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,
+  SITE_ENTRIES_STUCK_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

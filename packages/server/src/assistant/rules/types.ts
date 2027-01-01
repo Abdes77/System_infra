@@ -83,6 +83,8 @@ export type IdKind =
   /** A website of the company, and a version of the one in `siteId` beside the id. */
   | 'site'
   | 'siteVersion'
+  /** What a stranger sent to a website. */
+  | 'siteEntry'
   | 'slot'
   | 'booking'
   | 'workflow'

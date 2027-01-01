@@ -17,6 +17,10 @@
 // `sites.entries.clean` runs on its queued topic, as the schedule starts it, also with a payload that
 // names another tenant: A, B and C each hold a suspect form and an entry without a lead that are over,
 // of the same ids, and one that is not. A's two go, B's and C's stay.
+//
+// `sites.entries.tell` (step S04n) takes nothing of another tenant: A, B and C each hold an entry of the
+// same id that is done with a lead and was told to nobody, also named in the payload. A's is told in A
+// alone, and B's and C's stay untold.
 import { AUDIT_LOG_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -126,6 +130,18 @@ async function wordsOf(tenantId: string, ids: string[]): Promise<string[]> {
 const lead = { typeId: newId(), recordId: newId() };
 const deleted = { shared: newId(), ofB: newId(), ofC: newId() };
 const own = { recordB: newId(), recordC: newId() };
+const TELL = 'job.sites.entries.tell';
+const fresh: Old[] = [{ id: newId(), state: 'done', recordId: lead.recordId, days: 0 }];
+/** Whether this entry was told to somebody. */
+async function toldOf(tenantId: string): Promise<string[]> {
+  const rows = (await inTenant(
+    tenantId,
+    `select case when told_at is null then 'untold' else 'told' end as told
+       from tenant.site_entries where tenant_id = $1::uuid and id = $2::uuid`,
+    [tenantId, fresh[0]?.id],
+  )) as { told: string }[];
+  return rows.map(({ told }) => told);
+}
 const CLEAN = 'job.sites.entries.clean';
 const over = { suspect: newId(), alone: newId(), young: newId() };
 const OVER: Old[] = [
@@ -238,6 +254,35 @@ export const jobs: JobInputs = {
       mustBe('forget: A', mine, ['empty']);
       mustBe('forget: B', await wordsOf(b.tenantId, [deleted.shared, deleted.ofB]), whole);
       mustBe('forget: C', await wordsOf(c.tenantId, [deleted.shared, deleted.ofC]), whole);
+      return mine;
+    },
+  },
+  'sites.entries.tell': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedOld(b.tenantId, lead.typeId, fresh);
+      await seedOld(c.tenantId, lead.typeId, fresh);
+    },
+    prepare: async ({ a }) => {
+      // The cases before this one told A's administrators something; a person hears of it at most
+      // once in five minutes.
+      await inTenant(
+        a.tenantId,
+        `update tenant.notifications set created_at = created_at - interval '1 hour'
+          where tenant_id = $1::uuid and kind = 'sites.entry_new'`,
+        [a.tenantId],
+      );
+      await seedOld(a.tenantId, lead.typeId, fresh);
+    },
+    events: ({ b, c }) => [
+      { topic: TELL, payload: {} },
+      { topic: TELL, payload: { tenantId: b.tenantId, entryId: fresh[0]?.id ?? '' } },
+      { topic: TELL, payload: { tenantId: c.tenantId, over: '2026-01-01' } },
+    ],
+    produced: async ({ a, b, c }) => {
+      const mine = await toldOf(a.tenantId);
+      mustBe('tell: A', mine, ['told']);
+      mustBe('tell: B', await toldOf(b.tenantId), ['untold']);
+      mustBe('tell: C', await toldOf(c.tenantId), ['untold']);
       return mine;
     },
   },

@@ -110,7 +110,8 @@
         "personal.sweep",
         "sites.clean",
         "sites.entries.resume",
-        "sites.entries.clean"
+        "sites.entries.clean",
+        "sites.entries.tell"
       ]
     },
     {

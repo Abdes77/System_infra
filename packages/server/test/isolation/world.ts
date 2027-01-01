@@ -1058,7 +1058,10 @@ async function buildTenant(
     bytes: keptBytes,
   });
   const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
-  const site = await seedSite(seeded.tenantId, siteId, sentinel, user(ownerEmail));
+  const site = await seedSite(seeded.tenantId, siteId, sentinel, user(ownerEmail), {
+    typeId: shared.sharedTypeId,
+    recordId,
+  });
   const platform = platformApi('client');
   const signup = await platform.signup_create({
     id: newId(),
@@ -2923,7 +2926,8 @@ function configurePush(): void {
 /**
  * The tenant's website (TWS1S09), named after it: live, with a version before the live one, and a
  * third that is only approved for a test, which a call can withdraw, comment on or show. Beside it a
- * clean picture of the owner that no record and no website holds. The pointers are written as the
+ * clean picture of the owner that no record and no website holds, and two entries of its form: a
+ * suspect one without a lead, and one that is done with the record the calls read. The pointers are written as the
  * migrator: nobody looks at suspicious websites in the suite, so no yes puts anything online.
  */
 async function seedSite(
@@ -2931,7 +2935,10 @@ async function seedSite(
   siteId: string,
   sentinel: string,
   ownerId: string,
-): Promise<Pick<TenantIds, 'siteVersionId' | 'siteVersionSha' | 'siteRev' | 'siteFileId'>> {
+  lead: { typeId: string; recordId: string },
+): Promise<
+  Pick<TenantIds, 'siteVersionId' | 'siteVersionSha' | 'siteRev' | 'siteFileId' | 'siteEntryId'>
+> {
   const db = getTenantDb(tenantId);
   const actor = { userId: ownerId, staffId: null, requestId: `k1-site-${newId()}` };
   await asBuildOwner(
@@ -2960,6 +2967,37 @@ async function seedSite(
     [tenantId, siteId, live.approvalId, previous.approvalId],
   );
 
+  const siteEntryId = newId();
+  for (const [id, state, suspect, typeId, recordId] of [
+    [siteEntryId, 'received', true, null, null],
+    [newId(), 'done', false, lead.typeId, lead.recordId],
+  ] as const) {
+    await asBuildOwner(
+      tenantId,
+      `insert into tenant.site_entries
+         (tenant_id, id, site_id, version_id, page_key, section_id, kind, command_id, answers,
+          state, suspect, type_id, record_id, told_at, person_keys, consent)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'home', 'contact', 'form', $5::uuid,
+          $6::jsonb, $7, $8, $9::uuid, $10::uuid, case when $7 = 'done' then now() end, '{}',
+          'unknown')`,
+      [
+        tenantId,
+        id,
+        siteId,
+        live.versionId,
+        newId(),
+        JSON.stringify({
+          person: { name: `${sentinel} visitor`, email: `v.${sentinel}@example.test`, phone: null },
+          items: [{ label: 'Message', kind: 'message', value: `${sentinel} question` }],
+        }),
+        state,
+        suspect,
+        typeId,
+        recordId,
+      ],
+    );
+  }
+
   const siteFileId = newId();
   const bytes = pngOfRaster(quarters(64, 48));
   await asBuildOwner(
@@ -2984,6 +3022,7 @@ async function seedSite(
     siteVersionSha: spare.sha256,
     siteRev: 1,
     siteFileId,
+    siteEntryId,
   };
 }
 

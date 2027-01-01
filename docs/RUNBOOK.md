@@ -2887,6 +2887,12 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   per connector. Look at the vendor's status page; if it works for others, look whether its token address moved
   (`tokenUrl` of the connector) or our outgoing calls are blocked. No customer signs in again. It resolves with the
   first renewal that works.
+- `site_entries_stuck` (info): enquiries of a customer's website became no lead: no record type is chosen
+  for them (the setting `sites.binding`), the record type refuses what was sent, or the search for
+  the lead did not finish. The number is the newer one of today and yesterday. The customer's
+  administrators were told once that day (`sites.entries_waiting`), with the reason. Nothing is lost:
+  when the cause is repaired, `sites.entries.accept` tries an entry again. We see numbers only,
+  never what was sent. It resolves when none is stuck.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or

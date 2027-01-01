@@ -1,7 +1,8 @@
 // Whose lead an entry is (track TWS8, autobuild/SPEC.md Q45.805), decided and written down in one
 // change: a lead that has the sender's e-mail, else one with the number, else a new one, whose id
-// and command are fixed here before it is made. The order of locks is that of `store.ts`; only this
-// step takes the locks of the person's keys, and it takes no visitor's and no lead's row, so nobody
+// and command are fixed here before it is made. The number decides only where one of the two has no
+// e-mail: with two different ones they are two people, and a new lead is made (Q45.804). The order
+// of locks is that of `store.ts`; only this step takes the locks of the person's keys, and it takes no visitor's and no lead's row, so nobody
 // who holds a later lock waits for it.
 import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -112,7 +113,7 @@ const MAKERS = `select e.record_id::text as record_id, e.person_keys from tenant
 /**
  * Looks whose lead the entry is and writes `type_id` and `record_id`, and for a new lead its command,
  * in the caller's change; the entry as it is then. By e-mail first: a lead that has it, else the lead another entry of this
- * person is making; then the same by phone. Throws `EntryMovedError` when the entry is no longer
+ * person is making; then the same by phone, leaving out whoever has another e-mail. Throws `EntryMovedError` when the entry is no longer
  * waiting or has a lead already, and `LeadSearchError` when the search took too long.
  */
 export async function matchLead(
@@ -140,18 +141,28 @@ export async function matchLead(
     entry.id,
     entry.person_keys,
   ]);
-  const makerOf = (who: Pick<EntryPerson, 'email' | 'phone'>): string | undefined => {
-    const [key] = personKeys(tx.tenantId, who);
-    return key === undefined
+  const keyOf = (who: Pick<EntryPerson, 'email' | 'phone'>): string | undefined =>
+    personKeys(tx.tenantId, who)[0];
+  const [email, phone] = [
+    keyOf({ email: person.email, phone: null }),
+    keyOf({ email: null, phone: person.phone }),
+  ];
+  /** The one that is making a lead for this key; `also`: every key it has must be one of these. */
+  const makerOf = (key: string | undefined, also?: readonly string[]): string | undefined =>
+    key === undefined
       ? undefined
-      : makers.find((maker) => maker.person_keys.includes(key))?.record_id;
-  };
+      : makers.find(
+          ({ person_keys }) =>
+            person_keys.includes(key) &&
+            (also === undefined || person_keys.every((one) => also.includes(one))),
+        )?.record_id;
   const found = await records.findLeads(tx, contactOf(person));
   const recordId =
     found.byEmail ??
-    makerOf({ email: person.email, phone: null }) ??
+    makerOf(email) ??
     found.byPhone ??
-    makerOf({ email: null, phone: person.phone });
+    // Its e-mail, where it has one, is a key too: one that is not this sender's is another person's.
+    makerOf(phone, email === undefined ? undefined : [email, phone as string]);
 
   const made = recordId === undefined;
   const lead = {
