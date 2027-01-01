@@ -95,7 +95,7 @@ const ALLOWED = [
   /^packages\/server\/test\/ai\/(tasks|ask-once|model-callers)\.test\.ts$/,
   // The registers a feature key and a caller of the model stand in, and the edge server -> @erp/ads (main of 31 December 2026).
   /^packages\/server\/test\/connectors\/ads-connectors\.test\.ts$/, /^packages\/server\/src\/automations\/exceptions\.json$/,
-  /^tools\/checks\/neutral-words-allow\.json$/, /^packages\/server-admin\/src\/lifecycle\/export-columns\.ts$/,
+  /^tools\/checks\/neutral-words-allow\.json$/, /^packages\/server-admin\/src\/lifecycle\/export-columns\.ts$/, /^packages\/server\/test\/export\/export-secrets\.test\.ts$/,
   /^\.dependency-cruiser\.cjs$/, /^packages\/server\/package\.json$/, /^pnpm-lock\.yaml$/,
   /^packages\/server\/test\/ai-eval\/(ads-plan\/|ads-plan[a-z-]*\.test\.ts$|cases\/ads\.plan\/|cli\.ts$|args\.ts$)/,
   /^packages\/server\/test\/(isolation|isolation-inputs|isolation-jobs|billing-stage)\//, /^packages\/server\/test\/billing\/support\.ts$/,

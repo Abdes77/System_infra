@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T23:27:56Z",
   "runner": "01LiNex2Ard3nLaRTD42h798",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TADAS04d",
+    "phase": "build",
+    "attempt": 1,
+    "base": "8dd496b5a877f1ef4777f005eb28d0df81a0de4b",
+    "issued": true,
+    "issued_at": "2027-01-01T00:05:24Z"
+  },
   "steps": {
     "TADAS02a": {
       "status": "done",
@@ -76,7 +83,7 @@
     },
     "TADAS04d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADAS05": {
       "status": "todo",
