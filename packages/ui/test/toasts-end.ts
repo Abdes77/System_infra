@@ -10,7 +10,9 @@ const GONE_MS = 250;
 /** The newest message of the files before in this worker (files without isolation share the library). */
 const KEPT = Symbol.for('erp.test.newestToast');
 const kept = globalThis as { [KEPT]?: unknown };
+// The real ones, also where a test left a faked clock.
 const wait = globalThis.setTimeout;
+const frame = globalThis.requestAnimationFrame;
 
 /** The library puts its style into the page when it is loaded. */
 const isLoaded = () =>
@@ -26,7 +28,7 @@ export async function endToasts(): Promise<void> {
   kept[KEPT] = newest;
   // What a test left standing in a page that is still mounted goes as well.
   toast.dismiss();
-  await new Promise((resolve) => requestAnimationFrame(() => wait(resolve, GONE_MS)));
+  await new Promise((resolve) => frame(() => wait(resolve, GONE_MS)));
 }
 
 afterAll(endToasts);

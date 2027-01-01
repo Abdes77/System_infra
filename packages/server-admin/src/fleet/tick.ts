@@ -71,7 +71,7 @@ export interface FleetPart {
 
 export interface FleetTickOptions {
   budgetMs: number;
-  /** Default `new Date()`. */
+  /** When the tick begins; default the machine's time. Given without `clock`, it stands still. */
   now?: Date;
   /** Milliseconds for the budget; default `performance.now`. */
   clock?: () => number;
@@ -288,10 +288,11 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   const started = clock();
   const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
   const began = (options.now ?? new Date()).getTime();
+  const moves = options.now === undefined || options.clock !== undefined;
   const left = () => budget - (clock() - started);
   /** What a part gets, made when it starts. */
   const startPart = (): FleetContext => ({
-    now: new Date(began + (clock() - started)),
+    now: new Date(began + (moves ? clock() - started : 0)),
     left,
     cursorPrefix: options.cursorPrefix ?? 'fleet',
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
