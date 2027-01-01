@@ -11182,3 +11182,74 @@ K1 and K2 are read by the step's gate.
 - `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
 
 **Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.
+
+## Final build, track TUI02, second part
+
+The second part of track TUI02 adds the answer to two questions of an admin: what may this person see and do, and who can
+see this record. How it works: `docs/ARCHITECTURE.md`, "Who may see and do what, on screen (track TUI02)". No migration, no
+online step, no new variable, no new feature key, no new dependency.
+
+**What people get in addition.** Both need the key `access.explain`, which starts off, and the right to manage members.
+
+- **Check access**: from a person on the members page. For a record type, or one record: what they may do, in words, and
+  which role gives it; the fields they do not see, and why; their rights in the workspace; each role's rules.
+- **"Who can see this?"**: a button at the details of a record. The members one by one, with yes, no, or "Depends on something you
+  cannot see", the roles that give it and those roles' rules.
+
+And, without the key:
+
+- Rolling back the configuration no longer takes away a version that somebody else published meanwhile.
+- Whoever takes a tag off a field is told which calculated fields a role sees again with it.
+- The actions on invoices have names in the role editor; 27 more kinds of entries have words in the audit log.
+
+**KPIs** (`docs/KPI_LOG.md`, rows of TUI02S18; 1 January 2027, code a4c44b41c, but for KU2d; those not named keep the
+reading of the first part):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 leaks, 5407 cases, 0 failed | met |
+| K2 permission matrix | 100 % | 100 %, 28214 of 28214 | met |
+| K6 first load and navigation | at most 350 kB and 3 kB over main; p95 at most 150 ms | 328.07 kB (main 327.83 kB); navigation p95 78.5 ms | met |
+| KU2c nothing given away, the five client screens | 0 | 0: `e2e/access-closed.spec.ts`, 3 tests passed (run in the review of TUI02S17) | met |
+| KU2d browser time | the track's nine spec files at most 220 s; `test:e2e` and `test:a11y` inside their limits | 202 s and 210 s (two runs of TUI02S16, before the last repairs); `test:e2e` not read again, `test:a11y` stopped at 566 s | files met; the two suites: missed |
+| KU2e accessibility | 0 serious or critical findings | 0: 92 of 92 tests passed on this machine, not inside the suite's 566 s | met; the time: missed |
+| KU2g one page of "who can see" (server) | p95 at most 2 s | p95 595.3 ms, p50 551.1 ms | met |
+
+**Independent review:** TUI02S17, reviewed on Fable (`autobuild/archive/TUI02/reports/TUI02S17.review.md`): nothing was
+found by which anybody sees or does more than permitted, and nothing by which an admin learns of what is hidden from them.
+Every step had a review of its own beside it; those of TUI02S11a and S17 found sentences that said something else than
+the engine does. They are repaired, with a test where more than a word changed; what stays open is listed below.
+
+**Not met:** `test:a11y` in its 566 s on one machine: it was stopped with 91 of 92 tests passed and none failed; the last
+file passed by itself. Without this part it took 565.6 s with 91 tests (chain F's reading on main a41261b5da,
+`autobuild/FINDINGS.md`, TUI02-P2-1), so `main` alone fills the limit; this part adds one test. No limit was raised. The
+time of the whole `test:e2e` on one machine is missed since the first part and was not read again. `pnpm kpi:k1` took 283 s,
+over its 240 s, with every case passed. `node tools/accept/run.mjs --floor` is red: the readings main keeps of `test:e2e` and
+`test:a11y` have fewer tests than it asks for.
+
+**What the page does not say, or not yet** (none gives access):
+
+- It does not answer what a role opens by its id: pages, data sources, workflows, approvals. Nor does the list name
+  customers of the portal, people with a public link or staff in a support session. The page says the first, and the
+  list names customers and links.
+- A PDF also follows the export rule of a linked record type; "Export" on the page is answered as a list is.
+- A changed role, unit or group counts after at most 30 s. The list of people may show its last answer for 30 s more.
+- A field that one of several roles hides stands in that role's card; that another role shows it is not said there.
+- An amount that can be read two ways counts as finished after a change of language makes it readable one way.
+
+**Not verified:** the whole run on GitHub of the final code was still to come when this was written. The last one,
+53104742588 on 1de4a5b71f, is of the code before TUI02S17 and was green on its second attempt. No real
+screen reader was used; the times of answers were not compared for what they might tell; nothing was deployed.
+
+**Pictures** (1440 and 390 px) in `autobuild/archive/TUI02/reports/TUI02-screens/`: `check-access`, `check-access-record`,
+`who-can-see`, `record-button`.
+
+**Screens that are code, and why** (rule 17; `tools/checks/blocks-first-allow.json` has the line, TBLK12 converts it):
+
+- NOT FROM BLOCKS: /settings/access-explain: it draws the answer of access.explain, which no block can read before part 60
+- NOT FROM BLOCKS: /settings/access-explain, list of people: its rows are answers of access.viewers, no records; list over a module view comes with part 60
+
+The button is part of the existing block `detail`.
+
+Deploy: nothing beyond the normal release. To show the two to customers a plan needs `access.explain`
+(`docs/HUMAN_TODO.md`, 11.T12D-1).

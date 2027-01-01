@@ -1,4 +1,14 @@
-# Hand-over of track TUI02
+# Hand-over of track TUI02, second part
+
+## Now (chain E, 1 January 2027, 07:15 UTC; wins over everything below)
+
+- Branch `claude/final-build-tui02-b-e`, draft pull request 375 for the whole runs: base `claude/chain-f-bundle-23` until bundle 23 (pull request 376) is in main, then `main`. Merged in: 4176d09a5d (the first part) and 2ba79ef113 (bundle 23's head of 06:55 UTC).
+- Without the gates of `ab.mjs` (chain session, 05:10 UTC): each step's checks run by hand, then an independent review; one whole run on GitHub for S11a, S12c and S16, one for S17, S18 and S19. Each report names its run. `state.json` is not kept here.
+- **S11a, S12c and S16: done**, each reviewed and repaired. Their whole run is the one on the merge of 2ba79ef113.
+- **S17: next.** Built on Opus at high, reviewed on Fable at high (the week's usage was about 58 % at 06:31 UTC; the chain session sends it again before; at 70 % or more on Opus with a line in `autobuild/FABLE_OWED.md`). Its builder reads the `Review items:` of the reviews of S11a, S12c and S16 first.
+- Owed after bundle 23 is in main: main's first load into `MEASURED` of `tui02-checks.mjs`; `pnpm test:pwa` here (no job on GitHub runs it).
+
+# As chain F left it
 
 ## Now (chain F, 1 January 2027, 05:30 UTC; wins over everything below)
 

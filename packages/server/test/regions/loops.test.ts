@@ -305,6 +305,7 @@ describe('a region without an active tenant', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const own = jobs.filter((job) => job.perDeployment).map((job) => job.name);
     expect(own).toEqual([
+      'domain-release',
       'billing-advance',
       'billing-meter',
       'door-clean',

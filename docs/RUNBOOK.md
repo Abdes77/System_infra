@@ -4112,6 +4112,22 @@ its custom domain behind a CDN or proxy: every visitor then has the proxy's addr
 address" admits everyone. Before saving, compare the shown address with the person's real public one.
 For IPv6, list the office's prefix, not one address (a device changes its address).
 
+## A customer asks who can see a record (track TUI02)
+
+Their admin reads it alone: open the record's details and press "Who can see this?", or open "Check access" at a person in
+Settings, Members. It needs the key `access.explain` and the right to manage members. What the page says:
+
+- **"Can see it"** with the roles that give it. Above the list stands each such role's rule, in words.
+- **"No single role, as far as you may know"**: the person sees it, and no role can be named to this admin: several roles
+  give it together, or what decides it is hidden from the admin.
+- **"Depends on something you cannot see"**: neither yes nor no. An admin whose roles see that field or record gets the answer.
+- **Customers of the portal and people with a public link are not in the list**, nor staff in a support session.
+- A role, unit or group changed a moment ago counts after at most 30 s. Wait that long, then reload the page in the
+  browser: without a reload the list may show its last answer for 30 s more.
+- To change what it says, change the role in the builder and publish, or the person's roles, units or groups.
+
+Do not answer such a question from the database: the conditions, links and units of all the person's roles decide together.
+
 ## Stored AI conversations (track T13D)
 
 **Switch `ai.history` on for a tenant.** It needs `ai.chat`. In the staff app open the tenant, then
@@ -5105,6 +5121,14 @@ select state, closed_for, changed_at from hosting.tenants where tenant_id = '<te
 Never write `closed_for` by hand.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+**A deletion waits for domains** (alert `deletion_names`, or `progress.waitingFor` is `names`). The data of the workspace is deleted, but the workspace is not reported as deleted yet: domains it had connected still stand at the hosting provider. The client project takes them off once a minute and the deletion goes on by itself; it never gives up and nobody can cancel it. After 6 hours you are told. Nothing of the workspace answers on them but the page "closed".
+
+1. See which: `lifecycle.operations` shows the operation's `progress.names`.
+2. See why: the client project's log says "the hosting still holds a name of the deleted tenant" with the reason. Usual ones: the provider is down (wait); `HOSTING_API_TOKEN` is no longer valid, or `HOSTING_PROJECT_ID` or `HOSTING_PORTAL_PROJECT_ID` is missing on the client project (set it and deploy); the scheduled call of the client project does not run; the client project runs an older release than the staff project (deploy it).
+3. By hand, when the provider refuses the removal: take the name off the domains of the project in the provider's own dashboard (the client project for a workspace's name, the portal project for a portal's). Change nothing in the database. The next run finds the name gone, writes the note that keeps it from a stranger, and removes the row.
+
+**Releasing and rolling back while a deletion waits for domains.** A staff process of a release before this phase does not know it and would begin the deletion anew and finish it with the domains still at the hosting. So both staff processes (the admin project and the staff worker) get this release together; while one is older, set `LIFECYCLE_TICKS=off` on it. The staff worker needs `APP_ENV=production` like the admin project; without it a deletion it runs does not wait for the domains, and its log says `deletion.domains_not_awaited`. Do not roll the staff project back while `lifecycle.operations` shows a deletion with `progress.phase` `names`.
 
 **What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
 

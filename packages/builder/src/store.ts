@@ -271,6 +271,12 @@ function isConflict(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'CONFLICT';
 }
 
+/** Whether the source refused because another version is published by now than the one named. */
+export function isStaleBase(error: unknown): boolean {
+  const { data } = (error ?? {}) as { data?: { reason?: unknown } | null };
+  return isConflict(error) && data?.reason === 'stale_base';
+}
+
 /**
  * Whether a load brought back exactly the draft already held. The layers count too (a published
  * template version never changes, so its number stands for it): a write answers with the layers it

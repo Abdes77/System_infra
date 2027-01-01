@@ -506,6 +506,28 @@ describe('runLifecycleTick: the operation slice', () => {
     expect((await getOperation(opC.id))?.state).toBe('done');
   });
 
+  it('a short tick still begins its first operation, though the share of the parts leaves it little', async () => {
+    const t = tenant();
+    await createOperation(t, 'export');
+    const left: number[] = [];
+    const runner: LifecycleRunner = {
+      async run(_op, ctx) {
+        left.push(ctx.left());
+        return { more: true };
+      },
+      cleanup: async () => {},
+    };
+    // What the tick needs, and a quarter of it is kept for the parts: less than that for the slice.
+    const { operation } = await runLifecycleTick({
+      budgetMs: LIFECYCLE_STOP_MARGIN_MS,
+      now: soon(),
+      clock: () => 0,
+      seams: seamsOf([t], { export: runner }),
+    });
+    expect(operation).toEqual({ kind: 'export', outcome: 'more' });
+    expect(left).toEqual([(LIFECYCLE_STOP_MARGIN_MS * 3) / 4]);
+  });
+
   it(`nothing starts with less than ${LIFECYCLE_STOP_MARGIN_MS} ms left`, async () => {
     const t = tenant();
     const op = await createOperation(t, 'export');

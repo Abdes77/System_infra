@@ -172,7 +172,11 @@ function useChange<V, R>(
       onResult({ kind: 'error', error }, variables);
     },
     onSuccess: (_result, variables) => onResult(null, variables),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => {
+      // What Check access kept of a person is asked anew after a change.
+      void queryClient.invalidateQueries({ queryKey: ['access'] });
+      return queryClient.invalidateQueries({ queryKey: KEY });
+    },
   });
 }
 
@@ -551,6 +555,17 @@ export function MembersPage() {
                         >
                           {t('members.changeRoles')}
                         </Button>
+                        {me.data?.features.includes('access.explain') ? (
+                          <Button asChild size="sm" variant="outline">
+                            <Link
+                              to={'/settings/access-explain' as string}
+                              search={{ member: m.userId } as never}
+                              aria-label={t('access:explain.openFor', { name: m.name || m.email })}
+                            >
+                              {t('access:explain.open')}
+                            </Link>
+                          </Button>
+                        ) : null}
                         {me.data?.features.includes('org.units') ? (
                           <Button
                             type="button"

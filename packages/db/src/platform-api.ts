@@ -44,6 +44,7 @@ import type {
   IntakeProfileOffer,
   Json,
   JsonObject,
+  LeavingHostname,
   ListedDomain,
   MeterClaim,
   MeterDue,
@@ -2203,6 +2204,19 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
         [tenantId, nameHash],
       );
       return (r as Row).held === true;
+    },
+    async hostnames_leaving(region, limit) {
+      const found = await rows(
+        'select * from platform_api.hostnames_leaving($1::text, $2::integer)',
+        [region, limit],
+      );
+      return (found as Row[]).map((r) => ({
+        tenantId: String(r.tenant_id),
+        kind: r.kind as LeavingHostname['kind'],
+        hostname: String(r.hostname),
+        status: r.status as LeavingHostname['status'],
+        requestedAt: new Date(r.requested_at as string | Date),
+      }));
     },
     async portal_domain_due(tenantId) {
       const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [
