@@ -10,7 +10,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
 import type { Stand } from './site-report-server';
 
-/** The rules axe-core has but does not run by itself, as KWS2 reads the other pages of a site. */
+/** Rules axe-core has but does not run by itself: those of KWS2 but the two for tables, for here is none. */
 const MORE = [
   ...['css-orientation-lock', 'focus-order-semantics', 'hidden-content', 'p-as-heading'],
   ...['identical-links-same-purpose', 'meta-refresh-no-exceptions', 'target-size'],
@@ -23,20 +23,31 @@ const SIZES = [
 
 const ROOT = join(import.meta.dirname, '..');
 
-/** The process of `site-report-server.ts`, on a port of its own. */
-export async function startReportServer(): Promise<{ port: number; server: ChildProcess }> {
+/**
+ * The process of `site-report-server.ts`, at once, so that it can be stopped while it still starts;
+ * `port` is known when it listens.
+ */
+export function startReportServer(): { port: Promise<number>; server: ChildProcess } {
   const server = spawn(process.execPath, ['--import', 'tsx', 'e2e/site-report-server.ts'], {
     cwd: ROOT,
     env: { ...process.env, TSX_TSCONFIG_PATH: join(ROOT, 'tools/dev/tsconfig.json') },
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
-  const port = await Promise.race([
+  const port = Promise.race([
     once(server, 'message').then(([at]) => at as number),
     once(server, 'exit').then(([code]) => {
       throw new Error(`e2e/site-report-server.ts ended with ${code}`);
     }),
   ]);
   return { port, server };
+}
+
+/** Ends it and waits until it is gone: a report it still takes would stay behind. */
+export async function stopReportServer(server: ChildProcess): Promise<void> {
+  if (server.exitCode !== null || server.signalCode !== null) return;
+  const gone = once(server, 'exit');
+  server.kill();
+  await gone;
 }
 
 let senders = 50;

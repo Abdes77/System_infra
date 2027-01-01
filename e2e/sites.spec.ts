@@ -14,7 +14,7 @@ import { EXAMPLE_SITES } from '../packages/site/src/examples/index.ts';
 import { emptyPicture } from './camera';
 import { removeSite, seedSite, setFeatureOverride, siteReports } from './db';
 import { type ApiSession, api, apiSignIn, siteHost, tenantHost, unique } from './helpers';
-import { byKeyboard, everyState, startReportServer } from './site-report';
+import { byKeyboard, everyState, startReportServer, stopReportServer } from './site-report';
 
 const TENANT = 'fjord';
 const HOST = tenantHost(TENANT);
@@ -35,6 +35,7 @@ const name = unique('Website');
 const upload = `${name}.png`;
 const reported = unique('Reported');
 let reportServer: ChildProcess | undefined;
+let seeding: ReturnType<typeof seedSite> | undefined;
 
 test.beforeAll(async () => {
   for (const key of FEATURES) await setFeatureOverride(TENANT, key, true);
@@ -43,21 +44,22 @@ test.beforeAll(async () => {
 
 // From Node, also when the test failed or ran out of time.
 test.afterAll(async () => {
+  // What runs beside the journey first: it may still have been starting when the journey failed.
+  if (reportServer) await stopReportServer(reportServer);
+  await seeding?.catch(() => {});
   for (const key of FEATURES) await setFeatureOverride(TENANT, key, false);
   await removeSite(TENANT, name, upload);
-  reportServer?.kill();
   await setFeatureOverride(REPORTED, 'sites.core', false);
   await removeSite(REPORTED, reported, '');
 });
 
 /** The page "Report this site" in every state, in English and in Arabic, and by keyboard alone. */
 async function everyReportPage(browser: Browser): Promise<void> {
-  const [{ siteId, address }, started] = await Promise.all([
-    seedSite(REPORTED, reported),
-    startReportServer(),
-  ]);
+  const started = startReportServer();
   reportServer = started.server;
-  const origin = `http://${address}:${started.port}`;
+  seeding = seedSite(REPORTED, reported);
+  const [{ siteId, address }, port] = await Promise.all([seeding, started.port]);
+  const origin = `http://${address}:${port}`;
   for (const language of ['en', 'ar']) {
     await test.step(`the page of a report: ${language}`, () =>
       everyState(browser, origin, language));
