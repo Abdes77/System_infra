@@ -5292,6 +5292,7 @@ with ws as materialized (
               when w.ends_at is not null then 'cancelled, day to come'
               when exists (select 1 from auth.subscription s
                             where s.reference_id = w.id and s.canceled_at is not null
+                              and not coalesce(s.cancel_at_period_end, false)
                               and s.status in ('active', 'trialing', 'past_due'))
                 then 'cancelled, day not stored' end as sort,
          exists (select 1 from auth.member m join auth."user" u on u.id = m.user_id
@@ -5312,8 +5313,12 @@ with ws as materialized (
     from ws w
     left join platform.tenant_billing b on b.tenant_id = w.id
     left join platform.tenant_overrides o on o.tenant_id = w.id
+    -- (Only a mail about this end: the last day in its key is not before the last paid one.)
     left join lateral (select x.key, x.sent_at, x.attempts from platform.billing_notices x
-                        where x.tenant_id = w.id and x.kind in ('ending', 'ended', 'trial_ending')
+                        where x.tenant_id = w.id
+                          and (x.kind in ('ending', 'ended') or (x.kind = 'trial_ending' and w.ends_at is not null))
+                          and substring(x.key from '.*([0-9]{4}-[0-9]{2}-[0-9]{2})')
+                                >= to_char(coalesce(w.ended_at, w.ends_at), 'YYYY-MM-DD')
                         order by x.claimed_at desc, x.key desc limit 1) n on true
 )
 select sort, id as tenant_id, subdomain, coalesce(ended_at, ends_at)::date as last_day,
@@ -5322,6 +5327,7 @@ select sort, id as tenant_id, subdomain, coalesce(ended_at, ends_at)::date as la
             when sent_at is null and attempts >= 3 then 'failed three times'
             when sent_at is null then 'on its way'
             when held and notice like '%:held' then 'nobody to mail'
+            when not payer_has_mail then 'administrators, if any, ' || sent_at::date
             else 'sent ' || sent_at::date end as told,
        payer_has_mail, look_if_paid, stripe_answered::date, gone_at::date, keep_until::date
   from named
@@ -5331,27 +5337,30 @@ commit;
 ```
 
 `open_until` is the day access ends or ended, `last_day` the last paid one. `end_hold_until` `infinity` means
-that the customer was not told yet; it keeps the workspace open only where the `sort` says so. `told` says what became of the newest mail about the end. What to do, by `sort`:
+that the customer was not told yet; it keeps the workspace open only where the `sort` says so. `told` says what became of the newest mail about this end. What to do, by `sort`:
 
 | `sort` | What it means | Do |
 | --- | --- | --- |
 | `ended, open until told` | It was over when the release came. It stays open until the customer got a mail that names a day at least 14 days ahead | Nothing while `told` is `not yet` or `on its way`. `nobody to mail` or `failed three times`: see "Nobody was told" |
-| `ended, open until a day` | Over, and open until `open_until`: he was told, paid an old debt, or staff gave a date (`staff_day`) | Nothing. Once the day is past it is shut |
+| `ended, open until a day` | Over, and open until `open_until`: he was told, paid an old debt, or staff gave a date (`staff_day`) | Look at `told` (below). Once the day is past it is shut, told or not |
 | `ended, no day known` | Over, but neither Stripe's end nor a period is stored. It stays open for good | Look at the customer in Stripe. Is he gone? Tell him, then close the workspace by hand |
-| `ended, shut` | Access has ended since `gone_at` | Nothing before `keep_until`; from then on it may be deleted, see "Delete it by hand" |
-| `cancelled, day to come` | He cancelled and still uses it | Nothing |
+| `ended, shut` | Access has ended since `gone_at` | Nothing until the day `keep_until` is over; then it may be deleted, see "Delete it by hand" |
+| `cancelled, day to come` | He cancelled and still uses it | Look at `told` (below). Once the day is past and Stripe has confirmed the end it is shut, told or not |
 | `cancelled, end not confirmed` | The day is past by our clock and Stripe has not said that it is over | See "An end that is not confirmed" |
 | `cancelled, day not stored` | Cancelled at Stripe to a day that our row does not hold | Nothing: the pass over Stripe's list finds the day |
 | `over, owes` | No subscription runs, and a debt decides | As with every debt. When he pays, it opens for 14 days, or to the end of the period he paid for; after that he needs a new plan |
 | `closed` | Closed by staff. `keep_until` counts from the closing or the last paid day | "Delete one tenant" |
 
-- **`look_if_paid` is true:** a payment of the last period failed and none is on record. Open that invoice in Stripe. One
-  that was voided or forgiven counts as paid, because our row holds only the period. Leave it so, or, when the customer is not
+- **`told` is `failed three times`, `nobody to mail` or `administrators, if any`:** only `ended, open until told` waits for the mail. With every
+  other `sort` access ends on its day although nobody read about it. So find out whether somebody was reached, and if not tell him another way, and give
+  a later end when the day is near ("Nobody was told").
+- **`look_if_paid` is true:** a payment of the last period failed and none is on record. Open that invoice in Stripe. Is it paid there,
+  do nothing. One that was voided or forgiven counts as paid, because our row holds only the period. Leave it so, or, when the customer is not
   to have that time, tell him and close the workspace by hand.
 - **`payer_has_mail` is false:** nobody in the workspace is entered as responsible for payment, or without an address. The mail then goes
-  to its administrators.
+  to its administrators. `administrators, if any` is also what stands there when it has none with an address, so look at the members.
 
-**Nobody was told.** The workspace stays open until somebody is. `failed three times`: repair the cause (the mail provider's log)
+**Nobody was told.** One that is `ended, open until told` stays open until somebody is. `failed three times`: repair the cause (the mail provider's log)
 first. Then reach the customer another way and give a later end, at least 14 days ahead. A mail with that day goes out by itself
 when there is an address by then, and the day holds also when there is none.
 
@@ -5367,10 +5376,12 @@ person responsible for payment or an administrator.
 
 **Delete it by hand**, while `lifecycle.auto_delete` is off:
 
-1. Read "Kept until" on the tab Billing and note it. Delete nothing before that day: the customer was told at least those days. After the next step
+1. Read "Kept until" on the tab Billing and note it. Delete nothing before that day is over: the customer was told at least those days. After the next step
    the page shows a later day, since a closing begins the days anew; the one you noted counts.
 2. Ask the customer about invoices and other documents he has to keep, and export the workspace ("Delete one tenant").
-3. Choose **Close tenant**, then **Delete**. Only a closed tenant can be deleted.
+3. Right before you close it, open the tab Billing anew. It must still say "Ended on" and the "Kept until" you noted. Does it say anything else,
+   stop: he may have bought a plan since, and neither **Close tenant** nor **Delete** refuses a customer who pays.
+   Then choose **Close tenant**, and **Delete**. Only a closed tenant can be deleted.
 4. An old invoice whose link somebody kept can still be paid afterwards: cancelling a subscription voids nothing. Refund such a payment by
    hand in Stripe. Better: void the open invoices in Stripe before you delete.
 

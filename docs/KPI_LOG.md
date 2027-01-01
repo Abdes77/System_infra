@@ -4085,3 +4085,4 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TUI26S08 | K2 | 100 % | target met; `pnpm kpi:k2 --gate`; 28214 of 28214 cases; same code |
 | 2027-01-01 | TUI26S08 | K4 | 0 failed of 5589 | target met; `pnpm kpi:k4 --gate`; the row above is its own; only migration 6002 is new over main and was applied under load; same code |
 | 2027-01-01 | S083 | K4 | 0 failed of 5763; old session worked; jobs 1729 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 13375 ms, p95 18018 ms; queue empty after 22 s | target met; pnpm rehearse:upgrade |
+| 2027-01-01 | S083 | K4 | 0 failed of 5286; old session worked; jobs 1585 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 7753 ms, p95 11703 ms; queue empty after 23 s | target met; pnpm rehearse:upgrade |
