@@ -2,7 +2,8 @@
 // value is evaluated as the principal (purpose `value`, the type of the field it fills) and turned
 // into the field's stored form, then the record is created through the principal's store with
 // the step run's `command_id`: a job repeated after a crash replays the same create and gets the
-// same record, so the record exists once (T03, records.md §6.14). A new record asks the quota
+// same record, so the record exists once (T03, records.md §6.14). So does a step that a person
+// retried (./tries.ts). A new record asks the quota
 // `records.count` as `records.create` does (over: `limit_records`); a replay adds none and passes.
 // `saveAs` keeps `{ id }` in the
 // run's `vars` for later steps. Also the helpers `updateRecord.ts` shares: the values of a step
@@ -19,10 +20,12 @@ import {
 import { fromFValue } from '@erp/records/formula';
 import type { Formula, Step } from '@erp/workflow';
 import { quotaRefusal } from '../../limits/quota.ts';
+import { liveRecordsOf } from '../../limits/record-count.ts';
 import { RunFailure } from '../errors.ts';
 import { evaluatorOf } from '../plans.ts';
 import type { StepContext, StepOutcome } from './index.ts';
 import { defineStepRunner } from './registry.ts';
+import { recordCommand, writtenBefore } from './tries.ts';
 
 type CreateRecordStep = Extract<Step, { type: 'createRecord' }>;
 
@@ -92,12 +95,13 @@ export function storeFailure(error: unknown): StepOutcome {
  * observed). A step whose command committed before its job was cut off has its record already.
  */
 async function recordsUsedUp(ctx: StepContext): Promise<boolean> {
-  const quota = { tenantId: ctx.job.tenantId, limits: ctx.limits };
+  const { tenantId } = ctx.job;
+  const quota = { tenantId, limits: ctx.limits, count: liveRecordsOf(tenantId) };
   if (!(await quotaRefusal(quota, 'records.count'))) return false;
   const before = await ctx.job.db.read((tx) =>
     tx.query(
       `select 1 from tenant.command_log where tenant_id = $1::uuid and command_id = $2::uuid`,
-      [tx.tenantId, ctx.stepRun.commandId],
+      [tx.tenantId, recordCommand(ctx)],
     ),
   );
   return before.length === 0;
@@ -105,7 +109,14 @@ async function recordsUsedUp(ctx: StepContext): Promise<boolean> {
 
 defineStepRunner('createRecord', async (ctx) => {
   const step = ctx.step as CreateRecordStep;
+  const done = (id: string): StepOutcome => ({
+    kind: 'done',
+    output: { recordId: id },
+    ...(step.saveAs === undefined ? {} : { vars: { [step.saveAs]: { id } } }),
+  });
   try {
+    const written = await writtenBefore(ctx);
+    if (written !== null) return done(written);
     const computed = await valuesOf(ctx, step.typeId, step.values);
     if (!computed.ok) return refusedValues(computed.fields);
     const values: ValuesPatch = {};
@@ -113,15 +124,12 @@ defineStepRunner('createRecord', async (ctx) => {
       if (value !== null) values[fieldId] = value;
     }
     if (await recordsUsedUp(ctx)) return { kind: 'fail', code: 'limit_records' };
+    ctx.job.signal.throwIfAborted();
     const row = await ctx.principal.store.create(step.typeId, {
       values,
-      commandId: ctx.stepRun.commandId,
+      commandId: recordCommand(ctx),
     });
-    return {
-      kind: 'done',
-      output: { recordId: row.id },
-      ...(step.saveAs === undefined ? {} : { vars: { [step.saveAs]: { id: row.id } } }),
-    };
+    return done(row.id);
   } catch (error) {
     return storeFailure(error);
   }

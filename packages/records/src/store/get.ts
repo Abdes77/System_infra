@@ -94,6 +94,16 @@ export function tableOf(type: RecordTypeDef): string {
 }
 
 /**
+ * The condition that names the tenant of the transaction, for a statement that finds records `r` by
+ * their ids; pushes its parameter. Row security asks the same of every row, but by a setting whose
+ * value the planner does not know: without this it plans every partition of the split record table
+ * (about 1.2 ms for 32 of them, against 0.1 ms for the tenant's own).
+ */
+export function ofTenant(tx: { tenantId: string }, params: unknown[]): string {
+  return `r.tenant_id = $${params.push(tx.tenantId)}::uuid`;
+}
+
+/**
  * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
  * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
  * with the column again (the cursor of `list`, `cursor.ts`).
@@ -309,6 +319,7 @@ export async function get(
       'r.type_id = $1::uuid',
       'r.id = $2::uuid',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...access.conditions(params),
     ];
     const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
@@ -344,6 +355,7 @@ export async function getMany(
       'r.type_id = $1::uuid',
       'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...access.conditions(params),
     ];
     const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;

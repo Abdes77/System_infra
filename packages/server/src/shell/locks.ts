@@ -5,6 +5,7 @@
 // reads are the public plans, one setting and the ids of pages: never a record, never a count.
 import { loadAccess } from '@erp/config/server';
 import type { PublicPlan } from '@erp/db';
+import { offerKinds } from '../limits/offer-kinds.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
 import { publicPlans } from './plans.ts';
@@ -117,6 +118,7 @@ export async function locksWithPages(
         tenantId: ctx.tenant.id,
         user: { id: ctx.user.id },
         features: [...ctx.features, ...locks.flatMap(({ entry }) => featuresOf(entry))],
+        recordTypes: await offerKinds(ctx.tenant.id),
       });
       for (const page of config.pages) if (!idOf.has(page.key)) idOf.set(page.key, page.id);
     }

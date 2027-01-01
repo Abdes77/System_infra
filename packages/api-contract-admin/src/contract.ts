@@ -2220,7 +2220,7 @@ export const operationSchema = z.object({
   requestedBy: z.string().nullable(),
   reason: z.string().nullable(),
   notBefore: z.string(),
-  /** Counts and codes only. */
+  /** Counts and codes, and the domains a deletion waits for while it does (`names`). */
   progress: z.record(z.string(), z.unknown()),
   result: z.record(z.string(), z.unknown()).nullable(),
   errorCode: z.string().nullable(),

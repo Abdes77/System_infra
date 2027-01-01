@@ -28,10 +28,10 @@ let from: Date;
 let to: Date;
 let part = '';
 
-const monthStart = (n: number): Date => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + n, 1));
-};
+/** Read once: a month that turns during the run changes no month of this file. */
+const NOW = new Date();
+const monthStart = (n: number): Date =>
+  new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + n, 1));
 const partName = (at: Date) =>
   `tenant_time.audit_log_v2_y${at.toISOString().slice(0, 7).replace('-', 'm')}`;
 

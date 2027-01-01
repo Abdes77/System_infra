@@ -432,8 +432,9 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
 
         const usage = setQuotaUsage(quotaUsageCache());
         try {
-          await setLimits(a.tenantId, { 'records.count': 1, 'limits.enforce': 1 });
-          await setUsage(a.tenantId, 'records', 5);
+          // Above 5,000, where the measured number counts.
+          await setLimits(a.tenantId, { 'records.count': 6000, 'limits.enforce': 1 });
+          await setUsage(a.tenantId, 'records', 6001);
           expect(says(await ask(newApp(), a.host, key, 'records/create', create))).toBe(
             '402 QUOTA_EXCEEDED',
           );

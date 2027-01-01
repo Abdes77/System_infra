@@ -946,7 +946,7 @@ describe('the names of the limits', () => {
       if (value === null) says(key, tx('limitZero.noLimit'), tx('limitZero.helpNoLimit'));
       else says(key, tx('limitZero.default', shown), tx('limitZero.helpDefault', shown));
     };
-    const switches = ['ai.overage', 'limits.enforce'];
+    const switches = ['ai.overage', 'limits.enforce', 'limits.enforce_quotas'];
     for (const [member, { key }] of Object.entries(FAIR_USE)) {
       if (switches.includes(key)) says(key, null, undefined);
       else {
@@ -983,6 +983,7 @@ describe('the names of the limits', () => {
       'email.external',
       'email.perDay',
       'limits.enforce',
+      'limits.enforce_quotas',
       'money.entities',
       'org.groupsMax',
       'org.unitsMax',

@@ -21,7 +21,7 @@ import { portalDomain } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { SCIM_PATH } from '../../src/scim/errors.ts';
 import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
-import { encodeSsoState, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { encodeSsoState, ssoCookie } from '../../src/sso/state.ts';
 import { isPayToken } from '../../src/tenant-payments/pay-token.ts';
 import {
   portalApp,
@@ -207,7 +207,7 @@ describe('a database of another region is an unknown host', () => {
     vi.mocked(Date.now).mockReturnValue(minute + 60_000);
     minute += 60_000;
     // The answer is not sent to the sign-in page with a code: that would say there is a workspace.
-    const cookie = `${SSO_STATE_COOKIE}=${encodeSsoState({
+    const cookie = `${ssoCookie('oidc').name}=${encodeSsoState({
       connectionId,
       version: 1,
       host,

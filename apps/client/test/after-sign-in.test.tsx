@@ -585,6 +585,58 @@ describe('the platform address with `workspace`', () => {
       expect(app.at()).toBe(again('passkey'));
     });
 
+    describe("the company's sign-in, pressed after a while", () => {
+      const sso = en.auth.with.sso;
+      const LATER = (from: string, methods = ['sso']): Refusal => [
+        403,
+        'SIGNIN_REQUIRED',
+        { reason: 'policy', methods, from },
+      ];
+
+      it('takes the sign-in along as the server names it at the press, not as it did before', async () => {
+        server.handoff = LATER('b.1+old');
+        const app = await arrive();
+        expect(JSON.stringify(window.history.state)).not.toContain('b.1+old');
+        server.handoff = LATER('b.2+new');
+        await app.press(sso);
+        expect(handoffs()).toEqual([HANDOFF, HANDOFF]);
+        expect(left()).toEqual([elsewhere('/api/handoff/signin?from=b.2%2Bnew&next=%2Fp%2F1')]);
+      });
+
+      it('opens the workspace when it takes this sign-in by now', async () => {
+        server.handoff = LATER('b.1+old');
+        const app = await arrive();
+        server.handoff = null;
+        await app.press(sso);
+        expect(left()).toEqual([elsewhere(REDEEM)]);
+      });
+
+      it('says the new reason when it takes no company sign-in any more, and goes nowhere', async () => {
+        server.handoff = LATER('b.1+old');
+        const app = await arrive();
+        server.handoff = LATER('b.2+new', ['passkey']);
+        await app.press(sso);
+        expect(left()).toEqual([]);
+        expect(app.button(sso)).toBeUndefined();
+        expect(app.button(en.auth.with.passkey)).toBeDefined();
+      });
+
+      it.each([
+        ['the hand-off', () => (server.handoff = [500, 'INTERNAL_SERVER_ERROR'])],
+        ['the options', () => (server.silent = true)],
+        ['the devices', () => (server.used = null)],
+      ])(
+        'leads there all the same when %s cannot be read, without the old note',
+        async (_, fail) => {
+          server.handoff = LATER('b.1+old');
+          const app = await arrive();
+          fail();
+          await app.press(sso);
+          expect(left()).toEqual([elsewhere('/login?next=%2Fp%2F1')]);
+        },
+      );
+    });
+
     describe('a workspace whose own sign-in page the browser is not sent to (`src/outgoing.ts`)', () => {
       // Plain `http`, as this page has it, to a host that is not this machine.
       const ELSEWHERE = 'acme.example.test';

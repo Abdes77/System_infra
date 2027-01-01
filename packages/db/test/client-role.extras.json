@@ -352,5 +352,6 @@
   "EXECUTE on platform_api.tenant_price_note",
   "EXECUTE on platform_api.billing_price_differs",
   "EXECUTE on platform_api.hostname_hold",
-  "EXECUTE on platform_api.hostname_held_by_other"
+  "EXECUTE on platform_api.hostname_held_by_other",
+  "EXECUTE on platform_api.hostnames_leaving"
 ]

@@ -62,7 +62,9 @@ export function stepWords({ type, status, output }: Pick<Step, 'type' | 'status'
       }
       break;
     case 'approval':
-      if (output.decision === 'approved' || output.decision === 'rejected') {
+      if (output.reason === 'no_approvers') {
+        out.push(words('nobodyLeft'));
+      } else if (output.decision === 'approved' || output.decision === 'rejected') {
         out.push(words(`decision.${output.decision}`));
       } else if (typeof output.approvalId === 'string') {
         // Only who was asked can open an approval: no link to it.

@@ -33,6 +33,7 @@ import {
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { feedHeads } from './feed/heads.ts';
+import { offerKinds } from './limits/offer-kinds.ts';
 import { noGrants, type RequestContext, type StoreDeps } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -239,7 +240,8 @@ export function accessVersion(
  * The access of one member, the one way it is built: `config`, `schema` and `policy` from
  * `loadAccess` (the roles the member holds, read through the role cache), and the record store
  * bound to them and to `actor`. A request (`withAccess`) and a job that reads as a member
- * (`recipientAccess`) both call it, so a job reads exactly what a request of that member would.
+ * (`recipientAccess`) both call it, so a job reads exactly what a request of that member would. It
+ * is narrowed to the kinds of record the tenant's offer names (`limits/offer-kinds.ts`).
  */
 export async function accessFor(
   input: AccessForInput,
@@ -250,6 +252,7 @@ export async function accessFor(
     tenantId,
     user: { id: user.id },
     features,
+    recordTypes: await offerKinds(tenantId),
     ...(options.roles ? { roles: options.roles } : {}),
     ...(options.attributes ? { attributes: options.attributes } : {}),
   };

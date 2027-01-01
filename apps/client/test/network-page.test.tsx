@@ -544,7 +544,7 @@ describe('the list with the key', () => {
     expect(fake.sent.at(-1)).toEqual({ cidrs: ['10.0.0.0/8'], version: 9 });
   });
 
-  it('asks for a new sign-in when this one grew old, with what was typed still there', async () => {
+  it('says that the sign-in is too old, and leaves the way on to the window over the page', async () => {
     const { router } = await mount();
     await click(button(text.add));
     await type(fields()[2] as HTMLInputElement, '192.0.2.0/24');
@@ -552,10 +552,16 @@ describe('the list with the key', () => {
     await save();
     expect(problem()).toContain(text.problem.signIn);
     expect(values()).toEqual([OFFICE, HOME, '192.0.2.0/24']);
-    fake.meError = 'UNAUTHENTICATED';
-    await click(button(text.signInAgain));
-    expect(fetch).toHaveBeenCalledWith('/api/auth/sign-out', expect.anything());
-    expect(router.state.location.pathname).toBe('/login');
+    // No second way beside the window (sign-in-again.ts): one that signs out throws the rows away.
+    expect(main().querySelectorAll('[data-slot="network-problem"] button')).toHaveLength(0);
+    expect(fetch).not.toHaveBeenCalledWith('/api/auth/sign-out', expect.anything());
+    expect(router.state.location.pathname).toBe('/settings/network');
+
+    // Signed in again in the window: the same press saves what was typed.
+    fake.setError = null;
+    await save();
+    expect(problem()).toBe('');
+    expect(fake.sent.at(-1)).toMatchObject({ cidrs: expect.arrayContaining(['192.0.2.0/24']) });
   });
 
   it('reads the list again when the key went off, what was typed still to be seen', async () => {
@@ -599,6 +605,12 @@ describe('a support session', () => {
       expect(reason().getAttribute('aria-invalid')).toBe('true');
       expect(said()).toContain(sentence);
     }
+
+    // Support has no window to sign in again, so it is not told to.
+    fake.setError = { code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } };
+    await click(button(text.removeList));
+    await confirm(text.ask.empty.confirm);
+    expect(problem()).toBe(text.problem.signInSupport);
 
     fake.setError = null;
     await type(reason(), 'Asked by the admin');

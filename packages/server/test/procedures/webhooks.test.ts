@@ -416,6 +416,8 @@ describe('who may', () => {
         ['update', { id, expectedVersion: 1, typeIds: null }],
         ['update', { id, expectedVersion: 1, status: 'active' }],
         ['resume', { id: paused }],
+        // With the secret one signs calls of one's own to the receiver.
+        ['rotateSecret', { id }],
       ];
       for (const [name, input] of wider) {
         const res = await b.call(name, input, 'clerk');
@@ -440,7 +442,9 @@ describe('who may', () => {
       expect(refusals(await b.call('update', start, 'clerk'))).toEqual(['roleId run_as_exceeds']);
       await b.ok('update', start);
       // A role the clerk holds all of.
-      expect((await b.call('create', newEndpoint(), 'clerk')).status).toBe(200);
+      const own = await b.call<{ id: string }>('create', newEndpoint(), 'clerk');
+      expect(own.status).toBe(200);
+      expect((await b.call('rotateSecret', { id: own.data.id }, 'clerk')).status).toBe(200);
     },
   );
 

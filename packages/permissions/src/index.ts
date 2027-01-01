@@ -8,9 +8,12 @@ export {
   covers,
   coversChangedConditions,
   coversMovedMember,
+  coversPlacedChange,
   coversPlacedRole,
   type DelegationReason,
   type DelegationResult,
+  type OpenedField,
+  openedBeyond,
   type RolePlaces,
 } from './delegation.ts';
 export * from './org.ts';
@@ -19,6 +22,7 @@ export {
   buildAccessPolicy,
   grantsOf,
   intersectPolicies,
+  limitWrites,
   namedRule,
   readOnlyPolicy,
 } from './policy.ts';

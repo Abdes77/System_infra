@@ -26,7 +26,7 @@ import { setMockDomains } from '../../src/adapters/hosting.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { dropPortalDomain } from '../../src/portal/host.ts';
-import { newPortalToken, PORTAL_COOKIE, portalTokenHash } from '../../src/portal/session.ts';
+import { newPortalToken, portalCookieName, portalTokenHash } from '../../src/portal/session.ts';
 import {
   portalApp,
   portalSignIn,
@@ -411,7 +411,7 @@ describe('T20E: own portal names', () => {
         created_at: new Date(),
         expires_at: new Date(Date.now() + 3_600_000),
       });
-      const planted = { cookie: `${PORTAL_COOKIE}=${token}` };
+      const planted = { cookie: `${portalCookieName('https://portal.test/')}=${token}` };
       expect((await me(planted, own)).status, own).toBe(200);
       const refused = await me(planted, other);
       expect(refused.status, other).toBe(401);

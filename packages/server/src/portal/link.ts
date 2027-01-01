@@ -12,6 +12,7 @@ import { loadLinkAccess, type RuleAllows } from '@erp/config/server';
 import { ForbiddenError, type TenantDb } from '@erp/db';
 import { createRecordStore, type RecordRow, type RecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
+import { offerKinds } from '../limits/offer-kinds.ts';
 import { readOnlyActor } from './access.ts';
 import type { PortalContext, PortalLinkInfo } from './context.ts';
 import { isPortalToken, portalTokenHash } from './session.ts';
@@ -152,6 +153,7 @@ export async function withLinkAccess(
   const found = await loadLinkAccess({
     tenantId: tenant.id,
     features,
+    recordTypes: await offerKinds(tenant.id),
     link,
     creatorRoleIds,
     ruleAllows: ruleAllowsIn(db),

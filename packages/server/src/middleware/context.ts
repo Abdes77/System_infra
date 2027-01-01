@@ -137,6 +137,12 @@ export interface RequestContext {
    */
   toModel?: boolean | undefined;
   /**
+   * Only for a call of `records.create` that its door let pass at a used-up limit of records because
+   * the command of this id was carried out before. The door read the id before the input was parsed,
+   * so the handler refuses a call whose own `commandId` is another (`procedures/records.ts`).
+   */
+  repeats?: string | undefined;
+  /**
    * Set when the assistant runs the procedure, for a handler whose answer holds records without
    * their type (`recordView`): it tells their type and ids here, those of every row, also of none.
    */

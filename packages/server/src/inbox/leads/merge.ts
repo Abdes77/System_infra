@@ -42,6 +42,7 @@
 // The cursor holds step names, field ids, record ids and command ids, never a value of a record or a
 // key, and nothing of it comes from input. Every statement names the run's tenant.
 import { createHash } from 'node:crypto';
+import { sameJson } from '@erp/config';
 import {
   type Actor,
   commitChange,
@@ -79,6 +80,7 @@ import {
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { inboxText } from '../text.ts';
 import { type LeadBinding, readLeadBinding } from './binding.ts';
+import { isEmpty } from './empty.ts';
 import {
   autoMergeableSql,
   INBOX_LEADS_ASSESS_JOB,
@@ -88,7 +90,6 @@ import {
   verifiedPairSql,
 } from './match.ts';
 import { OF_MESSAGES } from './merge-rights.ts';
-import { isEmpty, same } from './same.ts';
 import {
   clearUnconfirmed,
   factFields,
@@ -538,6 +539,7 @@ export async function mergeLeads(
   run.expired = () => Date.now() >= until || options.signal?.aborted === true;
   try {
     const records = await openRecords(run, options);
+    if (records === 'left out') return { state: 'merging', code: 'inbox_leads_not_bound' };
     if (!records) {
       if ((run.cursor.step ?? 1) > 1) return { state: 'merging', code: 'inbox_leads_not_bound' };
       await endRun(run, 'open');
@@ -665,17 +667,25 @@ async function holdRun(tx: TenantWriteTx, run: MergeRun): Promise<void> {
   if (row?.merge_cursor.run !== run.id) throw new TakenOver();
 }
 
-async function openRecords(run: MergeRun, options: MergeOptions): Promise<MergeRecords | null> {
+/**
+ * Null without a usable binding. `left out` while the tenant's offer leaves out a kind of record a
+ * merge writes: it stays where it is, with what a member decided, and the sweep goes on with it once
+ * the tenant has the kinds (`../sweep.ts`).
+ */
+async function openRecords(
+  run: MergeRun,
+  options: MergeOptions,
+): Promise<MergeRecords | 'left out' | null> {
   // Read once for both bindings and the store.
   const schema = await (options.schemaOf ?? publishedSchema)(run.db.tenantId);
   const { binding } = await readLeadBinding(run.db, schema);
   if (!binding) return null;
   try {
-    const { store, bindings } = await inboxRecords(run.db.tenantId, {
+    const { store, bindings, offered } = await inboxRecords(run.db.tenantId, {
       requestId: run.actor.requestId,
       schemaOf: async () => schema,
     });
-    return { store, bindings, lead: binding };
+    return offered ? { store, bindings, lead: binding } : 'left out';
   } catch (error) {
     if (error instanceof InboxBindingError) return null;
     throw error;
@@ -1072,7 +1082,7 @@ async function assessedFields(
     [tx.tenantId, lead.id],
   );
   return Object.entries(row?.written ?? {})
-    .filter(([fieldId, value]) => value !== null && same(lead.values[fieldId], value))
+    .filter(([fieldId, value]) => value !== null && sameJson(lead.values[fieldId], value))
     .map(([fieldId]) => fieldId);
 }
 
@@ -1219,7 +1229,7 @@ async function fillPatch(
   const replace = (fieldId: string, value: unknown) => {
     if (isEmpty(value)) return;
     confirmed.add(fieldId);
-    if (!same(keep.values[fieldId], value)) values[fieldId] = value;
+    if (!sameJson(keep.values[fieldId], value)) values[fieldId] = value;
   };
   const given = (fieldId: string) =>
     assessed.has(fieldId) || refused.has(fieldId) ? undefined : merge.values[fieldId];
@@ -1233,7 +1243,7 @@ async function fillPatch(
   if (time(merge) > time(keep)) {
     for (const fieldId of latest) {
       const value = merge.values[fieldId] ?? null;
-      if (!same(keep.values[fieldId] ?? null, value)) values[fieldId] = value;
+      if (!sameJson(keep.values[fieldId] ?? null, value)) values[fieldId] = value;
     }
   }
 
@@ -1249,7 +1259,7 @@ async function fillPatch(
     ...known.filter((kind) => channels.has(kind)),
     ...[...channels].filter((kind) => !known.includes(kind)),
   ];
-  if (channels.size > 0 && !same(keep.values[f.channels], union)) values[f.channels] = union;
+  if (channels.size > 0 && !sameJson(keep.values[f.channels], union)) values[f.channels] = union;
 
   // Email and phone: a visitor's typed key is nobody's contact here, unless a member confirmed them.
   const contacts = contactFields(records);
@@ -1293,7 +1303,7 @@ async function fillPatch(
       continue;
     }
     const empty = isEmpty(stored) || (fieldId === f.name && stored === unknown);
-    if (empty && !isEmpty(value) && !same(stored, value)) values[fieldId] = value;
+    if (empty && !isEmpty(value) && !sameJson(stored, value)) values[fieldId] = value;
   }
   return values as ValuesPatch;
 }

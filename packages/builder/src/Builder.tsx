@@ -96,7 +96,12 @@ function useRefusal(
       ...drafted.map((r) => [r.id, text(r.body.name, lang) || r.key] as const),
     ]);
     const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
-    const { roles, rest } = refusedRoles(waiting ? [] : refused, say, (id) => names.get(id));
+    const { roles, rest } = refusedRoles(
+      waiting ? [] : refused,
+      say,
+      (id) => names.get(id),
+      (id) => objectName(objects, id, lang),
+    );
     if (!errorOfRefused || (!waiting && roles.length === 0)) return { roles, inDraft, error };
     const others = otherRefusals(
       t('roles.refused.others'),

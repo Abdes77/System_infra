@@ -322,7 +322,7 @@ async function recordOf(
 }
 
 /** A request older than this is no longer under way; its calls to the hosting have long ended. */
-const IN_FLIGHT_MS = 5 * 60_000;
+export const IN_FLIGHT_MS = 5 * 60_000;
 
 /** The tenant's custom domains. */
 export async function domainsOf(tenantId: string): Promise<CustomDomain[]> {

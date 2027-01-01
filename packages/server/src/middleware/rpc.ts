@@ -121,6 +121,15 @@ export function procedurePath(request: Request): string {
   return pathname.slice(RPC_PREFIX.length).replace(/^\/+|\/+$/g, '');
 }
 
+/** The `commandId` in the JSON body of a request, of which the handler still reads its own copy. */
+async function sentCommandId(request: Request): Promise<unknown> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => null);
+  return (body as { json?: { commandId?: unknown } | null } | null)?.json?.commandId;
+}
+
 /**
  * Marks an answer of the API as never to be cached (design part 13, 4.1): a handler's answer and
  * every refusal alike, unless it already says how it may be cached.
@@ -286,6 +295,15 @@ async function authorizeInState(
     withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
   const stopped = await gateProcedure(ctx, meta, {
     holdsGrant: deps.holdsGrant,
+    repeat:
+      procedurePath(c.req.raw) === 'records/create'
+        ? {
+            sent: () => sentCommandId(c.req.raw),
+            passed: (repeats) => {
+              ctx = { ...ctx, repeats };
+            },
+          }
+        : undefined,
     access: async (base) => {
       if (meta.access === 'lazy') {
         let built: Promise<RequestContext> | undefined;

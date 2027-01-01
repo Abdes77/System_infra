@@ -13,6 +13,7 @@ import type { Actor, TenantDb } from '@erp/db';
 import { buildServicePolicy, type RoleDef } from '@erp/permissions';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import type { AccessPolicy } from '@erp/records/model';
+import { withinOffer } from './limits/offer-kinds.ts';
 
 /** The effective configuration of a loaded stack, computed once per loaded object. */
 const effectives = new WeakMap<LoadedConfig, EffectiveConfig>();
@@ -45,7 +46,10 @@ export interface RoleAccess {
   effective: EffectiveConfig;
   role: RoleDef;
   schema: SchemaView;
-  /** `buildServicePolicy([role])`: no condition on `user.id` allows anything. */
+  /**
+   * `buildServicePolicy([role])`: no condition on `user.id` allows anything. Narrowed to the kinds
+   * of record the tenant's offer names (`limits/offer-kinds.ts`).
+   */
   policy: AccessPolicy;
   /** The record store bound to the schema, the policy and the actor. */
   store: RecordStore;
@@ -71,7 +75,7 @@ export async function roleAccess(
   const roles = rolesOf(effective, [roleId], () => schema);
   const [role] = roles;
   if (!role) return null;
-  const policy = buildServicePolicy(roles);
+  const policy = await withinOffer(db.tenantId, buildServicePolicy(roles), schema);
   const actor: Actor = { userId: null, staffId: null, requestId };
   const store = createRecordStore({ db, schema, policy, actor });
   return { version, effective, role, schema, policy, store, actor };

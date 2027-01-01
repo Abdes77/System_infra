@@ -631,6 +631,15 @@ export type FunnelEvent =
   | 'trial_started'
   | 'trial_refused';
 
+/** A name a deletion waits for (`hostnames_leaving`). */
+export interface LeavingHostname {
+  tenantId: string;
+  kind: 'workspace' | 'portal';
+  hostname: string;
+  status: 'pending' | 'active';
+  requestedAt: Date;
+}
+
 /** One method per function of schema `platform_api`, under the SQL name. */
 export interface PlatformApi {
   resolve_host(host: string): Promise<TenantRef | null>;
@@ -1270,6 +1279,11 @@ export interface PlatformApi {
   hostname_hold(tenantId: string, nameHash: string, asOf?: Date): Promise<boolean>;
   /** Whether another tenant held that name last, one deleted since included; never says who. */
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
+  /**
+   * At most `limit` names of the workspaces the region serves whose deletion holds until their names
+   * are off the hosting (migration 2091), the one looked at longest ago first. `INVALID_LIMIT`.
+   */
+  hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
@@ -2519,6 +2533,8 @@ export interface ValidationIssue {
   /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
    * part-07 2.24): the client shows the configuration's message of that rule. */
   ruleId?: string;
+  /** `field_opened` (the `message` of `exceeds_own_rights`): the field that the role opens. */
+  fieldId?: string;
   /** `inbox_leads_strangers`, `inbox_leads_changed`: who is on the two leads now, as a hash. */
   peopleKey?: string;
 }

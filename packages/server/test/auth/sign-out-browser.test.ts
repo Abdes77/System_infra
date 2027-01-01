@@ -273,9 +273,9 @@ describe('a later sign-in in the same browser', () => {
     );
     for (const name of [theirs?.browser_id, crypto.randomUUID(), "x'; --", '']) {
       const b = new Browser(person);
-      b.jar(appHost).cookies.set('erp.browser', String(name));
+      b.jar(appHost).cookies.set('__Host-erp.browser', String(name));
       await b.signIn(appHost);
-      expect(b.jar(appHost).cookies.get('erp.browser')).not.toBe(String(name));
+      expect(b.jar(appHost).cookies.get('__Host-erp.browser')).not.toBe(String(name));
       expect(await signOut(b.who(appHost, userId))).toBe(200);
       expect(await alive(other)).toBe(true);
     }
@@ -326,9 +326,9 @@ describe('a later sign-in in the same browser', () => {
     await ended();
     const names = Array.from({ length: 5 }, () => crypto.randomUUID());
     const b = new Browser(person);
-    b.jar(appHost).cookies.set('erp.browser', names.join('.'));
+    b.jar(appHost).cookies.set('__Host-erp.browser', names.join('.'));
     await b.signIn(appHost);
-    const kept = b.jar(appHost).cookies.get('erp.browser')?.split('.') ?? [];
+    const kept = b.jar(appHost).cookies.get('__Host-erp.browser')?.split('.') ?? [];
     expect(kept).toHaveLength(4);
     expect(kept.slice(1)).toEqual(names.slice(0, 3));
     // The sign-in's own answer sets it with the same attributes as the hand-off's below.
@@ -339,13 +339,17 @@ describe('a later sign-in in the same browser', () => {
     const made = await router.fetch(
       post(appHost, '/sign-in/email-otp', { email: person, otp: box.codes.get(person) }),
     );
-    const [own = ''] = made.headers.getSetCookie().filter((c) => c.startsWith('erp.browser='));
-    const attributes = ['HttpOnly', 'Max-Age=34560000', 'Path=/api', 'SameSite=None', 'Secure'];
+    const [own = ''] = made.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Host-erp.browser='));
+    const attributes = ['HttpOnly', 'Max-Age=34560000', 'Path=/', 'SameSite=None', 'Secure'];
     expect(own.split('; ').slice(1).sort()).toEqual(attributes);
     const res = await redeem(await ticket(b.who(appHost, userId), first));
-    const [line = ''] = res.headers.getSetCookie().filter((c) => c.startsWith('erp.browser='));
+    const [line = ''] = res.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Host-erp.browser='));
     expect(line.split('; ').slice(1).sort()).toEqual(attributes);
-    expect(line.slice('erp.browser='.length).split(/[.;]/)[0]).toBe(kept[0]);
+    expect(line.slice('__Host-erp.browser='.length).split(/[.;]/)[0]).toBe(kept[0]);
   });
 
   it('the way to the sign-in page names a sign-in only with a link that is ours and new', async () => {

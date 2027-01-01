@@ -19,6 +19,8 @@ export interface RefusedRole {
 const TAGS_KEY = 'access.tags';
 /** The message of `exceeds_own_rights` at a role that comes back while somebody still has its id. */
 const STILL_HELD = 'role_still_held';
+/** The message of it at a role that opens a field beside another role of its holders. */
+const OPENED = 'field_opened';
 
 /** The id of the object an issue is about; undefined for an issue about none. */
 export const issueObject = (issue: DraftIssue): string | undefined =>
@@ -44,12 +46,14 @@ function sentenceKey({ code, message }: DraftIssue): string {
 
 /**
  * The roles the issues are about, each once, and the issues about anything else. `t` translates in
- * the namespace `builder`; `roleName` names a role of the draft or of the published version.
+ * the namespace `builder`; `roleName` names a role of the draft or of the published version, and
+ * `fieldName` a field.
  */
 export function refusedRoles(
   issues: readonly DraftIssue[],
   t: Translate,
   roleName: NameOf,
+  fieldName: NameOf = () => undefined,
 ): { roles: RefusedRole[]; rest: DraftIssue[] } {
   const found = new Map<string, { name: string; sentences: Set<string> }>();
   const rest: DraftIssue[] = [];
@@ -61,7 +65,14 @@ export function refusedRoles(
       continue;
     }
     const role = found.get(roleId) ?? { name, sentences: new Set<string>() };
-    role.sentences.add(t(sentenceKey(issue), { role: name }));
+    const field = issue.fieldId === undefined ? undefined : fieldName(issue.fieldId);
+    role.sentences.add(
+      issue.message === OPENED
+        ? field === undefined
+          ? t('roles.refused.hidden_opened')
+          : t(`roles.refused.${OPENED}`, { field })
+        : t(sentenceKey(issue), { role: name }),
+    );
     found.set(roleId, role);
   }
   const roles = [...found].map(([roleId, { name, sentences }]) => ({
