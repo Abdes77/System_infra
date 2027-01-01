@@ -7,6 +7,7 @@ import type { Expr, ScopeValue } from '@erp/records/expr';
 import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
 import {
   Button,
+  cn,
   Table,
   TableBody,
   TableCell,
@@ -188,7 +189,16 @@ function FilteredList(props: Omit<ListViewProps, 'filter' | 'userFilter' | 'setU
   );
 }
 
-function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter }: ListViewProps) {
+function ListView({
+  id,
+  settings,
+  emit,
+  leads,
+  type,
+  filter,
+  userFilter,
+  setUserFilter,
+}: ListViewProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const [userSort, setUserSort] = useState<RecordSort | null>(null);
@@ -268,10 +278,15 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
       open(row);
     }
   };
-  const canCreate = type.access.create.allow;
+  // A row or a button whose event leads nowhere is not drawn as one (`BlockProps.leads`).
+  const canOpen = leads?.('rowClick') !== false;
+  const canCreate = type.access.create.allow && leads?.('create') !== false;
   const csv = useCsv();
   const canImport = type.access.create.allow || type.access.update.allow;
   const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
+  // A wide table scrolls sideways: with nothing in it to stop at, the table itself is the stop.
+  const tableStops =
+    !canOpen && records.rows.length > 0 && !shown.some(({ field }) => isSortable(field, modes));
 
   return (
     // The table scrolls in its own box: its width must not widen the page beside a sidebar.
@@ -314,7 +329,16 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
       <div data-slot="list-card" className="overflow-hidden rounded-lg border bg-card">
         <Computed.Provider value={rowComputed}>
           {/* Without a row the line under the head would stand on that of the card. */}
-          <Table className="[&:not(:has(tbody_tr))_thead_tr]:border-b-0">
+          <Table
+            {...(tableStops
+              ? { tabIndex: 0, 'aria-label': pickText(type.pluralName, lang) || type.key }
+              : {})}
+            className={cn(
+              '[&:not(:has(tbody_tr))_thead_tr]:border-b-0',
+              tableStops &&
+                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+            )}
+          >
             <TableHeader className="bg-background">
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
@@ -339,11 +363,16 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
                 <TableRow
                   key={row.id}
                   data-row-id={row.id}
-                  tabIndex={0}
-                  // The focus line inside the row: the card would cut one around it.
-                  className="cursor-pointer -outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() => open(row.original)}
-                  onKeyDown={(e) => onKey(e, row.original)}
+                  {...(canOpen
+                    ? {
+                        tabIndex: 0,
+                        // The focus line inside the row: the card would cut one around it.
+                        className:
+                          'cursor-pointer -outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring',
+                        onClick: () => open(row.original),
+                        onKeyDown: (e: KeyboardEvent) => onKey(e, row.original),
+                      }
+                    : { className: 'hover:bg-transparent' })}
                 >
                   {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id} data-column={cell.column.id} className="px-3">

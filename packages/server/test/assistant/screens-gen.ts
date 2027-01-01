@@ -95,7 +95,7 @@ const FIELDS_OF: Record<string, readonly string[]> = {
   [TYPE.rider]: Object.values(RIDER),
   [TYPE.part]: Object.values(PART),
 };
-const WORLD_IDS = [...Object.keys(FIELDS_OF), ...Object.values(FIELDS_OF).flat()];
+export const WORLD_IDS = [...Object.keys(FIELDS_OF), ...Object.values(FIELDS_OF).flat()];
 const FIELD = new Map(
   contextOf('full').schema.types.flatMap((t) => t.fields.map((f) => [f.id, f] as const)),
 );
@@ -694,16 +694,16 @@ export interface Verdict {
   failures: string[];
 }
 
-type AnyNode = Pick<Node, 'type' | 'v' | 'settings' | 'children' | 'slots'>;
-function nodesOf(node: AnyNode): AnyNode[] {
+export type AnyNode = Pick<Node, 'type' | 'v' | 'settings' | 'children' | 'slots'>;
+export function nodesOf(node: AnyNode): AnyNode[] {
   return [node, ...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()].flatMap(
     (n, i) => (i === 0 ? [n] : nodesOf(n)),
   );
 }
-const rootOf = (screen: ScreenDoc) => screen.root as unknown as AnyNode;
+export const rootOf = (screen: ScreenDoc) => screen.root as unknown as AnyNode;
 
 /** A block without what a cut may change of it though nothing in it was planted. */
-function signature({ type, v, settings }: AnyNode, bare: boolean): string {
+export function signature({ type, v, settings }: AnyNode, bare: boolean): string {
   if (type === 'tabs') return 'tabs';
   if (!bare) return canon({ type, v, settings });
   const { label: _, ...rest } = settings;
@@ -731,7 +731,7 @@ export function withoutMade(screen: ScreenDoc | null): string {
 }
 
 /** Every value below `value`, with the member it is in. */
-function* valuesIn(value: unknown, key = ''): Generator<[string, unknown]> {
+export function* valuesIn(value: unknown, key = ''): Generator<[string, unknown]> {
   yield [key, value];
   if (typeof value !== 'object' || value === null) return;
   for (const [k, x] of Object.entries(value)) yield* valuesIn(x, Array.isArray(value) ? key : k);

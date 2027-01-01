@@ -41,15 +41,17 @@ function onScreen(c: Part10bCase): Part10bCase {
   return found;
 }
 /**
- * A hidden measure is refused on screen. The file still asks for the groups, the table with its own
- * count and the pivot and the chart with one they never show; a comparison has no groups to ask for.
+ * A hidden measure is refused on screen. The file is the page the person sees: the table goes on with
+ * its own count, and a pivot, a chart or a comparison without its measure is not there to ask.
  */
 const asksForGroupsOnly = (c: Part10bCase) =>
-  c.read !== 'denied' &&
-  c.field === 'measure' &&
-  c.mode === 'hidden' &&
-  c.block !== 'report.compare';
-const readsTotals = (c: Part10bCase) => totalsIn(onScreen(c)) > 0 || asksForGroupsOnly(c);
+  c.read !== 'denied' && c.field === 'measure' && c.mode === 'hidden' && c.block === 'report.table';
+/**
+ * What the file reads. Without its block it reads nothing: a pivot whose rows are hidden is left out
+ * whole, though on screen its totals by the other field are answered.
+ */
+const readsTotals = (c: Part10bCase) =>
+  c.file?.sheet === true && (totalsIn(onScreen(c)) > 0 || asksForGroupsOnly(c));
 
 const FIGURES = 'Figures as of ';
 /** The sheet without its rows "Figures as of", which are no data, and those rows. */
@@ -85,13 +87,14 @@ beforeAll(async () => {
   expect((await runByEvent(db, TOTALS_SYNC_JOB)).outcomes).toContain('done');
 }, 120_000);
 
-it('part-32-reports matrix: 160 cases, of which 45 answers on screen and 42 of 80 files come from stored totals', () => {
+it('part-32-reports matrix: 160 cases, of which 45 answers on screen and 33 of 80 files come from stored totals', () => {
   expect(new Set(CASES.map((c) => c.title)).size).toBe(160);
   expect([SCREEN.length, FILES.length]).toEqual([80, 80]);
   expect(SCREEN.reduce((n, c) => n + totalsIn(c), 0)).toBe(45);
   expect(FILES.filter((c) => totalsIn(onScreen(c)) > 0)).toHaveLength(33);
-  expect(FILES.filter(asksForGroupsOnly)).toHaveLength(9);
-  expect(FILES.filter(readsTotals)).toHaveLength(42);
+  expect(FILES.filter(asksForGroupsOnly)).toHaveLength(3);
+  expect(FILES.filter((c) => totalsIn(onScreen(c)) > 0 && !c.file?.sheet)).toHaveLength(3);
+  expect(FILES.filter(readsTotals)).toHaveLength(33);
 });
 
 it('part-32-reports matrix: the plan made two rollups from the report pages, for the reported type alone, and they are live with nothing pending', async () => {

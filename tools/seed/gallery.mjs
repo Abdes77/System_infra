@@ -37,6 +37,11 @@ export const GALLERY_FEATURES = [
   'records.comments',
   'records.history',
   'notifications.inbox',
+  'print.templates',
+  'print.emails',
+  'reports.pages',
+  'reports.export',
+  'files.attachments',
 ];
 
 export const ADMIN_GROUP = { key: 'x_nav_admin_area', label: 'Admin area' };
@@ -55,9 +60,11 @@ export function readPageFiles(dir = galleryDir) {
     .sort()
     .map((f) => {
       const name = f.slice(0, -'.json'.length);
+      const key = `x_${name.toLowerCase().replaceAll('-', '_')}`;
       return {
         name,
-        key: `x_${name.toLowerCase().replaceAll('-', '_')}`,
+        // Keys are one space for all objects: `email.json` may not take the field's `x_email`.
+        key: ITEM_FIELDS.some((field) => field.key === key) ? `x_page_${key.slice(2)}` : key,
         body: JSON.parse(readFileSync(join(dir, f), 'utf8')),
       };
     });
