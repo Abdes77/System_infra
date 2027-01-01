@@ -28,7 +28,11 @@ For TOF1S08a and TOF1S08b together, on `f1674db9ea` (main 19a0e5aa2d taken in) a
 
 After that repair, which changes `apps/admin` alone:
 
-AGAIN
+| Run on `f84e27e16c` | Result |
+|---|---|
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+| `pnpm test apps/` | exit 0, 233 files, 7,338 tests |
+| `pnpm test:e2e` with `offers`, `admin/plans-offers`, `admin/plans-billing` | exit 0, 3 passed; `offers` 20.1 s |
 
 **Not run again after the repair:** the tests outside `apps/`. **Not run:** a whole `pnpm verify`, the other browser suites; both are GitHub's run.
 
