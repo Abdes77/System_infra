@@ -1,7 +1,8 @@
 // tools/neon-mock: a local stand-in for the parts of Neon's API v2 that the Neon source of
 // `packages/server-admin/src/restore/neon.ts` calls (exports from a branch, docs/design/part-11.md
-// 2.13; T11FS08), so the branch path is built and tested without a Neon account. Plain Node
-// `http`, no dependency, everything in memory.
+// 2.13; T11FS08), so the branch path is built and tested without a Neon account, and for the calls
+// that create and delete a project (TS6BS04), each with a local database behind it. Plain Node
+// `http`, no dependency, the state in memory.
 //
 //   node tools/neon-mock/server.mjs [--port 12113] [--endpoint-host <host>] [--ready-after <reads>]
 //
@@ -21,13 +22,27 @@
 // its endpoints are `init` until then and `active` after. Every endpoint's host is the host of the
 // local admin database URL (`--endpoint-host`, else that of ADMIN_PLATFORM_DATABASE_URL or
 // PLATFORM_DATABASE_URL, else `localhost`), so the snapshot reads reach the local database.
-// Every project exists on first use with its default branch `main`.
+// A project nobody created exists on first use with its default branch `main`.
+// Projects (created ones only):
+//   POST   /api/v2/projects                                   { project, branch, endpoints, roles,
+//          databases, operations, connection_uris }
+//   GET    /api/v2/projects?search=&limit=&cursor=            { projects, pagination,
+//          unavailable_project_ids? }
+//   GET    /api/v2/projects/:project                          { project }; 404 once deleted
+//   GET    /api/v2/projects/:project/endpoints                { endpoints }
+//   GET    /api/v2/projects/:project/connection_uri?database_name=&role_name=&pooled=   { uri }
+//   DELETE /api/v2/projects/:project                          { project }; the database is dropped
+// The database of a created project is `erp_neon_<unix seconds>_<hex>`, made with `psql` as the
+// local superuser; the answers give that database and the role `local_superuser` with its local
+// password. `psql` is loaded and started only once a project is created. `close()` and
+// `/_mock/reset` drop the databases this server made.
 // Control (JSON, for tests and scripts; no key needed):
 //   GET  /_mock/branches                     every branch of every project
 //   POST /_mock/branches {project, name, created_at?, current_state?}   plants a branch
 //   POST /_mock/config {readyAfter}          reads a new branch needs to become ready (from 1)
 //   GET  /_mock/calls                        `METHOD path` of every Neon call so far (no header)
 //   POST /_mock/reset                        forgets every project, branch and call
+import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +53,32 @@ export const DEFAULT_PORT = 12113;
 export const API_PATH = '/api/v2';
 
 const ID = /^[a-z0-9-]{1,60}$/;
+
+const REGIONS = new Set([
+  'aws-us-east-1',
+  'aws-us-east-2',
+  'aws-us-west-2',
+  'aws-eu-central-1',
+  'aws-eu-west-2',
+  'aws-ap-southeast-1',
+  'aws-ap-southeast-2',
+  'aws-sa-east-1',
+  'azure-eastus2',
+  'azure-westus3',
+  'azure-gwc',
+]);
+/** The longest history Neon keeps, in seconds (30 days). */
+const MAX_HISTORY_SECONDS = 2_592_000;
+const DATABASE_PREFIX = 'erp_neon_';
+const DATABASE = /^erp_neon_(\d+)_[0-9a-f]+$/;
+/** A database or role name a caller may ask for; it is only compared, never put into SQL. */
+const NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,62}$/;
+const WORDS = 'amber bold calm cold dawn fancy gentle late lucky muddy quiet royal shy wild'.split(
+  ' ',
+);
+const NOUNS = 'bird brook cloud field forest hill lake moon pond rain river salad star wave'.split(
+  ' ',
+);
 
 /** The host of the local admin database URL from the environment, else `localhost`. */
 export function localAdminHost(env = process.env) {
@@ -54,16 +95,44 @@ export function localAdminHost(env = process.env) {
   return 'localhost';
 }
 
+/** The port of the local admin database URL from the environment, else PGPORT, else 5432. */
+function localAdminPort(env = process.env) {
+  for (const name of ['ADMIN_PLATFORM_DATABASE_URL', 'PLATFORM_DATABASE_URL']) {
+    const value = env[name];
+    if (!value) continue;
+    try {
+      const url = new URL(value);
+      if (url.hostname) return Number(url.port || 5432);
+    } catch {
+      // Not a URL: the next name.
+    }
+  }
+  return Number(env.PGPORT || 5432);
+}
+
 /**
- * Starts the stand-in. Options: `port` (0: any free port), `endpointHost`, `readyAfter`.
- * Answers `{ url, apiUrl, port, close() }`.
+ * Starts the stand-in. Options: `port` (0: any free port), `endpointHost`, `readyAfter`, `apiKey`
+ * (given: any other key is refused; not given: any key passes), `maxHistorySeconds`.
+ * Answers `{ url, apiUrl, port, endpointHost, projects(), requests, fail(), hideProjects(),
+ * close() }`.
  */
 export async function startNeonMock(options = {}) {
   const endpointHost = options.endpointHost ?? localAdminHost();
   let readyAfter = options.readyAfter ?? 2;
-  /** project id → { branches: Map, endpoints: Map } */
+  const maxHistory = options.maxHistorySeconds ?? MAX_HISTORY_SECONDS;
+  /** project id → { branches: Map, endpoints: Map, created?: the facts of a created project } */
   const projects = new Map();
+  /** Ids of deleted projects: none comes back to life. */
+  const gone = new Set();
   const calls = [];
+  /** Method, path and body of every Neon call; never a header. */
+  const requests = [];
+  let failure = { status: 0, times: 0 };
+  let hidden = 0;
+  /** tools/db/lib.mjs, loaded at the first project creation: before it, no `psql` starts. */
+  let db;
+  let swept = false;
+  let closed = false;
   let counter = 0;
   const nextId = (kind) => `${kind}-mock-${String(++counter).padStart(6, '0')}`;
   const isoNow = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -113,7 +182,7 @@ export async function startNeonMock(options = {}) {
       id: e.id,
       project_id: project.id,
       branch_id: e.branch_id,
-      region_id: 'aws-eu-central-1',
+      region_id: project.created?.region_id ?? 'aws-eu-central-1',
       type: e.type,
       current_state: active ? 'active' : 'init',
       ...(active ? {} : { pending_state: 'active' }),
@@ -145,9 +214,225 @@ export async function startNeonMock(options = {}) {
     return b;
   }
 
+  const dropDatabase = (name) => db.psql(`drop database if exists "${name}" with (force)`);
+
+  /** Drops the databases of the prefix that another run left behind more than an hour ago. */
+  function dropLeftovers() {
+    const before = Date.now() / 1000 - 3600;
+    for (const name of db.psql('select datname from pg_database').split('\n')) {
+      const made = DATABASE.exec(name);
+      if (made && Number(made[1]) < before) dropDatabase(name);
+    }
+  }
+
+  /** Drops the database of every created project; tries all before it reports a failure. */
+  function dropDatabases() {
+    let failed;
+    for (const project of projects.values()) {
+      if (!project.created) continue;
+      try {
+        dropDatabase(project.created.database);
+      } catch (error) {
+        failed = error;
+      }
+    }
+    if (failed) throw failed;
+  }
+
+  const projectJson = (project) => {
+    const { database, requested, ...fields } = project.created;
+    return { id: project.id, ...fields };
+  };
+  const createdProjects = () => [...projects.values()].filter((p) => p.created);
+
+  function newProjectId() {
+    const pick = (list) => list[randomInt(list.length)];
+    let id;
+    do {
+      id = `${pick(WORDS)}-${pick(NOUNS)}-${String(randomInt(100_000_000)).padStart(8, '0')}`;
+    } while (projects.has(id) || gone.has(id));
+    return id;
+  }
+
+  const connectionUri = (database) => {
+    const { name, password } = db.superuser;
+    const host = endpointHost.includes(':') ? `[${endpointHost}]` : endpointHost;
+    return `postgresql://${name}:${password}@${host}:${localAdminPort()}/${database}`;
+  };
+
+  /** The settings of `POST /projects`, or `{ error }` with what Neon would refuse. */
+  function projectInput(input) {
+    if (typeof input !== 'object' || input === null) return { error: 'project is required' };
+    const region = input.region_id ?? 'aws-us-east-2';
+    if (!REGIONS.has(region)) return { error: 'region_id is not a region' };
+    const version = input.pg_version ?? 17;
+    if (!Number.isInteger(version) || version < 14 || version > 18) {
+      return { error: 'pg_version is not supported' };
+    }
+    const suspend = input.default_endpoint_settings?.suspend_timeout_seconds ?? 0;
+    const allowed = suspend === -1 || suspend === 0 || (suspend >= 60 && suspend <= 604_800);
+    if (!Number.isInteger(suspend) || !allowed) {
+      return { error: 'suspend_timeout_seconds is out of range' };
+    }
+    const history = input.history_retention_seconds ?? Math.min(86_400, maxHistory);
+    const limit = Math.min(MAX_HISTORY_SECONDS, maxHistory);
+    if (!Number.isInteger(history) || history < 0 || history > limit) {
+      return { error: `history_retention_seconds must be 0 to ${limit}` };
+    }
+    const name = input.name;
+    if (name !== undefined && (typeof name !== 'string' || name.length > 256)) {
+      return { error: 'name is not a name' };
+    }
+    const database = input.branch?.database_name ?? 'neondb';
+    const role = input.branch?.role_name ?? 'neondb_owner';
+    for (const value of [database, role]) {
+      if (typeof value !== 'string' || !NAME.test(value)) {
+        return { error: 'database_name or role_name is not a name' };
+      }
+    }
+    return { region, version, suspend, history, name, database, role };
+  }
+
+  async function createProject(res, body) {
+    const input = projectInput(body?.project);
+    if (input.error) return neonError(res, 400, input.error);
+    db ??= await import('../db/lib.mjs');
+    // No `await` from here on: a database is made and recorded in one turn, so `close()` sees it.
+    if (closed) return neonError(res, 500, 'stand-in closed');
+    if (!swept) {
+      dropLeftovers();
+      swept = true;
+    }
+    const database = `${DATABASE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(6).toString('hex')}`;
+    db.psql(`create database "${database}" owner erp_migrator template template0`);
+
+    const id = newProjectId();
+    const now = isoNow();
+    const project = {
+      id,
+      branches: new Map(),
+      endpoints: new Map(),
+      created: {
+        name: input.name ?? id,
+        region_id: input.region,
+        pg_version: input.version,
+        history_retention_seconds: input.history,
+        default_endpoint_settings: { suspend_timeout_seconds: input.suspend },
+        created_at: now,
+        updated_at: now,
+        database,
+        requested: { database: input.database, role: input.role },
+      },
+    };
+    projects.set(id, project);
+    const main = {
+      id: nextId('br'),
+      project_id: id,
+      name: 'main',
+      current_state: 'init',
+      created_at: now,
+      default: true,
+      protected: false,
+      reads: 0,
+      readyAfter,
+    };
+    project.branches.set(main.id, main);
+    const endpoint = makeEndpoint(project, main.id, 'read_write');
+
+    const { name: role, password } = db.superuser;
+    return json(res, 201, {
+      project: projectJson(project),
+      branch: branchJson(main),
+      endpoints: [endpointJson(project, endpoint)],
+      roles: [{ branch_id: main.id, name: role, password, protected: false }],
+      databases: [{ branch_id: main.id, name: database, owner_name: role }],
+      operations: [
+        { id: nextId('op'), action: 'create_timeline', status: 'running' },
+        { id: nextId('op'), action: 'start_compute', status: 'scheduling' },
+      ],
+      connection_uris: [
+        {
+          connection_uri: connectionUri(database),
+          connection_parameters: {
+            database,
+            password,
+            role,
+            host: endpointHost,
+            pooler_host: endpointHost,
+          },
+        },
+      ],
+    });
+  }
+
+  function listProjects(res, url) {
+    const limit = Number(url.searchParams.get('limit') ?? 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 400) {
+      return neonError(res, 400, 'limit must be 1 to 400');
+    }
+    const search = url.searchParams.get('search') ?? '';
+    const cursor = url.searchParams.get('cursor') ?? '';
+    // Ordered by id, so a cursor keeps its place when its project is deleted between two pages.
+    const found = createdProjects()
+      .map(projectJson)
+      .filter((p) => p.name.includes(search) || p.id.includes(search))
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .filter((p) => p.id > cursor);
+    if (hidden > 0) {
+      hidden -= 1;
+      return json(res, 200, {
+        projects: [],
+        pagination: { cursor },
+        ...(found.length ? { unavailable_project_ids: found.map((p) => p.id) } : {}),
+      });
+    }
+    const page = found.slice(0, limit);
+    return json(res, 200, {
+      projects: page,
+      pagination: { cursor: page.at(-1)?.id ?? cursor },
+    });
+  }
+
+  /** The calls only a created project has; `undefined` when the call is none of them. */
+  function createdCall(req, res, url, project) {
+    const [, , what, id] = url.pathname.slice(API_PATH.length).split('/').filter(Boolean);
+    if (id !== undefined) return undefined;
+    if (what === undefined && req.method === 'GET') {
+      return json(res, 200, { project: projectJson(project) });
+    }
+    if (what === undefined && req.method === 'DELETE') {
+      dropDatabase(project.created.database);
+      projects.delete(project.id);
+      gone.add(project.id);
+      return json(res, 200, { project: projectJson(project) });
+    }
+    if (what === 'endpoints' && req.method === 'GET') {
+      const list = [...project.endpoints.values()].map((e) => endpointJson(project, e));
+      return json(res, 200, { endpoints: list });
+    }
+    if (what === 'connection_uri' && req.method === 'GET') {
+      const database = url.searchParams.get('database_name');
+      const role = url.searchParams.get('role_name');
+      if (!database || !role) {
+        return neonError(res, 400, 'database_name and role_name are required');
+      }
+      const { requested, database: made } = project.created;
+      if (database !== requested.database && database !== made) {
+        return neonError(res, 404, 'database not found');
+      }
+      if (role !== requested.role && role !== db.superuser.name) {
+        return neonError(res, 404, 'role not found');
+      }
+      return json(res, 200, { uri: connectionUri(made) });
+    }
+    return undefined;
+  }
+
+  /** Sends the answer; `true` tells a caller that the call is answered. */
   const json = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
+    return true;
   };
   const neonError = (res, status, message) => json(res, status, { code: '', message });
 
@@ -175,6 +460,7 @@ export async function startNeonMock(options = {}) {
       if (typeof body.project !== 'string' || !ID.test(body.project) || !body.name) {
         return json(res, 400, { message: 'project and name are needed' });
       }
+      if (gone.has(body.project)) return json(res, 404, { message: 'project not found' });
       const b = plantBranch(projectOf(body.project), {
         name: String(body.name),
         created_at: body.created_at,
@@ -190,8 +476,13 @@ export async function startNeonMock(options = {}) {
     }
     if (req.method === 'GET' && path === '/_mock/calls') return json(res, 200, { calls });
     if (req.method === 'POST' && path === '/_mock/reset') {
+      dropDatabases();
       projects.clear();
+      gone.clear();
       calls.length = 0;
+      requests.length = 0;
+      failure = { status: 0, times: 0 };
+      hidden = 0;
       return json(res, 200, {});
     }
     return json(res, 404, { message: 'not found' });
@@ -199,10 +490,18 @@ export async function startNeonMock(options = {}) {
 
   function neon(req, res, url, body) {
     const parts = url.pathname.slice(API_PATH.length).split('/').filter(Boolean);
-    if (parts[0] !== 'projects' || !parts[1] || !ID.test(parts[1])) {
+    if (parts[0] === 'projects' && parts.length === 1) {
+      if (req.method === 'GET') return listProjects(res, url);
+      if (req.method === 'POST') return createProject(res, body);
+    }
+    if (parts[0] !== 'projects' || !parts[1] || !ID.test(parts[1]) || gone.has(parts[1])) {
       return neonError(res, 404, 'not found');
     }
     const project = projectOf(parts[1]);
+    if (project.created) {
+      const answered = createdCall(req, res, url, project);
+      if (answered !== undefined) return answered;
+    }
     const [, , what, id, sub] = parts;
     const method = req.method;
 
@@ -297,19 +596,35 @@ export async function startNeonMock(options = {}) {
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       const body = req.method === 'POST' ? await bodyOf(req) : {};
-      if (url.pathname.startsWith('/_mock/')) return control(req, res, url.pathname, body);
+      if (url.pathname.startsWith('/_mock/')) {
+        control(req, res, url.pathname, body);
+        return;
+      }
       if (url.pathname !== API_PATH && !url.pathname.startsWith(`${API_PATH}/`)) {
         return neonError(res, 404, 'not found');
       }
       // Neon refuses a call without a key; the header itself is never kept or printed.
       const auth = req.headers.authorization;
-      if (typeof auth !== 'string' || !/^Bearer \S+$/.test(auth)) {
-        return neonError(res, 401, 'authentication required');
+      const wrong = options.apiKey !== undefined && auth !== `Bearer ${options.apiKey}`;
+      if (typeof auth !== 'string' || !/^Bearer \S+$/.test(auth) || wrong) {
+        neonError(res, 401, 'authentication required');
+        return;
       }
-      calls.push(`${req.method} ${url.pathname}${url.search}`);
-      return neon(req, res, url, body);
+      const path = `${url.pathname}${url.search}`;
+      calls.push(`${req.method} ${path}`);
+      requests.push({
+        method: req.method,
+        path,
+        body: req.method === 'POST' ? body : undefined,
+      });
+      if (failure.times > 0) {
+        failure.times -= 1;
+        neonError(res, failure.status, failure.status === 423 ? 'project is locked' : 'failed');
+        return;
+      }
+      await neon(req, res, url, body);
     } catch {
-      return neonError(res, 500, 'stand-in error');
+      neonError(res, 500, 'stand-in error');
     }
   });
 
@@ -327,11 +642,30 @@ export async function startNeonMock(options = {}) {
     apiUrl: `${url}${API_PATH}`,
     port,
     endpointHost,
-    close: () =>
-      new Promise((done) => {
-        server.closeAllConnections?.();
-        server.close(() => done());
-      }),
+    /** The created projects that are not deleted, each with the name of its database. */
+    projects: () =>
+      createdProjects().map((p) => ({ ...projectJson(p), database: p.created.database })),
+    requests,
+    /** The next `times` Neon calls answer `status`. */
+    fail: (status, times = 1) => {
+      failure = { status, times };
+    },
+    /** The next `times` project lists leave the projects out and name them as unavailable. */
+    hideProjects: (times = 1) => {
+      hidden = times;
+    },
+    close: async () => {
+      closed = true;
+      try {
+        dropDatabases();
+        projects.clear();
+      } finally {
+        await new Promise((done) => {
+          server.closeAllConnections?.();
+          server.close(() => done());
+        });
+      }
+    },
   };
 }
 
@@ -349,6 +683,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     readyAfter: readyAfter === undefined ? undefined : Number(readyAfter),
   });
   console.log(`neon-mock: listening on port ${mock.port}; NEON_API_URL=${mock.apiUrl}`);
-  const stop = () => mock.close().then(() => process.exit(0));
+  const stop = () =>
+    mock.close().then(
+      () => process.exit(0),
+      (error) => {
+        console.error(`neon-mock: ${error.message}`);
+        process.exit(1);
+      },
+    );
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);
 }

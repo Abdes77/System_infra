@@ -89,13 +89,20 @@ const runOf = (k: number) =>
   );
 
 let hour = 0;
+/**
+ * The ticks' clock: `hour` hours on from now, or from two days before the month ends when that is
+ * earlier. It stays in the month of the database's clock, by which `pnpm db:parts` counts back; in
+ * the next month one part more would be due to the tick and `too_recent` to the drop.
+ */
+const tickTime = () =>
+  new Date(Math.min(now.getTime(), monthStart(1).getTime() - 48 * 3_600_000) + hour * 3_600_000);
 /** Ticks with the real parts, each an hour after the one before, until no run is open. */
 async function copyAll(): Promise<void> {
   for (let i = 0; i < 20; i++) {
     hour += 1;
     const summary = await runLifecycleTick({
       budgetMs: 20_000,
-      now: new Date(now.getTime() + hour * 3_600_000),
+      now: tickTime(),
       seams: { runners: {}, perTick: [archiveSlice], hourly: { archiveRuns } },
     });
     expect(summary.errors).toEqual({});

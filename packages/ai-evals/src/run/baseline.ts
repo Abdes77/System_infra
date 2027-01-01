@@ -18,6 +18,7 @@ import { dirname } from 'node:path';
 import { z } from 'zod';
 
 import type { CriterionId, Thresholds } from '../grade/types.ts';
+import { own, recordOf } from '../own.ts';
 import type { RunResult } from './rows.ts';
 import { aggregateScenarios, type CriteriaOf, type ScenarioAggregate } from './summary.ts';
 
@@ -49,7 +50,7 @@ export function baselineSchema(rubric: CriteriaOf) {
     models: z.object({ bot: z.string(), customer: z.string(), judge: z.string() }),
     overall: z.number().min(1).max(5),
     criteria: scores,
-    scenarios: z.record(z.string(), z.object({ overall: score, passed: z.boolean(), scores })),
+    scenarios: recordOf(z.object({ overall: score, passed: z.boolean(), scores })),
   });
 }
 
@@ -111,7 +112,7 @@ export function baselineFrom(input: {
     criteria: Object.fromEntries(
       rubric.criteria.map((criterion) => [
         criterion.id,
-        summary.criteria[criterion.id]?.mean ?? null,
+        own(summary.criteria, criterion.id)?.mean ?? null,
       ]),
     ),
     scenarios: Object.fromEntries(
@@ -228,7 +229,7 @@ export function compareBaseline(input: {
   // Own keys only: a scenario id such as `constructor` or `toString` must not find a property of
   // the object prototype and count as a scenario of the baseline.
   const savedOf = (scenarioId: string): BaselineScenario | undefined =>
-    Object.hasOwn(baseline.scenarios, scenarioId) ? baseline.scenarios[scenarioId] : undefined;
+    own(baseline.scenarios, scenarioId);
   const common = scenarios.filter((scenario) => savedOf(scenario.scenarioId) !== undefined);
   const regressions: Regression[] = [];
 
@@ -269,10 +270,10 @@ export function compareBaseline(input: {
     });
   }
 
-  const criteria: Record<CriterionId, { baseline: number | null; current: number | null }> = {};
+  const criteria = new Map<CriterionId, { baseline: number | null; current: number | null }>();
   for (const { id } of rubric.criteria) {
-    const { was, now } = pairs((item) => item.scores[id]);
-    criteria[id] = { baseline: was, current: now };
+    const { was, now } = pairs((item) => own(item.scores, id));
+    criteria.set(id, { baseline: was, current: now });
     if (was !== null && now !== null && drop(was, now) > thresholds.maxCriterionDrop) {
       regressions.push({
         kind: 'criterion',
@@ -328,7 +329,7 @@ export function compareBaseline(input: {
       baselineOverall === null || currentOverall === null
         ? null
         : { baseline: baselineOverall, current: currentOverall },
-    criteria,
+    criteria: Object.fromEntries(criteria),
     regressions,
     notes,
   };

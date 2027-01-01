@@ -84,6 +84,35 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
+| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
+| test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
+| kpi:k1 | `pnpm kpi:k1` | pass | 236.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:29:36Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 0 leaks of 4,908 cases; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 61 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:30:37Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 26,275 of 26,275 matrix cases; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+
+| registry | `pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts` | pass | 13.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| regions-guard | `pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test` | pass | 55.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| regions-signup | `ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts` | pass | 23.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 3.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| billing-stage:matrix | `pnpm test packages/server/test/billing-stage/matrix.test.ts` | pass | 29.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| regions-messages | `pnpm test packages/regions` | pass | 3.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 11.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| blocks:chat | `pnpm test packages/blocks/test/chat` | pass | 14.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| hosting | `pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts` | pass | 27.6 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| api-keys:safety | `pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts` | pass | 18.3 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| sso:library-facts | `pnpm test packages/server/test/sso/sso-library-facts.test.ts` | pass | 4.6 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | pass | 39.4 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: missed on time, complete run passed; stopped at 240 s, complete in 254.5 s, 4917 cases, 0 failed |
+| kpi:k2 | `pnpm kpi:k2` | pass | 94.3 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k3 | `pnpm kpi:k3` | pass | 30.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k4 | `pnpm kpi:k4` | pass | 215.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k5 | `pnpm kpi:k5` | pass | 43.5 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k6 | `pnpm kpi:k6` | pass | 158.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k7 | `pnpm kpi:k7` | pass | 10.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: pass at the second run, 70 of 70; the first was stopped at 40 s while clearing tenants left by K1 and K2 |
+| test:e2e | `pnpm test:e2e` | fail | 2400 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: missed on time, stopped at 2,400 s; reached test 268, no failure in the recorded end (whether an earlier test failed cannot be seen); GitHub's run 53010338824 passed browser (1) to (3), by the coordinator's decision |
+| test:a11y | `pnpm test:a11y` | pass | 552.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| test:pwa | `pnpm test:pwa` | fail | 60 | from `docs/acceptance/suites.json` (2026-12-30): a suite another track brought, not measured by track TS6B |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -2549,7 +2578,7 @@ QNAV.4: no change to sign-in, host rules or permissions.
 
 ## Final build, track T10A
 
-Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
+Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. That track changed nothing on a screen (the screens came with "Final build, track TUI10"), and `print.templates` and `print.emails` are off for every plan.
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -2607,7 +2636,7 @@ KA1_STANDIN: 244 ms (pass)
 GITHUB_E2E: not seen (gh api returned total_count 0 for branch claude/final-build-t10a: the workflow runs only on pull requests and pushes to main)
 Repairs: none
 
-Not verified: the real renderer (Gotenberg; only the fake and the local stand-in ran, KA1 on the stand-in is 244 ms); how the sample templates look and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` item 9.23, and items 9.10 and 9.11); the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10A); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for T10AS01, T10AS04, T10AS16, T10AS05, T10AS06, T10AS07, T10AS08, T10AS11 and T10AS12 (`autobuild/FABLE_OWED.md`). Flaky checks (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T10AS04, T10AS16, T10AS09, T10AS10 and T10AS11.
+Not verified: the real renderer (Gotenberg; only the fake and the local stand-in ran, KA1 on the stand-in is 244 ms); how the sample templates look and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` item 9.23, and items 9.10 and 9.11); the screens (none built by that track; they came with "Final build, track TUI10"); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for T10AS01, T10AS04, T10AS16, T10AS05, T10AS06, T10AS07, T10AS08, T10AS11 and T10AS12 (`autobuild/FABLE_OWED.md`). Flaky checks (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T10AS04, T10AS16, T10AS09, T10AS10 and T10AS11.
 
 Merge of `main` at the track's closing (11 December 2026, tracks T02B, TK3, T07C and the others merged since): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again; `pnpm contract:record` found nothing to record (`docs/contracts/permissions.md` changed by T10A only, `records.md` and `tenancy.md` by `main` only). One repair: K1 case 5 of `packages/server/test/isolation/print.test.ts` wrote the forged image value to `tenant.records` by name; test databases now start in T02B's split layout, so it writes the tenant's own table through `recordTablesOf`. Readings after the merge: `pnpm verify` pass (723.3 s); `pnpm test:e2e` 184 passed, 0 failed (1962.5 s of 2,100); K1 0 leaks (1226 cases; tables 47 of 47, procedures 100 of 100, jobs 20 of 20); K2 100 % (8403 of 8403); K3 list p95 33 ms, grouped total 447.3 ms; K4 0 failed of 5112; K5 signup 3.52 s, provisioning 0.65 s; K6 navigation p95 37.2 ms, shell 297.17 kB; K7 68 of 68. `test:a11y` was not run again after the merge.
 ## Final build, track TDEP
@@ -3065,7 +3094,7 @@ change, through the request path; the time to the repaint in a real browser is n
 T06AS10b only where their reports carry a `Fable owed:` line (they have none).
 ## Final build, track T10B
 
-Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
+Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. That track changed nothing on a screen (the screens came with "Final build, track TUI10"). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -3124,7 +3153,7 @@ Repairs: none
 
 Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
 
-Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+Not verified: the screens (none built by that track; they came with "Final build, track TUI10"); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
 
 ## Final build, track TOAU
 
@@ -9025,8 +9054,9 @@ key, no new variable.
 **What people notice.** In a workspace with `totals.rollups`, report files over large record types are
 made faster and say "Figures as of". With a reporting copy they say "Data as of". Without either,
 nothing changes. One change applies everywhere: a report export in which a list could not be read now
-fails and is tried again, instead of giving a file with an empty table. The report screens and the
-staff section come with part 59, the screens put off.
+fails and is tried again, instead of giving a file with an empty table. The staff section comes with
+part 59, the screens put off; the report screens are built ("Final build, track TUI10"): they say
+"Figures as of" and do not yet show the advice about stored totals.
 
 Deploy: nothing (no migration, no variable a process needs, no start-up check).
 
@@ -10039,6 +10069,68 @@ migration, variable or online step); the workspace app needs its own project (`d
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
 
+## Final build, track TOF2, first part
+
+**TOF2S01 (31 December 2026): a change of seats keeps the company's price** (Q42.207). A company that adds or
+removes users on its own plan keeps the price it pays, in the preview, in the charge and at Stripe, whatever
+the plan is sold at now and also when its price is archived or has no lookup key. Another plan costs that
+plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
+`stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
+
+S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
+`billing.plans` still shows the price of now for the company's own plan (S08).
+
+Deploy: nothing (no migration, variable or online step).
+
+Not verified: that Stripe itself takes a change of quantity on an archived price; only the stand-in was asked.
+
+## Final build, track TUI23
+
+Track TUI23 (31 December 2026) built the screens of the customer portal and of the company's side of it. How it
+works: `docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)"; switching on: `docs/RUNBOOK.md`, "The portal
+project"; a new screen: `docs/HOWTO.md`, "Add a screen to the portal". No migration and no online step.
+
+**The portal's screens reach nobody until the owner has made the hosting project `portal` and it is deployed**
+(`docs/HUMAN_TODO.md`, "Portals", item 1). `ci.yml` has no step for it.
+
+**For whom:**
+
+- A company's customers: sign-in by a mailed code, their profile, the pages and records their portal role gives
+  them, changes and files, and the page behind a public link.
+- A company's admins: Settings, Portal (switch, people, address, public links).
+- The company's builder: a role for the portal, with its marks, notes and warnings.
+
+**Figures** (rows `TUI23S21` of `docs/KPI_LOG.md`; 31 December 2026):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KU23.1 portal's first load | at most 250 kB gzip | 194.9 kB | met |
+| KU23.2 with the page runtime | at most 330 kB | 320.59 kB | met |
+| KU23.3 client's first load | at most main + 0.2 kB, at most 350 kB | 341.66 kB, main 341.94 kB | met |
+| KU23.4 `test:portal` | all passed, at most 300 s | 61 of 61 twice, 247.4 s (builder) and 267.9 s (gate) | met; the aim of 230 s was not reached |
+| KU23.5 added to `test:e2e`, `test:a11y` | 0 tests, stack start within 2 s | 0; 10.3 s before, 9.7 s after (S03) | met |
+| KU23.6 accessibility | 0 serious or critical on at least 28 states | 0 on 44 states, en and ar-XB | met |
+| KU23.7 a link's token elsewhere | 0 | 0 where the link tests search | met |
+| KU23.8 requests of a quiet link page, 5 minutes | 0 | 0 (fake clock) | met |
+| KU23.9 blank frames in 20 changes of page | 0 | 0 | met |
+| K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows; K1 is met by content, its 310 s are over the 240 s of its acceptance entry (`kpi:k1`), and no limit was raised |
+
+**Not in it** (`autobuild/archive/TUI23/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
+*Offers* and *Requests*, uploads and public forms, a record's PDF through a link, passkeys, a portal user's own
+language, portal content in the CRM template; values calculated while a customer types and fields shown by a
+formula; other pages of the role editor (TUI02); a link made from a record's own page; the hosting project.
+
+**Not verified:** no real mail was sent (the code and the link were read from the local test setup); no real DNS
+name was checked; nothing was deployed; browsers other than Chromium were not tried. A link's token (KU23.7) is
+searched for by the link tests, not over the traffic of the whole suite. `pnpm verify` has no whole green run on the
+final content (`autobuild/archive/TUI23/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
+the independent review and the last merge of main), was red by six tests of
+`packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
+and `pnpm test:a11y` were not run whole on the final content either; main's last readings of them, 275 and 69 passed,
+come with bundle 20, and with them `node tools/accept/run.mjs --floor` passes. The whole run on GitHub is that of the
+bundle this track lands with. `autobuild/kpi.json` holds the readings of bundle 20 since that merge; this track's own
+are the rows TUI23S21 of `docs/KPI_LOG.md`.
+
 ## Final build, track TBLK1
 
 Track TBLK1 built what the later tracks of part 60 stand on: the check that counts hand-coded screens, shared parts
@@ -10179,6 +10271,293 @@ Since TINB4S08 `inbox.leads.settings.set` saves the settings the TINB4S06c row s
 of the lead list: `lastInboundAt` of `inbox.leads.list` can also be null because the caller is not told it
 (TINB4S09). The inbox list of the closing notice's row is in main since TUI17 (`/inbox`); what is open is the
 notice's link and the filter.
+
+## Final build, track TS6B
+
+Track TS6B (31 December 2026) built what makes and keeps several tenant databases: one command that creates and removes a database (`pnpm db:create`), migrations of every registered database with a version gate before a release, and two staff procedures for the registry. People using the app notice nothing. How it works: `docs/ARCHITECTURE.md` sections 3, 13 and 15; operation: `docs/RUNBOOK.md`, "Create a dedicated database". No staff screen was built.
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q30.20 versions table | met | `packages/db/migrations/platform/3010_database_versions.sql` | `packages/db/test/migrate/versions.slow.test.ts` | TS6BS07 |
+| Q30.21 one ordered list of targets | met | `packages/db/src/migrate-targets.ts` | `packages/db/test/migrate/targets.slow.test.ts` | TS6BS07 |
+| Q30.22 migrate everything | met | `packages/db/src/migrate.ts` | `packages/db/test/migrate/all.slow.test.ts` | TS6BS07, TS6BS14a |
+| Q30.23 versions and the gate | met | `packages/db/src/versions.ts`, `tools/db/versions.mjs` | `packages/db/test/migrate/versions.slow.test.ts`, `all.slow.test.ts` | TS6BS08, TS6BS14a |
+| Q30.24 the release waits | built; not run against a hosted database | `.github/workflows/ci.yml`, `tools/checks/ci-workflow.mjs` | `tools/checks/test/ci-workflow/ci-workflow.test.ts` | TS6BS08, TS6BS14a |
+| Q30.25 roles of a new database | met | `packages/db/src/hosts/database-roles.ts`, `hosts/roles.ts` | `packages/db/test/hosts/roles.test.ts`, `roles.slow.test.ts` | TS6BS01 |
+| Q30.26 hosts | met against local servers and the stand-in; no real host | `packages/db/src/hosts/` | `packages/db/test/hosts/regions.test.ts`, `local.slow.test.ts`, `postgres.slow.test.ts`, `neon.slow.test.ts` | TS6BS02, TS6BS05 |
+| Q30.27 Neon stand-in | met; the live test is skipped without a key | `tools/neon-mock/server.mjs`, `packages/db/test/live/neon.live.test.ts` | `tools/neon-mock/test/server.slow.test.ts` | TS6BS03, TS6BS04, TS6BS05 |
+| Q30.28 `pnpm db:create` | met | `packages/db/src/create.ts`, `tools/db/create.mjs` | `packages/db/test/hosts/create.slow.test.ts`, `remove.slow.test.ts`, `tools/db/create.slow.test.ts` | TS6BS10, TS6BS10a, TS6BS11, TS6BS14b |
+| Q30.29 a created database is like `main` | met on the local server | `packages/db/test/hosts/like-main.slow.test.ts` | the same, and `packages/db/test/registry/no-leak-commands.slow.test.ts` | TS6BS12 |
+| Q30.30 staff procedures | met | `packages/server-admin/src/procedures/databases.ts` | `packages/server-admin/test/databases.test.ts` | TS6BS13 |
+| Q30.31 staff page | deferred (`autobuild/UI_DEFERRED.md`) | none | none | TS6BS09 (row) |
+| Q30.32 documents | met | `docs/`, `.env.example` | `node autobuild/steps/ts6b-checks.mjs docs` | TS6BS16a |
+
+The join with track TS7B (from steps TS6BS13a and TS6BS13b; each proof was looked up on 31 December 2026):
+
+| Requirement | Result | Proof | Step |
+| --- | --- | --- | --- |
+| Q31.42 Neon serves region `na`; no database in an unknown region; the local target `regions` through the sealed credential | met | `packages/db/test/hosts/regions.test.ts`, `packages/db/test/regions/add-database.test.ts`, `tools/db/test/regions-target.slow.test.ts` | TS6BS13a, TS6BS13b |
+| Q31.43 the region guard over the new connections; one role check | met | `packages/db/test/regions/role-safety.test.ts`; a tenant of `na` made and served: `packages/server/test/isolation/regions.test.ts` | TS6BS13a |
+| Q31.44 the lists of databases side by side | met | `packages/db/test/regions/local-databases.test.ts` | TS6BS13a |
+| Q31.47 the CI fixtures | met | `tools/checks/fixtures/ci-workflow/`, `node tools/checks/ci-workflow.mjs` | TS6BS13a |
+| Q31.49 isolation on the joined code | met | K1 0 leaks of 4917 cases; K2 26275 of 26275 | TS6BS13a, TS6BS15a |
+
+**KPIs** (31 December 2026): K1 0 leaks of 4917 (164 tables, 360 procedures, 83 jobs); K2 26275 of 26275; K3 39.5 ms and 664.6 ms; K4 0 failed of 5111; K5 8.08 s and 1.66 s; K6 100.8 ms and 341.96 kB; K7 70 of 70; KDB3 12 of 12, the gate exits 1 with one behind (10 cases, 11.6 s); KDB4 1.4 s local and 2.2 s with the Neon stand-in; KDB10 0 found (203 command runs and 16 calls, counted on 30 December and not counted again).
+
+**Suites outside the acceptance run.** None of these is a pass of that run.
+
+| Suite | Command | Reading | State |
+| --- | --- | --- | --- |
+| migrate-all | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts` | 61.3 s on 31 December 2026, 83 passed; slowest on record 67.1 s (30 December), so it needs 101 s (1.5 times that) | outside the core list; not in the acceptance run yet |
+| hosts | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts tools/neon-mock tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts` | 94.9 s on 31 December 2026, 378 passed; slowest on record 100.5 s (30 December), so it needs 151 s (1.5 times that) | outside the core list; not in the acceptance run yet |
+| sleep | `pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts` | 22.5 s, 33 passed | not in the acceptance run yet |
+| worker-registry | `pnpm test packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts` | 15.5 s, 31 passed | not in the acceptance run yet |
+| backup-registry | `pnpm test tools/backup/test/registry.test.ts` | 11.5 s, 9 passed | not in the acceptance run yet |
+
+For `migrate-all` and `hosts`, plainly: nothing runs their slow files after this track's closing. `pnpm verify` and the GitHub jobs leave every `*.slow.test.ts` out, and no other suite names them. Track TS6C's three suites run all their cases in `pnpm verify`. The sums of the acceptance list are 12,554 s core and 15,809 s with the extras.
+
+**Steps since the last readings.** TS6BS14e: a case of this track's own isolation test read the whole registry twice and was red once when another file committed a row in between; the race was proven and repaired. TS6BS15 stopped twice: first on that red K1 (`autobuild/reports/TS6BS15.attempt1.md`), then on a mistake in the plan's split command, and was replaced by TS6BS15a, the acceptance report (`autobuild/reports/TS6BS15a.md`).
+
+**Not verified or open.** Nothing ran at a real Neon project or a real host. The split run leaves out `packages/db/test/contract/sql-isolation.test.ts` (TS6A-F5) and `packages/server/test/isolation/not-compared.test.ts` (TS6B-F28). `test:e2e` did not pass on this machine. Open findings are in `autobuild/FINDINGS.md`; region North America stays closed while `OPENING_WAITS_FOR` names any.
+
+Deploy: the platform and tenant migrations of this track, all additive; before the release `DATABASE_SECRET_KEYS` as a GitHub secret where sealed credentials exist, and `docs/HUMAN_TODO.md`, "Creating databases (track TS6B)".
+
+## Final build, track TUI10
+
+Part 59, documents and reports: the screens over tracks T10A and T10B. No migration, online step, new feature key or new procedure.
+
+**What people get.** A person opens a document of a record, sees it as it will be printed and downloads the PDF, from the document page or from a button on a record's page. E-mail templates show subject, HTML and text. Every file they asked for stands seven days in "My files", from where they download it or attach it to a record. On a report page they choose the period, the customer or the colleague at the top, see tables, cross tables, charts, comparisons and lists, and export the page as PDF or spreadsheet. Whoever builds the app starts a print template, an e-mail template or a report page from "New page" and sees a draft document with a real record before publishing. All of it is off until a plan or customer gets the feature keys (`docs/HUMAN_TODO.md`, TUI10-1). How it is built: `docs/ARCHITECTURE.md`, "Documents, files and report pages on screen (track TUI10)".
+
+**Repaired on the way.** Answers, files and the configuration sent to a browser no longer say anything about fields hidden from the person; a file is no longer given after the person's units or groups changed (in a workspace whose roles read units, groups or colleagues, files made before the release answer "stale" and are made again, once); "All time" on a page is all time in its file; header and footer of a PDF have the side margins.
+
+| KPI | Target | Reading | Result |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 of 4,913 cases | met |
+| K2 permission matrix | 100 % | 26,433 of 26,433 | met |
+| K6 first load, navigation p95 | at most 350 kB and 5 kB over main; at most 150 ms | 346.89 kB (341.94 on main `ebb138158a` alone), 57.8 ms | met, 0.05 kB left under the track's limit |
+| KU10a browser time of the track | at most 60 s | 45.7 s, 7 tests | met |
+| KU10b a hostile document in the preview | 0 requests elsewhere, 0 scripts run | 0 and 0 | met |
+| KU10c document, PDF, report page | 2,000, 5,000 and 2,000 ms | 651, 4,462 and 1,158 ms | met in the last reading; the first PDF after a start was missed once before the queue change (5,382 ms) and now takes 4,462 to 4,539 ms |
+| KU10d traces of a hidden field | 0 | 0 | met |
+
+The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suite 80, all passed (step TUI10S19, `autobuild/archive/TUI10/reports/TUI10S19.md`). The readings are of the track's code with main `ebb138158a`.
+
+**Not met, or open** (as of this section; `autobuild/archive/TUI10/reports/TUI10S19.md` and its review):
+
+- A very long word without a space is slow in the browser's own layout (100,000 characters 3.7 to 3.9 s), over KU10c when several such fields stand in one document. Left, because the repair would change how every document looks.
+- A colleague without a name shows as an id in the report page's person filter, and a grouping by unit shows the unit's id, on the page as on paper.
+- The page editor still has no way to add an empty page. Sending an e-mail template, scheduled reports and the advice about stored totals on report blocks (TS9C) are not built; the time of stored figures is shown ("Figures as of").
+- Publishing a starter's template and a second person's blank field are proven in server and matrix tests, not in the browser.
+
+## Final build, track TUP3
+
+Track TUP3 built own pages (part 47): the table `tenant.personal_pages` (migration 4730), the part `pages` of the
+personal layer, the five procedures of `personal.pages`, the cut of a stored page to the rights of the moment, the
+address `/my/<id>` with the own pages in the menu, and the measure KUP10 (`docs/ARCHITECTURE.md`, "Own pages (track
+TUP3; docs/design/part-47.md)"). Nothing changes for people using the app: `personal.pages` starts off and is in no
+plan. With it on, a member sees their pages; no screen makes, renames, orders or removes one yet, only the procedures
+do.
+
+| Step | What | State |
+| --- | --- | --- |
+| TUP3S01 | Placing: own pages behind the role's menu | done |
+| TUP3S02 | The table `personal_pages`, the part `pages` and the removal of a page | done |
+| TUP3S03 | Making, changing, removing and listing own pages | done |
+| TUP3S04 | Opening an own page: cut to the rights of the moment, and the judge of it | done |
+| TUP3S05 | The address `/my/<id>`, and the menu gets its own pages | done |
+| TUP3S06 | The whole path in a browser, and KUP10 as a measure | done |
+| TUP3S07 | Hardening of the whole track, and its independent review | done |
+| TUP3S08 | Acceptance: these documents, the readings, the browser suite | done; GitHub's run 53035453242 of the whole of `verify` and the browser jobs is green on 6439b8963f, only documents, readings and two raised floors came after it |
+
+`main` was merged into the track four times (ac70546eec, 3156157e46, a6aef0ac6f, ebb138158a).
+
+| KPI | Target | Reading | Date |
+| --- | --- | --- | --- |
+| KUP10 | right, field or type taken away between saving and opening: 0 parts outside present rights; `personal.pages.get` at most 150 ms at p95 | 1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e | 2026-12-31 |
+| K1 | 0 leaks | 0 leaks (4933 cases, 0 failed; tenant tables covered 165 of 165; tenant procedures covered 365 of 365; tenant jobs covered 83 of 83) | 2026-12-31 |
+| K2 | 100 % | 100% (26275 of 26275 matrix cases pass, 0 fail) | 2026-12-31 |
+| K4 | 0 failed requests in the rehearsed upgrade | 0 failed of 5403; old session worked; jobs 1621 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 9410 ms, p95 12817 ms; queue empty after 20 s | 2026-12-31 |
+| K6 | navigation and shell within their limits | navigation p95 107.1 ms; shell 342.31 kB gzip | 2026-12-31 |
+| Browser suite (`pnpm test:e2e`) | all pass | 284 passed, 0 failed, 0 flaky, 0 skipped, 2239.9 s | 2026-12-31 |
+| Accessibility suite (`pnpm test:a11y`) | all pass | 78 passed, 0 failed, 442.9 s | 2026-12-31 |
+
+Over their limits: the K1 command took 348 s against the suite's 240 s (complete, no leak), the K2 command 117 s against
+100 s (complete, no failure). No limit was raised. K3, K5 and K7 were not read: no list, total, sign-up or job of theirs changed.
+
+**Frozen clauses changed:** none.
+
+**Independent review.** Each step had its own review; the whole track was reviewed once more in TUP3S07 by a reader
+who had not seen it (`autobuild/archive/TUP3/reports/TUP3S07.review.md`): no change needed, three low findings left with their
+reason (a version after a restore tells the page's owner an upper bound of the saves; the user in the query key of
+`/my/<id>` is a second guard no test can tell apart; a colleague who polls the change feed sees that something
+changed which they are not shown).
+
+**Screens.** Built: `/my/<id>` and the own entries of the menu. Deferred (`autobuild/UI_DEFERRED.md`, row TUP3):
+building, renaming, ordering and removing a page by hand.
+
+**Open.** `docs/OPEN_QUESTIONS.md` C47-7 (own pages in the workspace's download; built is "no"). Finding TUP5-F6 reaches
+own pages (`docs/THREAT_MODEL.md`, the personal layer). The menu of TUP1 and the pages of this track are still to be
+joined by whichever lands second.
+
+Deploy: the migration 4730 (tenant), additive; no variable, no start-up check, no job; `personal.pages` starts off.
+
+Not verified: nothing was deployed and no production database migrated. No screen makes a page, so none was made by
+hand in a browser. A personal write against a running restore swap was judged by reading alone. No erasure calls
+`forgetPersonal` yet.
+
+## Final build, track TUI04
+
+Track TUI04 built the screens of workflows and approvals over the engine and the logic of T08B to T08E. It adds no
+table, migration, online step, job, procedure or feature key. **This track switches no `workflows.*` key on, and none
+is in a plan**, so no customer sees anything yet; the staff's part needs no key. One seed names one: `workflows.core`
+for the local test workspace `fjord` (`tools/seed/index.mjs`, from track TUI16). How it works:
+`docs/ARCHITECTURE.md`, "The workflow screens (track TUI04)".
+
+What a user notices once the keys are on:
+
+- In the builder, a section "Workflows": list, new from five starting points, duplicate, remove, on and off; a
+  trigger form per kind; "Runs with the rights of"; a tree of steps with a form per step, the AI step included;
+  problems at their place while typing; a refused publish explained, and a notice before publishing where it
+  may be refused.
+- A block's button can "Run a workflow".
+- "Approvals" in the menu with the number of open ones; a page to approve or reject.
+- Settings, Workflows: runs of the last 7 days, failures, limits, "cancel all", incoming addresses with a secret
+  shown once; the runs with filters, one run with its steps, cancel and try again.
+- A workflow no longer tells its publisher who saved a record that the publisher may not read.
+- Staff, already without a key: a tenant's plan view lists the four workflow limits with their defaults; a
+  template upgrade or its rollback says when a role's condition needs a look.
+
+The pictures are `autobuild/archive/TUI04/reports/TUI04-screens/<name>-desktop.jpg` and `<name>-phone.jpg` (52).
+
+**Acceptance (TUI04S18, 31 December, code of `d908c489e4`; `docs/acceptance/suites.json`, `docs/KPI_LOG.md`).**
+
+| What | Result |
+| --- | --- |
+| Full verify | green on GitHub, draft pull request 358 (15 jobs); not run on the build machine |
+| Browser suite (`pnpm test:e2e`) | 285 passed, 0 failed, 2,088.9 of 2,400 s; the track's two browser tests 38.4 of 60 s |
+| `pnpm test:a11y` | 78 passed, 374.5 of 566 s; 0 serious or critical findings, English and `ar-XB` |
+| K1 | 0 leaks (4,909 cases; tables 164/164, procedures 360/360, jobs 83/83), 218.8 of 240 s: little room |
+| K2 | 26,275 of 26,275 |
+| K6 | 343.33 kB gzip (main 342.12, +1.21, under 350); navigation p95 65.7 ms |
+| Rights table (KU4c) | 537 tests passed (procedures 418, screens 119) |
+| Secret of an address (KU4d) | 0 occurrences outside its dialog |
+| Cost on normal pages (KU4e) | 0 added requests; one `workflows.check` per 400 ms pause |
+| Catalog growth | `en.json` 129.71 kB to 139.59 kB (`gzip -9`), against main `ebb138158a`, the main merged into the track |
+
+**At the closing (31 December, main `2efc83bb8f` merged, then bundle 21):** GitHub's full run on `9272b24841`
+green (tests, browser suite, static checks). K1 0 leaks in 4,982 cases, 235.2 of 240 s; an earlier run beside
+other work was stopped at 240 s. K2 26,541 of 26,541. K6 343.94 kB, navigation p95 71.3 ms. After that run came a
+repair of the check at a template upgrade (a field's default formula; `TUI04S01d.fable.review.md`,
+`TUI04default.review.md`), bundle 21, and the pickers of a workflow leaving portal roles out: checked by typecheck,
+lint, `pnpm check`, the tests of the touched packages and the track's two browser tests, not yet by a full run.
+
+`test:pwa` was not run for this acceptance: its record in `docs/acceptance/suites.json` is another track's run of 30 December,
+stopped at its limit of 60 s.
+
+**Readings of the brief and deviations** (each also a line in `docs/DECISIONS.md` or in the step's report):
+
+- The rule about the person of a run is wider than first written: it also judges `CURRENT_USER()` in a run as the
+  person and a hidden field with the key `trigger_user`. At a template upgrade it judges step by step, and staff
+  are told (not refused) when a role's condition starts to pick records by a hidden value.
+- A schedule or incoming-call workflow without a role can be saved; publishing refuses it.
+- A drawer saves a body of a valid shape even with problems of the check; publishing refuses those.
+- "Fields to watch" offers only what the person may be told under the draft.
+- "Approvals" is an entry of the menu, not of the user menu.
+- The browser check for staff repeats three checks of the server's `workflows.check`.
+- The browser tests are one journey and one accessibility spec (`e2e/workflows.spec.ts`,
+  `e2e/a11y/workflows.spec.ts`), not the files the deferred rows name.
+- The pages are hand-coded (`NOT FROM BLOCKS`): a block can neither read approvals, runs or addresses nor run
+  their operations; part 60 can move them.
+
+**What is shared with other tracks, last state.**
+
+| What | State |
+| --- | --- |
+| Formula editor (TUI05) | its `FormulaEditor` is in the tree and used; `inputs/FormulaInput.tsx` alone draws it; no stand-in left |
+| TUI02 | `DraftStore.refused` shared; its condition editor is deliberately not used |
+| Shell (TUI01) | two entries, `approvals` and `workflows`; no route or user-menu line written |
+| Staff tenant plan (TUI08) | the four limits added; `apps/admin/src/routes/plans/limit-names.ts` still says "The platform's own limit" without the figure |
+| Builder files | shared by several tracks, changed in place |
+| Blocks `form` and `detail` | not touched |
+| Drawer and page frame | those of TUI06 used by the client pages |
+| Texts | namespaces `workflowEditor` and `workflows`, one key `builder:sections.workflows` |
+
+**Left out or not met.**
+
+- No browser test runs a workflow with the AI step and sees its output: the browser stack has no AI provider, the
+  run is proven on the server (`packages/server/test/workflows/ai-step.test.ts`), and a run never shows the
+  answer. The form itself is tested and scanned.
+- Not every screen is scanned: there are nine scans. Not scanned are the drawers of condition, create, change,
+  wait, email, notify and connected system, the button and incoming-call triggers, "Runs with the rights of" and
+  "New workflow": the browser suite's time (60 s for the track); they are made of the parts the scanned drawers
+  hold, and component tests prove labels, focus and keyboard.
+- Not a browser test per screen: one journey over all pages. A connected system is not called in the browser
+  (component tests and `packages/server/test/workflows/connector-step.test.ts`).
+- No requirement of the track is reported as not met.
+
+Out of scope, not built: switching any key on; a canvas, dragging, joining branches; a test run from the editor;
+values or an export of the run history; step types of later tracks; the "approvals waiting for you" block on
+Today; the notification list; the audit log view; the AI platform's automation card; people and connections for
+staff; the two low findings of 12 December (limits at UTC midnight, a run in flight at a restore point).
+
+Open, found on the way and not repaired:
+
+- A step's saved name must be lowercase, while some connectors name outputs such as `userUri`: later steps cannot
+  read those. A call's `json` inputs cannot fill the general connector's `query` and `headers` objects.
+- In the page editors, several other action kinds cannot be chosen by switching an existing action in the list.
+- The data source editor tells staff "A template has no connections of its own" also in a customer's configuration
+  (main's text, not this track's).
+- `rollouts.targets` names an API key or a webhook by kind and id only, and one made in the moment of the upgrade
+  is not in the notice.
+
+Deploy: nothing beyond the normal release (no migration, online step, variable or plan key).
+
+Not verified: nothing was deployed; no live AI provider or connected system was called; the upgrade notices in the
+console have component tests only, no browser or accessibility run of their own.
+
+## Final build, track TEVL2
+
+Built: the evaluation set of the inbox's AI in `packages/server/test/inbox-eval/` (the bot port over the inbox's own reply turn and lead assessment, six businesses, settings profiles, 17 reply and 5 lead customers, rule checks, scripted stand-ins), the command `pnpm ai:eval:inbox` with the tasks `inbox.reply` (35 scenarios) and `inbox.leads` (10), a stand-in run of both in `pnpm test`, and small changes to `packages/ai-evals` (reading records by own keys; `BotReply.usage` and cache figures). Nothing changes for people using the app: no screen, no browser test, no migration, no feature key, no procedure.
+
+Readings of TEVL2S08 (`autobuild/archive/TEVL2/reports/TEVL2S08.md` and `TEVL2S08.review.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | exit 0 in 3,541 s (builder) and 3,133 s (reviewer); 115,300 tests passed, 0 failed | under 1,000 s | missed on time, every test passed |
+| test:e2e | 212 passed, 0 failed, 0 flaky, 2,246.7 s of the suite's 2,400 s | exit 0 | pass |
+| check:selftest | 219 fixtures of 41 checks, 20.1 s | exit 0 | pass |
+| KE3 | 45 of 45 scenarios, every rule check passed, 26 s | under 60 s | pass |
+| KE4 | stand-in reports of both tasks have every field; live run skipped | a report with every field, live | not verified without a key |
+| KEB | 0 files under `e2e/` touched by the track's own commits | 0 | pass |
+
+K1 to K7 were not measured again and stand as on `main`: the track changes no product code of the app. In `docs/acceptance/suites.json` of main 2efc83bb8f `kpi:k1` is recorded as `pass` (236.8 s of its 240 s, 31 December 2026) and the suite `verify` as `fail` (stopped at 1,000 s on 21 December 2026).
+
+Not verified: a live run against a real model (no key; `docs/HUMAN_TODO.md` TEVL2-1).
+
+Ported from the owner's repository (Abdes77/customer-support, `THIRD_PARTY.md`): the six businesses, the settings profiles, twelve of the customers, the checks and the stand-in scripts, with their tests, adapted to the inbox. New: the bot port, five reply customers, the lead customers `other_service` and `low_budget`, the lead settings, several checks, the refusal patterns, the run and the command. No second harness: the runner, judge, reports and baseline are `@erp/ai-evals`, and the model calls are the inbox's own.
+
+Reviews: every step review of TEVL2S01 to S08 ran on Opus at high, none on Fable. The steps change no product code of the app, so nothing of tenant isolation, sign-in or permissions. An independent reading of the built track (`TEVL2wholetrack1.review.md`) led to TEVL2S05b. Apart from the steps, the merges changed product code, each with its independent review:
+
+- main `b069e2035` (`TEVL2mergemain.review.md`);
+- TINB4 before it is in `main` (`TEVL2mergeTINB4.review.md`); its later S08d came in as TINB4 had reviewed it (`TINB4S08d.review.md`);
+- the CRM import profiles (`TEVL2crmrepair.review.md`);
+- main `25691b4a5`, where the rules on who sees `senderProven` were joined (`TEVL2mergemain2.review.md`, on Fable at high, so nothing is owed for it).
+
+Open points:
+
+- `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected` in a live run, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4).
+- `test:e2e` is near its limit (2,246.7 s of 2,400 s).
+
+Closing, 31 December 2026: TINB4 is in `main` since that day, and `main` 2efc83bb8f is merged (`docs/DECISIONS.md`). On the merged tree, with the stand-in model only:
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KE3 | 45 of 45 scenarios (35 reply, 10 lead), each task in 12 s, both side by side | under 60 s | pass |
+| KE4 | stand-in reports of both tasks written; live run skipped | a report with every field, live | not verified without a key |
+| tests of the inbox, its evaluation and isolation, `@erp/ai-evals` and `tools/seed` | 3,448 passed, 0 failed | 0 failed | pass |
+| typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`, `blocks-first` | exit 0 | exit 0 | pass |
+
+`inbox.ai.reply` and `inbox.ai.leads` stay off; no live model was called.
 
 ## Final build, track TIMPU3
 

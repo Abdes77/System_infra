@@ -13,6 +13,7 @@ const STANDARD = [
   'chat',
   'datasource.table',
   'detail',
+  'email.document',
   'figure',
   'form',
   'inboxConversation',
@@ -20,13 +21,35 @@ const STANDARD = [
   'list',
   'meetings',
   'module_panels',
+  'print.barcode',
+  'print.button',
+  'print.columns',
+  'print.divider',
+  'print.document',
+  'print.field',
+  'print.fields',
+  'print.image',
+  'print.lines',
+  'print.pageBreak',
+  'print.pageNumber',
+  'print.spacer',
+  'print.text',
+  'print.totals',
+  'print.value',
+  'report.chart',
+  'report.compare',
+  'report.export',
+  'report.list',
+  'report.params',
+  'report.pivot',
+  'report.table',
   'tabs',
   'text',
   'timeline',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 16 standard types, sorted, each with feature, version, title and settings', () => {
+  it('holds the 26 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {
@@ -36,14 +59,35 @@ describe('block catalogue', () => {
       expect(e.settings).toMatchObject({ type: 'object' });
     }
     expect(list.find((e) => e.type === 'list')?.title).toBe('List');
+    // A dotted type finds its nested name.
+    expect(list.find((e) => e.type === 'print.button')?.title).toBe('Print button');
+    expect(list.find((e) => e.type === 'print.field')?.title).toBe('Field');
+    expect(list.find((e) => e.type === 'email.document')?.title).toBe('E-mail');
+    expect(list.find((e) => e.type === 'report.table')?.title).toBe('Report table');
+    expect(list.find((e) => e.type === 'report.params')?.title).toBe('Report filters');
+    expect(list.find((e) => e.type === 'report.export')?.title).toBe('Report export');
+    expect(list.find((e) => e.type === 'report.compare')?.title).toBe('Report comparison');
+    expect(list.find((e) => e.type === 'report.pivot')?.title).toBe('Report cross table');
+    expect(list.find((e) => e.type === 'report.chart')?.title).toBe('Report chart');
+    expect(list.find((e) => e.type === 'report.list')?.title).toBe('Report list');
   });
 
   it('names the child lists of a block with slots', () => {
     const list = buildCatalogue();
     expect(list.filter((e) => e.slots !== undefined).map((e) => e.type)).toEqual([
+      'email.document',
       'figure',
       'inboxConversation',
+      'print.columns',
+      'print.document',
       'text',
+    ]);
+    expect(list.find((e) => e.type === 'print.columns')?.slots).toEqual(['c1', 'c2', 'c3']);
+    expect(list.find((e) => e.type === 'email.document')?.slots).toEqual(['body']);
+    expect(list.find((e) => e.type === 'print.document')?.slots).toEqual([
+      'header',
+      'body',
+      'footer',
     ]);
     expect(list.find((e) => e.type === 'inboxConversation')?.slots).toEqual(['subject']);
     expect(list.find((e) => e.type === 'text')?.slots).toBe('children');

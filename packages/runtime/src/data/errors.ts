@@ -1,7 +1,8 @@
 // The error of a data call as a block sees it: the API error code and message, and on
 // `CONFLICT` the server's current row and, when it names them, the clashing `fields` and the
-// `reason`, and on `VALIDATION` the `path`, `code` and `ruleId` of its issues (docs/ARCHITECTURE.md
-// section 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
+// `reason`, and on `VALIDATION` the `path`, `code` and `ruleId` of its issues; on `QUERY_LIMIT` its
+// own code and field as the one issue (docs/ARCHITECTURE.md section 9 and 10; design part 03
+// section 4.9; design part 10 section 4.2).
 import type { BlockDataError } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 
@@ -70,7 +71,8 @@ export function toDataError(error: unknown): RuntimeDataError {
       ? (conflict.fields as string[])
       : undefined;
   const reason = typeof conflict?.reason === 'string' ? conflict.reason : undefined;
-  const issues = code === 'VALIDATION' ? issuesOf(data) : undefined;
+  const issues =
+    code === 'VALIDATION' ? issuesOf(data) : code === 'QUERY_LIMIT' ? limitIssue(data) : undefined;
   return new RuntimeDataError(code, message, conflict?.current, {
     ...(fields ? { fields } : {}),
     ...(reason ? { reason } : {}),
@@ -91,6 +93,13 @@ function issuesOf(data: unknown): Issues | undefined {
     return [{ path, code, ...(typeof ruleId === 'string' ? { ruleId } : {}) }];
   });
   return issues.length > 0 ? issues : undefined;
+}
+
+/** Why a `QUERY_LIMIT` was refused: its `code`, at the field it names (`''` when it names none). */
+function limitIssue(data: unknown): { path: string; code: string }[] | undefined {
+  const { code, field } = (data ?? {}) as { code?: unknown; field?: unknown };
+  if (typeof code !== 'string') return undefined;
+  return [{ path: typeof field === 'string' ? field : '', code }];
 }
 
 /**
