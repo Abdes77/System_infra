@@ -2,6 +2,8 @@ VERDICT: may not merge
 
 This is about the commits as they were given: four test cases fail on them. The repair is in the patch that came with this review (tests and one document, no product code). With the patch in, and the runs at the end green, it may merge. No fault that blocks was found in the product code.
 
+Note of the track session: the patch is in, unchanged, with the commit that brought this file (44844e74a2), so the condition is met. In this file only the path of the contract was written out.
+
 Independent review, 1 January 2027, by somebody who did not see the work. Commits read:
 
 - be44fb9b76, the merge of main 954aa3f539 into 3aa6b8b507: only what was joined by hand or by git in the named places.
@@ -39,7 +41,7 @@ The patch is made for b9ed0d0307.
 
 **5. `SAVE_LIMIT`.** Counted by company and website, in lower case, after the website was found in the company's own data. Another company gets "not found", before and after, and takes no place. The contract takes ids in one spelling only. Thirty a minute does not stop a person who saves by hand. The order is right. `saveVersion` is the only caller of the document check on the server.
 
-**6. Documents.** The changed sentences of `tenancy.md`, the threat model (CF-8 2091) and the architecture say what the code does. The hash of `tenancy.md` is the recorded one.
+**6. Documents.** The changed sentences of `docs/contracts/tenancy.md`, the threat model (CF-8 2091) and the architecture say what the code does. The hash of `tenancy.md` is the recorded one.
 
 ## The role check, the notes of names and migration 6001
 
