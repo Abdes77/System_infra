@@ -3573,3 +3573,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | T15D | K1 | 0 leaks (4909 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83) | target met; main's reading at c517ac8121, from its `autobuild/kpi.json`; the merge of main ebb138158a into TINB4 kept this track's later one there |
 | 2026-12-31 | TINB4S11r | K1 | 0 leaks (4981 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met; the final tree 953353c0bb, with the repairs of the review and main ebb138158a; 309 s, over the suite's 240 s: missed on time; pnpm kpi:k1 --gate |
 | 2026-12-31 | TINB4S11r | K2 | 100 % (26541 of 26541 matrix cases) | target met; the same tree; 84 s, inside the suite's 100 s; pnpm kpi:k2 --gate |
+| 2027-01-01 | TIMPU3S07 | KIMP33 | not live: no model key; quality with a real model is not measured | not measured; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KIMP34 | not live: no model key; quality with a real model is not measured | not measured; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KIMP33I | 0 (0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model) | target met; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KIMP35 | 100 % (38 of 38 cases pass; at least 38 required; 9 cases wait for a live run; every value from a picture is marked as not checked; the name of a column is the one place where a model's own words can reach the bundle) | target met; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KX1 | 100 % (31 of 31 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2027-01-01 | TIMPU3S07 | KX2 | 100 % (28 of 28 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2027-01-01 | TIMPU3S07 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |

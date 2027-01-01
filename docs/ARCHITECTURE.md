@@ -17435,3 +17435,133 @@ storage limit and `notifyAll`.
 
 **Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock
 model.
+
+## Rows out of pictures (track TIMPU3)
+
+The reading of TIMPU2 ("Rows out of a document's text" above) now reads picture pages too: scans, photos and
+handwritten pages. It is the same task `intake.extract`, the same state, endings, rows and bundle. **Nothing in a
+running server does this**: there is no procedure, screen, table or job (track TIMPU), and no code of the server
+draws a page. `intake.documents` and `intake.ai` are off. **No real model has seen a picture yet**: every size, factor
+and limit below is calculated, not measured. Where the section above says that pictures are never sent, that holds
+for a caller that passes no `pictures`, and for the setting `text`.
+
+| File of `packages/server/src/` | What it does |
+| --- | --- |
+| `adapters/model-files.ts` | A picture of a model turn: what may be sent, what it counts, errors without its bytes |
+| `intake/documents/pictures.ts` | `PageSource`, the check of a drawing (`checkDrawn`), bands, halves, piece ids |
+| `intake/documents/picture-loop.ts` | The picture pages of one run: which are left, looked at, drawn, cut, held back or given up |
+| `intake/documents/picture-pages.ts` | Which pages are drawn (`pictureChoice`), how wide, which are tall |
+| `intake/documents/picture-request.ts` | The two fixed system texts about pictures, the requests and the answer's schema |
+| `intake/documents/picture-answer.ts` | The checks of the two answers, and the place of each value |
+| `intake/documents/join.ts` | The order of the rows, the joining of two bands, the heading above a piece |
+
+`extract.ts` keeps the turns and the money for text and pictures alike. What is still to ask stands in two lists of the
+state: `state.open` for text, `state.openPictures` beside it for pictures. Code that reads `open` alone sees the text
+only. What is known of a picture page stands in `state.pictures`.
+
+**The caller** passes `pictures: { source, pages }` to `readPieces`: a `PageSource` and all pages of the document. The
+same `pages`, `lines` and `limits` go into every run. Without `pictures`, picture pages are passed over silently.
+
+**The way of a picture page.**
+
+1. *Look.* Until one look has found entries, a page is looked at first, alone. A look shows the page as it lies in the
+   file: all of it, or its first band when it is more than 2.5 times as high as wide. The answer gives the tables and
+   columns, the layout (`table`, `list`, `cards`, `none`) and the turn. A look that fails twice makes the page unread.
+   A first look without entries ends a document of pictures only, when no earlier page still waits for its drawing.
+   When the look saw only the first band of a tall page, "no entries" settles that band alone; the others are asked.
+2. *Turn.* A page is drawn at the turn its own look gave. A page without a look of its own is taken to stand as the
+   first page with entries did, with its layout.
+3. *Bands or whole.* A page is drawn 1,344 pixels wide (narrower, down to 800, when it would pass 12,000,000 pixels)
+   and cut into bands of 896 pixel rows that overlap by 84. A page of cards is asked as one whole picture, since a
+   band would cut a card; a tall page of cards is cut into bands.
+4. *Halving.* A band that fails is cut into two halves with the same overlap, never into fewer than 280 rows. A piece
+   that cannot be cut is asked twice, then goes into `unread`.
+5. *A page without rows* gets a look of its own, when all its pieces are answered and none gave a row, or when its
+   whole picture failed. The look can say another turn, and the page is cut anew. It can say that there are no
+   entries. When it saw only an empty first band of a page whose whole picture failed, the failed picture is told in
+   `unread`.
+6. *Joining.* Two bands both show the entries in their overlap. Two rows whose boxes lie on each other become one:
+   the one seen farther from the edge that cuts its band. Where the two readings say something else, the values are
+   marked `unsure`. A shorter value is taken for one that the edge cut, and raises no doubt, only when the dropped
+   row's box ends at that edge, the row that stays goes on beyond it, the value is the beginning or the end of the
+   other up to a space, and what it lacks holds a letter. The whole row is `unsure` when the dropped one has a column
+   that the other has not, or when the two stand in different tables.
+7. *The heading above a piece.* A heading fills the first column of its table. The first entries of a band can stand
+   under a heading that is not in the band. Such an entry gets the value of the other reading of itself, else of the
+   nearest earlier row, when two neighbouring entries share a value in that column. It is marked `unsure`.
+
+Turns run in waves of up to four, text and pictures in one order of pages. A look goes alone. One page is drawn at a
+time, for at most 5 s. A page is drawn before it is counted against the day, and not while the token budget has no
+room for a turn about it. A page that fails to be drawn rests until the next run, and three drawings without a turn
+make it unread. What is open of the picture pages is made anew at the start of every run from what the state
+knows of each page (height, turn, what was read and what given up); of the old list only the tries count. A turn leaves only when the bytes of its picture are still those that were judged (a SHA-256 taken at
+the drawing and compared right before the turn); else the page rests until the next run.
+
+**Who draws: `PageSource`.** `draw({ page, turn, width, cut, signal })` gives the pieces of one page, or rejects with
+`NoPictureError('again' | 'never')`. `cut` is `bands`, `whole` or up to 20 strips. The bytes belong to the caller: a
+source never writes into them again. **Only test code implements it today**
+(`packages/server/test/intake/documents/page-source.ts`), on the functions of `@erp/intake-docs`. The source of the
+server imports only types of that package. When `drawCuts` of track TIMPUR (the reader outside the server) is in
+`main`, it takes the place of those calls in that one file; `pictures.ts` keeps its shape.
+
+**Text a person cannot see (the hidden rule).** Each drawing says `hiddenText`: `none` (its picture shows no text that
+may be hidden), `some` (it does) or `unknown` (nobody can say). `heldBack` of `visible.ts` lets `none` alone pass;
+every other value, and a missing one, holds the page back.
+
+1. It is looked at on every drawing that is what was asked for, before the picture can reach a turn.
+2. A page held back is done with: its open pieces and the pictures of it at hand are dropped, and it is not drawn
+   again in this reading. It stands in `unread` as a whole. Rows read from it before stay.
+3. The rule wins over the state: an open piece of a held page is dropped and not drawn.
+4. The person is told in every run, `some` and `unknown` apart: `hidden.pages[].held`, and the notice
+   `pictures_held_back`. An `unknown` page must never be called hidden text.
+5. A reading ends `pictures_held` (final) when all that was left was held back: no turn was answered, no page counted,
+   and no table found on the asked pages. Else it ends as it would (`done`).
+6. No line, page number or notice of the document goes with a picture, and a page held back is not sent at all.
+
+So as the reader is today, every page of a scanned PDF is held back and only photos are read: it does not yet say
+`hiddenText` of a PDF page live (step TIMPURS01A, Q40.715).
+
+**What goes to the model with a picture.** One fixed system text; the JPEG of the page or the band; its size in pixels;
+for a look, the column names of the tables known and found so far (at most 10 sets); for a band, the known tables (id,
+name, columns) and which edges the page goes on beyond. The names stand in a block that they cannot close. **Never:**
+the file or its name, the document's lines or notices, a page number, the tenant or the user, any record, the cells of
+found tables. What can be seen on the page is in the picture as it is.
+
+**No code can check a value read from a picture.** There is no text to look it up in. Refused are a sentence of our own
+instructions and an answer that does not fit the form; signs that turn the direction of text are taken out. So every
+such value is marked. `marksOf(state, rows, found)` gives, in the order of `toBundle`, `text`, `picture` or `unsure`
+for each cell, and null for an empty one and for one of a table found by code. A preview has to show the marks. **A
+place is approximate:** where the box of the row crosses the sides of the column, else the box of the row; with an
+impossible box it is the whole picture (notice `box_impossible`). A value filled from a heading has the place of the
+cell it was taken from. More than 12 cards on one picture give the notice `cards_too_many`.
+
+**Limits and the estimate** (`LIMITS`): those of the text, and `bandRows` 896, `bandOverlapRows` 84,
+`smallestBandRows` 280, `drawnWidth` 1,344, `narrowestWidth` 800, `drawnPixels` 12,000,000, `tallPage` 2.5,
+`cardsPerPicture` 12, `stripsPerDraw` 20, `drawTries` 3, `drawMs` 5,000. A picture counts `ceil(width / 28) *
+ceil(height / 28)` tokens (`pictureTokens`). `estimateReading` with `pictures: true` counts one look and every band of
+every picture page, **each as sent**: whether a page is held is known only once it is drawn. So the person is told how
+many picture pages there are (`picturePages`) and that some may not be sent. A page is counted as it lies in the file,
+and one that lies on its side can take more bands once set upright.
+
+**The server decodes no picture.** It reads the kind and size from the header of the bytes (`image-dimensions`) and
+takes their SHA-256. It parses no document.
+
+**Bands of 84 rows lose rows.** A heading with its first entry can be higher than the overlap. It is then whole only
+at the foot of a band, and the entries under it get the heading before, marked `unsure`. The made-up documents
+scan-03 and scan-11 show it. Another track raises the overlap to 150; `LIMITS.bandOverlapRows` and `OVERLAP` of
+`packages/intake-docs/src/pictures/bands.ts` have to change together, as have `bandRows` and `BAND_HEIGHT` there.
+
+**The evaluation** has its own picture cases, `packages/server/test/ai-eval/cases/intake-extract-pictures/`. On the
+stand-in it reads with a perfect eye: it proves our pieces, joins and checks, and says nothing of a model. How to run
+it: `docs/HOWTO.md`, "Run the AI evaluation".
+
+Security notes:
+
+- The rule on hidden text knows text objects only. So faint writing inside a scan or a photo, part of its own pixels,
+  is not found and is sent.
+- What bounds it: the model has no tools; every value from a picture is marked as not checked; this code writes no
+  record, and nothing is to be written before a person confirms (the preview is track TIMPU's).
+- A picture can speak to the model as a text can. Our code stops our own instructions from becoming a value; it cannot
+  tell a false entry from a true one.
+- A drawing that is not what was asked for is not used and not judged: one that says `some` does not hold its page.
+  The page may be drawn again in the next run.

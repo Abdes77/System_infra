@@ -182,6 +182,8 @@ under such a mark is not read by the model either; how often that happens in rea
 measured. The lines stay in the document as read, so a screen can show them as plain text. It does
 not bind the picture of a page (TIMPU3), which shows what a person sees.
 
+*Corrected by TIMPU3S07:* a picture page is sent only when its drawing shows no text that may be hidden (`hiddenText` `none`, Q40.715); else it is held back and the person is told.
+
 *Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
 of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
 for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
@@ -312,6 +314,8 @@ only when `ai.sends` is `examples` or `rows`; one function answers for both, `ma
 The server reads it when estimating, when starting and in every run, so switching it off stops a
 reading under way. The default follows `part-40.md` section 12, point 4, and is acceptable because
 of D13.
+
+*Corrected by TIMPU3S07:* beside the bands of a picture page no page number, line or notice is sent, and a page held back is not sent at all.
 
 **D17. Stand-in answers never become a customer's data.** On the stand-in route the server refuses
 to start a model reading (`ai_unavailable`), using `textModelReady` of T13F; tests set fixtures
@@ -666,6 +670,8 @@ readPieces(input: { state; pages; lines; tables; bytes?; route; tenantId; signal
 toBundle(state, rows, found: FoundTable[]): SourceBundle      // kind 'document'
 estimateReading(document, setting): Estimate
 ```
+
+*Corrected by TIMPU3S07:* there is the ending `pictures_held`, `hiddenText` is checked on every draw, and `readPieces` takes a `PageSource` with the document's pages (`pictures`) in place of `bytes`.
 
 `visible.ts` alone decides which lines the model may see (D8). Its caller gives the document as read,
 all its lines, in every call of `planPieces`, `estimateReading` and `readPieces`. In a request, a piece
