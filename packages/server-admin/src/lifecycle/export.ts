@@ -170,6 +170,22 @@ export const PLATFORM_TABLES = [
     ],
   },
   {
+    table: 'site_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'site_id',
+      'kind',
+      'status',
+      'requested_at',
+      'verified_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
     table: 'tenant_overrides',
     column: 'tenant_id',
     order: 'tenant_id',

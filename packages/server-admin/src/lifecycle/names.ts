@@ -1,4 +1,4 @@
-// The names of its own a workspace connected (its domains and its portal's), which its deletion waits
+// The names of its own a workspace connected (its domains, its portal's and its websites'), which its deletion waits
 // for (chain E, DOM-D1). This process has no access to the hosting, and without one the adapter's
 // stand-in would answer "removed" for a name that still stands there. So the deletion holds in its phase
 // `names`, and the client's job `domain-release` (packages/server/src/domain-release.ts) takes each name
@@ -15,6 +15,8 @@ export async function ownNames(tenantId: string): Promise<string[]> {
     `select hostname from platform.tenant_domains where tenant_id = $1::uuid and kind = 'custom'
      union all
      select hostname from platform.portal_domains where tenant_id = $1::uuid
+     union all
+     select hostname from platform.site_domains where tenant_id = $1::uuid and kind = 'custom'
      order by 1`,
     [tenantId],
   );

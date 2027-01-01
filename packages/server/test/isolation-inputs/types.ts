@@ -10,6 +10,18 @@ export interface TenantIds {
   /** `<subdomain>.<APP_DOMAIN>`. */
   host: string;
   subdomain: string;
+  /** The active custom name of `siteId` (`platform.site_domains`); it holds the sentinel. */
+  siteHost: string;
+  /** A website of this tenant alone (TWS1S09), live, with a version before the live one. */
+  siteId: string;
+  /** A version of `siteId` that is neither live nor the one before, approved for a test; it holds the sentinel. */
+  siteVersionId: string;
+  /** The SHA-256 of the content of `siteVersionId`. */
+  siteVersionSha: string;
+  /** Read again before every call: the `rev` of `siteId`. */
+  siteRev: number;
+  /** A `clean` PNG of the owner (kind `attachment`, bytes stored) that no record holds; its name carries the sentinel. */
+  siteFileId: string;
   /** The owner: holds every grant and every right on both record types. */
   ownerId: string;
   /** A member (user id) besides the owner. */

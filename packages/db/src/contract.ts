@@ -620,7 +620,7 @@ export type FunnelEvent =
 /** A name a deletion waits for (`hostnames_leaving`). */
 export interface LeavingHostname {
   tenantId: string;
-  kind: 'workspace' | 'portal';
+  kind: 'workspace' | 'portal' | 'site';
   hostname: string;
   status: 'pending' | 'active';
   requestedAt: Date;
@@ -1218,6 +1218,37 @@ export interface PlatformApi {
   portal_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
   /** As `domain_due`, for the tenant's portal names. */
   portal_domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** Every name of the tenant's websites (`platform.site_domains`) with its clocks; oldest first. */
+  site_domain_list(tenantId: string): Promise<SiteDomain[]>;
+  /**
+   * Adds a name to the tenant's site and returns every website name of the tenant, oldest first. A
+   * `custom` name is pending, at most 3 for one site; a `subdomain` (the site's free address) is
+   * active at once, one for each site. `TENANT_NOT_FOUND`, `INVALID_HOSTNAME`, `HOSTNAME_TAKEN` (a
+   * workspace, a portal or a website of any tenant has it), `RESERVED_HOSTNAME` (`custom`: at or
+   * under the parent domain of any tenant's workspace address; `subdomain`: a reserved first
+   * label), `TOO_MANY_DOMAINS`. The caller has checked that the site is the tenant's.
+   */
+  site_domain_request(
+    tenantId: string,
+    siteId: string,
+    hostname: string,
+    kind: SiteDomain['kind'],
+  ): Promise<SiteDomain[]>;
+  /**
+   * Activates the tenant's pending website name (the caller has verified its DNS record) and
+   * returns the tenant's website names. `DOMAIN_NOT_FOUND` when the tenant has no such name.
+   */
+  site_domain_activate(tenantId: string, hostname: string): Promise<SiteDomain[]>;
+  /** As `domain_check_record`, for the tenant's website name. `DOMAIN_NOT_FOUND`. */
+  site_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /** Deletes the tenant's website name. `DOMAIN_NOT_FOUND` when the tenant has no such name. */
+  site_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /** As `domain_due`, for the tenant's `custom` website names; a subdomain is never checked. */
+  site_domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** The site of an active website name; a pending or unknown name: null. */
+  site_host(hostname: string): Promise<SiteHostRow | null>;
+  /** The one switch of every website; `on` is false when the table has no row. */
+  site_switch(): Promise<{ on: boolean; changedAt: Date }>;
   /**
    * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
    * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
@@ -1228,9 +1259,19 @@ export interface PlatformApi {
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
    * At most `limit` names of the workspaces the region serves whose deletion holds until their names
-   * are off the hosting (migration 2091), the one looked at longest ago first. `INVALID_LIMIT`.
+   * are off the hosting (migrations 2091 and 4503), the one looked at longest ago first. `INVALID_LIMIT`.
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
+  /**
+   * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
+   * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
+   * names of each. `INVALID_LIMIT`.
+   */
+  hostnames_connected(
+    region: string,
+    after: string | null,
+    limit: number,
+  ): Promise<{ tenantId: string; hostname: string }[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
@@ -2281,6 +2322,27 @@ export interface DueDomain {
 /** A custom domain with its clocks (`platform_api.domain_list`). */
 export interface ListedDomain extends DueDomain {
   verifiedAt: Date | null;
+}
+
+/** A name of a tenant's website (`platform.site_domains`, migration 4500). */
+export interface SiteDomain extends ListedDomain {
+  siteId: string;
+  /** `subdomain`: the site's free address; `custom`: a domain of the tenant's own. */
+  kind: 'subdomain' | 'custom';
+}
+
+/** What an active website name leads to (`platform_api.site_host`). */
+export interface SiteHostRow {
+  tenantId: string;
+  siteId: string;
+  /** `closed` for a closed tenant, whose names are still answered. */
+  tenantStatus: 'active' | 'closed';
+  /** The kind of the name asked. */
+  kind: SiteDomain['kind'];
+  /** The site's active `custom` name verified first, else the name asked. */
+  mainHostname: string;
+  /** The site's active `subdomain` name, or null. */
+  freeHostname: string | null;
 }
 
 export type PlatformErrorCode =

@@ -16,6 +16,7 @@ import {
   type IntakeLimits,
   intakeLimitsOf,
   portalRolesPerUserLimit,
+  siteLimitsOf,
   voiceDaySecondsOf,
   WORKFLOW_LIMIT_KEYS,
 } from '@erp/config';
@@ -978,6 +979,8 @@ describe('the names of the limits', () => {
     }
     read('voice.user_day_seconds', voiceDaySecondsOf({}));
     read('portal.rolesPerUser', portalRolesPerUserLimit({}));
+    read('sites.max', siteLimitsOf({}).max);
+    expect(siteLimitsOf({ 'sites.max': 0 }).max).toBe(0);
     read('voice.seconds_month', null);
     // The server's own reader, which the app may not import: `workflowLimitsOf` reads as the others.
     const source = readFileSync('packages/server/src/workflows/limits.ts', 'utf8');

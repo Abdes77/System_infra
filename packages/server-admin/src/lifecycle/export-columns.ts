@@ -232,6 +232,14 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id owner_id kind title note screen permissions_version lang time_zone state code recipients command_id created_at sent_at expires_at revoked_at',
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
+  site_approvals: 'tenant_id id site_id version_id sha256 decision purpose feedback user_id at',
+  site_flags: 'tenant_id id site_id version_id codes source at',
+  site_images: 'tenant_id id site_id sha256 width height sizes source source_url created_at',
+  site_outcomes:
+    'tenant_id id site_id version_id page_key section_id via source_id kind at visitor_id type_id record_id lead_type_id lead_record_id amount_minor currency landing consent state customer_at customer_minor customer_currency',
+  site_versions: 'tenant_id id site_id number origin doc sha256 based_on created_at created_by',
+  sites:
+    'tenant_id id name status live_approval_id previous_approval_id stopped_code rev created_at updated_at created_by updated_by',
   sso_connections:
     'tenant_id id protocol name status oidc_issuer oidc_client_id oidc_company_only saml_entity_id saml_sso_url saml_certificates claim_map jit default_role_ids version created_at updated_at',
   sso_domains: 'tenant_id domain token verified_at last_checked_at created_at',

@@ -51,10 +51,13 @@ export function unsafeRoleReason(
   return reasonOver(sql, role, kind);
 }
 
+/** How long an answer waits for its connection to close. What is not closed then goes on closing. */
+const CLOSE_MS = 100;
+
 /**
  * Why the role that `url` connects as is unsafe for `kind`, or null. Internal to this package:
  * `assertSafeDbRole` and the identity check of a reporting copy (reporting.ts) call it. It rejects
- * with NoAnswerError after `limitMs`.
+ * with NoAnswerError after `limitMs`, and opens nothing when `signal` is over already.
  */
 export async function unsafeReason(
   url: string,
@@ -62,6 +65,7 @@ export async function unsafeReason(
   limitMs?: number,
   signal?: AbortSignal,
 ): Promise<UnsafeDbRoleReason | null> {
+  if (signal?.aborted) throw new Error('the check was over before this database had its turn');
   const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
   // Drops the connection whatever it waits for: to open, to sign in or for the answer.
   const drop = () => void sql.end({ timeout: 0 });
@@ -81,6 +85,14 @@ export async function unsafeReason(
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', drop);
-    await sql.end({ timeout: 5 });
+    // The caller may have little time left: a slow close must not keep an unsafe role from being told.
+    let waited: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      sql.end({ timeout: 5 }),
+      new Promise<void>((resolve) => {
+        waited = setTimeout(resolve, CLOSE_MS);
+      }),
+    ]);
+    clearTimeout(waited);
   }
 }

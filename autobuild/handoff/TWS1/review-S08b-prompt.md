@@ -1,0 +1,9 @@
+# What the fourth reviewer of S08b gets besides the printed prompt
+
+(The printed prompt: `node autobuild/ab.mjs next` after `resume` prints it again; its diff is ef19f18a19 to 4e0398fc9e. Agent type autobuild-reviewer, opus, high, in the background.)
+
+- The diff also holds three merges of main (TWS1-merge-7.md to -9.md). The step's own work is the ONE commit `git show 4e0398fc9e`, plus `git show cf9313811b`. Review only those.
+- Three reviewers have read this step: TWS1S08b.review-1.md (two readings) and TWS1S08b.reading-3.md. Do not repeat them. Read what nobody independent has read: (a) tools/dev/workspace.mjs (SITES_DOMAIN, SITES_RISK_CHECK) and workspace.test.ts against stack.mjs and lib.mjs; (b) the `site` row in the table of tools/checks/deploy-build.mjs, joined by hand: the same strictness as before, fixtures site-imports-better-auth and site-imports-member-path, no other app weaker; (c) what was joined by hand in tools/checks/deploy-config.mjs, layout.mjs, .dependency-cruiser.cjs; (d) `apps/workspace` in packages/server/test/sites/register.test.ts: does this app need the websites' seams, and are they registered there; (e) the second reader's changes in packages/db/src/env.ts, health.child.ts, health.test.ts.
+- A green full verify (exit 0, 173,907 passed) covers the tree as committed. No full verify by a reviewer (order 1007). Change code only for a real fault that must not wait; the rest under "For later". Changed code: say which, and that no full verify covers it. No `Verify:` line.
+- Planned for S12, not to be built: points 4, 5, 6 of TWS1S08b.reading-3.md.
+- Run packages/server/test/sites, tools/build/test, tools/dev, packages/db/test/env-urls.test.ts (vitest without `--project`), `node tools/verify.mjs --only check`; exit codes and counts. Never erp_dev. Do not run ab.mjs. Commit nothing. Stop own programs by process id. 45 minutes.
