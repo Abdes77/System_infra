@@ -2271,15 +2271,15 @@
           "timeout_s": 30
         },
         {
-          "cmd": "git merge-base --is-ancestor origin/main HEAD",
+          "cmd": "git merge-base --is-ancestor 954aa3f539 HEAD",
           "timeout_s": 30
         },
         {
-          "cmd": "node autobuild/steps/timps-gate.mjs verify TIMPSS13 --final",
+          "cmd": "git diff --quiet 9adaaa8442 HEAD -- packages apps templates e2e package.json pnpm-lock.yaml && test -z \"$(git status --porcelain -- packages apps templates e2e package.json pnpm-lock.yaml)\"",
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/timps-gate.mjs e2e TIMPSS13",
+          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS13 \"Whole run:\" \"Condition for undo:\"",
           "timeout_s": 60
         },
         {

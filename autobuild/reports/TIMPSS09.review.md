@@ -18,7 +18,7 @@ Files: `packages/server/src/intake/preview-read.ts`, `packages/server/src/intake
 ## Left as it is
 
 - **A record handed to somebody else, with the person's rights unchanged, is still in the sum (low).** The sum is of the moment the load ended. Exact would be to read every written record again for each answer. No step needs to take this up unless the owner wants it.
-- **`neutralise` knows no leading blank and no full-width sign.** I ran it: `=`, `+`, `-`, `@`, a tab, a carriage return, and a sign behind `;`, a tab or a line break get the quote; ` =1+1`, a no-break space before `=`, and `＝ ＋ － ＠` go out as they are. The file of skipped rows does what every CSV export here does. `procedures/csv-import.ts` is protected and shared (T06C), and `collect` relies on `restore` as its exact reverse, so a change belongs in a step that owns it, for all exports at once. Whether a given spreadsheet runs these I did not test.
+- **TIMPS-F1: CSV exports, medium, also in `main`.** Its steps are with the chain session and not in this file, which is public. The file of skipped rows does what every CSV export here does; the repair belongs to a step that owns `procedures/csv-import.ts`.
 - A person who can still read a type but no more import into it sees no totals of it: `targetsFor` lists import targets only, as in `preview.get`. Too little, never too much.
 
 ## Faults planted

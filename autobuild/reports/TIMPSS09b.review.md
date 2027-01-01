@@ -19,7 +19,7 @@ No changes needed. No code, test, case or protected file was changed, so the rec
   - Columns, `noHome`, `totals`, `unusedColumns`, `unusedTables` and `missing` are lists; there a name is a value.
   - The preview's counts of cells and options go by the place of the column; `reasons` and `issues` go by code, `clears` by field key.
   - Lookups by a source's name use a Map or `Object.hasOwn`; the stored counts are rebuilt with `fromEntries`.
-  - **One known exception, older than this step and low:** the map of choices of a plan drops a cell whose text is `__proto__`. The rules rely on `other: 'new'` there. If a person maps that text to an existing option, the choice is lost without a word. It belongs to `packages/intake`, which is protected here.
+  - **One known exception, older than this step:** TIMPS-F2, import plan, low, also in `main`. Its steps are with the chain session. It belongs to `packages/intake`, which is protected here.
 - **`report.get` for any run of the project: right.** It says no more than `runs.get` already does, to the same person, through the same filter.
 - **The names as `missing`: right.** The handler catches `UnconfirmedError` before `answered`, the shared error data and the frozen clauses are untouched, and the test looks for the names in console, reporter, audit entries and events.
 
@@ -63,6 +63,6 @@ All ran without KIMP1b but the last, which ran KIMP1b alone.
 - A load or report at volume: more than 5,000 skipped rows through the API, or a `missing` with thousands of columns. S10 measures volume.
 - The three procedures from the generated client in a browser; no page uses them yet.
 - Two starts at once through the API; S08a tested that one level below.
-- The plan's map of choices with `__proto__` was read, not run.
+- TIMPS-F2 was read, not run.
 
 The builder's lines for S13a stand. Copied files: none, so no row in `THIRD_PARTY.md`. No frozen contract file changed.
