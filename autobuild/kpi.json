@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5734 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 432 of 432; tenant jobs covered 96 of 96"
+    "detail": "5807 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 434 of 434; tenant jobs covered 96 of 96"
   },
   "K2": {
     "value": 100,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 60,
-      "shellKb": 328.17
+      "navP95Ms": 88.6,
+      "shellKb": 328.34
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 60 ms (visited 60 ms over 60, hovered 55.2 ms over 20, 12 pages); shell 328.17 kB gzip (production build)"
+    "detail": "navigation p95 88.6 ms (visited 88.6 ms over 60, hovered 83.7 ms over 20, 12 pages); shell 328.34 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -841,13 +841,13 @@
     "value": -0.17,
     "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
     "pass": true,
-    "detail": "records.list p95 22.176 ms with kinds, 22.346 ms without (p50 19.089 / 19.137), 1000 interleaved calls each; reading the kinds p95 0.581 ms (p50 0.464) over 1000 of 5000 companies"
+    "detail": "records.list p95 30.669 ms with kinds, 30.838 ms without (p50 19.701 / 19.569), 1000 interleaved calls each; reading the kinds p95 0.753 ms (p50 0.651) over 1000 of 5000 companies"
   },
   "TOF1-KOF2": {
-    "value": 6.195,
+    "value": 3.894,
     "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
-    "pass": false,
-    "detail": "the count at 5000 records p95 6.195 ms (p50 3.153), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused"
+    "pass": true,
+    "detail": "the count at 5000 records p95 3.894 ms (p50 3.112), 1000 times; 50 creates at once at 499 of 500: 30 made, 20 refused, 529 records (at most 549), the next one refused"
   },
   "KAS4": {
     "value": 100,
@@ -954,7 +954,7 @@
     "value": 200,
     "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
     "pass": true,
-    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 29 times, for all 20 whose price changed between the terms and the start"
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 28 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS23": {
     "value": {
