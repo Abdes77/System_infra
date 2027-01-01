@@ -15,6 +15,8 @@ Those who build on this track, run it or decide about it find what they need, tr
 
 ## Interfaces
 
+From the steps before: for docs/HUMAN_TODO.md 12.TWS3-1, in plain words: the Arabic texts of the question and the privacy page were written here and read by nobody who speaks the language; the legal ground the privacy text names for countries where nobody is asked is a wording for the owner to decide (S03 and its review).
+
 1. "Keep a visitor's trace" gives the one order of locks first, with the three lines a job needs; it is what TWS8, TWS2, TWS10 and TWS17 will read. Each command in the recipes was run.
 2. The privacy text's cookies, times and kinds of events, clause 5.1 and the documents say the same numbers as the code; the report says how that was seen.
 3. **docs/BUILD_REPORT.md**: each KPI with target, reading and verdict (a missed p95 of KWS12 as NOT MET; KWS12 as missing if S16 was given up); what waits for TADI, by name, as in the spec.

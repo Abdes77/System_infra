@@ -18,6 +18,8 @@ On a page of a site with `sites.tracking` on, the script knows whether it may te
 
 ## Interfaces
 
+From the steps before: once `visits` is in the script, it asks `GET /_s/where` on the pages of KWS1 and KWS2, whose server (tools/kpi/sites/lib.mjs) answers 404, which KWS2 takes for a broken page: this step owns that one answer too, `{ "do": "nothing" }`. The privacy text (`legal.visits.*`, three catalogs) promises that nothing is kept with the browser signal; a step that changes what it promises changes the text.
+
 **It asks** (`consent.ts`; the module `visits` starts on the hidden section):
 
 1. `standing(readAnswer(document.cookie), today, signal)`, where signal is `navigator.globalPrivacyControl === true`. With it: a cookie that says `yes` or `unasked` → send the refusal once; `over` that holds → tell; else no question and no request. In every case: `quiet` → nothing; `track` with the basis `yes` or `over` → tell; `track` with the basis `unasked` → ask `where` first, once a page, and tell only on `track`; on `ask` show the question; `none` or `stale` → `where`, with `credentials: 'omit'`: `ask` → show the section; `track`, only for `none` → send `unasked`, then tell; `nothing`, `track` for `stale`, an answer it does not know, an error, no network → nothing.

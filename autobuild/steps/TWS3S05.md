@@ -19,6 +19,8 @@ A visitor can say yes, a part of it, or no, with and without script; only then, 
 
 ## Interfaces
 
+From the steps before: `renderConsentPage` (S03) throws a `RangeError` for a language the site does not list: read `language` from the query of `/_s/c`, check it against the document and keep it in the 303. Pass the document with only the sections that are switched on, as `makePage` does.
+
 1. **`GET /_s/where`**: `needs: 'live'`, no feature key (off: `nothing`), a limit like `TICKET_LIMIT`, `no-store`, no cookie read or set, no database of the company.
 2. **`GET /_s/c`**: `no-store`, the site's look, the language of the link that led here (checked against the document, else the site's first), the present answer read from the two cookies and `standingOf`.
 3. **`POST /_s/c`**: `goesOn: true`, no feature key. The rule of the door is chosen before the body is read: `unasked` for the address with `?for=unasked`; else `consent-back` with a well-formed visitor's cookie, else `consent`. The body is that of "Contracts"; anything else in it is ignored; a wrong `what` is 400, and so is `unasked` under another rule or another `what` under `unasked`. For `all`, `stats` and `unasked` the ticket's version must be live or one that may be shown, with its page; a refusal does not ask that. The script gets JSON `{ "do": … }`, a person without script a 303 to `/_s/c`; `confirm` and the refusals are pages of our own.
