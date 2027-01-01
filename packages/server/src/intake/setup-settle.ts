@@ -202,6 +202,8 @@ function mapOfWish(wish: WishField | undefined, find: FindOption): OptionMap {
     known.set(name, id);
     map.set(label, { optionId: id });
   }
+  // The one text no plan keeps (`textIssues` of `plan.ts`): `other` answers for it.
+  map.delete('__proto__');
   return Object.fromEntries(map);
 }
 

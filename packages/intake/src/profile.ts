@@ -72,7 +72,7 @@ const ownKeys = z.unknown().refine((value) => !hasProto(value), PROTO);
 const member = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
 
-/** The plan's own schema; the maps of its choices are looked at before it drops a key of them. */
+/** The plan's own schema; the maps of its choices are looked at first, for the one key of them. */
 const planObject = z
   .unknown()
   .superRefine((object, ctx) => {

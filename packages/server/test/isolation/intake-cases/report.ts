@@ -18,6 +18,11 @@ const VALUES = [
   'a",=1+1',
   'a\n=1+1',
   'a;=1+1',
+  'a; =1+1',
+  '\u00a0=1+1',
+  '\u200b-1+1',
+  '\uff1d1+1',
+  "\u200b'=1+1",
 ];
 const NAMES = SIGNS.map((sign, i) => `${sign}cmd|' /C calc'!A${i}`);
 
@@ -40,10 +45,12 @@ function rowsOf(csv: string): string[][] {
 }
 /**
  * The places of `cell` a spreadsheet would run: a sign at its start, and one behind a `;`, a tab or a
- * line break, where a spreadsheet that ignores our quotes begins a cell of its own.
+ * line break, where a spreadsheet that ignores our quotes begins a cell of its own; in all of them also
+ * behind blanks, and in its full-width form.
  */
 const runs = (cell: string): boolean =>
-  /^[=+\-@\t\r]/.test(cell) || /[;\t\r\n]"*[=+\-@]/.test(cell);
+  /^[\t\r]/.test(cell) ||
+  /(?:^|[;\t\r\n]"*)(?:\s|\u200b)*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(cell);
 
 export function cases(at: At): void {
   useJobs();
@@ -136,7 +143,9 @@ export function cases(at: At): void {
 
         // Nothing is lost by it: without the quotes in front of the signs it is what the source held.
         const plain = (cell: string) =>
-          cell.replace(/^'(?=[=+\-@\t\r])/, '').replace(/([;\t\r\n]"*)'(?=[=+\-@])/g, '$1');
+          cell
+            .replace(/^'(?=[\t\r])/, '')
+            .replace(/((?:^|[;\t\r\n]"*)(?:\s|\u200b)*)'(?='?[=+\-@\uff1d])/g, '$1');
         expect(header.slice(0, -1).map(plain)).toEqual(columns);
         expect(body.map((line) => line.slice(0, -1).map(plain))).toEqual(rows);
       },

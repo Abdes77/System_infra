@@ -352,6 +352,8 @@ describe('the cells', () => {
         ['name', TEXT, '=1+1', { name: "'=1+1" }, '=1+1'],
         ['name', TEXT, "'=1+1", { name: "''=1+1" }, "'=1+1"],
         ['name', TEXT, '+46 8', { name: "'+46 8" }, '+46 8'],
+        ['name', TEXT, '\uff1d1', { name: "'\uff1d1" }, '\uff1d1'],
+        ['name', TEXT, "\u200b'=1", { name: "\u200b''=1" }, "\u200b'=1"],
         ['note', TEXT, 'one\n-two;@x', { note: "one\n'-two;'@x" }, 'one\n-two;@x'],
         [
           'mail',
