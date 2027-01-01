@@ -17,6 +17,7 @@ import {
 import type { ValidationIssue } from '@erp/db';
 import {
   type AccessPolicy,
+  type AccessRule,
   changedFormulas,
   effectivePolicy,
   type FieldDef,
@@ -45,7 +46,7 @@ export interface FormulaPublishInput {
 }
 
 /** Why a field is refused with `exceeds_own_rights`: the `message` of the issue. */
-export type FieldRefusal = 'field_shown' | 'field_returning' | 'field_hidden';
+export type FieldRefusal = 'field_shown' | 'field_returning' | 'field_hidden' | 'field_cascades';
 
 const refusal = (fieldId: string, message: FieldRefusal): ValidationIssue => ({
   path: `objects.${fieldId}`,
@@ -286,6 +287,65 @@ export function fieldsFilled(input: FieldsFilledInput): ValidationIssue[] {
     }
   }
   return issues.sort(byPath);
+}
+
+export interface FieldsCascadingInput {
+  prev: SchemaView;
+  next: SchemaView;
+  /** The published rights of the publisher. */
+  policy: AccessPolicy;
+  /** As `fieldsFilled` takes it. */
+  below: FieldsFilledInput['below'];
+}
+
+/**
+ * By field id, on which type a link that deletes its record along stands and to which it leads; an
+ * empty text for any other field, so that one that is not there is told from it.
+ */
+const cascadesOf = (schema: SchemaView): Map<string, string> =>
+  new Map(
+    schema.types.flatMap((t) =>
+      t.fields.map(
+        (f) => [f.id, f.onDelete === 'cascade' ? `${t.id} ${f.targetTypeId}` : ''] as const,
+      ),
+    ),
+  );
+
+const everyRecord = (rule: AccessRule | undefined): boolean =>
+  rule?.allow === true && rule.when === undefined && rule.via === undefined;
+
+/**
+ * `exceeds_own_rights` (`field_cascades`) at each link that the write makes delete its record along
+ * with the one it points at (`onDelete: 'cascade'`: new, on another record type or with another
+ * target than in the published version), when the publisher may not read and delete every record of
+ * the linking type, as the store asks both of who deletes one: it carries this rule out as the
+ * system, so by deleting a record they may delete they would delete those too. What the template
+ * layers alone say, on both sides, is staff's; a template's link that the workspace changed or took
+ * out is judged when it comes back. With the linking type of each, for the caller to leave out a
+ * type that holds nothing of anybody else.
+ */
+export function fieldsCascading({
+  prev,
+  next,
+  policy,
+  below,
+}: FieldsCascadingInput): { typeId: string; issue: ValidationIssue }[] {
+  const was = cascadesOf(prev);
+  const found: { typeId: string; issue: ValidationIssue }[] = [];
+  let templates: { was: Map<string, string>; now: Map<string, string> } | undefined;
+  for (const [id, link] of cascadesOf(next)) {
+    if (link === '' || was.get(id) === link) continue;
+    const typeId = link.slice(0, link.indexOf(' '));
+    const own = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+    if (everyRecord(own?.read) && everyRecord(own?.delete)) continue;
+    if (templates === undefined) {
+      const layers = below();
+      templates = { was: cascadesOf(layers.prev), now: cascadesOf(layers.next) };
+    }
+    if (templates.now.get(id) === link && templates.was.get(id) === was.get(id)) continue;
+    found.push({ typeId, issue: refusal(id, 'field_cascades') });
+  }
+  return found.sort((a, b) => byPath(a.issue, b.issue));
 }
 
 /** The fields `next` has and `prev` has not: what may be brought back. */

@@ -60,6 +60,7 @@ export type WidgetStatus =
   | 'reconnecting'
   | 'profile'
   | 'refused'
+  | 'closed'
   | 'stopped';
 
 export interface WidgetClientOptions {
@@ -385,7 +386,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   // --- The end of a run ------------------------------------------------------------------------
 
-  const end = (r: Run, code: 'stopped' | 'refused'): void => {
+  const end = (r: Run, code: 'stopped' | 'refused' | 'closed'): void => {
     run = null;
     starting = null;
     status = code;
@@ -482,7 +483,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     starting = null;
     if (r.held) status = 'profile';
     if (outcome.kind !== 'ok') {
-      if (outcome.kind === 'refused') end(r, 'refused');
+      if (outcome.kind === 'refused' || outcome.kind === 'closed') end(r, outcome.kind);
       else if (!r.held) {
         run = null;
         status = 'idle';
@@ -537,8 +538,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.checking = false;
     r.checkedAt = clock.now();
     r.checkLimited = outcome.kind === 'limited';
-    if (outcome.kind === 'refused') {
-      end(r, 'refused');
+    if (outcome.kind === 'refused' || outcome.kind === 'closed') {
+      end(r, outcome.kind);
       return publish();
     }
     const soon = r.checkSoon && outcome.kind !== 'ok';
@@ -656,6 +657,10 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   }
 
   function listFailed(r: Run, outcome: Exclude<Outcome<ListResponse>, { kind: 'ok' }>): void {
+    if (outcome.kind === 'closed') {
+      end(r, 'closed');
+      return;
+    }
     if (outcome.kind === 'refused') {
       if (r.unlisted || unproven) end(r, 'refused');
       else recover(r);
@@ -711,6 +716,11 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     const outcome = await transport.post(bearer, body, r.abort.signal, upload?.link?.fileId);
     if (run !== r) return;
     r.posting = false;
+    // Nothing was stored, of this message or of any after it: all of them can be sent again.
+    if (outcome.kind === 'closed') {
+      end(r, 'closed');
+      return publish();
+    }
     // A refusal proves that nothing was stored. A second try needs a session that can differ. A
     // file has none: no other session can send it, and its bytes may be what was refused.
     if (outcome.kind === 'refused' && !upload && !job.second && (bearer !== token || !unproven)) {
@@ -755,6 +765,10 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.bringing = false;
     // Given up meanwhile: the next one.
     if (signal.aborted) return carry(r);
+    if (outcome.kind === 'closed') {
+      end(r, 'closed');
+      return publish();
+    }
     if (outcome.kind !== 'ok') return dropFile(r, job, outcome);
     r.jobs.push(job);
     pump(r);

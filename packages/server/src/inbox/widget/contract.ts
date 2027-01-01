@@ -155,6 +155,11 @@ export type WidgetMessagesAnswer = z.infer<typeof WidgetMessagesAnswer>;
 
 /** The one refusal of every widget call (wrong key, token, origin, channel or tenant). */
 export const WIDGET_REFUSED = 'inbox_widget_refused';
+/**
+ * The chat is closed: the billing state takes one of its features away for now (`tenantAllowance`).
+ * Told only where the origin and the key (or the token) are good; it names no reason.
+ */
+export const WIDGET_CLOSED = 'inbox_widget_closed';
 /** A limit was reached. */
 export const WIDGET_LIMITED = 'inbox_widget_limited';
 
@@ -162,4 +167,5 @@ export const WIDGET_LIMITED = 'inbox_widget_limited';
 export type WidgetOutcome<T> =
   | { ok: true; value: T }
   | { ok: false; code: typeof WIDGET_REFUSED }
+  | { ok: false; code: typeof WIDGET_CLOSED }
   | { ok: false; code: typeof WIDGET_LIMITED; retryAfter: number };

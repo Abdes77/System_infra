@@ -1239,6 +1239,8 @@ describe('an event whose work failed or is still running', () => {
     const { tenantId, sub } = await paidSignup(2);
     // A seat change, in its first run.
     const change = seatEvent(sub, 5);
+    // Not older than the event `setQuantity` sends below, whenever a second begins between the two.
+    change.created += 60;
     const deps = failingOnce('retrieve');
     await expect(onBillingEvent(change, deps)).rejects.toThrow('no answer');
     expect(await seatsOf(tenantId)).toBe(2);

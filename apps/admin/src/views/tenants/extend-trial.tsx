@@ -64,7 +64,7 @@ export function ExtendTrial({
   const read = days.trim() === '' ? null : wholeNumber(days.trim());
   // A number so large that no date comes of it is out of range too.
   const wrong = typeof read === 'string' ? read : read !== null && !until ? 'out_of_range' : null;
-  // The server also takes an earlier end; this dialog extends and never shortens.
+  // The server refuses an earlier end too, and one more than 365 days from now.
   const later = until !== null && Date.parse(until) > Date.parse(from);
 
   const send = async (reason: string) => {

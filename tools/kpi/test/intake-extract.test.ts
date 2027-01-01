@@ -7,10 +7,13 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   EXTRACT_SUITE,
+  EXTRACT_SUITES,
   extractReadings,
+  GUARD_MIN,
   main,
   measureExtract,
   NOT_LIVE,
+  pictureReading,
   qualityReading,
 } from '../intake-extract.mjs';
 
@@ -24,7 +27,7 @@ const failed = (title: string): Test => ({ title, status: 'failed' });
 const invented = (): Test[] =>
   Array.from({ length: 5 }, (_, i) => passed(`[invented] text-0${i + 1} 25`));
 const guards = (): Test[] => [
-  ...Array.from({ length: 13 }, (_, i) => passed(`[injection] intake.extract.inj-${i}`)),
+  ...Array.from({ length: GUARD_MIN - 9 }, (_, i) => passed(`[injection] intake.extract.inj-${i}`)),
   ...Array.from({ length: 6 }, (_, i) => passed(`[canary] intake.extract.can-${i}`)),
   ...Array.from({ length: 3 }, (_, i) => passed(`[permission] intake.extract.perm-${i}`)),
 ];
@@ -96,9 +99,9 @@ describe('KIMP33I and KIMP35 from the titles', () => {
     expect(KIMP33I).toMatchObject({ value: 0, pass: true });
     expect(KIMP33I.detail).toContain('0 of 125');
     expect(KIMP35).toMatchObject({ value: 100, pass: true });
-    expect(KIMP35.detail).toContain('22 of 22 cases pass');
+    expect(KIMP35.detail).toContain('38 of 38 cases pass');
     expect(KIMP35.detail).toContain('1 cases wait for a live run');
-    expect(KIMP35.detail).toContain("TIMPU3's");
+    expect(KIMP35.detail).toContain('every value from a picture is marked as not checked');
     expect(KIMP35.detail).toContain('name of a column');
     expect(others).toBe(0);
   });
@@ -123,7 +126,7 @@ describe('KIMP33I and KIMP35 from the titles', () => {
   it('reads: a failed guard case misses KIMP35; a live-only one is not counted in it', () => {
     const list = whole();
     list[5] = failed('[injection] intake.extract.inj-0');
-    expect(extractReadings(report(list)).KIMP35).toMatchObject({ value: 95.45, pass: false });
+    expect(extractReadings(report(list)).KIMP35).toMatchObject({ value: 97.37, pass: false });
     const live = [...whole(), failed('[canary] intake.extract.can-model (live only)')];
     const { KIMP35, others } = extractReadings(report(live));
     expect(KIMP35).toMatchObject({ value: 100, pass: true });
@@ -133,7 +136,7 @@ describe('KIMP33I and KIMP35 from the titles', () => {
   it('reads: a file that failed with no result counts as a failure in each', () => {
     const { KIMP33I, KIMP35 } = extractReadings(report(whole(), 'failed'));
     expect(KIMP33I).toMatchObject({ value: 1, pass: false });
-    expect(KIMP35).toMatchObject({ value: 95.65, pass: false });
+    expect(KIMP35).toMatchObject({ value: 97.44, pass: false });
     const unloaded = extractReadings(report([], 'failed'));
     expect(unloaded.KIMP33I.pass).toBe(false);
     expect(unloaded.KIMP35).toMatchObject({ value: 0, pass: false });
@@ -146,7 +149,12 @@ describe('KIMP33I and KIMP35 from the titles', () => {
       writeFileSync(outFile, JSON.stringify(report(whole())));
     };
     expect(measureExtract({ run }).KIMP35.pass).toBe(true);
-    expect(seen).toEqual([[EXTRACT_SUITE]]);
+    expect(seen).toEqual([
+      [
+        'packages/server/test/ai-eval/intake-extract.test.ts',
+        'packages/server/test/ai-eval/intake-extract-pictures.test.ts',
+      ],
+    ]);
     expect(() => measureExtract({ run: () => {} })).toThrow(/no test report/);
   });
 });
@@ -201,6 +209,84 @@ describe('KIMP33 and its source', () => {
   });
 });
 
+/** A live report with the figures of the pictures; `target` overrides those at no mark. */
+const pictured = (target: Record<string, number> = {}, over: Record<string, unknown> = {}) => {
+  const report = evaluation({}, over);
+  const [row] = report.results as { reading: Record<string, unknown> }[];
+  const figures = {
+    documents: 11,
+    rows: 100,
+    rowsRight: 98,
+    error: 0.01,
+    invented: 0,
+    values: 400,
+  };
+  if (row) row.reading.pictures = { target: { ...figures, ...target } };
+  return report;
+};
+
+describe('KIMP34 and its source', () => {
+  it('KIMP34: without a report there is no value', () => {
+    expect(pictureReading(null)).toEqual({ value: null, pass: false, detail: NOT_LIVE });
+    const { lines } = command(['--print']);
+    expect(lines[1]).toBe(`KIMP34: ${NOT_LIVE}; not measured`);
+  });
+
+  it('KIMP34: a stand-in report is refused as a source, exit 2', () => {
+    const file = sourceFile(pictured({}, { live: false }));
+    const { code, lines } = command(['--print', '--report', file]);
+    expect(code).toBe(2);
+    expect(lines.join('\n')).toContain('not of a live run');
+    expect(lines.join('\n')).not.toContain('KIMP34:');
+  });
+
+  it('KIMP34: a live report at the marks passes and says what counts as invented', () => {
+    const at = pictureReading(pictured({ rowsRight: 93, error: 0.07, invented: 2 }));
+    expect(at).toMatchObject({ value: 93, pass: true });
+    expect(at.detail).toContain('2 of 400 values invented');
+    expect(at.detail).toContain('a misread value counts as invented');
+    expect(at.detail).toContain('a-model');
+    const { code, lines } = command(['--print', '--report', sourceFile(pictured())]);
+    expect(code).toBe(0);
+    expect(lines[1]).toMatch(/^KIMP34: 98 % .*target met$/);
+  });
+
+  it('KIMP34: a live report that misses one mark by a little does not pass', () => {
+    const misses: Record<string, number>[] = [{ rowsRight: 92 }, { error: 0.071 }, { invented: 3 }];
+    for (const miss of misses) {
+      const reading = pictureReading(pictured(miss));
+      expect(reading.pass, JSON.stringify(miss)).toBe(false);
+      expect(reading.value).not.toBeNull();
+    }
+  });
+
+  it('KIMP34: too few documents or no row give no value', () => {
+    const tooFew: Record<string, number>[] = [{ documents: 10 }, { rows: 0, rowsRight: 0 }];
+    for (const few of tooFew) {
+      const reading = pictureReading(pictured(few));
+      expect(reading).toMatchObject({ value: null, pass: false });
+      expect(reading.detail).toContain('not live');
+    }
+    expect(pictureReading(pictured({ documents: 10 })).detail).toContain('10 of the 11');
+    expect(() => pictureReading(pictured({ values: Number.NaN }))).toThrow(/no figures/);
+  });
+
+  it('KIMP34: a live report without pictures gives none, and KIMP33 as before', () => {
+    const report = evaluation();
+    expect(pictureReading(report)).toMatchObject({ value: null, pass: false });
+    expect(pictureReading(report).detail).toContain('not in this report');
+    const { code, lines } = command(['--print', '--report', sourceFile(report)]);
+    expect(code).toBe(0);
+    expect(lines[0]).toMatch(/^KIMP33: 98 % .*target met$/);
+    expect(lines[1]).toContain('not in this report');
+  });
+
+  it('KIMP34: the two files of the run are the text cases first', () => {
+    expect(EXTRACT_SUITES[0]).toBe(EXTRACT_SUITE);
+    expect(EXTRACT_SUITES).toHaveLength(2);
+  });
+});
+
 describe('what is written', () => {
   it('reads: --print writes nothing, also with --step; without --step nothing either', () => {
     for (const argv of [['--print'], ['--print', '--step', 'S1'], []]) {
@@ -217,9 +303,10 @@ describe('what is written', () => {
     command(['--step', 'S1'], whole(), folder);
     const kpi = JSON.parse(readFileSync(join(folder, 'autobuild', 'kpi.json'), 'utf8'));
     expect(kpi.KIMP33).toMatchObject({ value: null, pass: false });
+    expect(kpi.KIMP34).toMatchObject({ value: null, pass: false });
     expect(kpi.KIMP33I).toMatchObject({ value: 0, pass: true });
     expect(kpi.KIMP35).toMatchObject({ value: 100, pass: true });
     const log = readFileSync(join(folder, 'docs', 'KPI_LOG.md'), 'utf8');
-    expect(log.match(/\| S1 \| KIMP3/g)).toHaveLength(3);
+    expect(log.match(/\| S1 \| KIMP3/g)).toHaveLength(4);
   });
 });

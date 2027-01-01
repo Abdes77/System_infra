@@ -143,6 +143,19 @@ export const verifiedIdentitySql = (identity: string): string =>
                   where pt.tenant_id = ${identity}.tenant_id and pt.identity_id = ${identity}.id
                     and ${provenThreadSql('pt')})))`;
 
+/**
+ * An SQL condition: the key of the row `key` of `tenant.inbox_identity_keys` is only what a website
+ * visitor, the row `identity`, typed: no verified person of the same lead gave it too, by their channel
+ * or in what they wrote. So nobody takes a person's own address from them by typing it.
+ */
+export const typedKeySql = (key: string, identity: string): string =>
+  `(not ${provenIdentitySql(identity)} and not exists (
+      select 1 from tenant.inbox_identity_keys vk
+        join tenant.inbox_identities vi
+          on vi.tenant_id = vk.tenant_id and vi.id = vk.identity_id and vi.lead_id = vk.lead_id
+       where vk.tenant_id = ${key}.tenant_id and vk.kind = ${key}.kind and vk.value = ${key}.value
+         and vk.lead_id = ${key}.lead_id and ${verifiedIdentitySql('vi')}))`;
+
 /** Whether the identity is verified (`verifiedIdentitySql`) by what is stored of it. */
 export async function isVerified(tx: TenantWriteTx, identityId: string): Promise<boolean> {
   const [row] = await tx.query(

@@ -23,6 +23,7 @@ import { scheduleRecords } from '../../src/schedule/records.ts';
 import { readScheduleSettings } from '../../src/schedule/settings.ts';
 import { scheduleSlots } from '../../src/schedule/slots.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
+import { endTrial, removeOffers, startTrialWithout } from '../inbox/billing-support.ts';
 import {
   calendlyInviteeDelivery,
   calendlyOtherDelivery,
@@ -92,6 +93,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  await removeOffers();
   scheduleHookClock.now = null;
   await fake.close();
 });
@@ -514,6 +516,21 @@ describe('a proven delivery', () => {
     expect(await expectUnauthorized(await post(n, d.body))).toEqual(bad);
     expect(await snapshot(n.t)).toEqual(before);
     expect(await holdsOfInvitee(n.t, d.uri)).toEqual([]);
+  }, 60_000);
+
+  it('while the billing state takes the feature away: the booking and its cancellation are recorded all the same', async () => {
+    const k = await linked('calhk');
+    await startTrialWithout(k.t.tenantId, ['schedule.calendly', 'schedule.core']);
+    const d = delivery({ start: '2031-03-05T14:00:00.000000Z', end: '2031-03-05T14:30:00Z' });
+    expect((await post(k, d.body)).status).toBe(204);
+    const [hold] = await holdsOfInvitee(k.t, d.uri);
+    expect(hold).toMatchObject({ state: 'confirmed', source: 'calendly' });
+    const status = fieldsOf(k.t).fields.status;
+    expect((await recordOf(k.t, hold?.booking_id as string))?.values[status]).toBe('confirmed');
+    expect((await post(k, cancelOf(d.input))).status).toBe(204);
+    // There once the feature is back, as it happened.
+    await endTrial(k.t.tenantId);
+    expect((await recordOf(k.t, hold?.booking_id as string))?.values[status]).toBe('cancelled');
   }, 60_000);
 
   it('a tenant that is not active: 401 for a proven delivery, nothing written', async () => {

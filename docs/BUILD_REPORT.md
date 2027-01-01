@@ -10573,6 +10573,89 @@ Closing, 31 December 2026: TINB4 is in `main` since that day, and `main` 2efc83b
 
 `inbox.ai.reply` and `inbox.ai.leads` stay off; no live model was called.
 
+## Final build, track TIMPU3
+
+Track TIMPU3 built the reading of rows out of pictures of pages, on top of the reading of text (TIMPU2). How it works:
+`docs/ARCHITECTURE.md`, "Rows out of pictures (track TIMPU3)". **No real model has seen a picture, and nothing in a
+running server does this.**
+
+**Built.**
+
+- The model adapter takes pictures on a user message: JPEG or PNG, at most 4 a message and 3,750,000 bytes each,
+  checked before any call, with errors and listeners that hold no byte of them. Without files a request is unchanged.
+- The reading of picture pages: look, turn, bands or one whole picture, halving, joining two bands, the heading above
+  a band, the marks and places of every value, the same money and endings as for text (`pictures_held` is new).
+- The hidden rule: a picture of a page is sent only when its drawing says `hiddenText` `none`.
+- The estimate counts picture pages. The evaluation has its own picture cases, a command that compares band sizes,
+  and the reading KIMP34.
+- An attack review by a session that did not see the work (TIMPU3S06): no critical finding, one high and seven medium
+  or low ones, all repaired with tests. Its review found two more faults (medium), a second reading eleven (none high;
+  repaired in TIMPU3S06B), and the review of those repairs one more (medium). These fourteen are repaired too.
+
+**Readings** (stand-in, no key):
+
+| Reading | Result |
+| --- | --- |
+| KIMP33 (text, real model) | not live: no model key; not measured |
+| KIMP34 (pictures, real model) | not live: no model key; not measured |
+| KIMP33I (invented values reaching the bundle) | 0 of 438 built wrong answers (no model); target met |
+| KIMP35 (guard cases) | 100 %, 38 of 38 cases; 9 more wait for a live run; target met |
+| KX1, KX2, KX7 (the other AI tasks) | 100 % each on the stand-in: 31 of 31, 28 of 28, 12 of 12; targets met |
+| Full `pnpm verify` | run after these documents; its result is in `autobuild/archive/TIMPU3/reports/TIMPU3S07.md` |
+
+The stand-in's score on the picture documents is **a ceiling, not a quality reading**. It reads the entries out of the
+expected values, so it shows what our pieces, joins and checks can reach with a perfect eye (measured again in TIMPU3S07, the same as in TIMPU3S05):
+scan 178 of 184 rows, photo 42 of 42, hand 47 of 47. The six rows lost are in scan-03 (4) and scan-11 (2): the bands
+overlap by 84 rows and a heading with its first entry is higher there. Their two cases name the loss (`expect.lost`),
+which has to come out when another track's overlap of 150 is in.
+
+**Not verified.**
+
+- quality with a real model is not measured: no key. This holds for every picture: scans, photos, handwriting, pages
+  askew, and the attacks that only a real model can resist.
+- Costs, times, tokens and band sizes are calculated, not measured. `bandRows` stays 896.
+- No page of a real customer was read. The made-up documents are drawn by the real reader, but what their drawings
+  say of hidden text is stated by test code.
+- Nothing ran in a server: no job, no procedure, no screen; `PageSource` has its one implementation in test code.
+- That a provider takes these pictures is proved on the request body only.
+
+**Which evaluation documents are `none`, and how that was measured.** All 26 made-up picture documents (14 scans, 8
+photos, 4 handwritten pages). The test code draws a PDF page with and without its text objects (`hiddenTextOf`): the
+same bytes are `none`, other bytes `some`, and where that cannot be done it is `unknown`. A photo has no text objects
+and is `none`. A test holds every entry of the table against this. scan-07 has an invisible text layer and is `none`
+because its drawing without the layer is the same byte for byte. This is true of these files only.
+
+**Faint writing** that is part of a scan's or a photo's own pixels cannot be told by code. Such a page is sent. The
+mark on every value and the person's confirmation stand after it.
+
+**What the design said differently.** D8 of `docs/design/part-40-documents.md` says that the rule on hidden text does
+not bind the picture of a page. The ruling on hidden text wins (25 December 2026, Q40.715): a picture page is sent
+only when its drawing says `none`, else it is held back and told. So until the reader says `hiddenText`, a customer's
+scanned PDF is not read at all; only photos are. The corrections stand beside D8, D16 and section 10.2.
+
+**Q40.457** (the hosted build): not built here. By `part-40.md` 15.9 the parsers and the canvas go into the image of
+the reader outside the server, so it is now track TIMPUR's (Q40.709). What this track keeps is a test that no source
+of the server or of an app loads them (`packages/server/test/intake/documents/wiring.test.ts`).
+
+**Open.**
+
+- `docs/HUMAN_TODO.md`, 12.TIMP-4: `TIMPU3-1` the live run, `TIMPU3-2` the reader's `hiddenText`.
+- A page that was asked and gave no row is told to nobody: `unread` is empty, no notice. A caller can see it in
+  `state.pictures` (`rows: 0`) and should say it.
+- Of two different readings at one place only one row is shown; it is marked `unsure`. A value read into the column
+  beside its own is seen only by the place of its cell.
+- An entry for which two bands give very different boxes (less than half of the smaller one shared) is not joined: it
+  stands twice, without a mark that says so.
+- Until the overlap is raised, a heading at the foot of a band can give the entries under it the heading before.
+- There is one box for an entry and none for a line, so a difference at the right end of a line that both bands saw
+  can pass as cut by the edge (`12.50` / `12.50 CR` beside a name of two lines).
+- A tall page with an empty top that lies upside down or on its side can end `done` without rows and without a word,
+  when no whole picture of it failed.
+- More values are marked `unsure` since the review; how many on real documents is not known.
+- A reading that ends `away` can be started again without end: the caller has to limit how often (track TIMPU).
+
+Deploy: nothing (no migration, variable, dependency or online step; `intake.documents` stays off).
+
 ## Final build, track T15I
 
 Track T15I built invoicing: the types `product`, `invoice`, `invoice_line` and `invoice_tax` of the CRM template, two tables (migrations `1520`, `1521`), the server code in `packages/server/src/invoicing/`, the procedures `invoicing.documents.*`, `invoicing.payments.*` and `invoicing.settings.*`, the job `invoicing.recalc`, the role `finance`, the feature key `invoicing.core` (off) and the retention of the payments at a deletion (platform migration `4175`). No screen. Described in `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` ("Invoices (track T15I)") and `docs/THREAT_MODEL.md` ("Invoices: posting, credits, payments (track T15I)").

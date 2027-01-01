@@ -45,9 +45,9 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 export function refuse(errors: unknown, issues: Issue[]): void {
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
 }
-/** Throws `CONFLICT` with `reason`. */
-export function conflict(errors: unknown, reason: string): never {
-  throw (errors as Raise).CONFLICT?.({ data: { reason } });
+/** Throws `CONFLICT` with `reason`, and what it is about (`fields`). */
+export function conflict(errors: unknown, reason: string, fields?: string[]): never {
+  throw (errors as Raise).CONFLICT?.({ data: { reason, ...(fields ? { fields } : {}) } });
 }
 
 /** A name as a `text` column holds it: NUL characters out, trimmed. */
