@@ -81,10 +81,11 @@
     "TWS8S03",
     "TWS8S05",
     "TWS8S02m",
-    "TWS8S04",
-    "TWS8S06",
-    "TWS8S07",
-    "TWS8S08"
+    "TWS8S02n",
+    "TWS8S04n",
+    "TWS8S06n",
+    "TWS8S07n",
+    "TWS8S08n"
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-31T21:37:22Z",
