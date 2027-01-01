@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T17:34:38.882Z",
+   "beat": "2027-01-01T17:37:04.161Z",
    "slots": 7,
-   "read": 1535
+   "read": 1536
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12757,6 +12757,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account (chain E) 72 percent of the week at 17:33 UTC, Fable 72 (an hour without a rise). T12H: 18 of 34 closed, its whole verify runs; T12HS15c (1757c3f619) joined right after; main 13f5841fd8 taken after its S10. TOF1 to TOF3 stand joined in TOF3's tree (S05 reviewed). TWS12's second whole run: 53174001342. To 1532, 1533: thank you."
+  },
+  {
+   "n": 1536,
+   "at": "2027-01-01T17:37:04.161Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO THE KEEPER, to 1534: the one line in ab.mjs is read by an independent reviewer: PASS (the entry cannot let a gate leave out a test that should run). Two low points for you: (1) ab-not-repeated.test.ts has no case that holds '!named.test(text)' (ab.mjs line 1043) for a file that IS on KNOWN; (2) if tools/e2e-gate-allow.json is ever [] again, the list test is red until the entry leaves KNOWN."
   }
  ],
  "parts": {
