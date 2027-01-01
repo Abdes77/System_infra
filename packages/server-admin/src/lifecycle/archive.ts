@@ -376,6 +376,10 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
   const rest = seams.rest ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 
   return async (ctx): Promise<LifecyclePartReport> => {
+    // The tick's time moves with its budget. Taken before the first wait: `ctx.now` is the time of the
+    // call, and a stop while the databases are asked for counts too.
+    const startLeft = ctx.left();
+    const at = () => new Date(ctx.now.getTime() + Math.max(0, startLeft - ctx.left()));
     const store = storeOf();
     if (!store) return { ran: false, units: 0, detail: { skipped: 'no_store' } };
     const reachable = await configuredOf(seams, ctx);
@@ -384,10 +388,8 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     const databaseIds = reachable.ids;
     if (databaseIds.length === 0) return { ran: false, units: 0 };
 
-    // The tick's time moves with its budget; a slice leaves a quarter of what it found.
-    const startLeft = ctx.left();
-    const at = () => new Date(ctx.now.getTime() + Math.max(0, startLeft - ctx.left()));
-    const floor = Math.max(RESERVE_MS, startLeft / 4);
+    // A slice leaves a quarter of what it found.
+    const floor = Math.max(RESERVE_MS, ctx.left() / 4);
     const room = () => ctx.left() > floor;
     if (!room()) return { ran: false, units: 0, detail: { stopped: 'budget' } };
 

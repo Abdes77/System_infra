@@ -461,6 +461,10 @@ export interface LifecycleRunner {
 
 /** What a part of the tick gets. */
 export interface LifecyclePartContext {
+  /**
+   * When this part started (the tick may have started long before); it does not move on. A part that
+   * needs the time later adds what `left()` lost since a look it took before its first wait.
+   */
   now: Date;
   left(): number;
   /** As `SliceContext.databaseNow`; the tick always gives it, a part without it asks the database. */

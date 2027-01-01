@@ -434,14 +434,18 @@ export async function runLifecycleTick(
     elapsedMs: 0,
     errors: run.errors,
   };
-  const ctx: LifecyclePartContext = {
+  const cursorPrefix = seams.cursorPrefix ?? 'lifecycle';
+  // One slot per hour, also when the tick runs over the full hour: the one it began in.
+  const hour = hourOf(run.at());
+  /** What a part gets, made when it starts: the work before it in the tick took time. */
+  const startPart = (): LifecyclePartContext => ({
     now: run.at(),
     left: () => run.left(),
     databaseNow: () => run.databaseNow(),
-    cursorPrefix: seams.cursorPrefix ?? 'lifecycle',
+    cursorPrefix,
     ...(seams.tenantIds ? { tenantIds: seams.tenantIds } : {}),
     ...(seams.databaseIds ? { databaseIds: seams.databaseIds } : {}),
-  };
+  });
 
   // 0. the owed cleanup of one ended operation
   if (run.left() >= LIFECYCLE_STOP_MARGIN_MS) {
@@ -474,7 +478,6 @@ export async function runLifecycleTick(
   }
 
   // 2. the hourly parts, each on its own hour slot
-  const hour = hourOf(ctx.now);
   for (const [name, partRun] of Object.entries(seams.hourly ?? LIFECYCLE_HOURLY)) {
     if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
       summary.hourly[name] = { ...STOPPED, detail: { ...STOPPED.detail } };
@@ -482,9 +485,9 @@ export async function runLifecycleTick(
       continue;
     }
     summary.hourly[name] = await runPart(run, `hourly.${name}`, async () => {
-      const slot = `${ctx.cursorPrefix}.hourly.${name}`;
+      const slot = `${cursorPrefix}.hourly.${name}`;
       if (!(await claimSlot(slot, hour, { db: run.db }))) return { ran: false, units: 0 };
-      return partRun(ctx);
+      return partRun(startPart());
     });
     if (summary.hourly[name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
   }
@@ -496,7 +499,9 @@ export async function runLifecycleTick(
       summary.stoppedEarly = true;
       continue;
     }
-    summary.perTick[part.name] = await runPart(run, `part.${part.name}`, () => part.run(ctx));
+    summary.perTick[part.name] = await runPart(run, `part.${part.name}`, () =>
+      part.run(startPart()),
+    );
     if (summary.perTick[part.name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
   }
 

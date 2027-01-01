@@ -26,6 +26,7 @@ import {
   opsStore,
   PENDING_SUFFIX,
 } from '../../src/lifecycle/ops-store.ts';
+import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { inTenant, newTenant, plantAudit, stubStores } from './delete-support.ts';
 import { type FakeS3, fakeS3 } from './support.ts';
 
@@ -842,5 +843,105 @@ describe('files under both kinds of name', () => {
     });
     expect((await Promise.all(both.map(inForce))).flat()).toEqual([]);
     expect(both.flatMap(stored)).toEqual([]);
+  });
+});
+
+describe('the lease of a slice, on the time of its tick', () => {
+  /** How long the row's lease goes on after `at`, in milliseconds. */
+  const leaseAfter = async (at: Date): Promise<number> => {
+    const [row] = await sql<{ lease_until: Date }>(
+      'select lease_until from platform.archive_runs where database_id = $1',
+      [LABEL],
+    );
+    if (!row) throw new Error('the run is gone');
+    return new Date(row.lease_until).getTime() - at.getTime();
+  };
+  const parts = (): DatedPartStatus[] => [{ ...real, lowerAt: month(-16), upperAt: month(-15) }];
+
+  it('a slice of the archive that starts late in a tick holds its run for the whole lease', async () => {
+    await refuseAndRetry();
+    clock += ARCHIVE_LEASE_MS + 1_000;
+    const now = later(clock);
+    let passed = 0;
+    const held: number[] = [];
+    const tick = await runLifecycleTick({
+      budgetMs: 1_000_000,
+      now,
+      clock: () => passed,
+      seams: {
+        cursorPrefix: LABEL,
+        tenantIds: [a, b],
+        databaseIds: [LABEL],
+        runners: {},
+        hourly: {},
+        perTick: [
+          {
+            name: 'before',
+            run: async () => {
+              passed += 40_000;
+              return { ran: true, units: 1 };
+            },
+          },
+          {
+            name: 'archiveSlice',
+            run: createArchiveSlice({
+              configuredIds: () => [LABEL],
+              // Asked right after the claim.
+              status: async () => {
+                held.push(await leaseAfter(later(clock + passed)));
+                return parts();
+              },
+              tenantDatabaseId: () => 'main',
+              rest: async () => {},
+            }),
+          },
+        ],
+      },
+    });
+    expect(held).toEqual([ARCHIVE_LEASE_MS]);
+    expect(tick.errors).toEqual({});
+    expect(tick.perTick.archiveSlice).toMatchObject({ ran: true, detail: { copied: 1 } });
+    expect(await lost()).toEqual([]);
+  });
+
+  it('a worker of the archive that stood still before its claim saves before it writes', async () => {
+    await refuseAndRetry();
+    clock += ARCHIVE_LEASE_MS + 1_000;
+    const now = later(clock);
+    let slept = 0;
+    const inner = local();
+    const held: number[] = [];
+    const run = createArchiveSlice({
+      configuredIds: async () => {
+        slept += ARCHIVE_LEASE_MS + 10_000;
+        return [LABEL];
+      },
+      // Between the claim and the first write it stands still for more than half its lease.
+      status: async () => {
+        slept += ARCHIVE_LEASE_MS / 2 + 1_000;
+        return parts();
+      },
+      tenantDatabaseId: () => 'main',
+      rest: async () => {},
+      store: () => ({
+        ...inner,
+        async writePending(...args) {
+          held.push(await leaseAfter(later(clock + slept)));
+          await inner.writePending(...args);
+        },
+      }),
+    });
+    const report = await run({
+      now,
+      left: () => 1_000_000 - slept,
+      cursorPrefix: LABEL,
+      tenantIds: [a, b],
+      databaseIds: [LABEL],
+    });
+    // No other worker can take the run over while this one writes.
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.filter((ms) => ms !== ARCHIVE_LEASE_MS)).toEqual([]);
+    expect(report.detail).toMatchObject({ copied: 1 });
+    expect(await lost()).toEqual([]);
   });
 });

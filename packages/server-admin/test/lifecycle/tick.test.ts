@@ -635,6 +635,59 @@ describe('runLifecycleTick: the parts', () => {
     expect(seen[0]).toMatchObject({ tenantIds: [t], databaseIds: ['main'], cursorPrefix: PREFIX });
   });
 
+  it('every part of a tick is given the time at which it starts', async () => {
+    const fake = fakeClock();
+    const given: Record<string, LifecyclePartContext[]> = {};
+    // Each part takes a while, so the next one starts later.
+    const part = (name: string, ms: number) => async (ctx: LifecyclePartContext) => {
+      given[name] = [...(given[name] ?? []), ctx];
+      fake.advance(ms);
+      return { ran: true, units: 1 };
+    };
+    const seams = seamsOf(
+      [tenant()],
+      {},
+      {
+        cursorPrefix: `${PREFIX}.starts`,
+        hourly: { a: part('a', 7_000), b: part('b', 5_000) },
+        perTick: [
+          { name: 'c', run: part('c', 3_000) },
+          { name: 'd', run: part('d', 1_000) },
+        ],
+      },
+    );
+    const times = () =>
+      Object.fromEntries(
+        Object.entries(given).map(([name, all]) => [name, all.map((c) => c.now.toISOString())]),
+      );
+    // The tick runs over the full hour while its first part works.
+    const now = new Date('2026-12-20T12:59:55.000Z');
+    await runLifecycleTick({ budgetMs: 60_000, now, clock: fake.clock, seams });
+    expect(times()).toEqual({
+      a: ['2026-12-20T12:59:55.000Z'],
+      b: ['2026-12-20T13:00:02.000Z'],
+      c: ['2026-12-20T13:00:07.000Z'],
+      d: ['2026-12-20T13:00:10.000Z'],
+    });
+    // Each hourly part took the hour of the tick, so a tick of the next hour runs both again.
+    const slots = await withConn('admin', 'platform', (c) =>
+      c.query<{ slot: string }>(
+        `select cursor::jsonb->>'slot' as slot from platform.job_cursors where name like $1 order by name`,
+        [`${PREFIX}.starts.%`],
+      ),
+    );
+    expect(slots.map((s) => s.slot)).toEqual(['2026-12-20T12', '2026-12-20T12']);
+    const next = new Date('2026-12-20T13:00:30.000Z');
+    const second = await runLifecycleTick({
+      budgetMs: 60_000,
+      now: next,
+      clock: fake.clock,
+      seams,
+    });
+    expect(second.hourly).toEqual({ a: { ran: true, units: 1 }, b: { ran: true, units: 1 } });
+    expect(times().b?.at(-1)).toBe('2026-12-20T13:00:37.000Z');
+  });
+
   it('a part that throws is counted by its code and the tick goes on', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const next = vi.fn(async () => ({ ran: true, units: 1 }));
