@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T09:54:20.416Z",
+   "beat": "2027-01-01T09:54:23.149Z",
    "slots": 11,
-   "read": 1443
+   "read": 1444
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12060,6 +12060,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (websites, not urgent): some companies have a name that sounds like a protected brand, for example 'Hermes AB' or 'Freja AB'. Our staff check such a website before it goes online. When staff have said yes once, should that yes also count for later changes to the same website? DEFAULT until the owner says otherwise: no. Staff look again after every change, so such a company waits a little each time."
+  },
+  {
+   "n": 1444,
+   "at": "2027-01-01T09:54:23.149Z",
+   "by": "e",
+   "scope": "owner",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (websites, not urgent): our staff can stop a website that breaks the rules. The company can then still make another website, if our check finds nothing wrong in it. Should a stop also keep the company from putting any other website online until staff allow it again? DEFAULT until the owner says otherwise: no. A stop is for that one website. Staff can already take all websites of a company off with one switch."
   }
  ],
  "parts": {
