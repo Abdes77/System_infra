@@ -42,6 +42,10 @@ import {
 } from './data/helpers.tsx';
 import { type MountedApp, mountApp } from './render/helpers.tsx';
 
+// The members of `print` are loaded when something first uses one (`data/print.ts`), which takes the
+// machine's time and not the test's clock: they are here before the first test begins.
+await import('../src/data/print/access.ts');
+
 const TYPE = '0190a2c4-0000-7000-8000-000000000001';
 const RECORD = '0190a2c4-0000-7000-8000-000000000007';
 const SALARY = '0190a2c4-0000-7000-8000-000000000011';
