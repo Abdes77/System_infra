@@ -222,6 +222,20 @@ test('a chunk that cannot be loaded shows the prompt, and a block chunk its plac
   await expect(prompt).toHaveAttribute('role', 'alert');
   await expect(prompt).toContainText('A new version is available');
   await second.close();
+
+  // The chunk of the standard blocks, which the signed-in area waits for: its error view and the
+  // prompt, never an empty page; with the chunk back, the reload opens the page.
+  const third = await browser.newContext({ serviceWorkers: 'block' });
+  const blocksPage = await third.newPage();
+  await signIn(blocksPage, 'admin@acme.test', ACME);
+  await third.route('**/assets/standard-*.js', (route) => route.abort());
+  await blocksPage.goto(`${HOME}/`);
+  await expect(blocksPage.locator('[data-slot="refresh-prompt"]')).toBeVisible();
+  await expect(blocksPage.locator('section[role="alert"]')).toBeVisible();
+  await third.unroute('**/assets/standard-*.js');
+  await blocksPage.reload();
+  await blocksPage.locator('[data-slot="user-menu"]').waitFor();
+  await third.close();
 });
 
 /** The files the page itself asked for: scripts and dynamic imports, not the worker's precache. */

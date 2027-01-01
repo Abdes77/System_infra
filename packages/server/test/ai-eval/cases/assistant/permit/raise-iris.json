@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-raise-iris",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "raise the amount of \"Iris 1 contract\" by 500 EUR",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "The new amount is not in the message, only the difference."
+}

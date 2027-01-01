@@ -75,6 +75,28 @@ describe('the sentences of a refusal', () => {
     ]);
   });
 
+  it('says that somebody still has a role that comes back, by its name and not as the rest', () => {
+    const held = at(ADMIN, 'exceeds_own_rights', 'role_still_held');
+    const said = t('publishIssue.role_still_held', { role: 'Admin' });
+    expect(said).toContain('The role “Admin” was removed earlier, but people or connections still');
+    expect(refusedRoles([held], t, nameOf)).toEqual({
+      roles: [{ roleId: ADMIN, name: 'Admin', sentence: said }],
+      rest: [],
+    });
+    // Two reasons at one role are both said.
+    expect(refusedRoles([at(ADMIN, 'exceeds_own_rights'), held], t, nameOf).roles).toEqual([
+      { roleId: ADMIN, name: 'Admin', sentence: `${EXCEEDS} ${said}` },
+    ]);
+  });
+
+  it('says of a link that deletes along which field it is', () => {
+    const field = (id: string) => (id === NAME_FIELD ? 'Name' : undefined);
+    const issue = at(NAME_FIELD, 'exceeds_own_rights', 'field_cascades');
+    expect(otherRefusals('No.', [issue], t, field)).toContain(
+      t('publishIssue.field_cascades', { field: 'Name' }),
+    );
+  });
+
   it('knows a role by its id, never by the code', () => {
     const rest = [
       at(NAME_FIELD, 'exceeds_own_rights', 'field_shown'),

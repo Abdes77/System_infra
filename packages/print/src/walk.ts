@@ -8,9 +8,10 @@ import type { RecordRow } from '@erp/records/model';
 import { z } from 'zod';
 import type { FormatField } from './format.ts';
 import type { DocNode, ImageData } from './model.ts';
-import { throughNodes } from './nodes.ts';
+import { offeredNodes, throughNodes } from './nodes.ts';
 
 export type { BlockNode, Scope };
+export { offeredNodes };
 
 // ---------- needs ----------
 
@@ -322,7 +323,7 @@ export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const def = walk.registry.get(node.type);
     if (!def) {
-      for (const child of throughNodes(node)) visit(child);
+      for (const child of offeredNodes(node, walk.features)) visit(child);
       return;
     }
     if (!featureOn(def, walk)) return;
@@ -353,7 +354,7 @@ export function buildTree(
   const visit = (node: BlockNode): DocNode[] => {
     if (!shows(node.visibleWhen, walk.scope)) return [];
     const def = walk.registry.get(node.type);
-    if (!def) return throughNodes(node).flatMap(visit);
+    if (!def) return offeredNodes(node, walk.features).flatMap(visit);
     if (!featureOn(def, walk)) return [];
     const m = migrated(def, node);
     if (!m) {

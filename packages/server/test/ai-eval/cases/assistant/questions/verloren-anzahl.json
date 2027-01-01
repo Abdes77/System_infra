@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-verloren-anzahl",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["Wie viele Deals sind uns eigentlich verloren gegangen"],
+  "expect": {
+    "answerIncludes": ["{{count.stage.lost}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

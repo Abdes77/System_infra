@@ -1,4 +1,6 @@
-// The standard block types every app registers. Each block step adds its line here.
+// The standard block types every app registers. Each block step adds its line here. The client loads
+// this file on its own (`@erp/blocks/standard`, `loadBlocks`), so that the definitions and the schemas
+// of their settings are not in its first load (K6).
 import { boardBlock } from './blocks/board/definition.ts';
 import { buttonBlock } from './blocks/button/definition.ts';
 import { calendarBlock } from './blocks/calendar/definition.ts';

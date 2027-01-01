@@ -4,9 +4,12 @@
 import { emitAppEvent } from '../api';
 
 const FAILED_IMPORT =
-  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i;
+  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type/i;
 
-/** True for the error a failed dynamic import throws. */
+/**
+ * True for the error a failed dynamic import throws. The last form is Safari's, when a page comes in place of
+ * the file, as the sign-in page of a public network does.
+ */
 export function isChunkLoadError(error: unknown): boolean {
   return FAILED_IMPORT.test(error instanceof Error ? error.message : String(error ?? ''));
 }

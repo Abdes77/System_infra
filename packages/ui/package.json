@@ -13,6 +13,7 @@
     "./meter": "./src/components/meter.tsx",
     "./page-parts": "./src/components/page-parts/index.ts",
     "./problem": "./src/problem.ts",
+    "./sign-out": "./src/sign-out.tsx",
     "./setting-field": "./src/components/setting-field/index.ts",
     "./styles.css": "./src/styles.css"
   },

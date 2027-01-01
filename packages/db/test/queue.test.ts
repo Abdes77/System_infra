@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestTenant } from '../src/contract.ts';
 import { DbEnvError } from '../src/env.ts';
+import { newId } from '../src/id.ts';
 import { commitChange, getTenantDb } from '../src/index.ts';
 import {
   assertDispatchConfigured,
@@ -269,6 +270,29 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     const jobs = await queue.fetch('bulk', { batchSize: 10 });
     for (const j of jobs) await queue.complete('bulk', j.id);
     expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([5, 4, 3, 2, 1, 0]);
+  });
+
+  // Two sends can fall into one millisecond, and a `Date` tells no finer: then the events say the order.
+  it('jobs of one millisecond come in the order of their events', async () => {
+    const sent: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      sent.push((await queue.send('bulk', data({ ref: newId() }))) as string);
+    }
+    await withConn('dispatch', 'tenant', async (c) => {
+      // Written again, the last one first, so that the rows are stored the other way round.
+      for (const [i, id] of [...sent.entries()].reverse()) {
+        await c.query(
+          `update ${scratch.schema}.job
+              set created_on = date_trunc('second', now()) + make_interval(secs => $2::int / 1000000.0)
+            where id = $1::uuid`,
+          [id, i],
+        );
+      }
+    });
+    const jobs = await queue.fetch('bulk', { batchSize: 10 });
+    for (const j of jobs) await queue.complete('bulk', j.id);
+    expect(new Set(jobs.map((j) => j.createdOn.getTime())).size).toBe(1);
+    expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   // `webhooks` too (T09E): a workspace that floods it holds one place, the next goes to another.

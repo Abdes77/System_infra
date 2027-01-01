@@ -11,7 +11,7 @@
 // event sent twice, or too early, changes nothing.
 //
 // `inbox.leads.assess` (TINB4S07b, `job.ts`) runs on `inbox.message.stored` and on its own topic
-// `job.inbox.leads.assess { leadId, conversationId?, notAFit? }`, which the reply job, a finished
+// `job.inbox.leads.assess { leadId, conversationId?, notAFit?, byMember? }`, which the reply job, a finished
 // merge, a lead write that met too many conflicts and the sweeper write. Its feature is
 // `inbox.ai.leads`, which the handler asks for first, before it reads anything else. It is registered
 // under `inbox.core`, so that a stored message ends every job it starts as `done` (which the KPI

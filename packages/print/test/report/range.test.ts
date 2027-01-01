@@ -412,4 +412,25 @@ describe('withInitialPeriods', () => {
     expect(out).toEqual({ from: null, to: null });
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
   });
+
+  it('takes no period from a tab whose feature the tenant lacks', () => {
+    const root = node(
+      'tabs',
+      { tabs: [{ id: 'on' }, { id: 'off', feature: 'records.pdf' }] },
+      {
+        slots: {
+          on: [params([period('thisYear', 'a', 'b')])],
+          off: [params([period('thisMonth')])],
+        },
+      },
+    );
+    const year = { a: '2026-01-01', b: '2026-12-31' };
+    const none = { from: null, to: null, a: null, b: null };
+    expect(withInitialPeriods(root, none, '2026-05-15', [], [])).toEqual({ ...none, ...year });
+    expect(withInitialPeriods(root, none, '2026-05-15', [], ['records.pdf'])).toEqual({
+      ...year,
+      from: '2026-05-01',
+      to: '2026-05-31',
+    });
+  });
 });

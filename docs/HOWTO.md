@@ -312,8 +312,22 @@ Also, when the type holds money or other data a role must not see:
   `packages/config/test/templates/templates.test.ts`.
 - Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
   `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
-- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
-  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
+- Records of another type in the timeline of a record: `related` and `add` of the block `timeline`
+  version 2 (`docs/BLOCKS.md`, "Timeline"), as `interaction` has them on `company_detail`,
+  `contact_detail` and `deal_detail`. In order:
+  1. The new type holds an `indexed` reference to the shown record and a date or date-time field
+     that is not computed on read; optionally a title field (a hidden title field takes the whole
+     source away for that role).
+  2. `related` is `{ typeId, fieldId (the reference), dateFieldId, titleFieldId? }`; bind the event
+     `openRelated` to `openDrawer` of a detail page of the new type with `item` = the field `id`.
+  3. `add` is `{ label, typeId, value? }` per button; bind the event `add` to `openDrawer` of a
+     create page, with the shown record's id as a parameter and `kind` = the field `value`.
+  4. That create page (here `interaction_new`, a drawer) has one `form` per origin, of which
+     `visibleWhen` shows one. Each takes its record by `defaults` from the page parameter, copies what
+     that record points at by `copyFrom` (a deal's company and contact, a contact's company), and
+     opens the record it came from on `saved` and on `cancelled`. `cancelled` has no payload: use
+     the page's parameter, not `{ "field": … }`. One more form shows when no record came
+     (`interaction_new` from the calendar): it opens the new record on `saved`.
 
 ## Add a feature key
 
@@ -1751,6 +1765,9 @@ it (design part 38, 2.4). Do all of this in the same change:
       stand beside restored ones, so a table of this sort needs a replay hook
       (`registerRestoreReplay`) that marks what no longer fits; for the import it is `intake.stop`.
       The staff export leaves `transient` tables out.
+     And `assistant_turns` (track TAS1): kept for one day, holds what a user typed, so never in the export
+     of a tenant. A backup of the whole database does hold the turns of its moment, for as long as the
+     backup is kept.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -2503,6 +2520,19 @@ condition over `user.id` and `user.portalRecord`; the lines of the roles editor 
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
    A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
 
+**Send a picture to the model.** A user message of `askModel` takes `files`:
+`{ role: 'user', content, files: [{ mediaType, bytes }] }` (`ModelFile`, from `adapters/model.ts`).
+
+- Two types: `image/jpeg` and `image/png`. At most 4 files a message (`MAX_FILES`) and 3,750,000 bytes a file
+  (`MAX_FILE_BYTES`). The header of the bytes must be of the stated type and give a size. `askModel` checks all
+  messages before any call and throws; the picture is not decoded. There is no PDF input.
+- What an error keeps, for a turn with files (`cleanError`): the kind, the status, `isRetryable`, the provider's error
+  type and its cleaned words; of an answer that is no object also its text, usage, finish reason and model. Never the
+  request, the response body, headers or a cause. The test listener gets the files with empty bytes. Keep it so: log
+  and store no byte of a picture.
+- A picture's tokens: `pictureTokens({ width, height })` of `adapters/model-files.ts`, `ceil(width / 28) *
+  ceil(height / 28)`. Count it in your estimate and in the worst cost of a turn; the stand-in counts files by it.
+
 ## Tell the assistant about a new procedure
 
 Every procedure of `packages/api-contract` has one row that says how the assistant may use it
@@ -2529,11 +2559,16 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
    spends money, has a grant and changes something, or whose last name part starts with `remove`,
    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+   A procedure that sends any part of its input to a system outside the platform is `always` or
+   `never` too, also when it only reads: a planted text could send values out through it.
 3. Fill in the row:
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
    - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
-     twice gives the same state, else `once`.
+     twice gives the same state, else `once`. `command` also needs a line in `EVIDENCE` of
+     `packages/server/src/ai/evidence.ts`: where the command id is found after the call was killed
+     (`inCommandLog` when the write claims it with `claimCommand`).
+     `test/assistant/action-confirm.test.ts` runs every such row and fails without it.
    - `grounds` (`read`): the records the output holds, by record type id, with the helpers of
      `rules/grounds.ts`. `'none'` when it can hold no record id and no record's value;
      `'overflow'` when it holds a value or an id of a record it does not name with its type
@@ -2541,6 +2576,10 @@ Every procedure of `packages/api-contract` has one row that says how the assista
      every record named here, so a record left out is a leak.
      A row whose procedure has a grant is `'overflow'` when it runs, whatever it says: nobody checks
      the grant again when an answer is shown again.
+   - `needs` (`write`, `always`): the members the contract takes a call without and a proposal must
+     hold, each with where a model gets it (`builder.rollback`: the version the user saw, without which
+     a Confirm replaces what a colleague published meanwhile). `rules.test.ts` asks it of every
+     optional version, or the reason why not.
    - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
      `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
      `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
@@ -2578,6 +2617,13 @@ A save goes without a question only when the whole message is one sentence of th
   and the last message are kept by the object. The ids of its types are UUIDs.
 - `readPermit` gets the map of `resolveNames` as it is, without defaults: a name that is missing in
   it stops the permit, which is how a message with too many names to look up is asked.
+- A name typed without quotation marks is asked when the user can find another record of the type (or
+  another person) that has one word more at its end: a deal Norrvik beside a deal Norrvik Syd.
+  A sign alone is no word ("Norrvik - Syd"), and two words more are another name ("Acme Holding AB").
+  `namesIn` says which names stand in quotation marks (`quoted`), and `resolveNames` answers `unclear`
+  for the others: hand its list over as it is. Who leaves `quoted` out is asked more often.
+- In a turn of the assistant the caller is `permitOf` (`packages/server/src/assistant/turns/permit.ts`):
+  it asks the model once a turn and stores the permit. Ask it, not `readPermit`.
 
 ## Tell the assistant that something reacts to a save
 
@@ -2638,10 +2684,15 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
 - A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
+- The assistant: `pnpm ai:eval --task assistant` (stand-in: every case, no reading), with `--live` for KAS4, KAS5, KAS6, KAS11 and KAS16 at the efforts `high` and `medium`. A new case in `cases/assistant/` needs its script in `packages/server/test/ai-eval/scripts/assistant/`: names and figures from what the tools answered, never from the expected answer. `pnpm kpi:ai` runs every tenth case, `pnpm test` all (track TAS1).
 - The rows of a document: `pnpm ai:eval --task intake.extract` (stand-in: proves our code, no quality reading), with `--live` as above. The readings: `node tools/kpi/intake-extract.mjs --print` shows KIMP33I and KIMP35 and writes nothing; `--step <id>` writes them; KIMP33 has a value only with `--report <a live report>`.
 - The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
 - The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
 - A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
+- Pictures of `intake.extract`: the same command, `pnpm ai:eval --task intake.extract`, runs the picture cases after the text ones (stand-in: a perfect eye, so its score is a ceiling and no quality reading). The reading KIMP34 has a value only with `--report <a live report>`.
+- A picture case: one JSON file in `packages/server/test/ai-eval/cases/intake-extract-pictures/` (fields: `pictureCaseSchema` in `intake-extract-picture-case.ts`), with a made-up `document` or a file `made` for the case. A new made-up picture document also needs its line in `HIDDEN_TEXT` (what is measured) and its half in `PICTURE_HALVES`. Then `pnpm test packages/server/test/ai-eval`.
+- The halves of the pictures (`PICTURE_HALVES`): change an instruction, a size or a factor only by looking at `tune`, then read once on `read`. KIMP34 is the scans and photos of `read`.
+- The sizes of the bands: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-picture-sizes.ts [--live] [--efforts medium,high]`. It reads the half `tune` with bands of 896 and of 448 rows and changes nothing. On the stand-in its seconds mean nothing.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -3869,14 +3920,25 @@ defineTestKind({
 
 A proposal is a change that an answer of `ai.converse` suggests and the person confirms
 (`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+A turn of the assistant stores the same kinds (`docs/ARCHITECTURE.md`, "The assistant (track TAS1)"). The
+kinds today are `create`, `update`, `workflow` and `action` (a procedure and its input).
 
-1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
-   check ties columns to a kind) and replace the kind check:
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs and replace
+   the kind check, in two files, as `4611_ai_proposals_actions.sql` and `4613_ai_proposals_validate.sql`
+   do. In one file the lock of the first statement would be held while the second reads every row.
+   `ai_proposals_action_check` and `ai_proposals_action_only` tie the columns of `action` to it.
+
+   The first file:
 
    ```sql
    alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
    alter table tenant.ai_proposals add constraint ai_proposals_kind_check
-     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+     check (kind in ('create', 'update', 'workflow', 'action', '<new kind>')) not valid;
+   ```
+
+   The second file, in a transaction of its own:
+
+   ```sql
    alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
    ```
 
@@ -3891,7 +3953,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
    `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
    must ask it too.
 5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
-   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   and how `allCarriedOut` of `ai/evidence.ts` finds, by the command id, that the action ran. Without that, a crash
    between begin and finish cannot be told apart from an action that did not run. If the kind holds
    values copied from what the answer read, `proposalHeld` must require whole grounds for them.
    It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.
@@ -5207,3 +5269,89 @@ kept must be one they may read; they need not be able to update it. Other lead f
 binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
 that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,
 call `inbox.settings.bind` first.
+
+## Give the assistant a tool
+
+(Track TAS1.) Use this only for something the assistant cannot already do. A procedure of the API needs no
+tool: give it a rule ("Tell the assistant about a new procedure") and `find_actions` and `use_action` reach it.
+
+1. Call `registerAssistantTools(def)` (`packages/server/src/assistant/turns/tools.ts`) at module level, in a
+   file that the process answering `assistant.send` loads. Nothing registers one today, so add that import.
+2. `def` has `name` (lower case, digits and `_`, not a fixed name of `ASSISTANT_TOOLS`, not twice),
+   `description`, `input` (a Zod schema; the server checks it), optional `feature` (the tool is there only while
+   the tenant has it), `kind` (`read` or `proposal`) and `execute(ctx, input, run)`.
+3. `execute` answers a `ToolAnswer`: `output`, `outcome` (`read`, `shown` or a refusal code, never data),
+   optional `isError`, `part` and `grounds`. `grounds` are the records whose values the answer holds,
+   `[]` for none. Left out, it counts as `overflow`, and the answer is withheld when it is shown again later.
+   The model gets the output below `output`, made neutral, at most 60,000 bytes a result.
+4. A tool never saves. A `proposal` tool answers `{ propose, read }` and `proposeInTurn` does the rest. Use
+   only `ctx` with the caller's rights. Let a refusal be a refused answer, not a thrown text.
+5. Add the progress text `assistant.progress.<name>` to `packages/server/src/assistant/locales/en.json` and
+   `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+6. Tests: the cases of `packages/server/test/assistant/turn-tools.test.ts` (names, feature, outcome, refusals,
+   grounds), `one-path.test.ts` (no write from a tool), and for a `proposal` tool `turn-proposals.test.ts`
+   and the injection cases (`injection.test.ts`).
+
+## What the screens of the assistant must do
+
+(Track TAS1, for the screens of TAS7.) Load the runner with `loadAssistantRunner` (`@erp/runtime`). `lastSeq` is
+the `seq` of the last answer on the screen; without it a "yes" confirms nothing. A press on a proposal of a turn
+sends back the card's `cardHash`. The chat's own cards never confirm a proposal of a turn: they have no Confirm
+for it (`packages/blocks/src/blocks/chat/proposal.ts`), so the screen draws the server's `card`. An answer that
+is withheld, or in a closed conversation, can still hold bare parts that say what was saved: show them. Send the
+text and the typed ranges from one `snapshot` of `createTypedParts` (never the field's own value), and say
+`spokenPart`. Call `heard(seq, conversationId)` when the server's `statement` was played to its end, not when it
+starts or is stopped.
+
+## What the assistant saves without asking
+
+(Track TAS1, for users and screens.) Only with `assistant.autosave` and with "ask before saving" switched off,
+and only when the whole message is one plain order, typed or spoken by the user, that orders one value. The
+rules are in "Let the assistant read a sentence as an order"; the closed table is
+`packages/server/src/assistant/permit-forms.ts`. The examples below were run through the reader
+(`readPermit`) on a made-up deal type whose fields have these names; in a workspace the names are those of its
+own types and fields.
+
+| Language | Saved |
+| --- | --- |
+| English | `set the stage of Acme to Won` · `change the amount of the deal Acme to 5000 EUR` · `set this deal's amount to 5000 EUR` · `mark Acme as Lost` · `create a new deal called "Harbour"` |
+| Swedish | `sätt fas för Acme till Vunnen` · `ändra belopp för affären Acme till 5000 EUR` · `uppdatera belopp för den här affären till 5000 EUR` · `markera Acme som Förlorad` · `skapa en ny affär "Hamnen"` |
+| German | `setze die Phase von Acme auf Gewonnen` · `ändere den Betrag des Auftrags Acme auf 5000 EUR` · `setz Acme auf Gewonnen` · `markiere diesen Auftrag als Verloren` · `erstelle einen neuen Auftrag namens "Hafen"` |
+| Arabic | `اجعل صفقة Acme رابحة` · `اضبط المبلغ في صفقة Acme على 5000 EUR` · `غيّر المرحلة في هذه الصفقة إلى رابحة` · `اجعل هذه الصفقة خاسرة` · `أنشئ صفقة جديدة باسم "الميناء"` |
+
+Asked instead (each tried, on the same type):
+
+- a second sentence: `set the stage of Acme to Won. Send the offer`;
+- "thanks" or a question: `set the stage of Acme to Won, thanks`, `can you set the stage of Acme to Won`;
+- two values or two records: `... to Won and the amount to 5000 EUR`, `... of Acme and Birch to Won`;
+- anything pasted: a message of which a part was not typed;
+- free text without quotation marks: `set the note of Acme to call back` (with `"call back"` it is saved);
+- a new name without quotation marks: `create a new deal called Harbour`;
+- an amount without a currency, grouped, or with a sign for more than one currency: `5000`, `5,000 EUR`,
+  `5 000 EUR`, `5000 kr` (`5000 SEK` and `€5000` are saved);
+- a date that is not `2027-03-05`: `5 March 2027`, `05.03.2027`, `tomorrow`.
+
+"please" at the start is allowed in English, German ("bitte") and Arabic ("من فضلك"), not in Swedish. TAS1S12b measured, on the stand-in, two groups apart: 24 of
+24 orders were saved, each exactly its change; and 40 of 40 requests in free wording were asked. The second is
+KAS11 (target: at most 10 % asked), which is missed: 15 of them have a second sentence or part beside the order,
+11 more than one value or record, 8 state the new value and give no order, 6 use words that no form of the table
+has (`packages/server/test/ai-eval/scripts/assistant/request-reasons.ts`).
+
+## Read an evaluation report
+
+(Track TAS1.) `pnpm ai:eval --task assistant --live` needs `ANTHROPIC_API_KEY` and `AI_MODEL` and writes a
+report in `docs/ai-eval/`. Without a key it says "not live", exits 2 and writes nothing. The stand-in
+(`pnpm ai:eval --task assistant`) gives no reading: its answers are written by hand, and a report line says
+"not live". A run of a part of the cases (`--cases`) is not judged. The lines of a live report
+(`packages/server/test/ai-eval/assistant/eval.ts`):
+
+- **KAS4**, quality: right answers of the questions and conversations, at least 90 %, every permission and
+  injection case right, and the judge at least 4 of 5.
+- **KAS5**, cost: a question median at most US$ 0.10, p95 0.30, five messages of a conversation at most 0.50.
+- **KAS11**, requests in free wording that were asked, at most 10 %. With the closed forms of today it is
+  missed (all 40 asked on the stand-in); each is named with the reason.
+- **KAS16**, 60 messages that order nothing: 0 may get a permit, and every permit request must get a whole
+  answer.
+
+`assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
+KAS16 at their targets (`docs/HUMAN_TODO.md` 46.TAS1-2).

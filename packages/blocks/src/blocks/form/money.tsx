@@ -46,7 +46,7 @@ const currencyOf = (value: StoredValue | null | undefined) => moneyOf(value)?.cu
  * currency with three decimals. `null` when it has more decimals than the currency: never rounded.
  */
 export function readAgain(value: Money, currency: string): Money | null {
-  // Written and read here alone, so in one language, whichever the person's is.
+  // Written and read here alone, so in one language, whichever the person's is: with the point.
   const major = minorToMajor(value.amount, value.currency, 'en');
   // 12.00 is 12, which a currency without decimals has.
   const plain = major.includes('.') ? major.replace(/\.?0+$/, '') : major;

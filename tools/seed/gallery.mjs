@@ -33,6 +33,10 @@ export const GALLERY_FEATURES = [
   'connectors.http',
   'records.csv',
   'email.domains',
+  // The page `Timeline`. Without the last nobody is told of a mention.
+  'records.comments',
+  'records.history',
+  'notifications.inbox',
   'print.templates',
   'print.emails',
   'reports.pages',

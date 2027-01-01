@@ -82,8 +82,10 @@ const i18n = await initI18n({
   loadPath: '/locales/{{lng}}.json',
 });
 
-const ROLE = 'You cannot give or take away this role: it holds more than you hold yourself.';
-const OTHER = 'This goes beyond what you may do yourself.';
+const ROLE =
+  'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too.';
+const OTHER =
+  'This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too.';
 const LAST = 'Nobody would be left who can manage members.';
 const MANY = 'This person would hold more roles than this workspace allows.';
 

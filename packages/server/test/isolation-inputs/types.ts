@@ -336,6 +336,13 @@ export interface TenantIds {
   aiProposalId: string;
   /** A second one of the same answer, for `ai.actionDismiss`. */
   aiSpareProposalId: string;
+  /**
+   * A turn of the assistant (TAS1S04) of the owner that is done; its answer is the one to
+   * `aiMessageId` in `aiConversationId`, whose id it has, as every ended turn.
+   */
+  assistantTurnId: string;
+  /** A turn of the owner that is `working` and held by no call; its text carries the sentinel. */
+  assistantWorkingTurnId: string;
   /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
   apiKeyId: string;
   /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
@@ -427,5 +434,7 @@ export type PlatformInputs = Record<string, PlatformEntry>;
  */
 export interface DefinerEntry {
   args: PlatformArg[];
+  /** Runs before the calls of the function in the same session, so that the valid one ends well. */
+  first?: { sql: string; params: string[] };
 }
 export type DefinerInputs = Record<string, DefinerEntry>;

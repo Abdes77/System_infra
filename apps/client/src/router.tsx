@@ -50,7 +50,7 @@ import {
   OrganisationPending,
   OrganisationRoute,
 } from './views/settings/org-pages';
-import { registry, TenantShell } from './views/shell';
+import { loadBlocks, registry, TenantShell } from './views/shell';
 import { askedOf } from './views/signup/asked';
 
 // The settings pages for members, the groups, the domain and navigation are their own chunks: the start
@@ -151,8 +151,8 @@ const authRoute = createRoute({
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
         return;
       }
-      // The configuration is needed by every page of a workspace.
-      await read(configQuery());
+      // The configuration and the blocks are needed by every page of a workspace.
+      await Promise.all([read(configQuery()), loadBlocks()]);
     }
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),

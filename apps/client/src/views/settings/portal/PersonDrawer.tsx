@@ -12,7 +12,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { configQuery, errorCode, queryClient } from '../../../api';
 import { type OwnWork, ownWork } from '../../../own-api';
-import { canOpenBuilder } from '../../can-open-builder';
+import { canOpenBuilder } from '../../../page-data';
 import { FormDrawer } from '../parts/FormDrawer';
 import { PageStateView } from '../parts/PageFrame';
 import { besideRow } from './PersonActions';

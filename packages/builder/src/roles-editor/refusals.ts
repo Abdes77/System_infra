@@ -17,16 +17,22 @@ export interface RefusedRole {
 }
 
 const TAGS_KEY = 'access.tags';
+/** The message of `exceeds_own_rights` at a role that comes back while somebody still has its id. */
+const STILL_HELD = 'role_still_held';
 
 /** The id of the object an issue is about; undefined for an issue about none. */
 export const issueObject = (issue: DraftIssue): string | undefined =>
   /^objects\.([^.]+)/.exec(issue.path)?.[1];
 
-/** Who may hold a role is said in the same words as in the list of problems (`IssueText`). */
+/**
+ * Who may hold a role, and that somebody still has it, is said in the same words as in the list of
+ * problems (`IssueText`).
+ */
 function sentenceKey({ code, message }: DraftIssue): string {
   if (ROLE_ISSUES.includes(code)) return `publishIssue.${code}`;
   switch (code) {
     case 'exceeds_own_rights':
+      return message === STILL_HELD ? `publishIssue.${STILL_HELD}` : `roles.refused.${code}`;
     case 'last_admin':
       return `roles.refused.${code}`;
     case 'feature_off':
@@ -55,7 +61,7 @@ export function refusedRoles(
       continue;
     }
     const role = found.get(roleId) ?? { name, sentences: new Set<string>() };
-    role.sentences.add(t(sentenceKey(issue)));
+    role.sentences.add(t(sentenceKey(issue), { role: name }));
     found.set(roleId, role);
   }
   const roles = [...found].map(([roleId, { name, sentences }]) => ({
