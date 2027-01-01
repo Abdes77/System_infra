@@ -20,11 +20,13 @@ const SQL = readFileSync(
 );
 /** The limits of the public links (T20D) are newer than the migration: their 0 always allowed none. */
 const NEWER = ['rate.links', 'rate.linksTenant', 'rate.perLink'];
-/** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
+/** Switches: their 0 means off and always did (`limits.enforce_quotas` is newer than the migration). */
+const SWITCHES = ['limits.enforce', 'limits.enforce_quotas', 'ai.overage'];
+/** Every key a reader of this repository took a 0 of for "not set". */
 const KEYS = [
   ...Object.values(FAIR_USE)
     .map((limit) => limit.key as string)
-    .filter((key) => key !== 'limits.enforce' && key !== 'ai.overage' && !NEWER.includes(key)),
+    .filter((key) => !SWITCHES.includes(key) && !NEWER.includes(key)),
   ...Object.values(CONFIG_LIMIT_KEYS),
   ROLES_PER_USER_KEY,
   PORTAL_ROLES_PER_USER_KEY,
@@ -42,8 +44,7 @@ const STAYS = {
   'org.unitsMax': 0,
   'email.external': 0,
   'webhooks.endpoints': 0,
-  'limits.enforce': 0,
-  'ai.overage': 0,
+  ...Object.fromEntries(SWITCHES.map((key) => [key, 0])),
   [PORTAL_LINK_MAX_DAYS_KEY]: 0,
   ...Object.fromEntries(NEWER.map((key) => [key, 0])),
 };

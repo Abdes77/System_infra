@@ -39,7 +39,17 @@ Both with `--gate`, on the final code, alone on the machine. Earlier readings of
 | `pnpm test packages/records/ packages/config/ packages/permissions/ tools/checks/ tools/kpi/test/ apps/admin/ packages/blocks/test/list/` | exit 0, 423 files, 31,804 tests, 4 skipped |
 | `node tools/verify.mjs --only typecheck`, `lint`, `check` (with `quota-count`, `frozen` and the self-test) | exit 0 each |
 
-**Not run:** the six parts of `tof1-gate.mjs` (once, with TOF1S07a, after the reviewed TOF1S06aa is joined), and no whole `pnpm verify`.
+**The long gate**, once for TOF1S07a and TOF1S07b together, on `1903671be1` (the reviewed TOF1S06aa joined) and databases made anew, alone on the machine, 1 January 2027, 07:10 to 08:13 UTC:
+
+| Run | Result |
+|---|---|
+| `node autobuild/steps/tof1-gate.mjs 1/6` to `6/6` | parts 1, 2, 3, 5 and 6 exit 0; **part 4 exit 1**. Together 45,468 tests passed, 1 failed, 81 skipped |
+| `pnpm test packages/permissions/ packages/config/ packages/records/` | exit 0, 27,663 tests, 4 skipped |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+
+The one failure was `packages/db/test/platform/limits-zero.test.ts`: it listed the new switch `limits.enforce_quotas` among the numbers whose 0 once meant "not set". The switch is now in its list of switches, beside the two that were there; what the test asserts is unchanged. It passes alone; part 4 was not run a second time, as nothing but this test file changed.
+
+**Not run:** part 4 again, and no whole `pnpm verify`.
 
 ## Existing tests that changed
 
@@ -52,7 +62,7 @@ The brief: "`quotaRefusal` then uses that number instead of the measured one"; "
 The others:
 
 - `packages/server/test/import-schedules/fire.test.ts` (F8-08): its limits are the records there are plus 1 and plus 2, no longer 1 and 2.
-- `packages/config/test/{fair-use,limits-zero}.test.ts`: the third switch is in their lists ("a switch like `limits.enforce`").
+- `packages/config/test/{fair-use,limits-zero}.test.ts` and `packages/db/test/platform/limits-zero.test.ts`: the third switch is in their lists ("a switch like `limits.enforce`").
 - `apps/admin/test/plans.test.tsx`: the switch is in its two lists.
 - `packages/records/test/count-live.test.ts`, `packages/blocks/test/list/import-dialog.test.tsx`, `packages/server/test/schedule/booking-callers.test.ts`, `packages/server/test/inbox/ai/reply.test.ts`: cases added, none changed.
 

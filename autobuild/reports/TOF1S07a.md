@@ -33,7 +33,17 @@ No start offer of the design has inbound mail or bookings together with kinds th
 | `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each, after the repairs |
 | `node tools/checks/frozen.mjs` | exit 0, 54 frozen files match |
 
-**Not run:** the six parts of `tof1-gate.mjs` (once, for this step and TOF1S07b together, after the reviewed TOF1S06aa is joined), and no whole `pnpm verify`.
+**The long gate**, once for TOF1S07a and TOF1S07b together, on `1903671be1` (the reviewed TOF1S06aa joined) and databases made anew, alone on the machine, 1 January 2027, 07:10 to 08:13 UTC:
+
+| Run | Result |
+|---|---|
+| `node autobuild/steps/tof1-gate.mjs 1/6` to `6/6` | parts 1, 2, 3, 5 and 6 exit 0; **part 4 exit 1**. Together 45,468 tests passed, 1 failed, 81 skipped |
+| `pnpm test packages/permissions/ packages/config/ packages/records/` | exit 0, 27,663 tests, 4 skipped |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+
+The one failure was `packages/db/test/platform/limits-zero.test.ts`: it listed the new switch `limits.enforce_quotas` among the numbers whose 0 once meant "not set". The switch is now in its list of switches, beside the two that were there; what the test asserts is unchanged. It passes alone; part 4 was not run a second time, as nothing but this test file changed.
+
+**Not run:** part 4 again, and no whole `pnpm verify`.
 
 ## Existing tests that changed
 
