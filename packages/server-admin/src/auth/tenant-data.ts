@@ -93,6 +93,16 @@ export async function exportAuthRows(conn: SqlRunner, tenantId: string): Promise
   return { organization, members, invitations, subscriptions };
 }
 
+/** Whether the tenant has a current subscription: one it uses the workspace by. */
+export async function hasCurrentSubscription(conn: SqlRunner, tenantId: string): Promise<boolean> {
+  const found = await conn.query(
+    `select 1 as one from auth.subscription
+      where reference_id = $1::uuid and status in ('active', 'trialing', 'past_due') limit 1`,
+    [tenantId],
+  );
+  return found.length > 0;
+}
+
 /**
  * The Stripe subscriptions of the tenant that may still charge: every `auth.subscription` row of
  * it with a `stripe_subscription_id` whose status is not `canceled`. `deleteTenant` cancels each

@@ -1,0 +1,5 @@
+pnpm test packages/server packages/server-admin packages/api-contract packages/api-contract-admin packages/runtime packages/builder apps/admin apps/client apps/portal apps/site apps/worker apps/workspace tools
+on ea3f3c5c8beb4030d05dec19189dd0a31da16bc9 and the working tree, 2026-12-31, 19:12 to 20:20 UTC; erp_test built anew before
+exit code: 0, seconds: 4053, code unchanged while it ran: yes
+ Test Files  2237 passed | 38 skipped (2275)
+      Tests  57304 passed | 81 skipped (57385)

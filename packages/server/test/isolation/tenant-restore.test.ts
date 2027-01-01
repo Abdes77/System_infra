@@ -230,6 +230,36 @@ async function stageAll(p: Place, run: string, rowsFor: (t: Table) => Promise<st
   }
 }
 
+/**
+ * Gives A a copy of B's rows of every table the functions refuse and a replaced one points to by a
+ * foreign key (a picture of a website names its website), as the migrator: such a row is never staged,
+ * and without it a swap of B's keys ends as `foreign_key_blocked` before it writes anything.
+ */
+async function claimRefusedParents(p: Place): Promise<void> {
+  const { replace } = swapSets(p);
+  const links = await asTenant(p.target, p.a, (c) =>
+    c.query(
+      `select distinct parent.relname::text as name
+         from pg_constraint f
+         join pg_class child on child.oid = f.conrelid
+         join pg_class parent on parent.oid = f.confrelid
+        where f.contype = 'f' and child.relnamespace = 'tenant'::regnamespace
+          and parent.relnamespace = 'tenant'::regnamespace and child.relname = any($1::text[])`,
+      [replace],
+    ),
+  );
+  for (const name of links.map((r) => String(r.name)).filter((n) => refused(p, n))) {
+    const rows = await pageOf(p, name, p.b, p.a);
+    await asTenant(p.target, p.a, (c) =>
+      c.query(
+        `insert into tenant.${ident(name)}
+         select r.* from jsonb_populate_recordset(null::tenant.${ident(name)}, $1::text::jsonb) r`,
+        [rows],
+      ),
+    );
+  }
+}
+
 /** A row of the factory for `tenant` with its parents, committed. */
 async function seedRow(p: Place, table: string, tenant: string): Promise<void> {
   const made = tenantRows[table]?.(tenant);
@@ -967,6 +997,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         const beforeB = await rowsOf(p, p.b);
         // Every row of B, its tenant id made A's: the staged rows carry B's keys and values.
         await stageAll(p, RUN.claims, (t) => pageOf(p, t.name, p.b, p.a));
+        await claimRefusedParents(p);
         const { replace, merge } = swapSets(p);
         const answer = await outcome('admin', p.target, RESTORE_SWAP_SQL, [
           p.a,
