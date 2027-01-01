@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016RdqYkBn17q7hWDxqyay77",
   "lean": false,
-  "current": {
-    "id": "TUI02S13d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3987d1859ea3bfdc367179a061ddf1fc9f1d3725",
-    "issued": true,
-    "issued_at": "2027-01-01T07:50:57Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "3a162742a29075ca30af826c8fab66ff5eda9493"
-  },
+  "current": null,
   "steps": {
     "TUI02S01": {
       "status": "done",
@@ -246,8 +236,15 @@
       ]
     },
     "TUI02S13d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict"
+      ],
+      "done_at": "2027-01-01T15:10:44Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI02S11a": {
       "status": "todo",
@@ -287,5 +284,6 @@
   "watchdog": "trig_015dVT2TTLDwed2whXfXsZWj",
   "runner_started_at": "2026-12-23T21:21:52Z",
   "taken_over_at": "2027-01-01T06:56:37Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "The first part closes after S13d's last gate; the second part was built by chain E and is in main (note LANDING)"
 }
