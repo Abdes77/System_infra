@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
   "lean": true,
-  "current": {
-    "id": "TUP1S10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5ffc137a77e0a262dd7535f9df7e6d744da5a751",
-    "issued": true,
-    "issued_at": "2026-12-31T22:31:36Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "32eec730fa316473b6a246d1008169264b91e6ae"
-  },
+  "current": null,
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -97,8 +87,15 @@
       "review": "applied"
     },
     "TUP1S10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T00:27:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "packages/runtime/test/personal/personal.test.tsx"
+      ]
     }
   },
   "known": [
@@ -116,5 +113,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-30T17:05:43Z",
-  "taken_over_at": "2026-12-31T13:20:22Z"
+  "taken_over_at": "2026-12-31T13:20:22Z",
+  "reason": "S11 is added: TUP3's own pages and the rest of TUP5-F6"
 }

@@ -16802,8 +16802,8 @@ there.
 
 - `applyPersonalOps(base, layout, ops, own, keep)` (`ops.ts`) applies `hide`, `show` and `place`, all or none. Its
   issues: `unknown_id` (not in this user's app, whether or not it exists for others), `not_here` (not in that container,
-  or behind a field of another section), `must_stay`, `too_large`. The first `place` in a container writes its whole
-  order.
+  or behind something it cannot stand behind, as a field of another section), `must_stay`, `too_large`. The first
+  `place` in a container writes its whole order.
 - `mustStay(config, keepVisible)` (`stay.ts`) is the set nobody can hide: the ids of the setting `keepVisible` that are
   in the app, the items, blocks and tabs that hold one, and each field a form cannot be saved without. It is `keep` of
   the answer. The last one of a list, or of a menu group that must stay, stays too and is not in the set.
@@ -16829,8 +16829,9 @@ after the other, and takes `gone_since` off, so somebody who came back is counte
 
 Each change writes an audit row with an empty detail (`personal.changed`, which the tenant's readers do not get; the
 admin's is `personal.reset`, which they do), the event `personal.changed` and a row of the change feed for that member
-alone; a reset does so also where there was nothing. None of these and no error names a target or an id of the app. The
-admin is not told whether there was an arrangement, nor does the time of the call tell it (finding TUP1-F6).
+alone; so do a reset where there was nothing and a `change` that alters nothing. None of these and no error names a
+target or an id of the app. The admin is not told whether there was an arrangement, and the time of the one call they
+have does not tell it either (measured, finding TUP1-F6).
 
 A list whose `order` or `hidden` is full of ids that are gone answers `too_large` until the user resets the target; so
 does every change and undo of a user whose rows, written by hand, are above 64 kB (TUP1-F1, TUP1-F5 in
