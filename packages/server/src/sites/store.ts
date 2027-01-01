@@ -33,12 +33,12 @@ import { YES_HOLDS } from './holds.ts';
 import { siteImageIds } from './images.ts';
 
 /**
- * `site_limit`: the tenant has as many sites as it may. `site_not_a_person`: a yes by staff, a job or
- * a key. `site_stopped`: staff stopped the site. `site_changed`: somebody else was faster.
- * `site_other_content`: the yes names another content than the version has. `site_waits_for_staff`:
- * the version is flagged and not cleared. `site_check_missing`: nothing looks at suspicious websites,
- * or it failed. `site_version_live`: the live version cannot be withdrawn. `site_no_version`: there
- * is no version to show. `site_no_previous`: there is none to go back to.
+ * `site_limit`: the tenant has as many sites as it may. `site_not_a_person`: staff, a job or a key
+ * would put something online. `site_stopped`: staff stopped the site. `site_changed`: somebody else
+ * was faster. `site_other_content`: the yes names another content than the version has.
+ * `site_waits_for_staff`: the version is flagged and not cleared. `site_check_missing`: nothing looks
+ * at suspicious websites, or it failed. `site_version_live`: the live version cannot be withdrawn.
+ * `site_no_version`: there is no version to show. `site_no_previous`: there is none to go back to.
  */
 export type SiteStoreErrorCode =
   | 'site_limit'
@@ -825,20 +825,27 @@ async function lookAgain(db: TenantDb, actor: Actor, input: SiteYes): Promise<vo
 }
 
 /**
+ * Refuses staff, a job, a role and a key. Whatever puts a site online asks for the person here and
+ * not in its procedure alone, so that none of them gets past it; what takes one off does not ask.
+ */
+function onlyAPerson(actor: Actor): void {
+  if (actor.staffId !== null || actor.userId === null) {
+    throw new SiteStoreError('site_not_a_person');
+  }
+}
+
+/**
  * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online in the same
- * change; `test` moves no pointer and only allows showing it in a test. The person is asked for here
- * and not in the procedure alone, so that no job, key or support session gets past it. What stands
- * already is answered with its yes and nothing is written: the version that is live on a live site,
- * and a yes for a test.
+ * change; `test` moves no pointer and only allows showing it in a test. What stands already is
+ * answered with its yes and nothing is written: the version that is live on a live site, and a yes
+ * for a test.
  */
 export async function approveVersion(
   db: TenantDb,
   actor: Actor,
   input: SiteYes,
 ): Promise<SiteState & { approvalId: string }> {
-  if (actor.staffId !== null || actor.userId === null) {
-    throw new SiteStoreError('site_not_a_person');
-  }
+  onlyAPerson(actor);
   const { siteId, versionId, purpose } = input;
   if (purpose === 'go_live') await lookAgain(db, actor, input);
   const approvalId = newId();
@@ -983,6 +990,7 @@ export async function resumeSite(
   actor: Actor,
   input: { siteId: string },
 ): Promise<SiteState> {
+  onlyAPerson(actor);
   return afterChange(
     changeSite(db, actor, input.siteId, {
       action: 'site.resume',
@@ -1008,6 +1016,7 @@ export async function goBack(
   actor: Actor,
   input: { siteId: string; expectedRev: number },
 ): Promise<SiteState> {
+  onlyAPerson(actor);
   const row = await changeSite(db, actor, input.siteId, {
     action: 'site.back',
     apply: async (tx) => {
