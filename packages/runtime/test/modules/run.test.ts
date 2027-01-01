@@ -5,11 +5,12 @@ import { setImmediate as turn } from 'node:timers/promises';
 import type { ModulesAccess, OperationOutcome } from '@erp/blocks';
 import { defineOperation } from '@erp/module-registry';
 import type { CatalogueOperation } from '@erp/module-registry/catalogue';
-import { onlineManager } from '@tanstack/react-query';
+import { toast } from '@erp/ui';
+import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import * as fc from 'fast-check';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { endOwnWork, leaveTo } from '../../src/data/cache.ts';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRuntimeCache, endOwnWork, leaveTo } from '../../src/data/cache.ts';
 import { operationsStore } from '../../src/data/modules-operations.ts';
 import type { RunParts } from '../../src/data/modules-run.ts';
 import { openablePages } from '../../src/index.ts';
@@ -156,8 +157,9 @@ describe('the order of a run', () => {
 
     // 1: the same button under way says nothing, also in a preview.
     const first = press();
-    await expect(tab.on(facts)('things.full', args)).resolves.toMatchObject({});
-    expect((await first).slice(0, 2)).toEqual(['refused', TEXT.preview]);
+    const same = tab.on(facts)('things.full', args, { event: { id: 'a', version: 3 } });
+    await expect(same).resolves.toEqual(CANCELLED);
+    expect(await first).toEqual(['refused', TEXT.preview]);
     // 2
     expect(await press()).toEqual(['refused', TEXT.preview]);
     tab.around.preview = false;
@@ -572,6 +574,33 @@ describe('whose run it is', () => {
     });
   });
 
+  it("*Try again* of one who left is taken away, and nobody else's", async () => {
+    const dismiss = vi.spyOn(toast, 'dismiss').mockImplementation(() => {});
+    const call = refusedWith(answerOf('BAD_GATEWAY', 502));
+    const [leaving, staying] = [0, 1].map(() => tabOf(call, [operation('a', COMMAND)]));
+    await leaving?.run('things.a', { id: 'a' });
+    await staying?.run('things.a', { id: 'a' });
+    const [left, stays] = shown;
+    expect([left?.offers, stays?.offers]).toEqual(['Try again', 'Try again']);
+    // Only the one client: the other still has the person it had.
+    leaveTo(leaving?.client as QueryClient, { ...meOf(), ...OTHER });
+    expect(dismiss).toHaveBeenCalledWith(left?.id);
+    expect(dismiss).not.toHaveBeenCalledWith(stays?.id);
+    expect(stays?.press()).toBe(false);
+    await until(() => expect(call).toHaveBeenCalledTimes(3));
+  });
+
+  it('*Try again* is taken away when the session ends and the caches are emptied', async () => {
+    const dismiss = vi.spyOn(toast, 'dismiss').mockImplementation(() => {});
+    const tab = tabOf(refusedWith(answerOf('BAD_GATEWAY', 502)), [operation('a', COMMAND)]);
+    await tab.run('things.a', { id: 'a' });
+    clearRuntimeCache();
+    expect(dismiss).not.toHaveBeenCalledWith(shown[0]?.id);
+    endOwnWork();
+    clearRuntimeCache();
+    expect(dismiss).toHaveBeenCalledWith(shown[0]?.id);
+  });
+
   it('a press while nobody is known starts nothing, also when they are known right after', async () => {
     const call = callOf();
     const tab = tabOf(call, [operation('a')], { me: null });
@@ -816,6 +845,28 @@ describe('a button and a block of a page', () => {
     }
   });
 
+  it('`then` reads the page as it is when it runs, not as it was at the press', async () => {
+    const answer = deferred<null>();
+    const call = vi.fn(() => answer.promise);
+    const copies = { do: 'setVariable', name: 'copy', value: { var: 'vars.source' } };
+    const changes = { do: 'setVariable', name: 'source', value: { value: 'after' } };
+    await draw([operation('a')], action(followedBy(copies)), {
+      payload: { id: 'x' },
+      call,
+      vars: [
+        { name: 'source', type: 'text', initial: 'before' },
+        { name: 'copy', type: 'text', initial: 'none' },
+      ],
+      beside: [node('button', { label: 'Change' }, { on: { press: changes as never } })],
+    });
+    await click(button('Run'));
+    await until(() => expect(call).toHaveBeenCalledTimes(1));
+    await click(button('Change'));
+    expect(scopeOf('s').vars).toEqual({ source: 'after', copy: 'none' });
+    await act(async () => answer.resolve(null));
+    await until(() => act(async () => expect(scopeOf('s').vars.copy).toBe('after')));
+  });
+
   it('`then` opens a page after a run that ended well, and not after a refusal', async () => {
     const next = { do: 'openPage', pageId: 'beside', params: { from: { field: 'id' } } };
     const call = vi.fn(async () => null).mockRejectedValueOnce(answerOf('FORBIDDEN', 403));
@@ -961,6 +1012,12 @@ describe('KB5: one press never has two effects', () => {
   const settled = async () => {
     for (let i = 0; i < 3; i += 1) await turn();
   };
+  // The code of the run and its texts come with the first run, and a few turns do not wait for them:
+  // they are there before the first press, so that these cases hold alone too (`-t KB5`).
+  beforeAll(async () => {
+    await import('../../src/data/modules-run.ts');
+    await i18nText('modules:run.unknown');
+  });
 
   it.each([
     ['commandId', COMMAND],

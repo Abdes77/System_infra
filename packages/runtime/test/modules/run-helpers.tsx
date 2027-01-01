@@ -216,6 +216,7 @@ export async function drawPage(
     modules,
     call = vi.fn(async () => null),
     vars = [],
+    beside = [],
   }: {
     payload?: EventPayload;
     ours?: boolean;
@@ -224,6 +225,8 @@ export async function drawPage(
     modules?: object;
     call?: Fn;
     vars?: PageVariable[];
+    /** More blocks of the page `home`. */
+    beside?: ReturnType<typeof node>[];
   } = {},
 ): Promise<Drawn> {
   const fake = fakeApi();
@@ -236,6 +239,7 @@ export async function drawPage(
     ),
     node('runs', { run: 'home' }),
     node('scope', {}, { id: 's' }),
+    ...beside,
   ];
   const cfg = config(
     [
