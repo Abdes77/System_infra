@@ -62,7 +62,8 @@ export type SendOutcome =
   | { kind: 'conflict'; problem: QueueProblem }
   | { kind: 'refused'; problem: QueueProblem }
   | { kind: 'verify' }
-  | { kind: 'auth' }
+  /** `problem`: the sign-in is too old or too weak; without one there is no session. */
+  | { kind: 'auth'; problem?: QueueProblem }
   | { kind: 'refresh' };
 
 /** Most items the queue holds (design 2.11). */

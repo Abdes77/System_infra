@@ -2542,7 +2542,7 @@ Roles for the customer portal (audience `portal`): see "Portal roles and data (t
   `packages/permissions/test/contract/system-importers.allow.json` lists them and
   `system-importers.test.ts` fails for any other importer.
 - Role assignments: `tenant.user_roles`, read and written through `@erp/permissions/server`
-  (`getUserRoleIds`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
+  (`getUserRoleIds`, for many users at once `getRoleIdsByUser`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
   and at most 10 000 entries; its types are in `src/server/contract.ts`, the only part of the
   package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
   reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
@@ -3236,6 +3236,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+| `views.audit` (feature `audit.log`, grant `manageMembers`) | `entries` (track TBLK2, design part 60, 4.2: the rows `audit.list` gives the same person, as a module view made with `sqlView`, by time and id in either direction, with a filter by time, person, action and kind of object and the param `staffOnly`; without `detail` and the staff member's id; never offered to the assistant) |
+| `views.inbox` (feature `inbox.core`, no grant) | `leads` (track TBLK2, design part 60, 4.2: the leads `inbox.leads.list` gives the same person, as a module view made with `recordView`: rows, filter, sort and hidden fields by the caller's own record store, newest message first or by name, with a filter by name, channel and assignee; the unread count and the time the customer last wrote are joined for the rows the store returned; without `unreadOnly`; a caller from whom the time of the last message is hidden has to name another sort, and the time the customer last wrote is hidden from them too, as from a caller who may read no message or from whom the text of messages is hidden; a lead merged into another one is left out) |
+| `views.members` (feature `core`, grant `manageMembers`) | `all`, `invitations`, `seats` (track TBLK2, design part 60, 4.2: the three parts of `members.list`, read by the same functions: `all` with the user id as row id, by the day a person joined, with sort and filter by name, email and that day; `invitations`, the open ones, newest first; `seats`, one row with `used` and `limit`. `roles` is one text with the names of the roles in the caller's language, without the ids) |
+| `views.people` (feature `core`, any member) | `all` (track TBLK2: what `people.list` answers to the same `query`, `ids` and limit, at most 20 people for a text and 100 for ids; only names, and no further page) |
+| `views.roles` (feature `core`, any member) | `all` (track TBLK2: the roles `config.resolved` gives the same person, by key: `name` in the caller's language, `key` and `portal`; never what a role allows; never offered to the assistant) |
 | `billing` (lock-exempt) | `status`, `portal`, `checkout`, `cancel`, `resume` |
 | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
@@ -3931,6 +3936,15 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
+| `views.tenants.all`, `views.plans.all` (track TBLK2, design part 60, 4.2: the customers and the plans as module views, with the rows and values `tenants.list` and `plans.list` give; the customers by the time they were made or by name, both ways, with a filter by status, plan, region, database and health, never counted; the plans in their own order, without filter or sort) | `tenants.read` |
+
+A staff view is made with `staffViewProcedure(permission, spec)`, the only place that sets `effect` in the `meta` of a staff
+procedure, and served by a maker of `packages/server-admin/src/module-views`. The makers are those of
+`packages/server/src/module-views` (subpath `@erp/server/module-views`) for a member of the staff: `staffSqlView` reads all
+rows of a table of the platform in a transaction that cannot write, `customerSqlView` those of the one customer the param
+`tenantId` names, whose data `customerDb` opens through `staffTenantDb`, so with its `staff_access.*` row; `staffListView`
+and `staffOneView` take a function. A new view is audited in `platform.staff_audit` until it stands in
+`READ_ONLY_PROCEDURES`, like every staff procedure.
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -8228,7 +8242,8 @@ server refuses whatever the role may not do.
 
 **The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
 per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`
-registers no service worker and adds one sentence to the sign-in page. `apps/client/src/main.tsx` and
+registers no service worker, and its sign-in page has one sentence more and no link to the methods of the
+platform address, which knows no workspace by this app's address. `apps/client/src/main.tsx` and
 `apps/workspace/src/main.tsx` call it. `@erp/blocks-staff/workspace` exports `registerWorkspaceBlocks`
 (block `staffws.note`, feature `staff`; the console registers it too, so staff can edit those pages there).
 `apps/workspace` holds `src/{main.tsx,index.ts,marker.ts}`, the client's build taken from
@@ -15842,7 +15857,7 @@ Once a mail may be out (no answer: a time out, a cut connection, a 5xx, a killed
 
 **Screens.**
 
-- `/shared/<id>` (`apps/client/src/views/shared-screen.tsx`): loading, the one text "cannot be opened" for every no, a failure with "Try again", nothing left for this viewer, and the screen with its sender, its end and the count of missing parts. Without a session it goes to `/login?next=`, the return address main already has; this track gives it only for `/shared/<uuid>` (`sharedNext`, `apps/client/src/next-path.ts`).
+- `/shared/<id>` (`apps/client/src/views/shared-screen.tsx`): loading, the one text "cannot be opened" for every no, a failure with "Try again", nothing left for this viewer, and the screen with its sender, its end and the count of missing parts. Without a session it goes to `/login`, whose history entry keeps the page like every other wanted one (`keepWanted`, `apps/client/src/api.ts`; the address does not name it). When a session ends in the open app, a shared page (`sharedNext`, `apps/client/src/next-path.ts`) is the only one kept, and with the id of its person (`signinFor`): after the sign-in that person is led back, anybody else to the first page.
 - `ShareScreen` of `@erp/runtime` (`packages/runtime/src/share/ShareScreen.tsx`) is the form behind "Share": `<ShareScreen screen={screen} />`. Today it stands only on `/shared/<id>`, for the owner of the link, because what a colleague shared on would outlive the first share. TAS7 puts it beside the assistant's screens; until then nobody can begin a share in the app.
 - `/settings/shared` (`apps/client/src/views/settings/shared.tsx`): the own shares, their states and "Take back", with its entry in Settings (`registerShellEntries`, feature `assistant.share`).
 
@@ -18567,3 +18582,127 @@ of the acceptance of this track: KTB1 0 units changed; KTB2 0 lost, doubled or s
 KTB4-tick 1,864.52 ms of 2,000; KTB6 0 of 100,000 broken; KTB7 0 of 1,000 histories with database, two ticks, kills and
 stored figures broken; KTB8 0.9939 of its target in the record (a touch reaches
 everybody within 9.94 s, 0.03 s with `fresh`); KTB9 0 challengers too late after a switch or the loss of the database.
+
+## Signing in on the screen (track TUI01)
+
+What the client and the staff console draw around the sign-in of the server. The server side: "11.
+Sign-in, sessions, hand-off" and "Every sign-in method (track T05)". Described elsewhere and drawn
+on other pages: a staff member's limited time to set up an authenticator ("Staff roles are rows
+(track T12A)"), the customer portal's own sign-in ("Portals: sign-in and address (track T20A)") and
+company sign-on ("Company sign-on and directory provisioning (track T12E)"; the sign-in form has no
+button for it). How to add a way of signing in: `docs/HOWTO.md`, "Show a way of signing in"; asking
+for a fresh sign-in: "Require a fresh sign-in". File names below are under `apps/client/src/`.
+
+### Two kinds of address
+
+A workspace's address and the platform address (`app.<APP_DOMAIN>`, `isAppHost` of `host.ts`) have
+separate sessions. The emailed code, a password and the second factor are typed on both. A passkey,
+Google and Microsoft work on the platform address only: a workspace's form links to
+`/login?workspace=<host>&method=<m>&next=<path>&again=1` there (`platformLink`,
+`after-sign-in.ts`). In the installed app the typed ways come first. An app of another address
+(`app-kind.ts`) has no such link and says under the form where the other ways are.
+
+The pages: `/login`, `/login/password` (set or reset a password with an emailed code),
+`/login/second-factor`, `/signed-in` and `/accept-invitation`; on the platform `/` (the picker),
+`/account` and `/signup`.
+
+### The search keys
+
+The three `/login` pages share one checked search (`signinSearch`, `next-path.ts`) and pass it on.
+A refused value is named with `undefined`, so that the raw one cannot come through.
+
+| Key | Taken | Meaning |
+| --- | --- | --- |
+| `next` | when `safeNext` takes it | where to go on this address, or in `workspace` |
+| `shared` | a UUID, workspace only | goes to `/shared/<id>`; wins over `next` |
+| `workspace` | a host name, platform only | open this workspace after signing in |
+| `method` | `passkey`, `google`, `microsoft`, platform only | offer or start this one first |
+| `again` | `1` | show the page although a session exists: a fresh sign-in is wanted |
+| `remember` | `1`, platform only | "Stay signed in" was ticked on the workspace's page |
+| `setup` | `1`, second-factor page only | a signed-in person sets an authenticator up |
+| `error` | `\w{1,64}` | why Google or Microsoft refused; the page is shown whatever session exists |
+| `back` | a UUID, platform only | the number of the start a provider leads back from |
+
+`/account` takes `workspace` and `next`, and without a session it leads to `/login?next=` with its own
+address. Any other page asked for without a session leads to `/login`, and the wanted path is kept in
+the history entry, not in the address (`keepWanted`, `api.ts`). Once this
+document has had a session the next person need not be the same: then only a shared screen is kept,
+for that person alone. A path too long for the link to the platform stays in the tab's
+`sessionStorage` (`takeLongNext`).
+
+### The way on after a sign-in
+
+`goOnAfterSignIn` (`after-sign-in.ts`) is the one way: what was read for the person before is
+dropped, the other tabs are told, then the workspace opens through `tenants.handoff`, or the wanted
+path, or `/`. A workspace that asks for a second factor leads to its own `/login`, or, where it takes
+no typed way, to `/login/second-factor?setup=1` on the platform. Any other workspace that does not
+open leads to the picker, which says why:
+
+- the sign-in is too old for its rules: "Sign in again" with the same method;
+- it accepts other ways: they are buttons; where a passkey is one, "Add a passkey" leads to
+  `/account`, and from there on into the workspace;
+- there is no such workspace, the person has no access to it, or it could not be opened: a sentence.
+
+### Whose session the platform holds
+
+A session on the platform address outlives a sign-out of a workspace and may be somebody else's. So
+nobody enters a workspace through it without being asked: the links of a workspace carry `again=1`
+and show the form, and `/login?workspace=` without it and with a session shows "Continue as <address>" and "Somebody else"
+(`views/login.tsx`). The one exception is the return from Google or Microsoft. On leaving, the tab
+keeps a mark (`social-calls.ts`): the id of the session that was there (never its token) or "none",
+the workspace, and a number that only the provider's way back carries (`back`). The page goes
+straight on (`isBack`) only for that workspace and number, with another session id, within 5
+minutes. `/account` says whose account it shows, with "Sign out".
+
+The platform has no `me`. `platformSession` and `platformOwner` (`session-signal.ts`) read
+`GET /api/auth/get-session` and keep the ids and the address, nothing else; `ownerQuery` stands where
+`me` stands in a workspace. Another id, or none, empties the query client (the platform's look
+stays) and draws the page anew.
+
+### Between the tabs
+
+A `BroadcastChannel`, `erp.session`, carries the user's id, `null` after a sign-out, or nothing when
+the sender does not know it: never an address, a name or a secret. A message is never believed: a tab
+that holds somebody else asks the server, and the answer decides. Coming back to a window asks too.
+A tab on a `/login` page does nothing.
+
+Between the two factors of a sign-in the browser has no session, in any tab. So before a first factor
+goes out from a fresh sign-in (the window below, or `/login` with `again=1`) a second kind of message
+says that a second factor is being entered: tabs that hold a person stop reading, wipe nothing and
+lead nowhere. They go on when told that it is over, or after 10 minutes, and read who is signed in
+once.
+
+### Signing in again, and one's own account
+
+- A call refused with `SIGNIN_REQUIRED` opens a window over the page (`sign-in-again.ts`,
+  `views/sign-in-again.tsx`) with the same form as `/login` and the address fixed. On the platform it
+  offers no Google or Microsoft, because leaving for them loses the page. From a workspace a link to
+  the platform opens a new tab that ends on `/signed-in` of the workspace. The installed app has these
+  links only where the workspace takes no typed way: they leave the app and the page, which is said
+  before the press. With the reason `second-factor` there is no
+  window: the page is led to `/login/second-factor`.
+- `/account` (`views/account/`): password, authenticator app and new backup codes, passkeys, linked
+  accounts (shown, not removed), and the sign-ins with "end" and "end all others". The sections of the
+  methods stand only when the deployment has them, the sign-ins always. The user menu of a workspace
+  (`me.signIn.accountUrl`) and the picker lead there, unless the emailed code is the only way.
+- In a workspace: `/settings/sign-in` (the sign-in rules, with the number of sign-ins a save would
+  end), "sign out of the workspace" on the members page, and `/inbox`. The address in a
+  notification's email (`/inbox?n=<id>`) opens it with that one marked; a press on a push message
+  opens `/inbox`.
+- The staff console (`apps/admin/src/`): sign-in with a passkey, `/passkeys`, and "Remove
+  authenticator" at a member of a workspace.
+
+A typed code or password, an authenticator's secret and the backup codes live in their field or the
+component's state only: never in an address, a history entry, a store, a query cache, a message
+between tabs, the console or an error.
+
+### Pages written by hand, and why
+
+| Pages | Why not a configured page of blocks |
+| --- | --- |
+| the sign-in pages, the invitation, `/signed-in` | nobody is signed in to a workspace: there is no configuration to draw from |
+| the window "Sign in again" | it belongs to the shell and to no page |
+| the picker, `/account`, `/signup` | the platform address has no workspace and no page runtime; the account's data are the person's own credentials, which no block may hold |
+| `/settings/sign-in` | the rules have a table of their own with a version, a dry run and a fresh sign-in, which the settings registry cannot hold |
+| `/inbox` | the list block reads record types only; notifications are the member's own rows |
+| the staff passkeys page | the console has no page runtime |

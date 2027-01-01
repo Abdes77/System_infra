@@ -85,6 +85,12 @@ export function loadAnew(): void {
 }
 
 /**
+ * Asks now when a sign-out waits for its next try: another tab of the address heard the server say
+ * that the session ended. Nothing is believed: the server's answer to this page decides, as ever.
+ */
+export const askSignOutNow = (): void => leaving.wake?.();
+
+/**
  * Keeps asking with `ask` after a first answer that was not `done`; resolves once it is. The pages are
  * covered from the first line on. A second sign-out meanwhile joins the first. `drop` forgets once more
  * what was on its way when the cover came, before the next page is led to. At `other` it does not run, as

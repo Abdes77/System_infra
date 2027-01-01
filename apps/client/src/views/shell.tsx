@@ -36,6 +36,7 @@ import {
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
+import { goTo } from '../outgoing';
 import {
   cachedMe,
   holdRuntimeClient,
@@ -49,8 +50,8 @@ import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { EndingBanner } from './billing/ending-banner';
 import { ReadOnlyBanner } from './billing/read-only-banner';
-import { showSwitch } from './login';
 import { SearchBox } from './search';
+import { showSwitch } from './show-switch';
 import { SupportBanner } from './support-banner';
 
 /** Asked of few and once: no part of the first load, and without it the page is whole. */
@@ -123,7 +124,8 @@ const FEED_FEATURE = 'changes.feed';
 /**
  * The shell's `me` query follows the runtime while the change feed runs: read again when an
  * answer of the feed carries other versions, and every `FEED_ME_POLL_MS`; without the feed every
- * `ME_POLL_MS`.
+ * `ME_POLL_MS`. The window's focus and another tab's sign-in read it too, with or without the feed:
+ * `followSession` of session-signal.ts, which `Root` runs.
  */
 function useMe() {
   const me = useQuery({
@@ -269,9 +271,11 @@ export function TenantShell() {
     [runtimeQueries],
   );
   const locked = me.data?.locked === true;
-  // A workspace that locks while it is open goes to the payment page.
+  // A workspace that locks while it is open goes to the payment page, but for a page of the sign-in
+  // that is being opened: this shell is drawn until it is there.
   useEffect(() => {
-    if (locked && pathname !== '/billing') void router.navigate({ to: '/billing' });
+    if (locked && pathname !== '/billing' && !pathname.startsWith('/login'))
+      void router.navigate({ to: '/billing' });
   }, [locked, pathname, router]);
 
   // Paid again while looking at the payment page: the workspace opens on its first page.
@@ -361,6 +365,16 @@ export function TenantShell() {
             label: texts.t(labelKey),
             onSelect: () => router.history.push(to),
           })),
+          // On the platform's address, so not one of the server's entries; a support session has none.
+          ...(me.data.signIn?.accountUrl && !me.data.support
+            ? [
+                {
+                  key: 'account-security',
+                  label: t('auth:account.menu'),
+                  onSelect: () => goTo(me.data.signIn?.accountUrl),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),

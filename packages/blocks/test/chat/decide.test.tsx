@@ -470,10 +470,11 @@ describe('what the server answers', () => {
     expect(line()?.textContent).toContain('This change is not valid');
   });
 
-  it('a locked workspace or a session that ended did nothing, and the card says why', async () => {
+  it('a locked workspace, a session that ended or a sign-in too weak did nothing, and the card says why', async () => {
     for (const [code, why] of [
       ['TENANT_LOCKED', 'This workspace is locked.'],
       ['UNAUTHENTICATED', 'This did not work. Try again.'],
+      ['SIGNIN_REQUIRED', 'This did not work. Try again.'],
     ] as const) {
       await start();
       await click(button('Confirm'));

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   askSignOut,
+  askSignOutNow,
   type SignOutAnswer,
   SignOutGuard,
   signOutOf,
@@ -90,6 +91,25 @@ describe('a sign-out that is not confirmed', () => {
     expect(asked).toBe(before + 1);
     await pass(2_000);
     expect(asked).toBe(before + 2);
+  });
+
+  it('asks at once when it is told to, and only while a try is waited for', async () => {
+    // No sign-out under way: nothing to ask.
+    askSignOutNow();
+    expect([asked, stillSignedIn()]).toEqual([0, false]);
+    await begin();
+    await pass(1_000);
+    await act(async () => askSignOutNow());
+    expect(asked).toBe(1);
+    // The waits begin anew, as after the button.
+    await pass(2_000);
+    expect(asked).toBe(2);
+    answer = 'done';
+    await act(async () => askSignOutNow());
+    await pass(0);
+    expect([asked, stillSignedIn()]).toEqual([3, false]);
+    askSignOutNow();
+    expect(asked).toBe(3);
   });
 
   it('confirmed: forgets once more, leads on, and only then draws a page', async () => {

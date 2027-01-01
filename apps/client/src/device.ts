@@ -27,12 +27,15 @@ import {
   type DeviceMe,
   type DeviceOpenAnswer,
   hasOfflineGrant,
+  isResting,
   keepsProfile,
   landingPageOf,
   loadBootOffline,
   lockedPagesOf,
   pageIdOf,
   refusesUser,
+  restedSince,
+  restMark,
   wipeAllDeviceCopies,
   wipeOnRefusal,
 } from '@erp/runtime';
@@ -193,7 +196,8 @@ const TIMED_OUT = Symbol('timed out');
  */
 export async function recheckDeviceMode(): Promise<void> {
   const boot = current;
-  if (!boot || boot.offline || rechecking) return;
+  if (!boot || boot.offline || rechecking || isResting()) return;
+  const mark = restMark();
   rechecking = true;
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -209,7 +213,8 @@ export async function recheckDeviceMode(): Promise<void> {
     ]).finally(() => clearTimeout(timer));
     if (outcome === TIMED_OUT || current !== boot) return;
     if ('error' in outcome) {
-      if (keepsProfile(outcome.error)) return;
+      // Between the two factors of a sign-in the server says nothing against the user.
+      if (keepsProfile(outcome.error) || restedSince(mark)) return;
     } else if (outcome.answer?.mode !== 'memory') {
       const { storeId, key, me } = outcome.answer ?? {};
       // The key of another session does not open this copy: the page that starts with it wraps it.

@@ -27,6 +27,9 @@ export const PORTAL_CATALOG: readonly string[] = [
   'shell.blockRender',
   'shell.navigation.waiting',
   'shell.toggleSidebar',
+  // Named by the head of a record's page, whose code the page runtime brings along; the portal draws
+  // the page's own title instead (`ownTitle`), so it is never read out.
+  'common.breadcrumb',
   // What the blocks of the portal show (`registerPortalBlocks`), and what a button's workflow says.
   'records.count',
   'records.newRecord',
