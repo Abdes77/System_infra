@@ -114,8 +114,20 @@ test('a customer is answered and a meeting is booked', async ({ page }) => {
   // Where the chosen day is today, the colour of today does not show behind its round corners.
   const chosenDay = drawer.locator('td[data-selected="true"]');
   await expect(chosenDay).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await drawer.getByRole('button', { name: 'Book', exact: true }).click();
-  await expect(page.getByText(/^Booked for /)).toBeVisible();
+  const book = drawer.getByRole('button', { name: 'Book', exact: true });
+  await book.click();
+  const booked = page.getByText(/^Booked for /);
+  // The first free time goes when the clock passes it: pressed in that very second, it is refused
+  // with a word, and whoever books takes the next one.
+  const passed = drawer.getByText('This time is not free anymore. Choose another.');
+  await expect(booked.or(passed)).toBeVisible();
+  if (await passed.isVisible()) {
+    await drawer.getByRole('button', { name: 'Next free time' }).click();
+    await expect(passed).toHaveCount(0);
+    await expect(drawer.getByRole('radio', { checked: true })).toHaveCount(1);
+    await book.click();
+  }
+  await expect(booked).toBeVisible();
   await expect(drawer).toHaveCount(0);
 
   // The answer went out, under the member's name.
