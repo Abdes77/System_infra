@@ -284,5 +284,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
   "taken_over_at": "2027-01-01T06:56:37Z",
-  "push_failures": 1
+  "push_failures": 2
 }
