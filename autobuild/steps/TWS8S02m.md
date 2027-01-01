@@ -1,0 +1,37 @@
+# TWS8S02m · The two halves together
+
+## Outcome
+
+The form half (S01b, S02, built and reviewed on claude/final-build-tws8-f-b) and the lead half (S01a, S03, S05, built here) are one: a person fills in a form on a page and a lead stands in the CRM. The track session merged the other branch's reviewed head before this step began; this step proves the joint and repairs what does not fit.
+
+## Read
+
+autobuild/SPEC.md Q45.802 to Q45.805 and Q45.811; autobuild/handoff/TWS8/NOTES.md and NOTES-B.md; autobuild/reports/TWS8S01b.md, TWS8S02.md, TWS8S03.md, TWS8S05.md with their reviews; packages/server/src/sites/entries/**, packages/site/src/parts/form/**, apps/site/server/routes/form.ts.
+
+## Owns
+
+packages/server/src/sites/entries/**, packages/site/src/parts/form/**, apps/site/server/routes/form.ts and their tests; packages/server/test/sites/entries/joined.test.ts (new); docs/DECISIONS.md (end). Files of TWS1, TWS7 and TWS18 only where the briefs of S01b, S02, S03 and S05 named them.
+
+## Done when
+
+- joined.test.ts, through the real route and the queue's own runner: a form sent from a page with questions becomes one lead with its outcome; the same sending twice, one; corrected words on a used ticket are asked again; a suspect one makes no lead; the site in `pages` and in a preview takes nothing; a tenant in `restricted` takes the form and gets the lead; a person erased, or a consent taken back, between the answer "sent" and the job.
+- No name, rule or helper stands twice in the two halves (look for it); what was written against a stand-in in either half now uses the real thing.
+- The answer to the sender is the same, in words and in the work done before it, with and without a lead of that person.
+- `pnpm test packages/server/test/sites packages/site apps/site` passes; `pnpm kpi:k1 --gate` exits 0.
+
+## For the reviewer
+
+You did not see the work and try to break it. Read the merge itself: `git diff` of the merge commit against both parents; no line of either half may be lost. Send forms by hand against the route: hostile words, foreign ids, both languages of a page, twice at once.
+
+## Proving it
+
+- When a permission check refuses a command, stop: do not make the same change with another tool, in smaller parts or by a script. Report what was refused in your report under 'Refused:' and end; the track session decides. Edit source files with the edit tool from the start.
+- `pg_ctlcluster 16 main start` before any database command; experiments on erp_test only; made-up people under `.example.test`; nothing is sent, goes online or is bought; nobody is asked.
+- This step has a whole verify, and you do not run it: the track session runs `autobuild/handoff/TWS8/verify-run.sh S02m` between build and gate. Say in your final message that the code is final. A reviewer who changes code says so in the first line of the report.
+- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS8S02m: `. The report (autobuild/reports/TWS8S02m.md) begins with `STATUS: DONE` or `STATUS: BLOCKED` and has lines that BEGIN with `Used:`, `Deviations:`, `Refused:`, `Other tracks' files:` and `For the chain session:`.
+- The repository is public: a way past a limit that is still open is told in the final message only.
+- Do not commit or push. Take every mutation out again.
+
+## Out of scope
+
+Reading, notices, accepting and discarding (S04); KWS8 and the browser test (S06).

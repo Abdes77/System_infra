@@ -38,3 +38,4 @@ How it is built (track session): the row of a notification holds identifiers onl
 ## Two machines (offered to the chain session, 1 January 2027, 00:55 UTC; holds once it starts the second)
 - Second machine, claude/final-build-tws8-f-b: S01b, S02. Here: S03, S05. Meeting before S04.
 - When S01a is closed: replan here. S01b and S02 become one step that merges the other branch's reviewed head (covers what they covered); S03 depends on S01a alone; S04 on the merge and S05; the whole verify of S03 moves behind the merge (order 1263: after the third step). If no second machine starts, the plan stays as it is.
+- 03:35 UTC: S01a closed at cc18ecabdb. The plan now has 8 steps: S01a, S03, S05, S02m (the joint, after the merge of the second machine's reviewed head), S04, S06, S07, S08. The run files of the second machine (its plan.json, state.json) are never taken; its reports are. Main and TWS1's newer reviewed head are merged at S02m, not before.

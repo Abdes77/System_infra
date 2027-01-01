@@ -79,3 +79,7 @@ You did not see the work and try to break it. What does each kind of member lear
 ## Out of scope
 
 Erasing and removing after a time (S05); any page, panel or block; an answer to the sender.
+
+## Besides (this step now comes after S05)
+
+- Accepting and discarding against S05's functions: an entry erased or cleaned away while an admin accepts or discards it, over two real connections: no lead, no deadlock, `CONFLICT` or `NOT_FOUND`, never a 500.

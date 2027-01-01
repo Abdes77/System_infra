@@ -6,7 +6,7 @@ What a person sent is gone when the person is erased, when the lead is deleted, 
 
 ## Needs
 
-S01a, S03, S04.
+S01a, S03. S04 comes after this step: accepting and discarding are not there yet; the same cases are tried again in S04.
 
 ## Read
 
