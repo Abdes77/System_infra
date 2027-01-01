@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T22:34:39Z",
   "runner": "01LiNex1WmAu8m9hdkFLgaRt",
   "lean": true,
@@ -84,6 +84,5 @@
     "TBLK3S13"
   ],
   "watchdog": "trig_01PLaGBskRR6xAHwDy1oLxtF",
-  "runner_started_at": "2026-12-31T22:34:42Z",
-  "reason": "plan TBLK3-F1 into S08"
+  "runner_started_at": "2026-12-31T22:34:42Z"
 }
