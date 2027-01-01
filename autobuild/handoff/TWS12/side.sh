@@ -4,7 +4,10 @@
 # The tests are ONE vitest run: two would share the test databases. Whole output is printed.
 cd "$(dirname "$0")/../../.." || exit 1
 [ $# -gt 0 ] || { echo "usage: side.sh <test paths...>"; exit 2; }
-for p in "$@"; do [ -e "$p" ] || { echo "side.sh: $p does not exist"; exit 1; }; done
+# vitest says nothing of a path without a test when another path has one.
+for p in "$@"; do
+  find "$p" -name '*.test.ts*' ! -name '*.slow.test.*' ! -name '*.replica.test.*' | grep -q . || { echo "side.sh: $p holds no test that pnpm test runs"; exit 1; }
+done
 pg_ctlcluster 16 main start 2>/dev/null
 node tools/db/ensure.mjs || exit 1
 T=$(mktemp -d) || exit 1; trap 'rm -rf "$T"' EXIT

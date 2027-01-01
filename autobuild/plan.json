@@ -56,28 +56,28 @@
  "milestones": [
   {
    "id": "M1",
-   "title": "Seen and stopped"
+   "title": "Seen and stopped, and the main domain",
+   "note": "Stack A: TWS12S02 and TWS12S04 share one whole verify."
   },
   {
    "id": "M2",
-   "title": "The main domain, and the look at suspicious websites"
+   "title": "Looked at, and reported by visitors",
+   "note": "Stack B: TWS12S05, TWS12S06a and TWS12S07a share one whole verify."
   },
   {
    "id": "M3",
-   "title": "Cleared and reported"
+   "title": "Watched, and the pages of the staff",
+   "note": "Stack C: TWS12S07b, TWS12S09 and TWS12S10 share one whole verify."
   },
   {
    "id": "M4",
-   "title": "Watched, and the pages of the staff"
+   "title": "Put right, measured, attacked",
+   "note": "Stack D: TWS12S11, TWS12S13 and TWS12S14 share one whole verify, before the merge."
   },
   {
    "id": "M5",
-   "title": "One journey, put right, measured, attacked"
-  },
-  {
-   "id": "M6",
    "title": "Joined with main, accepted, written down",
-   "note": "The run is paused before this milestone until TWS1 is in main; the orchestrator merges main then (autobuild/handoff/TWS12/HANDOVER.md). A whole verify is due at S03, S06a, S07b, S10, S13, S14b, S15 and at the closing."
+   "note": "The run is paused before this milestone until TWS1 is in main; the orchestrator merges main then (autobuild/handoff/TWS12/HANDOVER.md). A whole verify is due after the merge (TWS12S14b), at the acceptance and at the closing; the acceptance takes the run after the merge while the code is equal, and the closing (TWS12S16) has one of its own, because tests read the documents it changes."
   }
  ],
  "steps": [
@@ -103,31 +103,11 @@
      "timeout_s": 120
     },
     {
-     "cmd": "test -f packages/db/test/site-states.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/site-states.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "test -f packages/server/test/sites/state-job.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/state-job.test.ts packages/server/test/isolation/jobs.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
+     "cmd": "test -f packages/db/test/site-states.test.ts && test -f packages/server/test/sites/state-job.test.ts && bash autobuild/handoff/TWS12/side.sh packages/db/test/site-states.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/sites/state-job.test.ts packages/server/test/isolation/jobs.test.ts packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
      "timeout_s": 1200
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
     }
    ],
@@ -174,22 +154,27 @@
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S02",
-   "title": "Overview: the list of websites and one website",
+   "title": "Overview, stopping a website, and the switch for all",
    "milestone": "M1",
+   "stack": "A",
+   "stack_last": "TWS12S04",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Reads the platform and, with a row in its log, one tenant, over two staff packages: opus at high; an independent opus review at high.",
+   "why": "One file of the contract and one folder of procedures, with permissions, a change against people who act at the same moment and a job that tells them once: opus at high; an independent opus review at high.",
    "depends_on": [
     "TWS12S01"
    ],
    "covers": [
-    "Q45.1201"
+    "Q45.1201",
+    "Q45.1202",
+    "Q45.1203"
    ],
    "checks": [
     {
@@ -197,119 +182,16 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S02",
-     "timeout_s": 120
-    },
-    {
      "cmd": "test -d packages/server-admin/test/sites",
      "timeout_s": 30
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server-admin/test/tenant-access",
-     "timeout_s": 1200
+     "cmd": "test -f packages/server/test/sites/tell-job.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server-admin/test/tenant-access packages/server/test/sites/tell-job.test.ts packages/server/test/sites/store.test.ts packages/server/test/notifications packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts",
+     "timeout_s": 1800
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "packages/server/src/sites/store.ts",
-    "packages/server/src/sites/serve.ts",
-    "packages/server/src/sites/pages.ts",
-    "packages/server/src/sites/host.ts",
-    "packages/server/src/sites/domains.ts",
-    "packages/server/src/sites/holds.ts",
-    "packages/server/src/sites/preview.ts",
-    "packages/server/src/sites/preview-pages.ts",
-    "packages/server/src/sites/headers.ts",
-    "packages/server/src/sites/health.ts",
-    "packages/server/src/sites/routes.ts",
-    "packages/server/src/sites/search.ts",
-    "packages/server/src/sites/app.ts",
-    "packages/server/src/sites/images.ts",
-    "packages/server/src/sites/shown-pictures.ts",
-    "packages/server/src/sites/outcomes.ts",
-    "packages/server/src/sites/visitor.ts",
-    "packages/server/src/sites/jobs.ts",
-    "packages/server/src/sites/register.ts",
-    "packages/server/src/sites/secrets.json",
-    "packages/server/src/sites/door",
-    "packages/server/src/procedures/sites.ts",
-    "packages/server/src/custom-domains.ts",
-    "packages/site/src",
-    "apps/site/server/index.ts",
-    "apps/client",
-    "apps/portal",
-    "packages/db/migrations/platform/4500_site_domains.sql",
-    "packages/db/migrations/platform/4501_site_switch.sql",
-    "packages/db/migrations/platform/4502_provision_tenant_region_and_sites.sql",
-    "packages/db/migrations/platform/4578_door_marks.sql",
-    "packages/db/migrations/platform/4579_door_count_all.sql",
-    "packages/db/migrations/tenant",
-    "tools/kpi/sites.mjs",
-    "tools/kpi/sites/lib.mjs",
-    "autobuild/specs",
-    "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
-   ]
-  },
-  {
-   "id": "TWS12S03",
-   "title": "Stopping a website, ending a stop, and the switch for all",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Permissions, a change against people who act at the same moment, and a job that tells them once: opus at high; an independent opus review at high.",
-   "depends_on": [
-    "TWS12S02"
-   ],
-   "covers": [
-    "Q45.1202",
-    "Q45.1203"
-   ],
-   "checks": [
-    {
-     "cmd": "head -n 1 autobuild/reports/TWS12S03.md | grep -qx 'STATUS: DONE'",
-     "timeout_s": 60
-    },
-    {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S03 verify",
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S02",
      "timeout_s": 120
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server-admin/test/tenant-access",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "test -f packages/server/test/sites/tell-job.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/tell-job.test.ts packages/server/test/sites/store.test.ts packages/server/test/notifications packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
     }
    ],
    "review": {
@@ -354,19 +236,22 @@
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S04",
    "title": "The owner's own website on the main domain",
-   "milestone": "M2",
+   "milestone": "M1",
+   "stack": "A",
+   "stack_last": "TWS12S04",
    "kind": "build",
    "model": "opus",
    "effort": "high",
    "why": "A database function that gives away the most trusted name there is, and the proof that sign-in on its sister names is not touched: opus at high; an independent opus review at high.",
    "depends_on": [
-    "TWS12S03"
+    "TWS12S02"
    ],
    "covers": [
     "Q45.1209"
@@ -377,32 +262,12 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S04",
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S04 verify",
      "timeout_s": 120
     },
     {
-     "cmd": "test -f packages/db/test/site-main-domain.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/site-main-domain.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
+     "cmd": "test -f packages/db/test/site-main-domain.test.ts && test -f packages/server/test/sites/main-domain-apart.test.ts && bash autobuild/handoff/TWS12/side.sh packages/db/test/site-main-domain.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/payments-cancel.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server/test/sites/main-domain-apart.test.ts packages/server/test/custom-domains-safety.test.ts packages/server/test/domains",
      "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/payments-cancel.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "test -f packages/server/test/sites/main-domain-apart.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/main-domain-apart.test.ts packages/server/test/custom-domains-safety.test.ts packages/server/test/domains",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
     }
    ],
    "review": {
@@ -448,13 +313,16 @@
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S05",
    "title": "The look at suspicious websites, and how often it may run",
    "milestone": "M2",
+   "stack": "B",
+   "stack_last": "TWS12S07a",
    "kind": "build",
    "model": "opus",
    "effort": "high",
@@ -469,15 +337,7 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S05",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "test -f packages/server/test/sites/risk.test.ts && test -f packages/server/test/sites/risk-look.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/risk.test.ts packages/server/test/sites/risk-look.test.ts",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/sites.test.ts",
+     "cmd": "test -f packages/server/test/sites/risk.test.ts && test -f packages/server/test/sites/risk-look.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server/test/sites packages/server/test/procedures/sites.test.ts",
      "timeout_s": 1200
     },
     {
@@ -485,16 +345,8 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S05",
+     "timeout_s": 120
     }
    ],
    "review": {
@@ -539,19 +391,22 @@
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S06a",
-   "title": "The look switched on, and every night again",
+   "title": "The look switched on, every night again, and clearing",
    "milestone": "M2",
+   "stack": "B",
+   "stack_last": "TWS12S07a",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Registers the check in four processes and adds a sliced nightly job over all companies that must neither stop nor hold up anybody: opus at high; an independent opus review at high.",
+   "why": "Registers the check in four processes, a sliced nightly job over all companies, and the one staff act that lets a held website go on; what is cleared and what is flagged again is one rule: opus at high; an independent opus review at high.",
    "depends_on": [
-    "TWS12S03",
+    "TWS12S02",
     "TWS12S05"
    ],
    "covers": [
@@ -563,32 +418,12 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S06a verify",
+     "cmd": "test -f packages/server/test/sites/look-job.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server/test/isolation/sites.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/coverage.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts packages/server-admin/test/tenant-access packages/api-contract-admin/test packages/server/test/notifications",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S06a",
      "timeout_s": 120
-    },
-    {
-     "cmd": "test -f packages/server/test/sites/look-job.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server/test/isolation/sites.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/coverage.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
     }
    ],
    "review": {
@@ -634,110 +469,22 @@
     "autobuild/specs",
     "packages/server/test/sites/risk-look.test.ts",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
-   ]
-  },
-  {
-   "id": "TWS12S06b",
-   "title": "Looking at what was found, and clearing it",
-   "milestone": "M3",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "The one staff act that lets a held website go on, against a newer finding at the same moment: opus at high; an independent opus review at high.",
-   "depends_on": [
-    "TWS12S06a"
-   ],
-   "covers": [
-    "Q45.1204"
-   ],
-   "checks": [
-    {
-     "cmd": "head -n 1 autobuild/reports/TWS12S06b.md | grep -qx 'STATUS: DONE'",
-     "timeout_s": 60
-    },
-    {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S06b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/server-admin/test/tenant-access packages/api-contract-admin/test",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/tell-job.test.ts packages/server/test/notifications packages/server/test/isolation/jobs.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "packages/server/src/sites/store.ts",
-    "packages/server/src/sites/serve.ts",
-    "packages/server/src/sites/pages.ts",
-    "packages/server/src/sites/host.ts",
-    "packages/server/src/sites/domains.ts",
-    "packages/server/src/sites/holds.ts",
-    "packages/server/src/sites/preview.ts",
-    "packages/server/src/sites/preview-pages.ts",
-    "packages/server/src/sites/headers.ts",
-    "packages/server/src/sites/health.ts",
-    "packages/server/src/sites/routes.ts",
-    "packages/server/src/sites/search.ts",
-    "packages/server/src/sites/app.ts",
-    "packages/server/src/sites/images.ts",
-    "packages/server/src/sites/shown-pictures.ts",
-    "packages/server/src/sites/outcomes.ts",
-    "packages/server/src/sites/visitor.ts",
-    "packages/server/src/sites/jobs.ts",
-    "packages/server/src/sites/register.ts",
-    "packages/server/src/sites/secrets.json",
-    "packages/server/src/sites/door",
-    "packages/server/src/procedures/sites.ts",
-    "packages/server/src/custom-domains.ts",
-    "packages/site/src",
-    "apps/site/server/index.ts",
-    "apps/client",
-    "apps/portal",
-    "packages/db/migrations/platform/4500_site_domains.sql",
-    "packages/db/migrations/platform/4501_site_switch.sql",
-    "packages/db/migrations/platform/4502_provision_tenant_region_and_sites.sql",
-    "packages/db/migrations/platform/4578_door_marks.sql",
-    "packages/db/migrations/platform/4579_door_count_all.sql",
-    "packages/db/migrations/tenant",
-    "tools/kpi/sites.mjs",
-    "tools/kpi/sites/lib.mjs",
-    "autobuild/specs",
-    "packages/server/test/sites/risk-look.test.ts",
-    "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S07a",
    "title": "\"Report this site\": the public way in",
-   "milestone": "M3",
+   "milestone": "M2",
+   "stack": "B",
+   "stack_last": "TWS12S07a",
    "kind": "build",
    "model": "opus",
    "effort": "high",
    "why": "A stranger writes into a table of the platform, through database, door and website server, and a public page with every state: opus at high; an independent opus review at high.",
    "depends_on": [
-    "TWS12S03"
+    "TWS12S02"
    ],
    "covers": [
     "Q45.1205"
@@ -748,39 +495,15 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S07a",
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S07a verify",
      "timeout_s": 120
     },
     {
-     "cmd": "test -f packages/db/test/site-reports.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/site-reports.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
+     "cmd": "test -f packages/db/test/site-reports.test.ts && test -f tools/kpi/test/site-report-page.test.ts && bash autobuild/handoff/TWS12/side.sh packages/db/test/site-reports.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/sites packages/site/test packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete tools/kpi/test/site-report-page.test.ts",
      "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/site/test",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "test -f tools/kpi/test/site-report-page.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/site-report-page.test.ts",
-     "timeout_s": 600
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/sites.spec.ts",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
     }
    ],
@@ -838,22 +561,27 @@
     "packages/site/src/part.ts",
     "packages/site/src/text.ts",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S07b",
-   "title": "Reports for staff: list, alarm and cleaning",
+   "title": "The reports for staff, watching all websites, and the seam for making one",
    "milestone": "M3",
+   "stack": "C",
+   "stack_last": "TWS12S10",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "A stranger's text on its way to staff, an alarm that must be neither cheap to open nor easy to hide, and deletion on time: opus at high; an independent opus review at high.",
+   "why": "A stranger's text on its way to staff, deletion on time, and counts inside every answer of the website server on a pool of two connections: across packages and on the database, so opus at high; an independent opus review at high.",
    "depends_on": [
     "TWS12S07a"
    ],
    "covers": [
-    "Q45.1205"
+    "Q45.1205",
+    "Q45.1206",
+    "Q45.1207"
    ],
    "checks": [
     {
@@ -861,123 +589,12 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S07b verify",
+     "cmd": "test -f packages/db/test/site-measures.test.ts && test -f packages/server/test/sites/measures.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server-admin/test/fleet packages/db/test/site-measures.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/sites/measures.test.ts packages/server/test/sites/app.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S07b",
      "timeout_s": 120
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/fleet",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "packages/server/src/sites/store.ts",
-    "packages/server/src/sites/serve.ts",
-    "packages/server/src/sites/pages.ts",
-    "packages/server/src/sites/host.ts",
-    "packages/server/src/sites/domains.ts",
-    "packages/server/src/sites/holds.ts",
-    "packages/server/src/sites/preview.ts",
-    "packages/server/src/sites/preview-pages.ts",
-    "packages/server/src/sites/headers.ts",
-    "packages/server/src/sites/health.ts",
-    "packages/server/src/sites/routes.ts",
-    "packages/server/src/sites/search.ts",
-    "packages/server/src/sites/app.ts",
-    "packages/server/src/sites/images.ts",
-    "packages/server/src/sites/shown-pictures.ts",
-    "packages/server/src/sites/outcomes.ts",
-    "packages/server/src/sites/visitor.ts",
-    "packages/server/src/sites/jobs.ts",
-    "packages/server/src/sites/register.ts",
-    "packages/server/src/sites/secrets.json",
-    "packages/server/src/sites/door",
-    "packages/server/src/procedures/sites.ts",
-    "packages/server/src/custom-domains.ts",
-    "packages/site/src",
-    "apps/site/server/index.ts",
-    "apps/client",
-    "apps/portal",
-    "packages/db/migrations/platform/4500_site_domains.sql",
-    "packages/db/migrations/platform/4501_site_switch.sql",
-    "packages/db/migrations/platform/4502_provision_tenant_region_and_sites.sql",
-    "packages/db/migrations/platform/4578_door_marks.sql",
-    "packages/db/migrations/platform/4579_door_count_all.sql",
-    "packages/db/migrations/tenant",
-    "tools/kpi/sites.mjs",
-    "tools/kpi/sites/lib.mjs",
-    "autobuild/specs",
-    "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
-   ]
-  },
-  {
-   "id": "TWS12S08",
-   "title": "Watching all websites, and the seam for making one",
-   "milestone": "M4",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Counts inside every answer of the website server without changing one, on a pool of two connections: across packages and on the database, so opus at high; an independent opus review at high.",
-   "depends_on": [
-    "TWS12S07b"
-   ],
-   "covers": [
-    "Q45.1206",
-    "Q45.1207"
-   ],
-   "checks": [
-    {
-     "cmd": "head -n 1 autobuild/reports/TWS12S08.md | grep -qx 'STATUS: DONE'",
-     "timeout_s": 60
-    },
-    {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S08",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "test -f packages/db/test/site-measures.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/site-measures.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "test -f packages/server/test/sites/measures.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/measures.test.ts packages/server/test/sites/app.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
     }
    ],
    "review": {
@@ -1022,19 +639,22 @@
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S09",
    "title": "The page \"Websites\": the list and the switch for all",
-   "milestone": "M4",
+   "milestone": "M3",
+   "stack": "C",
+   "stack_last": "TWS12S10",
    "kind": "build",
    "model": "sonnet",
    "effort": "medium",
    "why": "One package after a written pattern (the staff pages of TUI19) with component tests for every state: sonnet at medium; opus at high reviews it, as the next pages copy it.",
    "depends_on": [
-    "TWS12S03"
+    "TWS12S02"
    ],
    "covers": [
     "Q45.1201",
@@ -1046,24 +666,12 @@
      "timeout_s": 60
     },
     {
+     "cmd": "test -f apps/admin/test/sites-list.test.tsx && bash autobuild/handoff/TWS12/side.sh apps/admin/test/sites-list.test.tsx apps/admin/test/staff-catalog.test.ts apps/admin/test/shell-navigation.test.tsx",
+     "timeout_s": 1200
+    },
+    {
      "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S09",
      "timeout_s": 120
-    },
-    {
-     "cmd": "test -f apps/admin/test/sites-list.test.tsx && pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/admin/test/sites-list.test.tsx apps/admin/test/staff-catalog.test.ts apps/admin/test/shell-navigation.test.tsx",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
     }
    ],
    "review": {
@@ -1083,22 +691,24 @@
     "packages/ui/src",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S10",
    "title": "The page of one website, and the reports",
-   "milestone": "M4",
+   "milestone": "M3",
+   "stack": "C",
+   "stack_last": "TWS12S10",
    "kind": "build",
    "model": "sonnet",
    "effort": "medium",
    "why": "Two more pages after the pattern of S09, in one package, against procedures that exist: sonnet at medium; an independent opus review at high.",
    "depends_on": [
     "TWS12S04",
-    "TWS12S06b",
+    "TWS12S06a",
     "TWS12S07b",
-    "TWS12S08",
     "TWS12S09"
    ],
    "covers": [
@@ -1119,20 +729,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "test -f apps/admin/test/sites-one.test.tsx && test -f apps/admin/test/sites-reports.test.tsx && pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/admin/test/sites-one.test.tsx apps/admin/test/sites-reports.test.tsx apps/admin/test/sites-list.test.tsx apps/admin/test/staff-catalog.test.ts",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
+     "cmd": "test -f apps/admin/test/sites-one.test.tsx && test -f apps/admin/test/sites-reports.test.tsx && bash autobuild/handoff/TWS12/side.sh apps/admin/test/sites-one.test.tsx apps/admin/test/sites-reports.test.tsx apps/admin/test/sites-list.test.tsx apps/admin/test/staff-catalog.test.ts",
+     "timeout_s": 1200
     }
    ],
    "review": {
@@ -1152,35 +750,37 @@
     "packages/ui/src",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S11",
-   "title": "The whole way in a browser",
-   "milestone": "M5",
+   "title": "One work: the seams put right, and the whole way in a browser",
+   "milestone": "M4",
+   "stack": "D",
+   "stack_last": "TWS12S14",
    "kind": "integrate",
    "model": "opus",
    "effort": "high",
-   "why": "One journey over website, door, jobs and staff console within a budget of seconds, and small repairs where the steps do not meet: opus at high; an independent opus review at high breaks it at each claim.",
+   "why": "Reads the steps before as one work, repairs what does not fit, and proves it by one journey over website, door, jobs and staff console within a budget of seconds: opus at high; an independent opus review at high.",
    "depends_on": [
+    "TWS12S04",
+    "TWS12S07b",
     "TWS12S10"
    ],
    "covers": [
     "Q45.1201",
     "Q45.1202",
+    "Q45.1203",
     "Q45.1204",
-    "Q45.1205"
+    "Q45.1205",
+    "Q45.1206",
+    "Q45.1207",
+    "Q45.1208",
+    "Q45.1209"
    ],
    "checks": [
-    {
-     "cmd": "head -n 1 autobuild/reports/TWS12S11.md | grep -qx 'STATUS: DONE'",
-     "timeout_s": 60
-    },
-    {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S11",
-     "timeout_s": 120
-    },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; F=e2e/a11y/staff-care.spec.ts; [ -f e2e/a11y/staff-sites.spec.ts ] && F=\"$F e2e/a11y/staff-sites.spec.ts\"; pnpm test:e2e $F",
      "timeout_s": 900
@@ -1198,106 +798,11 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "packages/server/src/sites/store.ts",
-    "packages/server/src/sites/serve.ts",
-    "packages/server/src/sites/pages.ts",
-    "packages/server/src/sites/host.ts",
-    "packages/server/src/sites/domains.ts",
-    "packages/server/src/sites/holds.ts",
-    "packages/server/src/sites/preview.ts",
-    "packages/server/src/sites/preview-pages.ts",
-    "packages/server/src/sites/headers.ts",
-    "packages/server/src/sites/health.ts",
-    "packages/server/src/sites/routes.ts",
-    "packages/server/src/sites/search.ts",
-    "packages/server/src/sites/app.ts",
-    "packages/server/src/sites/images.ts",
-    "packages/server/src/sites/shown-pictures.ts",
-    "packages/server/src/sites/outcomes.ts",
-    "packages/server/src/sites/visitor.ts",
-    "packages/server/src/sites/jobs.ts",
-    "packages/server/src/sites/register.ts",
-    "packages/server/src/sites/secrets.json",
-    "packages/server/src/sites/door",
-    "packages/server/src/procedures/sites.ts",
-    "packages/server/src/custom-domains.ts",
-    "packages/site/src",
-    "apps/site/server/index.ts",
-    "apps/client",
-    "apps/portal",
-    "packages/db/migrations/platform/4500_site_domains.sql",
-    "packages/db/migrations/platform/4501_site_switch.sql",
-    "packages/db/migrations/platform/4502_provision_tenant_region_and_sites.sql",
-    "packages/db/migrations/platform/4578_door_marks.sql",
-    "packages/db/migrations/platform/4579_door_count_all.sql",
-    "packages/db/migrations/tenant",
-    "tools/kpi/sites.mjs",
-    "tools/kpi/sites/lib.mjs",
-    "autobuild/specs",
-    "apps/admin/src/views/shell.tsx",
-    "packages/db",
-    "packages/api-contract-admin",
-    "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
-   ]
-  },
-  {
-   "id": "TWS12S12",
-   "title": "The seams put right",
-   "milestone": "M5",
-   "kind": "integrate",
-   "model": "opus",
-   "effort": "high",
-   "why": "Reads eleven steps as one work and repairs what does not fit, over all packages of the track: opus at high; an independent opus review at high.",
-   "depends_on": [
-    "TWS12S04",
-    "TWS12S08",
-    "TWS12S11"
-   ],
-   "covers": [
-    "Q45.1201",
-    "Q45.1202",
-    "Q45.1203",
-    "Q45.1204",
-    "Q45.1205",
-    "Q45.1206",
-    "Q45.1207",
-    "Q45.1208",
-    "Q45.1209"
-   ],
-   "checks": [
-    {
-     "cmd": "head -n 1 autobuild/reports/TWS12S12.md | grep -qx 'STATUS: DONE' && grep -q '^Plan changes needed:' autobuild/reports/TWS12S12.md",
+     "cmd": "head -n 1 autobuild/reports/TWS12S11.md | grep -qx 'STATUS: DONE' && grep -q '^Plan changes needed:' autobuild/reports/TWS12S11.md",
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S12",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/api-contract-admin/test apps/admin/test packages/db/test/security",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation",
+     "cmd": "bash autobuild/handoff/TWS12/side.sh packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/api-contract-admin/test apps/admin/test packages/db/test/security packages/server/test/isolation",
      "timeout_s": 2400
     },
     {
@@ -1305,16 +810,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S11",
+     "timeout_s": 120
     }
    ],
    "review": {
@@ -1352,6 +849,11 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
+    "autobuild/handoff/TWS12/gate.mjs",
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh",
+    "apps/admin/src/views/shell.tsx",
+    "packages/db/migrations",
     "packages/server/src/sites/door/clean-job.ts",
     "packages/server/src/sites/door/counters.ts",
     "packages/server/src/sites/door/index.ts",
@@ -1360,21 +862,21 @@
     "packages/server/src/sites/door/request.ts",
     "packages/server/src/sites/door/sender.ts",
     "packages/server/src/sites/door/table.ts",
-    "packages/server/src/sites/door/ticket.ts",
-    "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "packages/server/src/sites/door/ticket.ts"
    ]
   },
   {
    "id": "TWS12S13",
    "title": "Measuring: from a stop to the last page, and the list of 10,000",
-   "milestone": "M5",
+   "milestone": "M4",
+   "stack": "D",
+   "stack_last": "TWS12S14",
    "kind": "test",
    "model": "opus",
    "effort": "high",
    "why": "A judge independent of what it judges, two databases and several processes in real time: opus at high; an independent opus review at high.",
    "depends_on": [
-    "TWS12S12"
+    "TWS12S11"
    ],
    "covers": [
     "Q45.1201",
@@ -1387,28 +889,16 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S13 verify",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "test -f tools/kpi/test/kws23.test.ts && test -f tools/kpi/sites/kws23.mjs && pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/kws23.test.ts tools/kpi/test/sites.test.ts",
-     "timeout_s": 600
+     "cmd": "test -f tools/kpi/test/kws23.test.ts && test -f tools/kpi/sites/kws23.mjs && bash autobuild/handoff/TWS12/side.sh tools/kpi/test/kws23.test.ts tools/kpi/test/sites.test.ts",
+     "timeout_s": 1200
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS12S13 node tools/kpi/sites.mjs --only KWS23 --gate",
      "timeout_s": 900
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S13",
+     "timeout_s": 120
     }
    ],
    "review": {
@@ -1454,13 +944,16 @@
     "tools/kpi/sites/lib.mjs",
     "autobuild/specs",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S14",
    "title": "Independent review as an attacker, and repair",
-   "milestone": "M5",
+   "milestone": "M4",
+   "stack": "D",
+   "stack_last": "TWS12S14",
    "kind": "harden",
    "model": "opus",
    "effort": "high",
@@ -1485,15 +978,11 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S14",
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S14 verify",
      "timeout_s": 120
     },
     {
-     "cmd": "test -f packages/server/test/sites/staff-attacks.test.ts && test -f packages/server-admin/test/sites/attacks.test.ts && pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/staff-attacks.test.ts packages/server-admin/test/sites",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/procedures/sites.test.ts packages/db/test/security",
+     "cmd": "test -f packages/server/test/sites/staff-attacks.test.ts && test -f packages/server-admin/test/sites/attacks.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server-admin/test/sites packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/procedures/sites.test.ts packages/db/test/security",
      "timeout_s": 1800
     },
     {
@@ -1502,18 +991,6 @@
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
     }
    ],
@@ -1563,13 +1040,14 @@
     "packages/server/src/sites/door/table.ts",
     "packages/server/src/sites/door/ticket.ts",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S14b",
    "title": "After the merge of main",
-   "milestone": "M6",
+   "milestone": "M5",
    "kind": "integrate",
    "model": "opus",
    "effort": "high",
@@ -1606,11 +1084,7 @@
      "timeout_s": 30
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/api-contract-admin/test apps/admin/test packages/db/test packages/site/test",
-     "timeout_s": 2400
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation",
+     "cmd": "bash autobuild/handoff/TWS12/side.sh packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/api-contract-admin/test apps/admin/test packages/db/test packages/site/test packages/server/test/isolation",
      "timeout_s": 2400
     },
     {
@@ -1624,18 +1098,6 @@
     {
      "cmd": "node tools/checks/frozen.mjs && node tools/checks/blocks-first.mjs && node tools/checks/e2e-gate.mjs",
      "timeout_s": 240
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
     }
    ],
    "review": {
@@ -1645,13 +1107,14 @@
    "skip_verify": true,
    "protect": [
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S15",
    "title": "Acceptance: the suites, once",
-   "milestone": "M6",
+   "milestone": "M5",
    "kind": "test",
    "model": "sonnet",
    "effort": "medium",
@@ -1721,13 +1184,14 @@
     "docs/HOWTO.md",
     "docs/contracts",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   },
   {
    "id": "TWS12S16",
    "title": "The documents",
-   "milestone": "M6",
+   "milestone": "M5",
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
@@ -1752,7 +1216,7 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S16",
+     "cmd": "node autobuild/handoff/TWS12/gate.mjs evidence TWS12S16 verify",
      "timeout_s": 120
     },
     {
@@ -1789,7 +1253,8 @@
     "autobuild/kpi.json",
     "docs/contracts",
     "autobuild/handoff/TWS12/gate.mjs",
-    "autobuild/handoff/TWS12/package-tests.sh"
+    "autobuild/handoff/TWS12/package-tests.sh",
+    "autobuild/handoff/TWS12/side.sh"
    ]
   }
  ]

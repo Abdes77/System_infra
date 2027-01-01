@@ -2,6 +2,7 @@
 # The tests of the touched packages, or the whole verify, of a step of track TWS12, alone on the machine
 # (order 1263): package-tests.sh <step> [verify]. The packages come from gate.mjs, the result goes to
 # runs/<step>.<packages|verify>.json with the hash of the code. It commits and pushes nothing.
+# The last step of a stack runs for all of its steps; the ones before it get no run and are refused here.
 # HANDOVER.md says when. Exit code: that of the run; 1 also when the code changed while it ran.
 cd "$(dirname "$0")/../../.." || exit 1
 H=autobuild/handoff/TWS12; STEP=$1; KIND=${2:-packages}
@@ -9,13 +10,15 @@ case "$STEP" in TWS12S*) ;; *) echo "usage: package-tests.sh <step> [verify]"; e
 case "$KIND" in packages|verify) ;; *) echo "the second word is verify or nothing"; exit 2;; esac
 mkdir -p .tmp
 exec 9> .tmp/TWS12-run.lock; flock -n 9 || { echo "another run is going on"; exit 2; }
-LIST=$(node $H/gate.mjs packages) || exit 1
+LIST=$(node $H/gate.mjs packages "$STEP" "$KIND") || exit 1
 [ "$KIND" = packages ] && [ -z "$LIST" ] && { echo "no code was changed: no run is due"; exit 0; }
 OUT=.tmp/TWS12-$STEP-$KIND.out; DB=.tmp/TWS12-$STEP-prepare.out
+rm -f .tmp/TWS12-run.json  # so that the result of an earlier run is never saved as this one's
 BEFORE=$(node $H/gate.mjs hash) || exit 1
 FROM=$(date -u +%FT%H:%MZ); S=$(date +%s)
 # A test database built anew. page-data-settings is red with a cold cache, so it runs once before.
-{ pg_ctlcluster 16 main start; su postgres -c "psql -c 'drop database if exists erp_test'"
+# The server outlives this script and must not keep its lock: 9>&-.
+{ pg_ctlcluster 16 main start 9>&-; su postgres -c "psql -c 'drop database if exists erp_test'"
   pnpm db:setup && pnpm db:migrate; echo "PREPARE $?"
   pnpm test apps/client/test/page-data-settings.test.tsx
   su postgres -c "psql -d erp_test -c 'vacuum analyze'"; } > "$DB" 2>&1

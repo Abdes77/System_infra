@@ -17,8 +17,8 @@ The text below is changed accordingly; what was wrong, and why:
 5. **Frozen clauses do change**: each new function of `platform_api` needs its line in `docs/contracts/tenancy.md` section 3, and 1.7 names the one that `erp_admin` alone may call.
 6. **Paths**: the staff contract is `packages/api-contract-admin/src/contract.ts` with one file a subject beside it; there is no folder `contract/` in that package. New routes of the site app are lines in `apps/site/server/routes/index.ts`.
 7. **Small seams in TWS1's files**: `store.ts` (a `ValidationError` of the check goes through `look`; `stopSite` gets the member `events`, because `site.state.changed` does not say that a site was stopped), `pages.ts` and `preview-pages.ts` (the link in the footer, one line each: language and version are known only there), `register.ts` (the check is set), `apps/site/server/index.ts` (the wrapper that counts); in lists that are shared: `sites/index.ts`, `door/rules.ts`, `routes/index.ts`; and of TWS7 the export of `siteText`.
-8. **More steps than the outline**, by `autobuild/PLANNING.md` section 5: overview, stopping, main domain, look, night, clearing, the public report and its staff side are apart, because each has another risk; the merge of `main` has a step of its own (S14b). Steps across packages or on the database are on Opus (COORDINATION section 13). The one review on Fable is S14's, the required independent review, over all code of permission, isolation and guards.
-9. **Gates** follow board orders 1031, 1214 and 1263, not "each builder report carries `Verify: exit 0`": one run for each step, on the reviewed code, tied to a hash of it (`autobuild/handoff/TWS12/gate.mjs`).
+8. **More steps than the outline**, by `autobuild/PLANNING.md` section 5: overview with stopping, main domain, look, its use with clearing, the public report and the staff side of it are apart, because each has another risk; the merge of `main` has a step of its own (S14b). Steps across packages or on the database are on Opus (COORDINATION section 13). The one review on Fable is S14's, the required independent review, over all code of permission, isolation and guards.
+9. **Gates** follow board orders 1031, 1214 and 1263, not "each builder report carries `Verify: exit 0`": one large run for up to three steps that stand on each other (order 1214), on the reviewed code, tied to a hash of it (`autobuild/handoff/TWS12/gate.mjs`).
 10. The test about cookies on the main domain belongs to the step of the main domain (S04).
 11. **What can come online later was not looked at**: the spec's nightly look took live versions and tests only. `back`, `resume` and the end of a stop bring back a version that no list of today has seen; so the version before the live one and the sites that are paused or stopped are looked at too, and the end of a stop looks first (Q45.1204).
 12. **Private links can be reported**, and an open report is deleted after 24 months like one that is done; the spec named neither (Q45.1205).
@@ -63,7 +63,7 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
 - A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
 - `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
-- The gate of a build step: its own checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and the report's first line `STATUS: DONE`. **After the review**, on exactly the reviewed code: `Package tests: exit 0` (all tests of the packages touched and of those that use them or read their files; the list is made by a script) or, at every third step, after the merge, at the acceptance and at the closing, `Verify: exit 0` (a whole `pnpm verify`) in its place. The run is kept with a hash of the code; `gate.mjs evidence` asks for it. GitHub's whole run counts as it only after `main` is merged: before that the branch conflicts with `main` and GitHub starts none.
+- The gate of a build step: its own checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and the report's first line `STATUS: DONE`. **After the review** of the last step of a stack (at most three steps that stand on each other, each with its own review and its own green checks), on exactly the reviewed code: `Verify: exit 0`, a whole `pnpm verify`, which stands for the package tests of all of them; the same after the merge, at the acceptance and at the closing. Until then a step is "built and reviewed, run owed", not done. The run is kept with a hash of the code; `gate.mjs evidence` asks for it. GitHub's whole run counts as it only after `main` is merged: before that the branch conflicts with `main` and GitHub starts none.
 - Closing: `pnpm verify`, the browser suites (GitHub's jobs), the KPIs below, K1 and K2, on the branch with the current `main` merged in.
 
 ## Requirements
@@ -106,7 +106,7 @@ Tenants: a stopped site shows its reason to the admins. Visitors: a link "Report
 
 ## Independent review
 
-**Fable, high**, once, before the merge (S14), over S01 to S08; code of that kind which changes after it gets a second short pass before S15; above 70 % of the week's usage on Opus, with a row in `autobuild/FABLE_OWED.md`: what staff see of tenants, who may use the switch, a report as a way to write into the platform, a stopped site coming back, the main domain given to another tenant or another name under it.
+**Fable, high**, once, before the merge (S14), over S01 to S07b; code of that kind which changes after it gets a second short pass before S15; above 70 % of the week's usage on Opus, with a row in `autobuild/FABLE_OWED.md`: what staff see of tenants, who may use the switch, a report as a way to write into the platform, a stopped site coming back, the main domain given to another tenant or another name under it.
 
 ## Frozen clauses changed
 
@@ -134,19 +134,15 @@ The plan is `autobuild/plan.json` with a brief for each step; this is its summar
 | Step | Title | Kind | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- |
 | TWS12S01 | The platform row of a site, and the four staff permissions | build | opus, high | opus, high | Q45.1208 |
-| TWS12S02 | Overview: the list of websites and one website | build | opus, high | opus, high | Q45.1201 |
-| TWS12S03 | Stopping a website, ending a stop, and the switch for all | build | opus, high | opus, high | Q45.1202, Q45.1203 |
+| TWS12S02 | Overview, stopping a website, and the switch for all | build | opus, high | opus, high | Q45.1201, Q45.1202, Q45.1203 |
 | TWS12S04 | The owner's own website on the main domain | build | opus, high | opus, high | Q45.1209 |
 | TWS12S05 | The look at suspicious websites, and how often it may run | build | opus, high | opus, high | Q45.1204 |
-| TWS12S06a | The look switched on, and every night again | build | opus, high | opus, high | Q45.1204 |
-| TWS12S06b | Looking at what was found, and clearing it | build | opus, high | opus, high | Q45.1204 |
+| TWS12S06a | The look switched on, every night again, and clearing | build | opus, high | opus, high | Q45.1204 |
 | TWS12S07a | "Report this site": the public way in | build | opus, high | opus, high | Q45.1205 |
-| TWS12S07b | Reports for staff: list, alarm and cleaning | build | opus, high | opus, high | Q45.1205 |
-| TWS12S08 | Watching all websites, and the seam for making one | build | opus, high | opus, high | Q45.1206, Q45.1207 |
+| TWS12S07b | The reports for staff, watching all websites, and the seam for making one | build | opus, high | opus, high | Q45.1205, Q45.1206, Q45.1207 |
 | TWS12S09 | The page "Websites": the list and the switch for all | build | sonnet, medium | opus, high | Q45.1201, Q45.1203 |
 | TWS12S10 | The page of one website, and the reports | build | sonnet, medium | opus, high | Q45.1201, Q45.1202, Q45.1204, Q45.1205, Q45.1207, Q45.1209 |
-| TWS12S11 | The whole way in a browser | integrate | opus, high | opus, high | Q45.1201, Q45.1202, Q45.1204, Q45.1205 |
-| TWS12S12 | The seams put right | integrate | opus, high | opus, high | all |
+| TWS12S11 | One work: the seams put right, and the whole way in a browser | integrate | opus, high | opus, high | all |
 | TWS12S13 | Measuring: from a stop to the last page, and the list of 10,000 | test | opus, high | opus, high | Q45.1201, Q45.1202, Q45.1203 |
 | TWS12S14 | Independent review as an attacker, and repair | harden | opus, high | fable, high | all |
 | TWS12S14b | After the merge of main | integrate | opus, high | opus, high | all |

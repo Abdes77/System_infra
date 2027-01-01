@@ -52,3 +52,25 @@ Three critics who did not write the plan read it. Each finding was checked again
 - `NOT FROM BLOCKS` for both staff pages: there are no blocks over staff views in `main`; TBLK12 converts them.
 - What `back` or `resume` brings online may have been looked at up to a day before.
 - Failed entries and visits are counted with stand-ins until TWS8 and TWS3 are there.
+
+## Replan of 1 January 2027, after S01
+
+Asked for by the chain session (orders 1031, 1123, 1214, 1263): fewer steps, and one large run for steps that stand on each other. The tables above name the steps as they were; S03 is in S02 now, S06b in S06a, S08 in S07b, S12 in S11. 19 steps became 15, and 16 large runs after S01 became 6 (the sixth is the closing's, S16: the independent review of this replan found that tests read the documents it changes). No check, test, case or "Done when" item was dropped: the test paths of the old and the new plan were compared by a script.
+
+| Steps | Done | Why |
+| --- | --- | --- |
+| S02, S03 | merged into S02 | the same file of the contract, folder and tests; stopping answers as the overview does |
+| S04 | left | the main domain is a risk of its own, with a function of its own |
+| S05 | left | the limit of the look stands, reviewed, before anything sets the check |
+| S06a, S06b | merged into S06a | what is cleared and what the night flags again is one rule; apart, both sides would guess. This takes back half of finding 10 |
+| S07a | left | a stranger's way in, over database, door, website and browser: full as it is |
+| S07b, S08 | merged into S07b | the same part of the fleet's tick, file of alarms and procedures; S07b alone was small |
+| S09, S10 | left | three screens with every state are about 17 files, too many for one sitting; S10 copies a pattern that is reviewed by then, on the cheaper model |
+| S11, S12 | merged into S11 | both put right what does not fit between the steps; the journey then walks what stays |
+| S13 | left | a judge that did not repair what it measures |
+| S14, S14b | left | the Fable review and the merge, in this order |
+| S15, S16 | left | S16 writes down what S15's gate measures after its builder has ended; and with a review the slow measurements would run twice |
+
+Stacks and runs: HANDOVER.md, "A stack". The gate's script got the words `owed`, `stacks`, `settle`, `owe` and 77 more cases in its self-test (104 in all, 32 of them from the independent review), the refusals among them; the replan and a stack of two were tried with ab.mjs in a copy of the repository.
+
+Warnings that stay: `validate` names one path less (S06a alone protects risk-look.test.ts, which S05 makes).
