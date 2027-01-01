@@ -45,7 +45,14 @@ import {
 import { platformSql, setFeatures } from '../../../packages/server/test/sites/support.ts';
 import { setup } from './kws8-database.ts';
 import { plantAll, proofHistory, type Query } from './kws8-faults.ts';
-import { type Facts, judge, type LeadRow, type Sent, type Words } from './kws8-judge.ts';
+import {
+  type EntryRow,
+  type Facts,
+  judge,
+  type LeadRow,
+  type Sent,
+  type Words,
+} from './kws8-judge.ts';
 import { ask, send, type Website } from './kws8-people.ts';
 import { type History, historyOf, type Moment } from './kws8-plan.ts';
 import { killHeld, Process } from './kws8-process.ts';
@@ -84,6 +91,10 @@ const FROM = '/contact?utm_source=paper&utm_campaign=roof&gclid=Click987';
 const PASSES = 5_000;
 /** How long the last part of the job stays open once somebody waits for its locks. */
 const OPEN_MS = 25;
+/** How long somebody waits to see that two changes have met; the job may have been killed. */
+const MEET_MS = 1_000;
+/** A workspace's day takes 1,000 entries without a word; a lane begins another one before. */
+const DAY = 600;
 
 const found = {
   histories: 0,
@@ -218,6 +229,7 @@ class Play {
     discarded: [],
     closed: [],
     held: [],
+    released: [],
     back: [],
     deleted: [],
     erased: [],
@@ -293,12 +305,24 @@ class Play {
   async takeBack(
     visitorId: string,
     moment: Moment,
-    beforeCommit?: () => Promise<void>,
+    hooks: Parameters<typeof takeBack>[2] & { met?: () => boolean } = {},
   ): Promise<void> {
     const all = this.h.back?.all ?? true;
-    await takeBack(this.side.db, { siteId: this.siteId, visitorId, all }, beforeCommit);
+    await takeBack(this.side.db, { siteId: this.siteId, visitorId, all }, hooks);
     this.acts.back.push({ visitorId, all });
-    count(found.back, moment);
+    // `store` is counted when the entry shows it (`judged`).
+    if (moment !== 'store' && (hooks.met?.() ?? true)) count(found.back, moment);
+  }
+  /** Whether connection `pid` waits for another one (`waits`), or another one for it, in time. */
+  async meets(pid: number, waits: boolean): Promise<boolean> {
+    for (const until = performance.now() + MEET_MS; performance.now() < until; await pause(4)) {
+      const [row] = await sql`
+        select case when ${waits} then cardinality(pg_blocking_pids(${pid})) > 0
+          else exists (select 1 from pg_locks w
+                        where not w.granted and ${pid}::int = any(pg_blocking_pids(w.pid))) end as met`;
+      if (row?.met === true) return true;
+    }
+    return false;
   }
 
   async lead(act: 'delete' | 'erase', id: string): Promise<boolean> {
@@ -325,6 +349,20 @@ class Play {
           [tx.tenantId, id],
         );
       });
+    const now = () =>
+      asMigrator(tenantId, async (query) => {
+        const [last] = await query<{ seq: number }>(
+          'select coalesce(max(seq), 0)::int as seq from kws8.log where tenant_id = $1::uuid',
+          [tenantId],
+        );
+        const there = await query<{ id: string }>(
+          `select id::text as id from tenant.site_entries
+            where tenant_id = $1::uuid and site_id = $2::uuid`,
+          [tenantId, this.siteId],
+        );
+        return { seq: last?.seq ?? 0, there: there.map((one) => one.id) };
+      });
+    const { seq: from, there } = await now();
     // As the head of entries/erase.ts asks of its caller: again when the entries moved, and once
     // more when it is committed.
     for (let times = 0; times < 2; ) {
@@ -336,13 +374,7 @@ class Play {
         count(found.acts, 'erasure begun again');
       }
     }
-    const [last] = await asMigrator(tenantId, (query) =>
-      query<{ seq: number }>(
-        'select coalesce(max(seq), 0)::int as seq from kws8.log where tenant_id = $1::uuid',
-        [tenantId],
-      ),
-    );
-    this.acts.erased.push({ id, until: last?.seq ?? 0 });
+    this.acts.erased.push({ id, from, until: (await now()).seq, there });
     count(found.acts, 'person erased');
     return true;
   }
@@ -387,6 +419,8 @@ class Lane {
   readonly site: Place;
   readonly jobs: readonly [Place, Place];
   #workspaces: [Workspace, Workspace] | null = null;
+  /** What was sent to them so far. */
+  #sent = 0;
   #open = 0;
   /** What is played now. */
   #play: Play | null = null;
@@ -400,7 +434,10 @@ class Lane {
   }
 
   async #workspace(crowded: boolean): Promise<Workspace> {
-    this.#workspaces ??= [await newWorkspace(false), await newWorkspace(true)];
+    if (this.#workspaces === null || this.#sent > DAY) {
+      this.#workspaces = [await newWorkspace(false), await newWorkspace(true)];
+      this.#sent = 0;
+    }
     return this.#workspaces[crowded ? 1 : 0];
   }
   async #timed<T>(what: string, work: () => Promise<T>): Promise<T> {
@@ -427,6 +464,7 @@ class Lane {
       await rebuildPointers({ tenantId: play.tenantId });
       await this.#work(play);
     });
+    this.#sent += play.sent.length;
     return play;
   }
 
@@ -462,9 +500,9 @@ class Lane {
     const base = {
       host: play.online.host,
       port: async () => (await this.site.process()).port,
-      busy: () => {
+      busy: (sends: boolean) => {
         this.#open += 1;
-        play.posts += 1;
+        if (sends) play.posts += 1;
         return () => {
           this.#open -= 1;
         };
@@ -544,7 +582,12 @@ class Lane {
       // Over thirty an hour a site's door asks for a sum, which nobody without script solves.
       const mayBeSuspect = plain && (h.crowded || play.posts > 30);
       for (const told of all) {
-        play.sent.push({ ...told, kind: 'form', mayBeSuspect });
+        play.sent.push({
+          ...told,
+          kind: 'form',
+          mayBeSuspect,
+          visitorId: play.visitors[p] ?? null,
+        });
         count(found.said, told.said);
       }
     };
@@ -581,7 +624,7 @@ class Lane {
         consent,
       }),
     );
-    play.sent.push({ words, kind, said: 'sent', mayBeSuspect: false });
+    play.sent.push({ words, kind, said: 'sent', mayBeSuspect: false, visitorId });
     count(found.said, 'held');
     if (end === 'stay') {
       play.acts.held.push(entryId);
@@ -594,7 +637,7 @@ class Lane {
       count(found.acts, 'closed');
       return;
     }
-    await inChange(side.t, async (tx) => {
+    const outcomeId = await inChange(side.t, async (tx) => {
       const order = kind === 'order';
       const { id } = await recordSiteOutcome(tx, {
         siteId,
@@ -613,7 +656,9 @@ class Lane {
         consent,
       });
       await releaseEntry(tx, entryId, id);
+      return id;
     });
+    play.acts.released.push({ id: entryId, outcomeId });
     count(found.acts, 'released');
   }
 
@@ -658,13 +703,27 @@ class Lane {
   /** A withdrawal that has its locks when this is over, and commits when the last part is open. */
   async #backOpen(play: Play, visitorId: string): Promise<void> {
     await new Promise<void>((written) => {
-      const back = play.takeBack(visitorId, 'open', async () => {
-        written();
-        await pause(OPEN_MS);
+      let met = false;
+      const back = play.takeBack(visitorId, 'open', {
+        beforeCommit: async (pid) => {
+          written();
+          met = await play.meets(pid, false);
+        },
+        met: () => met,
       });
       back.catch(broken);
       play.pending.push(back);
     });
+  }
+  /** A withdrawal that comes while the last part is open, and waits for it. */
+  async #backWaits(play: Play, visitorId: string): Promise<void> {
+    let met = false;
+    const pid = await new Promise<number>((begun) => {
+      const back = play.takeBack(visitorId, 'd', { begun, met: () => met });
+      back.catch(broken);
+      play.pending.push(back);
+    });
+    met = await play.meets(pid, true);
   }
 
   /**
@@ -722,7 +781,8 @@ class Lane {
         const { moment } = left.back;
         left.back = null;
         if (moment === 'open') await this.#backOpen(play, entry.visitor);
-        else await act(play.takeBack(entry.visitor, moment));
+        else if (moment === 'd') await this.#backWaits(play, entry.visitor);
+        else await play.takeBack(entry.visitor, moment);
       }
       if (left.lead?.moment === seam && entry?.record) {
         const { act: what } = left.lead;
@@ -870,6 +930,17 @@ async function judged(play: Play): Promise<Facts> {
   const facts = await asMigrator(play.tenantId, (query) => play.facts(query));
   const faults = judge(facts);
   found.histories += 1;
+  // A consent that was taken back while a sending was under way: its entry says so from its birth.
+  if (play.h.back?.moment === 'store') {
+    const took = new Set(play.acts.back.map(({ visitorId }) => visitorId));
+    const sent = new Map(play.sent.map((one) => [one.words.message, one.visitorId]));
+    const met = facts.log.some(({ what, op, new: row }) => {
+      if (what !== 'entry' || op !== 'insert' || row?.consent !== 'denied') return false;
+      const items = (row as unknown as EntryRow).answers?.items ?? [];
+      return took.has(sent.get(String(items[0]?.value)) ?? '');
+    });
+    if (met) count(found.back, 'store');
+  }
   for (const { state, kind, answers, error_code } of facts.rows.entries) {
     count(
       found.entries,

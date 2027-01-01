@@ -55,8 +55,8 @@ export interface Website {
   path: string;
   /** The port of the process of the websites; waits while there is none. */
   port(): Promise<number>;
-  /** A request is under way from here until what it gives is called. */
-  busy(): () => void;
+  /** A request is under way from here until what it gives is called; `sends`: with somebody's words. */
+  busy(sends: boolean): () => void;
 }
 
 let addresses = 0;
@@ -78,7 +78,7 @@ export async function ask(
   } = {},
 ): Promise<Answer> {
   const port = await site.port();
-  const done = site.busy();
+  const done = site.busy(options.method === 'POST');
   const { method = 'GET', headers = {}, body, cutMs } = options;
   try {
     return await new Promise<Answer>((resolve, reject) => {

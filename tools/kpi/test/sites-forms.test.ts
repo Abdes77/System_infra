@@ -94,6 +94,7 @@ class Made {
       discarded: [],
       closed: [],
       held: [],
+      released: [],
       back: [],
       deleted: [],
       erased: [],
@@ -137,6 +138,7 @@ class Made {
       kind: row.kind as 'form',
       said: 'sent',
       mayBeSuspect: false,
+      visitorId: VISITOR,
     });
     this.put('entry', row);
   }
@@ -213,7 +215,11 @@ describe('KWS8: the judge', () => {
 
   it('sees words that were told "sent" and never stored, and lets go what nobody answered', () => {
     const made = history();
-    const one = { words: words('m', 'x@example.test', null), kind: 'form' as const };
+    const one = {
+      words: words('m', 'x@example.test', null),
+      kind: 'form' as const,
+      visitorId: null,
+    };
     made.facts.sent.push({ ...one, said: 'unknown', mayBeSuspect: false });
     expect(made.faults()).toEqual([]);
     made.facts.sent.splice(1, 1, { ...one, said: 'sent', mayBeSuspect: false });
@@ -341,11 +347,18 @@ describe('KWS8: the judge', () => {
     made.send('e3', { suspect: true });
     made.send('e4', { suspect: true });
     made.take('entry', 'e4');
-    expect(made.faults().sort()).toEqual(['lost e2', 'lost e3', 'lost e4']);
+    // e4 twice: it had no reason to be suspect, and nobody asked for it to go.
+    expect(made.faults().sort()).toEqual(['lost e2', 'lost e3', 'lost e4', 'lost e4']);
     made.facts.acts.held.push('e2');
     made.facts.acts.discarded.push('e4');
-    (made.facts.sent[2] as { mayBeSuspect: boolean }).mayBeSuspect = true;
+    for (const at of [2, 3]) {
+      (made.facts.sent[at] as { mayBeSuspect: boolean }).mayBeSuspect = true;
+    }
     expect(made.faults()).toEqual([]);
+    // Discarded or accepted, it was held back without a reason.
+    (made.facts.sent[3] as { mayBeSuspect: boolean }).mayBeSuspect = false;
+    expect(made.faults()).toEqual(['lost e4']);
+    (made.facts.sent[3] as { mayBeSuspect: boolean }).mayBeSuspect = true;
     // One that was accepted is worked on.
     made.facts.acts.accepted.push('e3');
     expect(made.faults()).toEqual(['lost e3']);
@@ -390,11 +403,51 @@ describe('KWS8: the judge', () => {
     made.change('outcome', 'o-e1', { ...none, record_id: null, lead_record_id: null });
     made.change('lead', 'l1', { data: {} });
     expect(made.faults()).toEqual(expect.arrayContaining(['lost e1', 'changed l1']));
-    made.facts.acts.erased.push({ id: 'l1', until: made.facts.log.length });
+    const until = made.facts.log.length;
+    made.facts.acts.erased.push({ id: 'l1', from: 7, until, there: ['e1'] });
     expect(made.faults()).toEqual([]);
     made.send('e2', { state: 'failed' });
     made.change('entry', 'e2', { ...none, answers: null, person_keys: [] });
     expect(made.faults()).toEqual(['lost e2']);
+  });
+  it('sees what an erasure has left, and lets go what came during it or is somebody else', () => {
+    const made = history();
+    const none = { visitor_id: null, landing: null, consent: 'denied' };
+    const from = made.facts.log.length;
+    made.change('entry', 'e1', { ...none, answers: null, person_keys: [], record_id: null });
+    made.change('outcome', 'o-e1', { ...none, record_id: null, lead_record_id: null });
+    made.change('lead', 'l1', { data: {} });
+    made.send('e2');
+    const until = made.facts.log.length;
+    made.change('entry', 'e2', { record_id: 'l2', lead_command_id: 'c2' });
+    made.put('lead', leadRow('l2', 'ada@example.test', '+46701'));
+    made.done('e2', 'l2', 'c2');
+    made.facts.acts.erased.push({ id: 'l1', from, until, there: ['e1'] });
+    expect(made.faults()).toEqual([]);
+    (made.facts.acts.erased[0] as { there: string[] }).there.push('e2');
+    expect(made.faults()).toEqual(['trace e2']);
+  });
+  it("sees somebody else's visitor", () => {
+    const made = history();
+    (made.facts.sent[0] as { visitorId: string }).visitorId = 'visitor-2';
+    expect(made.faults()).toEqual(['trace e1', 'trace o-e1']);
+  });
+  it('sees a second outcome of an order, and knows the one of an erased person', () => {
+    const made = history();
+    made.send('e2', { kind: 'order', state: 'held' });
+    made.put('outcome', outcomeRow('o2', 'order', null));
+    made.change('entry', 'e2', { state: 'received', outcome_id: 'o2' });
+    made.change('entry', 'e2', { record_id: 'l1' });
+    made.change('entry', 'e2', { state: 'done', landing: null });
+    made.change('outcome', 'o2', { lead_record_id: 'l1' });
+    expect(made.faults()).toEqual([]);
+    made.put('outcome', outcomeRow('o3', 'e2', 'l1'));
+    expect(made.faults()).toEqual(['twice e2']);
+    made.take('outcome', 'o3');
+    made.put('outcome', outcomeRow('o4', 'order-2', null));
+    expect(made.faults()).toEqual(expect.arrayContaining(['trace o4']));
+    made.facts.acts.released.push({ id: 'e2', outcomeId: 'o4' });
+    expect(made.faults()).not.toContain('trace o4');
   });
   it('takes no log that has missed a row', () => {
     const made = history();
@@ -496,6 +549,9 @@ describe('KWS8: what a run answers', () => {
       expect(verdict({ ...few, wrong }, of).pass).toBe(false);
     },
   );
+  it('is no reading when the door refused somebody', () => {
+    expect(() => verdict(found({ said: { sent: 5, refused: 1 } }), of)).toThrow('nobody refused');
+  });
   it('is no reading without all its histories', () => {
     expect(() => verdict(found({ histories: HISTORIES - 1 }), of)).toThrow('were played');
   });

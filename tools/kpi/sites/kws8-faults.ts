@@ -139,7 +139,7 @@ export const PLANTS: readonly Plant[] = [
   {
     what: 'an entry held back as suspect',
     kind: 'lost',
-    why: /suspect without a reason/,
+    why: /suspect afterwards/,
     plant: (query, { ada }) => change(query, ENTRIES, ada, `state = 'received', suspect = true`),
   },
   {
@@ -168,6 +168,33 @@ export const PLANTS: readonly Plant[] = [
     why: /stored 2 times/,
     plant: (query, { ada }) =>
       query(...again(ENTRIES, ada, { id: uuid(), command_id: uuid(), lead_command_id: null })),
+  },
+  {
+    what: 'a form held back as suspect for a while',
+    kind: 'lost',
+    why: /suspect without a reason/,
+    plant: (query, { ada }) =>
+      query(
+        `update kws8.log set new = new || '{"suspect": true}'
+          where id = $1::uuid and op = 'insert' returning id`,
+        [ada],
+      ),
+  },
+  {
+    what: 'an entry with two outcomes',
+    kind: 'twice',
+    why: /two outcomes/,
+    plant: async (query, { ada }) => {
+      const [one] = await query<{ id: string }>(
+        `select id::text as id from ${OUTCOMES} where source_id = $1::uuid`,
+        [ada],
+      );
+      // As the calendar would have written it: the table takes only one of the same kind.
+      const id = uuid();
+      const made = await query(...again(OUTCOMES, one?.id ?? '', { id, source_id: uuid() }));
+      await change(query, ENTRIES, ada, 'outcome_id = $2::uuid', id);
+      return made;
+    },
   },
   {
     what: 'a lead doubled by e-mail, in other letters',
@@ -245,6 +272,17 @@ export const PLANTS: readonly Plant[] = [
         `update ${OUTCOMES} set landing = '/contact?utm_source=paper' where source_id = $1::uuid
          returning id`,
         [ada],
+      ),
+  },
+  {
+    what: "an entry with somebody else's visitor",
+    kind: 'trace',
+    why: /somebody else's visitor/,
+    plant: (query, { cai }) =>
+      query(
+        `update kws8.log set new = jsonb_set(new, '{visitor_id}', to_jsonb($2::text))
+          where id = $1::uuid and op = 'insert' returning id`,
+        [cai, uuid()],
       ),
   },
   {

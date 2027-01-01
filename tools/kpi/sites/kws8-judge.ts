@@ -45,6 +45,8 @@ export interface Sent {
   said: 'sent' | 'refused' | 'unknown';
   /** It went, at least once, without the script, where the day was over: it may be suspect. */
   mayBeSuspect: boolean;
+  /** Whose browser it was; null for one without a visitor's id. */
+  visitorId: string | null;
 }
 type Json = Record<string, unknown>;
 export interface EntryRow extends Json {
@@ -99,8 +101,13 @@ export interface Facts {
     held: string[];
     back: { visitorId: string; all: boolean }[];
     deleted: string[];
-    /** `until`: the last row of the log when the erasure was over. */
-    erased: { id: string; until: number }[];
+    /** What the outcome is that a held entry was released with. */
+    released: { id: string; outcomeId: string }[];
+    /**
+     * `from` and `until`: the last row of the log before the erasure and when it was over. `there`:
+     * the entries that were committed before it began.
+     */
+    erased: { id: string; from: number; until: number; there: string[] }[];
   };
   rows: { entries: EntryRow[]; outcomes: OutcomeRow[]; leads: LeadRow[] };
   log: LogRow[];
@@ -235,7 +242,7 @@ export function judge(facts: Facts): Fault[] {
     }
   }
   const deleted = new Set(acts.deleted);
-  const erased = new Map(acts.erased.map(({ id, until }) => [id, until]));
+  const erased = new Map(acts.erased.map((one) => [one.id, one]));
   const personOf = (lead: LeadRow): Who =>
     whoOf({ email: lead.data[fields.email], phone: lead.data[fields.phone] });
 
@@ -269,7 +276,7 @@ export function judge(facts: Facts): Fault[] {
     };
   };
   /** By whom an erasure finds entries: the lead itself, and whoever sent an entry of it. */
-  const erasedPeople = [...erased].map(([id, until]) => {
+  const erasedPeople = [...erased.values()].map(({ id, until }) => {
     const people: Who[] = [];
     for (const { row } of leads.get(id)?.states ?? []) people.push(personOf(row));
     for (const life of entries.values()) {
@@ -307,10 +314,13 @@ export function judge(facts: Facts): Fault[] {
     });
   };
 
-  const outcomesOf = (entry: EntryRow): OutcomeRow[] =>
+  /** A form's outcome names the entry; that of a booking or an order is named by it. */
+  const outcomesOf = ({ id, states }: Life<EntryRow>): string[] =>
     [...outcomes.values()]
-      .filter(({ born }) => born.source_id === entry.id)
-      .map(({ born }) => born);
+      .filter(
+        ({ born }) => born.source_id === id || states.some(({ row }) => row.outcome_id === born.id),
+      )
+      .map((outcome) => outcome.id);
 
   for (const life of entries.values()) {
     const { id, born } = life;
@@ -318,6 +328,10 @@ export function judge(facts: Facts): Fault[] {
     const own = sentBy.get(
       textOf(wordsIn(born) ?? { name: '', email: null, phone: null, message: '' }),
     );
+    // Whatever became of it: nobody else may be asked about before it is a lead.
+    if (born.suspect && born.kind === 'form' && !own?.mayBeSuspect) {
+      fault('lost', id, 'held back as suspect without a reason');
+    }
     if (row === undefined) {
       const excused =
         acts.discarded.includes(id) || (born.suspect && born.kind === 'form' && wasErased(life));
@@ -344,7 +358,7 @@ export function judge(facts: Facts): Fault[] {
     }
     if (row.state === 'received' && row.suspect) {
       if (acts.accepted.includes(id)) fault('lost', id, 'accepted and still suspect');
-      else if (!own?.mayBeSuspect) fault('lost', id, 'held back as suspect without a reason');
+      else if (!born.suspect) fault('lost', id, 'held back as suspect afterwards');
       continue;
     }
     if (row.state !== 'done') {
@@ -374,7 +388,7 @@ export function judge(facts: Facts): Fault[] {
     }
   }
   for (const life of entries.values()) {
-    if (outcomesOf(life.born).length > 1) fault('twice', life.id, 'two outcomes');
+    if (outcomesOf(life).length > 1) fault('twice', life.id, 'two outcomes');
   }
 
   // ---- the leads ----
@@ -451,6 +465,10 @@ export function judge(facts: Facts): Fault[] {
   }
   const judgeVisit = (row: EntryRow | OutcomeRow, born: EntryRow, what: string): void => {
     const visitor = born.visitor_id;
+    const sender = sentBy.get(textOf(wordsIn(born) as Words))?.visitorId;
+    if (visitor !== null && sender !== undefined && visitor !== sender) {
+      fault('trace', row.id, `${what} has somebody else's visitor`);
+    }
     const gone = visitor === null ? undefined : back.get(visitor);
     // The one who came with a visitor nobody knew any more: nothing of the visit may be kept.
     const unknown = visitor === null && born.consent === 'denied';
@@ -460,7 +478,7 @@ export function judge(facts: Facts): Fault[] {
         : gone === false || visitor === null || born.consent !== 'granted'
           ? moreThanCut(row)
           : [];
-    if (row.visitor_id !== null && row.visitor_id !== visitor) left.push("somebody else's visitor");
+    if (row.visitor_id !== null && row.visitor_id !== visitor) left.push('another visitor');
     if (left.length > 0) fault('trace', row.id, `${what} has ${left.join(', ')}`);
   };
   for (const row of rows.entries) {
@@ -480,7 +498,10 @@ export function judge(facts: Facts): Fault[] {
     // A booking's outcome has an id of the booking as its source; the entry names it.
     const entry = [...entries.values()].find(
       ({ born, states }) =>
-        born.id === row.source_id || states.some((state) => state.row.outcome_id === row.id),
+        born.id === row.source_id ||
+        states.some((state) => state.row.outcome_id === row.id) ||
+        // Released after its person was erased: the entry does not name it any more.
+        acts.released.some((one) => one.id === born.id && one.outcomeId === row.id),
     );
     if (entry === undefined) {
       fault('trace', row.id, 'an outcome of no entry');
@@ -495,6 +516,29 @@ export function judge(facts: Facts): Fault[] {
     const { all: had } = lastLead(entry);
     if ([...had].some((id) => erased.has(id)) && visitLeft(row).length > 0) {
       fault('trace', row.id, `of a person who was erased, and has ${visitLeft(row).join(', ')}`);
+    }
+  }
+
+  // ---- what an erasure had to take ----
+  const stateAt = (life: Life<EntryRow>, seq: number): EntryRow | undefined =>
+    life.states.findLast((state) => state.seq <= seq)?.row;
+  for (const { id, from, until, there } of erased.values()) {
+    const lives = there.flatMap((one) => entries.get(one) ?? []);
+    const people = (leads.get(id)?.states ?? []).map(({ row }) => personOf(row));
+    for (const life of lives) {
+      const words = wordsIn(life.born);
+      if (words && stateAt(life, from)?.record_id === id) people.push(whoOf(words));
+    }
+    for (const life of lives) {
+      const row = now.entries.get(life.id);
+      const words = wordsIn(life.born);
+      const then = stateAt(life, until);
+      if (row === undefined || row.answers === null || words === null) continue;
+      // One that is done with another lead is that lead's person.
+      if (then?.state === 'done' && then.record_id !== id) continue;
+      if (people.some((one) => anyInCommon(one, whoOf(words)))) {
+        fault('trace', life.id, 'the words of a person who was erased');
+      }
     }
   }
   return faults;

@@ -54,12 +54,13 @@ export function useVisitors(
 
 /**
  * The withdrawal, in one change with the whole list of `onConsentBack`. `all`: the visitor is
- * forgotten, else only the yes to advertising. `beforeCommit`: all is written and locked by then.
+ * forgotten, else only the yes to advertising. `begun` is told
+ * the number of its connection; before `beforeCommit` all is written and locked.
  */
 export async function takeBack(
   db: TenantDb,
   who: { siteId: string; visitorId: string; all: boolean },
-  beforeCommit?: () => Promise<void>,
+  hooks: { begun?: (pid: number) => void; beforeCommit?: (pid: number) => Promise<void> } = {},
 ): Promise<void> {
   const of = [db.tenantId, who.siteId, who.visitorId];
   const mine = 'tenant_id = $1::uuid and site_id = $2::uuid and visitor_id = $3::uuid';
@@ -70,6 +71,9 @@ export async function takeBack(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
+      const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const pid = own?.pid ?? 0;
+      hooks.begun?.(pid);
       await tx.query(`select 1 from kws8.visitors where ${mine} for update`, of);
       await tx.query(
         who.all
@@ -78,7 +82,7 @@ export async function takeBack(
         of,
       );
       await consentTakenBack(tx, who);
-      await beforeCommit?.();
+      await hooks.beforeCommit?.(pid);
     },
     audit: () => ({ all: who.all }),
     events: () => [{ topic: 'site.consent.back', payload: { siteId: who.siteId } }],

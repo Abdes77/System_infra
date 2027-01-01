@@ -83,7 +83,11 @@ export function verdict(found, { histories, seed, seconds, small }) {
   if (found.histories !== histories) {
     throw new Error(`${found.histories} of ${histories} histories were played`);
   }
+  // Each sending has an address of its own, so the door has no reason; words it sends away are not
+  // lost, and would not be measured either.
+  const refused = found.said.refused ?? 0;
   const few = [
+    ...(refused > 0 ? [`and nobody refused: ${refused} were`] : []),
     ...SEAMS.filter((seam) => (found.kills[seam] ?? 0) < LEAST).map(
       (seam) => `${found.kills[seam] ?? 0} kills at ${seam}`,
     ),
