@@ -11,13 +11,19 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
-import { checkoutParams } from '../../src/billing/index.ts';
+import { checkoutParams, createCheckout } from '../../src/billing/index.ts';
+import { stripeClient } from '../../src/billing/stripe.ts';
+import {
+  OFFER_TRIES_PER_MINUTE,
+  TERMS_PER_MINUTE,
+  TOO_MANY_TRIES,
+} from '../../src/procedures/signup.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type LinedPlan, linedPlan, retirePlans } from '../billing/price-lines.ts';
 import { type BillingRig, billingRig, ensureStandardPlan } from '../billing/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
 import { clientAddresses } from '../support/client-address.ts';
-import { DOMAIN, ensureCrmTemplate, payCheckout } from './support.ts';
+import { DOMAIN, ensureCrmTemplate, funnelOf, payCheckout } from './support.ts';
 
 // `platformApi()` with functions replaced by a test: what happens between two parts of a signup.
 const over = vi.hoisted(() => ({ api: {} as Record<string, unknown> }));
@@ -332,6 +338,7 @@ describe('the price goes with the offer', () => {
       over.api = {};
       expect(made).toHaveLength(2);
       for (const signupId of made) {
+        expect(await funnelOf(signupId)).toEqual({});
         expect(sessionsOf(signupId)).toEqual([]);
         expect(await ok(call(who, 'signup.status', { signupId }))).toMatchObject({
           status: 'started',
@@ -359,6 +366,75 @@ describe('the price goes with the offer', () => {
       },
     };
     expect(await refusedWith(start(who, ask, { seen }))).toEqual(CHANGED);
+  });
+
+  it("the signup got the plan's price in the meantime: terms_changed, and no page at another price than shown", async () => {
+    const { p, now, own } = await priced();
+    const { ask } = await offer(p.key, { card: true, price: own });
+    const who = await visitor();
+    const api = platformApi();
+    const made: string[] = [];
+    over.api = {
+      signup_create: async (input: Parameters<typeof api.signup_create>[0]) => {
+        const signup = await api.signup_create(input);
+        made.push(signup.id);
+        // As `plan_price_hold_started` does when staff take the plan's price over.
+        expect(await api.signup_set_price(signup.id, now.id)).toBe(true);
+        return signup;
+      },
+    };
+    const seen = seenOf(await terms(who, ask));
+    for (const more of [{ seen }, {}]) {
+      expect(await refusedWith(start(who, ask, more))).toEqual(CHANGED);
+    }
+    expect(made).toHaveLength(2);
+    for (const signupId of made) expect(sessionsOf(signupId)).toEqual([]);
+  });
+
+  it('a page left open while the offer got a new version with another price: terms_changed, then the new one', async () => {
+    const { p, own } = await priced();
+    const first = await offer(p.key, { card: true, scope: 'plan', price: own });
+    const who = await visitor();
+    const seen = seenOf(await terms(who, first.ask));
+    await sql('update platform.trial_offers set offered = false where id = $1::uuid', [first.id]);
+    const dearer = await p.ready({ amountMinor: 600 });
+    await offer(p.key, { card: true, scope: 'plan', price: dearer, family: first.id });
+    expect(await refusedWith(start(who, first.ask, { seen }))).toEqual(CHANGED);
+    const now = seenOf(await terms(who, first.ask));
+    const out = await ok<Started>(start(who, first.ask, { seen: now }));
+    expect(await storedOf(out.signupId)).toBe(dearer.id);
+    expect(pageOf(out.checkoutUrl).amount).toBe(600);
+  });
+
+  it('no payment page is made at a price only an offer gives for a signup without that offer', async () => {
+    const { p, own } = await priced();
+    const { id } = await offer(p.key, { card: true, price: own });
+    const who = await visitor();
+    const api = platformApi();
+    const { id: signupId } = await api.signup_create({
+      id: newId(),
+      email: who.email,
+      userId: await findOrCreateUser(who.email),
+      companyName: 'Offer Ltd',
+      subdomain: unique('op'),
+      planKey: p.key,
+      seats: 2,
+    });
+    expect(await api.signup_set_offer_price(signupId, id, own.id)).toBe(true);
+    const page = () =>
+      createCheckout({
+        signupId,
+        seats: 2,
+        successUrl: 'https://app.test/done',
+        cancelUrl: 'https://app.test/',
+      });
+    await expect(page()).rejects.toMatchObject({ reason: 'no_price' });
+    expect(sessionsOf(signupId)).toEqual([]);
+    // With another offer, which names none, it is the same.
+    await api.signup_set_offer(signupId, (await offer(p.key, { card: true })).id);
+    await expect(page()).rejects.toMatchObject({ reason: 'no_price' });
+    await api.signup_set_offer(signupId, id);
+    expect(pageOf((await page()).url).amount).toBe(500);
   });
 
   it("two people at the last place: only the one with the place has the offer's price", async () => {
@@ -446,6 +522,19 @@ describe('a trial that is refused after its code', () => {
     expect(pageOf(out.checkoutUrl)).toEqual({ amount: 900, seats: 2 });
   });
 
+  it("a signup that stored the plan's price, as a server of before does, goes on at that one", async () => {
+    const { p, now, own } = await priced();
+    const { ask } = await offer(p.key, { price: own });
+    over.api = {
+      signup_set_offer_price: (signupId: string) =>
+        platformApi().signup_set_price(signupId, now.id),
+    };
+    const { who, signupId } = await refused(ask);
+    over.api = {};
+    const back = await ok<Started>(call(who, 'signup.status', { signupId }));
+    expect(pageOf(back.checkoutUrl).amount).toBe(900);
+  });
+
   it('of an offer without a price it goes on as before', async () => {
     const { p } = await priced();
     const { ask } = await offer(p.key);
@@ -465,11 +554,36 @@ describe('a trial that is refused after its code', () => {
       const input = { ...ask, ...(procedure === 'signup.start' ? more : {}), withoutOffer: true };
       expect(await refusedWith(call(who, procedure, input))).toEqual(UNKNOWN);
     }
+    // An offer for the address opens it no more than a code does.
+    await offer(hidden.p.key, { scope: 'prospect', email: who.email, price: hidden.own });
+    expect((await terms(who, { planKey: hidden.p.key })).offer).not.toBeNull();
+    const again = { planKey: hidden.p.key, withoutOffer: true };
+    expect(await refusedWith(call(who, 'signup.terms', again))).toEqual(UNKNOWN);
+    expect(await refusedWith(start(who, again))).toEqual(UNKNOWN);
+    // Refused before the first write.
+    expect(await sql('select 1 from platform.signups where email = $1', [who.email])).toEqual([]);
     const open = await priced();
     await offer(open.p.key, { scope: 'plan', price: open.own });
     await offer(open.p.key, { scope: 'prospect', email: who.email, price: open.own });
     const said = await terms(who, { planKey: open.p.key, withoutOffer: true });
     expect(said).toMatchObject({ offer: null, price: { amount: 900 } });
+  });
+});
+
+describe('withoutOffer and the limits on tries', () => {
+  it('a code is not read and is no try; the calls of the user are counted all the same', async () => {
+    const { p, own } = await priced();
+    const { ask } = await offer(p.key, { card: true, price: own });
+    const who = await visitor();
+    for (let i = 0; i < OFFER_TRIES_PER_MINUTE; i++) await terms(who, ask);
+    expect(await refusedWith(call(who, 'signup.terms', ask))).toEqual([TOO_MANY_TRIES]);
+    expect(await refusedWith(start(who, ask))).toEqual([TOO_MANY_TRIES]);
+    const without = { ...ask, withoutOffer: true };
+    const said = await terms(who, without);
+    expect(said).toMatchObject({ offer: null, price: { amount: 900 } });
+    await ok(start(who, without, { seen: seenOf(said) }));
+    for (let i = OFFER_TRIES_PER_MINUTE + 2; i < TERMS_PER_MINUTE; i++) await terms(who, without);
+    expect(await refusedWith(call(who, 'signup.terms', without))).toEqual([TOO_MANY_TRIES]);
   });
 });
 
@@ -502,5 +616,61 @@ describe("a price that cannot be sold is never replaced by the plan's", () => {
     ]);
     expect(alerts).toHaveLength(1);
     await sql('delete from platform.alerts where key = $1', [`billing_price_differs:${unlike.id}`]);
+  });
+
+  it.each(['archived', 'different'])(
+    '%s at Stripe: no trial without a card starts either, with what was seen or without',
+    async (how) => {
+      const { p, own } = await priced();
+      const line =
+        how === 'archived'
+          ? own
+          : await p.ready({ amountMinor: 500, unlike: { unit_amount: 501 } });
+      if (how === 'archived') {
+        const price = rig.mock.state.prices.get(line.stripePriceId as string) as {
+          active: boolean;
+        };
+        price.active = false;
+      }
+      const { ask } = await offer(p.key, { price: line });
+      const who = await visitor();
+      const said = await terms(who, ask);
+      expect(said).toMatchObject({ offer: { days: 14 }, price: null, total: null });
+      for (const more of [{ seen: seenOf(said) }, {}]) {
+        expect(await refusedWith(start(who, ask, more))).toEqual(NO_PRICE);
+      }
+      expect(await sql('select 1 from platform.signups where email = $1', [who.email])).toEqual([]);
+      const key = `billing_price_differs:${line.id}`;
+      expect(await sql('select 1 from platform.alerts where key = $1', [key])).toHaveLength(1);
+      await sql('delete from platform.alerts where key = $1', [key]);
+    },
+  );
+
+  it("Stripe does not answer: without a card it goes on at the offer's price, and one of the other mode is refused", async () => {
+    const { p, own } = await priced();
+    const good = await offer(p.key, { price: own });
+    const live = await p.ready({ amountMinor: 500, livemode: true });
+    const bad = await offer(p.key, { price: live });
+    const card = await offer(p.key, { card: true, price: own });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const service = stripeClient();
+    vi.spyOn(service.prices, 'retrieve').mockRejectedValue(
+      new service.errors.StripeConnectionError({ message: 'no answer', type: 'api_error' }),
+    );
+    const who = await visitor();
+    const said = await terms(who, good.ask);
+    expect(said).toMatchObject({ price: { amount: 500 }, total: 1000 });
+    expect(said).not.toHaveProperty('priceUnknown');
+    for (const more of [{ seen: seenOf(said) }, {}]) {
+      const out = await ok<Started>(start(who, good.ask, more));
+      expect(out).toMatchObject({ verify: true });
+      expect(await storedOf(out.signupId)).toBe(own.id);
+    }
+    const none = await terms(who, bad.ask);
+    expect(none).toMatchObject({ price: null, total: null });
+    for (const more of [{ seen: seenOf(none) }, {}]) {
+      expect(await refusedWith(start(who, bad.ask, more))).toEqual(NO_PRICE);
+    }
+    expect((await start(who, card.ask)).status).toBeGreaterThanOrEqual(500);
   });
 });

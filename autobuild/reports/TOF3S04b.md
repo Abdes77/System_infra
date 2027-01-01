@@ -15,7 +15,8 @@ Red first: packages/server/test/signup/offer-price.test.ts was written before it
 
 ## Rules
 
-- **The offer names a price that cannot be sold here** (other mode, other plan, archived or different at Stripe): `terms` tells no price, `start` answers `no_price`, also for a trial without a card. Never the plan's price instead.
+- **The offer names a price that cannot be sold here** (other mode, other plan, archived or different at Stripe): `terms` tells no price, `start` answers `no_price`, also for a trial without a card, with `seen` or without. Never the plan's price instead. While Stripe does not answer, a trial without a card starts at the price of our line.
+- **Before every payment page of a signup** (`createCheckout`, by the review): a line that was never in use is sold only while the offer the signup stored names it; else `no_price`.
 - **The offer goes after its price was stored:** `terms_changed`; no code, no page, no funnel event, and the id of that signup is not answered. So `signup_started` is counted after the offer is stored, in every signup.
 - **The trial is refused after its code:** `signup.status` answers `terms_changed` and makes no page. With `withoutOffer` the visitor sees and takes the plan's own terms.
 - **`withoutOffer`** looks up no offer, reads no code and sells only a public plan.

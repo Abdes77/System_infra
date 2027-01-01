@@ -3,8 +3,8 @@
 // (docs/design/part-42.md 4.1); `start` validates the company name, the subdomain and the region, judges the
 // plan and the seats as `billing.checkout` does (`judgeSale` in ../billing/sale.ts), all before the
 // first write, then creates the signup, stores its region and the price it was shown (before anything
-// can be paid; Q42.206), records the funnel event `signup_started`, gives it the trial offer it is entitled to (docs/design/part-06.md
-// 4.3) and returns the Checkout URL, or for a card-less trial mails a six-digit code instead (no
+// can be paid; Q42.206), gives it the trial offer it is entitled to (docs/design/part-06.md 4.3), records
+// the funnel event `signup_started` and returns the Checkout URL, or for a card-less trial mails a six-digit code instead (no
 // Checkout, no Stripe object); `verify` checks that code, then makes the signup a `trial` and
 // provisions it, or (refused) lets it go on as a paid one; `status` follows the signup until its
 // workspace exists and then offers the hand-off into it, or the Checkout of a refused trial (one,
@@ -563,16 +563,16 @@ export const signup = {
     const { planKey, offer } = sold;
     const pays = !offer || offer.cardRequired;
     // Read once: what is compared with `seen` is what is stored below. A trial without a card that sends
-    // nothing it saw needs nothing of the payment service.
+    // nothing it saw needs nothing of the payment service, unless its offer has a price of its own: one that
+    // cannot be sold starts nothing, so it is asked for.
+    const unasked = input.seen || pays ? null : await saleUnasked(planKey, offer?.id);
     const now =
-      input.seen || pays
-        ? await priceNow(planKey, pays, offer?.id)
-        : await saleUnasked(planKey, offer?.id);
+      unasked && unasked.ofOffer === undefined ? unasked : await priceNow(planKey, pays, offer?.id);
     if (input.seen && !stillHolds(input.seen, offer, { away: false, ...now })) {
       throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
     const priced = input.seen ? now.price !== null : now.choice !== null;
-    // An offer whose own price cannot be sold starts no trial either: the plan's would be charged after it.
+    // An offer whose own price cannot be sold starts no trial either: nothing could be paid after it.
     if ((pays || now.ofOffer !== undefined) && !priced) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: 'no_price' }] } });
     }

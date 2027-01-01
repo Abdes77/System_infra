@@ -240,6 +240,7 @@ describe('seed:platform --start-values', () => {
         per_person: 1,
         title: null,
         description: null,
+        price_id: null,
       });
 
       const again = await seed('--start-values');

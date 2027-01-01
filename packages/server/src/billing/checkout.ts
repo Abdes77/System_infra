@@ -154,6 +154,21 @@ const paidRefusal = (refused: CheckoutRefused): BillingRefusal =>
   refused === 'payment_processing' ? 'payment_processing' : 'already_paid';
 
 /**
+ * The line a signup stored, as `storedPrice`; null as well for one that was never in use on a signup whose
+ * offer does not name it: only an offer gives such a line, and it is sold together with that offer alone.
+ */
+async function keptPrice(
+  api: PlatformApi,
+  signup: Pick<Signup, 'id' | 'planKey'>,
+  priceId: string,
+  deps: BillingDeps,
+): Promise<PriceChoice | null> {
+  const kept = await storedPrice(signup.planKey, priceId, deps);
+  if (kept?.by !== 'line' || kept.line.usedFrom) return kept;
+  return (await api.signup_offer_price(signup.id)) ? kept : null;
+}
+
+/**
  * The price a signup pays: the one it stored when it began, in use or not (Q42.206); without one (the
  * plan was sold by its lookup key then, or it began before prices were stored) the price of now. When that
  * is a line, the signup is read once more: whoever took the plan's price over since it was read gave it
@@ -164,11 +179,11 @@ async function priceOfSignup(
   signup: Pick<Signup, 'id' | 'planKey' | 'priceId'>,
   deps: BillingDeps,
 ): Promise<PriceChoice | null> {
-  if (signup.priceId) return storedPrice(signup.planKey, signup.priceId, deps);
+  if (signup.priceId) return keptPrice(api, signup, signup.priceId, deps);
   const now = await salePrice(signup.planKey, deps);
   if (now?.by === 'lookup') return now;
   const priceId = (await api.signup_get(signup.id))?.priceId;
-  return priceId ? storedPrice(signup.planKey, priceId, deps) : now;
+  return priceId ? keptPrice(api, signup, priceId, deps) : now;
 }
 
 /**
