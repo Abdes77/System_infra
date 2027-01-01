@@ -402,6 +402,8 @@ export const removalBegunSql = (alias: string): string =>
  * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that closed the
  * tenant's database itself: its cursor says so (`sealedAt`), or it went on to remove, which only comes
  * after the closing. The mark of the line alone is no proof: the closing comes after it, and may fail.
+ * It says that a deletion did, not that the database is closed by it now: it still holds after the owner
+ * opened the database again. So it rests on a move refusing a tenant while `removalBegunSql` holds.
  */
 export const removalSealedSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'

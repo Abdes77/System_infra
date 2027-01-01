@@ -71,11 +71,26 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-const seams = vi.hoisted(() => ({ reads: new Map<string, number>(), down: new Set<string>() }));
+const seams = vi.hoisted(() => ({
+  reads: new Map<string, number>(),
+  down: new Set<string>(),
+  /** Tenants whose next closing fails at its commit, and nothing proves that they are open. */
+  lost: new Set<string>(),
+}));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
   return {
     ...real,
+    closeTenantUnless: (async (tenantId, keep, env) => {
+      if (!seams.lost.delete(tenantId)) return real.closeTenantUnless(tenantId, keep, env);
+      const failing: typeof keep = async (tx, wasOpen) => {
+        if (await keep(tx, wasOpen)) return true;
+        throw new Error('the answer of the commit was lost');
+      };
+      return real.closeTenantUnless(tenantId, failing, env).catch((error) => {
+        throw error instanceof real.TenantNotClosedError ? error.cause : error;
+      });
+    }) as typeof real.closeTenantUnless,
     getTenantDb: ((tenantId: string, role?: never) => {
       const db = real.getTenantDb(tenantId, role);
       // Only a watched tenant: a handle that is not from `getTenantDb` itself writes nothing.
@@ -114,6 +129,7 @@ afterAll(async () => {
 beforeEach(() => rig.use());
 afterEach(() => {
   seams.down.clear();
+  seams.lost.clear();
   rig.connect.clearFaults();
 });
 
@@ -659,6 +675,51 @@ describe('refunds nobody knows the end of', () => {
     expect(await runRefundJob(t, refundId)).toBe('done');
     await go(w);
     await expectGone(w);
+  }, 60_000);
+
+  it('nor one that failed: proven open, or found open by the next try', async () => {
+    // The note of the closing cannot be saved in time: it is undone, and the tenant proven open.
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    let held: Promise<unknown> | undefined;
+    const afterLine = () =>
+      new Promise<void>((holds, failed) => {
+        held = withConn('migrator', 'platform', async (c) => {
+          await c.query('begin');
+          await c.query('select 1 from platform.tenant_operations where id = $1::uuid for update', [
+            w.opId,
+          ]);
+          holds();
+          await new Promise((resolve) => setTimeout(resolve, 4_000));
+          await c.query('commit');
+        });
+        held.catch(failed);
+      });
+    await go(w, { afterLine }, 2, 1);
+    await held;
+    expect((await row(w)).cursor).toMatchObject({ removalStartedAt: null, filesRemoved: null });
+    expect((await row(w)).cursor).not.toHaveProperty('sealedAt');
+    await askRefund(p);
+    await setHosted(t, 'read_only');
+    await go(w);
+    await expectWaitsClosed(w, 1);
+
+    // Nothing proves it: the note stays until the next try finds the tenant open.
+    const other = await plannedTenant(rig);
+    const q = await rig.paid(other);
+    const x = await deletionOf(other, 'staff');
+    seams.lost.add(other.tenantId);
+    await go(x, {}, 2, 1);
+    expect((await row(x)).cursor).toMatchObject({ sealedAt: expect.any(String) });
+    expect(await hosted(x)).not.toBe('read_only');
+    await askRefund(q);
+    await go(x);
+    await expectWaits(x, 1);
+    expect((await row(x)).cursor).not.toHaveProperty('sealedAt');
+    await setHosted(other, 'read_only');
+    await go(x);
+    await expectWaitsClosed(x, 1);
   }, 60_000);
 
   it('a tenant without a payment account is asked nothing in its own database before the line', async () => {

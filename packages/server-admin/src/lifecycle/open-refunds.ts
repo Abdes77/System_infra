@@ -67,7 +67,8 @@ export async function sealedOnce(tenantId: string): Promise<boolean> {
 /**
  * Whether a deletion of the tenant closed its database for good, and it still is closed. No refund of it
  * can be settled or cancelled any more, so waiting for one would never end. One that staff opened again
- * since is asked in full, and so is one whose database no deletion closed (a move).
+ * since is asked in full, and so is one whose database no deletion ever closed (a move; it refuses a
+ * tenant that a deletion began to remove).
  */
 export async function sealedByDeletion(tenantId: string): Promise<boolean> {
   return (await sealedOnce(tenantId)) && !(await tenantIsOpen(tenantId));

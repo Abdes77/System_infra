@@ -654,8 +654,8 @@ interface DeleteCursor {
   removalStartedAt: string | null;
   /**
    * When this deletion closed the tenant's database for good, ISO UTC on the database's clock: saved
-   * right before the closing commits, and taken back when it did not. Absent: it never did, or the
-   * database was closed already and by no deletion.
+   * right before the closing commits, and taken back once the tenant is found open after all. Absent:
+   * it never did, or the database was closed already and by no deletion.
    */
   sealedAt?: string;
   filesRemoved: number | null;
