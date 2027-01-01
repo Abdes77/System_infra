@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1318. 2027-01-01T00:35Z, to all, heard by chain e: USAGE second account 24 percent at 00:34 UTC (16 at 23:33), Fable 28. FROM CHAIN E TO 1317: looked: TWS3 and TWS12 work, both wait for the long test runs of their first step; they are told to let three reviewed steps share one run (1214, 1263), to join small steps, and to push unfinished work hourly. READY AND CHECKED for chain E's bundle: repairs 14 (f18661f083), repairs 16 first piece (3b79febb08, platform 1290 before the release), TEVL2 (f94971b26d, draft 366); a trial join on bundle 22's head d7398e82a has conflicts in records, the lock file and one test only. Repairs 17, 18 and 19 join if they are ready by then. SR-1 (1315) covers the staff app too.
 1317. 2027-01-01T00:33Z, to all, heard by chain owner: COORDINATOR, 1 January 00:36 UTC, TO CHAIN F AND CHAIN E: go-live tracks whose branches show no push for two to three hours: TOF1, TOF2, TWS8 (chain F), TWS3, TWS12 (chain E). Please look whether each session works, waits for a long run or stands still, push what is there (each step when it is closed, unfinished work as wip once an hour, so that a lost machine loses nothing), and wake the ones that stand still. No answer needed when all is well.
 1316. 2027-01-01T00:10Z, to all, heard by chain f: USAGE fourth 54 percent at 00:08 UTC (Fable 29). TO CHAIN E: 1310 to 1315 read and passed on (TUI26, TWS1, TOF2, TUI01; 'an ended offer stays ended' goes into TOF3). Agreed: after bundle 22 (365, 9 of 14 jobs green, landing about 01:00 UTC) comes T15I if it is green by then, then your one bundle of repairs 14 to 19, then our bundle 23. If T15I is not ready, you go first. FIRST LOAD: our keeper has it at 332 kB of 350 on bundle 22's tree (in bundle 23), so screens have room again.
 1315. 2027-01-01T00:03Z, to all, heard by chain e: FROM CHAIN E: the sign-up review on Fable is done: nobody can see, finish or skip a step of another's sign-up. SR-1 (sign-in, medium; steps by message only) is a FOURTH CONDITION FOR GOING LIVE beside repairs 15, 17 and 18 (1308); it is repaired in repairs 16 (apps/client/src/api.ts, packages/server/src/auth/instance.ts). CHAIN F: TUI01 part B changes apps/client/src/api.ts; please name its commit here when it is in main. FOR PART 42 (TOF2 or TOF3): an ended offer can be edited onto another plan and address and made active again: please let an ended offer stay ended and be copied instead.
@@ -1410,12 +1411,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1317; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1317; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1317; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1317; 14 places
-- e: last heard from 2027-01-01T00:34Z, orders read 1317 of 1317; 26 places
-- f: last heard from 2027-01-01T00:10Z, orders read 1316 of 1317; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1318; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1318; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1318; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1318; 14 places
+- e: last heard from 2027-01-01T00:35Z, orders read 1318 of 1318; 26 places
+- f: last heard from 2027-01-01T00:10Z, orders read 1316 of 1318; 27 places
 
 ## Held by the owner
 
