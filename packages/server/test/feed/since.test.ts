@@ -5,7 +5,7 @@
 // `feed.all` (both `all`), a type no longer in the schema, forged and other tenants' cursors, the
 // two versions and `pollSeconds` on every answer, and a tenant without the feature (`NOT_FOUND`).
 //
-// The horizon is shared by the whole database: another file's open transaction holds it back, so
+// The horizon is shared by the whole server: another file's open transaction holds it back, so
 // a case that asserts what a poll returns after a commit first waits until the horizon passed its
 // writes (`waitForHorizonPast`) and names its limit. Each case reads its
 // own fresh tenant's rows only. Rows are written as the client role on one held connection.

@@ -15,6 +15,7 @@ import {
   HORIZON_CASE_MS as CASE_MS,
   closeConnections,
   createTestTenant,
+  HORIZON_MS,
   pollUntil,
   purgeTenant,
   tenantDatabases,
@@ -123,7 +124,6 @@ vi.mock('@erp/db', async (importOriginal) => {
 
 // ---------- the workspace and the calls ----------
 
-const KPI_MS = 18_000;
 const POLLS = 1_000;
 const PARALLEL = 10;
 const actor = { userId: null, staffId: null, requestId: 'feed-memory-test' };
@@ -186,7 +186,10 @@ async function costed(
   return { answer, cost: tenantStatements(ws.tenantId) - before };
 }
 
-/** Polls from `cursor` on until one poll costs no statement; resolves to that memory answer. */
+/**
+ * Polls from `cursor` on until one poll costs no statement; resolves to that memory answer. There is none
+ * before the horizon passed what the tenant wrote last.
+ */
 async function untilMemory(app: App, m: Member, cursor: string, tick = () => {}) {
   let at = cursor;
   return pollUntil(async () => {
@@ -195,7 +198,7 @@ async function untilMemory(app: App, m: Member, cursor: string, tick = () => {})
     if (cost === 0) return answer;
     at = answer.cursor;
     return null;
-  });
+  }, HORIZON_MS);
 }
 
 const me = async (app: App, m: Member) =>
@@ -301,7 +304,7 @@ describe('changes.since from memory', () => {
       const head = feedHeads.headOf(ws.tenantId);
       expect(head === null || head < (parseCursor(memory.cursor)?.txid ?? 0n)).toBe(true);
     },
-    KPI_MS,
+    CASE_MS,
   );
 
   it(
