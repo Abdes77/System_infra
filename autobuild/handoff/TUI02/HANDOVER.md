@@ -6,7 +6,7 @@
 - Without the gates of `ab.mjs` (chain session, 05:10 UTC): each step's checks run by hand, then an independent review; one whole run on GitHub for S11a with S12c, for S16 with S17, for S18 with S19. Each report names its run. `state.json` is not kept here.
 - **S11a: done**, reviewed and repaired (f118a0f7a); its whole run comes with S12c.
 - **S12c: built**, in the tree as wip; its suites run, then its review.
-- **S16: not begun**, waits for a commit that holds S13d. Ahead of it: `S16-rollback.patch` beside this file (the change of `rollback.md`, on f118a0f7a, 41 tests green, each new test seen red), not reviewed. Owed there too: L1 and L2 of S13c, and the `Review items:` of S11a's review.
+- **S16: not begun**, waits for a commit that holds S13d. Ahead of it: `S16-ahead.patch` beside this file (on 205459ab1; the change of `rollback.md`, and L2 of S13c: taking a tag off a field names the calculated fields that open with it; tests green), not reviewed. Owed there too: L1 of S13c, and the `Review items:` of S11a's review.
 - S17: review on Fable at high when the week's usage is under 70 % (the chain session sends the figure), else Opus and a line in `autobuild/FABLE_OWED.md`.
 
 # As chain F left it
