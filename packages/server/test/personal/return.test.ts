@@ -3,11 +3,14 @@
 // nothing in between and no run of the sweep met them. `back 1` of sweep.test.ts is the same for
 // somebody who did arrange something.
 import {
+  auditListQuery,
   authDb,
   countLeavingAnew,
   getTenantDb,
   type JsonObject,
+  OUTBOX_SOURCE,
   personalUser,
+  registerPreCommitCheck,
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -37,6 +40,7 @@ import { rowsOf } from '../notifications/support.ts';
 import { unique } from '../request-path/support.ts';
 import { ownChange } from './support.ts';
 import {
+  auditOf,
   daysAgo,
   dropQueue,
   NOW,
@@ -107,7 +111,10 @@ function restoreContext(
       },
     },
     now: () => new Date(),
-    saveCursor: async () => {},
+    // As the run's row holds it: what JSON keeps of it.
+    saveCursor: async (cursor: JsonObject) => {
+      ctx.run.phaseCursor = JSON.parse(JSON.stringify(cursor)) as JsonObject;
+    },
   };
   return ctx as unknown as PhaseContext;
 }
@@ -271,7 +278,113 @@ describe('back, and gone again', () => {
   }, 60_000);
 });
 
+/** While `run` runs, the tenant's database refuses the changes of the personal layer. */
+async function refusingPersonal<T>(tenantId: string, run: () => Promise<T>): Promise<T> {
+  const off = registerPreCommitCheck(async (change, tx) => {
+    if (tx.tenantId === tenantId && change.action === 'personal.changed') throw new Error('held');
+  });
+  try {
+    return await run();
+  } finally {
+    off();
+  }
+}
+
+describe('a restore that stops', () => {
+  it('takes the access away although the note cannot be written, and writes it when it goes on', async () => {
+    const p = await place();
+    const who = await somebody();
+    await addOrganizationMember(p.tenantId, who.id);
+    await seedUsers(tenantOf(p.tenantId), [who.id], NOTED);
+    const [before] = await wholeRows(p.tenantId);
+    const members = [{ id: p.owner.id, role: 'owner' }];
+    const ctx = restoreContext(p.tenantId, members, { previewId: null, options: {} });
+    await refusingPersonal(p.tenantId, async () => {
+      await expect(authPhase(ctx)).rejects.toThrow('held');
+      // Whoever the restore takes out is out at once, whatever becomes of the note.
+      expect(await isMember(p.tenantId, who.id)).toBe(false);
+      expect(await wholeRows(p.tenantId)).toEqual([before]);
+    });
+    expect(await authPhase(ctx)).toEqual({ next: 'finishing' });
+    expect(await wholeRows(p.tenantId)).toEqual([{ ...before, gone_since: null }]);
+    expect(ctx.run.report.access).toMatchObject({ membersRemoved: [who.id] });
+    // Once more, as after a stop before the run's next state was saved: nothing is written again.
+    expect(await authPhase(ctx)).toEqual({ next: 'finishing' });
+    expect(await auditOf(tenantOf(p.tenantId))).toHaveLength(1);
+  });
+
+  it('remembers the owner it leaves in place, who came back after the restore point', async () => {
+    const p = await place();
+    await seedUsers(tenantOf(p.tenantId), [p.owner.id], NOTED);
+    const [before] = await wholeRows(p.tenantId);
+    // The restore point has no owner that is left, so the one of now stays.
+    const ctx = restoreContext(p.tenantId, [], { previewId: null, options: {} });
+    const save = ctx.saveCursor;
+    ctx.saveCursor = async (cursor) => {
+      await save(cursor);
+      throw new Error('stopped');
+    };
+    await expect(authPhase(ctx)).rejects.toThrow('stopped');
+    expect(await wholeRows(p.tenantId)).toEqual([before]);
+    ctx.saveCursor = save;
+    await authPhase(ctx);
+    expect(await isMember(p.tenantId, p.owner.id)).toBe(true);
+    expect(ctx.run.report.access).toMatchObject({ ownersKept: [p.owner.id], membersRemoved: [] });
+    expect(await wholeRows(p.tenantId)).toEqual([{ ...before, gone_since: null }]);
+  });
+
+  it("tells the workspace's log nothing, and names nobody", async () => {
+    const p = await place();
+    const who = await somebody();
+    await addOrganizationMember(p.tenantId, who.id);
+    await seedUsers(tenantOf(p.tenantId), [who.id], NOTED);
+    const members = [{ id: p.owner.id, role: 'owner' }];
+    const ctx = restoreContext(p.tenantId, members, { previewId: null, options: {} });
+    await authPhase(ctx);
+    const page = async (reader: 'tenant' | 'staff') => {
+      const { text, params } = auditListQuery(p.tenantId, {}, null, 100, { reader });
+      return rowsOf<{ action: string }>(p.tenantId, text, params);
+    };
+    const personal = (rows: { action: string }[]) =>
+      rows.filter((row) => row.action.startsWith('personal.'));
+    const seen = await page('tenant');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(personal(seen)).toEqual([]);
+    expect(JSON.stringify(seen)).not.toContain(ctx.run.id);
+    // The archive leaves the row out by the same condition, and the event by its topic `personal.`.
+    const written = personal(await page('staff'));
+    expect(written).toMatchObject([{ object_id: 'restore', detail: { did: 'mark' } }]);
+    const events = await rowsOf<{ topic: string; payload: unknown }>(
+      p.tenantId,
+      `select o.topic, o.payload from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and o.topic like 'personal.%'`,
+      [p.tenantId],
+    );
+    expect(events).toEqual([{ topic: 'personal.swept', payload: {} }]);
+    expect(JSON.stringify([written, events])).not.toContain(who.id);
+  });
+});
+
 describe('beside a joining', () => {
+  it('a joining the database refuses leaves the note, and the next run takes it off a member', async () => {
+    const t = await sweepTenant();
+    const { id } = await somebody();
+    await seedUsers(t, [id], NOTED);
+    const off = registerPreCommitCheck(async (change, tx) => {
+      if (tx.tenantId === t.tenantId && change.action === 'member.add') throw new Error('held');
+    });
+    try {
+      await expect(addOrganizationMember(t.tenantId, id)).rejects.toThrow('held');
+    } finally {
+      off();
+    }
+    // The membership stands, as before this repair; only its record and the note are missing.
+    expect(await isMember(t.tenantId, id)).toBe(true);
+    expect((await stateOf(t))[id]?.goneSince).toBe(NOTED.goneSince.toISOString());
+    expect((await runSweep(t, { parts: [layoutPart] })).outcome).toBe('done');
+    expect((await stateOf(t))[id]?.goneSince).toBeNull();
+  });
+
   it('a restore that takes somebody out again counts them anew too', async () => {
     const p = await place();
     const who = await somebody();

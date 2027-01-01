@@ -229,6 +229,7 @@ function planJson(plan: TenantAccessPlan): JsonObject {
     keptLive: plan.keptLive,
     sessionUsers: plan.sessionUsers,
     ownerAfter: plan.ownerAfter,
+    ...(plan.ownersKept === undefined ? {} : { ownersKept: plan.ownersKept }),
   };
 }
 
@@ -267,6 +268,7 @@ function savedPlan(value: Json | undefined): TenantAccessPlan | null {
     keptLive: ids(p.keptLive),
     sessionUsers: ids(p.sessionUsers),
     ownerAfter: p.ownerAfter === true,
+    ...(Array.isArray(p.ownersKept) ? { ownersKept: ids(p.ownersKept) } : {}),
   };
 }
 
@@ -278,8 +280,7 @@ class NobodyNoted extends Error {}
  * whose membership the plan gives back or takes away (`countLeavingAnew`). The swap has put back the
  * note of the restore point, and who came back since then would be forgotten by the leaving before.
  * In one change that names nobody, as the daily sweep's (`personalBatch` of `@erp/server`), in the
- * order of the ids, in which the sweep locks the same rows. Before the plan is applied: a run that
- * stops in between does it again, and no sweep meets somebody taken out with the old note.
+ * order of the ids, in which the sweep locks the same rows. Safe to do again.
  */
 async function countLeaversAnew(ctx: PhaseContext, plan: TenantAccessPlan): Promise<void> {
   const users = sorted([
@@ -306,6 +307,27 @@ async function countLeaversAnew(ctx: PhaseContext, plan: TenantAccessPlan): Prom
 }
 
 /**
+ * Applies the access of `plan` with `apply` and counts the leavers anew. That comes first, so no
+ * sweep meets somebody taken out with the old note; but it writes to the tenant's database, and
+ * access that must end never waits for that one: when it fails, the access is applied all the same
+ * and the note is tried once more after it. A second failure keeps the run in `auth`, and the next
+ * call does it again from the plan in the cursor.
+ */
+async function applyCounted<T>(
+  ctx: PhaseContext,
+  plan: TenantAccessPlan,
+  apply: () => Promise<T>,
+): Promise<T> {
+  const counted = await countLeaversAnew(ctx, plan).then(
+    () => true,
+    () => false,
+  );
+  const done = await apply();
+  if (!counted) await countLeaversAnew(ctx, plan);
+  return done;
+}
+
+/**
  * The `auth` phase of a real run: the plan is made of the sign-in rows as they are and applied in
  * one platform transaction, so somebody who joined after the swap is seen, nobody gets back what
  * the preview did not show, and the tenant keeps an owner. It is made from the rows kept in the
@@ -323,8 +345,8 @@ export const authPhase: RestorePhase = async (ctx) => {
   if (kept === null && earlier !== null) {
     // A run that came here before the rows were kept: its plan is all there is.
     plans = [earlier];
-    await countLeaversAnew(ctx, earlier);
-    sessionsEnded = (await applyTenantAccess(db, ctx.run.tenantId, earlier)).sessionsEnded;
+    const apply = () => applyTenantAccess(db, ctx.run.tenantId, earlier);
+    sessionsEnded = (await applyCounted(ctx, earlier, apply)).sessionsEnded;
   } else {
     const input = {
       tenantId: ctx.run.tenantId,
@@ -339,8 +361,7 @@ export const authPhase: RestorePhase = async (ctx) => {
       planned = await planFromPoint({ ...input, live: db, keepAnOwner: true });
       await ctx.saveCursor({ ...ctx.run.phaseCursor, plan: planJson(planned) });
     }
-    await countLeaversAnew(ctx, planned);
-    const { plan, done } = await applyAccessPoint(db, input);
+    const { plan, done } = await applyCounted(ctx, planned, () => applyAccessPoint(db, input));
     plans = earlier === null ? [plan] : [earlier, plan];
     sessionsEnded = done.sessionsEnded;
   }

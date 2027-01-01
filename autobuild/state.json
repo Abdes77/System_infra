@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
   "lean": true,
-  "current": {
-    "id": "TUP1S11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ed16f5648654b0fcb277c6079670eb13cd75cfd1",
-    "issued": false,
-    "issued_at": "2027-01-01T00:28:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -107,8 +98,12 @@
       ]
     },
     "TUP1S11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T01:15:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP1S12": {
       "status": "todo",
@@ -132,5 +127,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-30T17:05:43Z",
-  "taken_over_at": "2026-12-31T13:20:22Z"
+  "taken_over_at": "2026-12-31T13:20:22Z",
+  "reason": "merge bundle 22 before S12"
 }

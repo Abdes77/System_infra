@@ -2303,10 +2303,13 @@ What remains:
   first write of a part (`markPersonal`) and, for somebody who arranges nothing, with the membership itself
   (`countLeavingAnew`, in the transaction of `member.add`, and before a restore gives a membership back or takes one
   away): `packages/server/test/personal/return.test.ts`. It can only put a deletion off, and only for somebody who was
-  made a member again; it reads nothing and makes no row. Two moments stay. A run that asked for the membership just
-  before the joining may note them just after it: the date is then that of the return, and the next day's run takes it
-  off. And a restore brings back the date of its restore point for somebody who came back and left again after that
-  point, whom its plan does not name: their things can go by the leaving before it.
+  made a member again; it reads nothing and makes no row. A restore takes access away also when the tenant's database
+  refuses that note; the note follows when the run goes on. Three moments stay. A run that asked for the membership
+  just before the joining may note them just after it: the date is then that of the return, and the next day's run
+  takes it off. A joining whose record the tenant's database refuses (`member.add`, for want of a free place, say)
+  fails with the membership standing, as before, and the old date with it, until the next day's run. And a restore
+  brings back the date of its restore point for somebody who came back and left again after that point, whom its plan
+  does not name: their things can go by the leaving before it.
 - **A restore** brings back the row `personal_users` of a person erased since; the erasure is repeated by the hook of
   track T12I (`forgetPersonalIn(tx, who)` in its `run`), which is not built yet. And records a restore deletes again
   leave the values a member kept of them (TUP2) to the sweep, 30 days after the member left: TUP2 decides whether

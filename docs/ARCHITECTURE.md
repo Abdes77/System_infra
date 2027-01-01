@@ -16757,7 +16757,8 @@ there is more. A user who is no member is noted in `gone_since` and forgotten 30
 become a member again (`countLeavingAnew`, in the transaction that records `member.add`), when a run meets them as a
 member, or with their own next change (`markPersonal`). So somebody who leaves a second time has 30 days from then. The
 auth phase of a tenant restore, which writes memberships without the sign-in library, takes the note off for everybody
-whose membership it gives back or takes away. For a member each part's `sweep` removes
+whose membership it gives back or takes away; access ends there even when the tenant's database refuses that change,
+which is then written when the run goes on. For a member each part's `sweep` removes
 what they can no longer reach. A membership that cannot be read ends the run; a user whose access or part fails is left
 unstamped and the run throws at its end; one that goes on in a next run logs it only.
 
