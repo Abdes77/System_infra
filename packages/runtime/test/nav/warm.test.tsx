@@ -275,6 +275,18 @@ describe('warmApp', () => {
     expect(asked(api)).toEqual(['p0', 'p1']);
   });
 
+  it('reads a page by the root the shell draws it by, and chooses the pages by the configuration', async () => {
+    const api = fakeApi();
+    const cfg = configOf(ids(2), ids(2));
+    const rootOf = (of: ResolvedConfig['pages'][number]) =>
+      of.id === 'p0' ? node('rows', { type: 'own-order' }) : of.root;
+    cancel = warmApp({ ...sharedOf(cfg, api.api), rootOf }, clientWith());
+    await idleMoment();
+    for (const run of idle.splice(0)) await act(async () => run());
+    await flush(10);
+    expect(asked(api)).toEqual(['own-order', 'p1']);
+  });
+
   it('warms nothing without the feature device.copy', async () => {
     const api = fakeApi();
     await warm(configOf(ids(3), ids(3)), api, clientWith(['core']));

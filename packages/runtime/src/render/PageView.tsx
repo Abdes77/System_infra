@@ -7,6 +7,7 @@ import type { ResolvedPage } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { PageHeader } from '@erp/ui';
 import { type ComponentType, lazy, Suspense, useState } from 'react';
+import { usePersonal } from '../personal/usePersonal.ts';
 import { BlockTree } from './BlockTree.tsx';
 import { type RuntimeShared, useRuntime } from './context.tsx';
 import { pageIdOf, readParams } from './location.ts';
@@ -77,6 +78,7 @@ function LoadedHead(props: RecordHeadProps) {
 
 export function PageView({ pageId, ownTitle = false }: PageViewProps) {
   const rt = useRuntime('PageView');
+  const { personalRoot } = usePersonal();
   const { i18n } = useTranslation();
   const page = openablePage(rt, pageId ?? pageIdOf(rt.location.pathname));
   if (!page) return <PageNotFound />;
@@ -96,7 +98,7 @@ export function PageView({ pageId, ownTitle = false }: PageViewProps) {
         ) : (
           <PageHeader title={title} />
         )}
-        <BlockTree node={page.root} />
+        <BlockTree node={personalRoot(page)} />
       </article>
     </OpenPageProvider>
   );

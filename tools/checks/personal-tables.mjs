@@ -83,7 +83,7 @@ const MAKER_IMPORTERS = {
   sweepUser: ['packages/server/src/personal/sweep.ts'],
   forgetUser: ['packages/server/src/personal/forget.ts'],
   sharedPageOwner: [],
-  resetUser: [],
+  resetUser: ['packages/server/src/procedures/personal/admin.ts'],
   exportUser: [],
 };
 /** The other functions makers.ts may export: the two judging makers and its statements. */

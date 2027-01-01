@@ -538,6 +538,30 @@ describe('what a tab says', () => {
     expect(tabs.sent).toEqual(['u2', undefined, null, null]);
   });
 
+  it('nothing when the server names another sign-in, and the press never ends as a sign-out', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await app.queryClient.fetchQuery(app.ownerQuery());
+    await told();
+    const before = [...tabs.sent];
+    const plain = vi.mocked(fetch).getMockImplementation();
+    const named: unknown[] = [];
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url !== '/api/auth/sign-out')
+        return (plain?.(url, init) ?? Response.json({})) as Response;
+      named.push(new Headers(init?.headers).get('x-erp-sign-out-of'));
+      return Response.json({ code: 'ANOTHER_SESSION' }, { status: 409 });
+    });
+    const ended = vi.fn();
+    void app.signOut().then(ended, ended);
+    await pass(3_600_000);
+    await told();
+    expect(named).toEqual(['u1']);
+    expect(tabs.sent).toEqual(before);
+    expect(ended).not.toHaveBeenCalled();
+    expect(stillSignedIn()).toBe(true);
+    expect(app.queryClient.getQueryData(['owner'])).toBeUndefined();
+  });
+
   it('under the cover of such a sign-out it is not read who is signed in', async () => {
     leaves(503);
     void app.signOut();
