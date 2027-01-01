@@ -867,6 +867,10 @@ export async function removeSite(subdomain: string, name: string, upload: string
     await sql`
       delete from platform.site_domains
        where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    // The worker's copy of it in the list of staff.
+    await sql`
+      delete from platform.site_states
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
   });
 }
 

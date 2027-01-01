@@ -323,6 +323,45 @@ describe('sites.state', () => {
     expect(await copyOf(t, siteId)).toMatchObject({ status: 'paused' });
   });
 
+  it('asks the time by a statement of its own, before the rows and not at the start of the transaction', async () => {
+    const { siteId } = await liveSite(t);
+    const now = async () =>
+      (
+        (await rowsOf<{ at: string }>(t, 'select clock_timestamp()::text as at'))[0] as {
+          at: string;
+        }
+      ).at;
+    let [begun, asked] = ['', ''];
+    const real = db();
+    const watched: TenantDb = {
+      tenantId: real.tenantId,
+      read: (fn) =>
+        real.read(async (tx) => {
+          if (asked !== '') return fn(tx);
+          // The transaction stands already: `now()` would answer an earlier time than this.
+          begun = await now();
+          const query: typeof tx.query = async (text, params) => {
+            const rows = await tx.query(text, params);
+            if (asked === '') {
+              asked = await now();
+              // Committed after the time was asked: the rows have to show it.
+              await pauseSite(real, person(), { siteId });
+            }
+            return rows as never;
+          };
+          return fn({ ...tx, query });
+        }),
+    };
+    const reading = await readSiteState(watched, siteId);
+    expect(reading?.status).toBe('paused');
+    const [order] = await rowsOf<{ right: boolean }>(
+      t,
+      'select $1::timestamptz <= $2::timestamptz and $2::timestamptz <= $3::timestamptz as right',
+      [begun, reading?.readAt, asked],
+    );
+    expect(order?.right).toBe(true);
+  });
+
   it('killed between reading and writing it writes nothing, and the next attempt ends right', async () => {
     const { siteId } = await liveSite(t);
     await settle(t);
