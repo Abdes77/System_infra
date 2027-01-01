@@ -283,7 +283,8 @@ test('who did what: filters, pages, details and the file', async ({ page, browse
       .first()
       .getByRole('button', { name: /^Details/ })
       .click();
-    const shown = hidden.getByRole('main').locator('tbody tr[data-audit] + tr');
+    // The opened details, not the log's next row: an earlier change of the same day may stand there.
+    const shown = hidden.getByRole('main').locator('tbody tr[data-audit] + tr:not([data-audit])');
     await expect(shown).toBeVisible();
     await expect(shown).not.toContainText('Phone');
     await expect(hidden.getByRole('main')).not.toContainText(phone);
