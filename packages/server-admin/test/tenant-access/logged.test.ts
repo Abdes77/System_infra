@@ -337,6 +337,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `excludedUsers of the access phase: ${PHASE}`,
   },
   {
+    file: 'restore/access.ts',
+    expression: "await commitChange(getTenantDb(ctx.run.tenantId, 'admin'), {",
+    kind: 'own-change',
+    reason: `countLeaversAnew of the access phase: its one change reads and writes only the dates of leaving and logs itself without a name, with the id of the run as request: ${PHASE}`,
+  },
+  {
     file: 'restore/deleted.ts',
     expression: "const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');",
     kind: 'exempt',

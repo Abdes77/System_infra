@@ -11,6 +11,9 @@
 //   navigation  root: 4008 first, 4001 hidden; 4002: 4006 first, 4007 hidden
 //   3004        500401#columns: 11103 first, 11105 hidden
 //   3005        500505#tabs: `deals` first, `notes` hidden; 500501#fields: 11102 first, 11103 hidden
+// `path 4` of packages/server/test/personal/layout-path.test.ts makes these calls and compares the
+// file with the answer. When the template changed, record it again, never by hand:
+//   WRITE_GOLDEN=1 pnpm test packages/server/test/personal/layout-path.test.ts
 import { readFileSync } from 'node:fs';
 import type { PersonalAnswer } from '@erp/api-contract';
 import type { BlockNode, ResolvedConfig } from '@erp/config';

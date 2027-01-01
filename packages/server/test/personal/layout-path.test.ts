@@ -4,7 +4,8 @@
 // a browser test (docs/DECISIONS.md, TUP1S08); the drawing in a page, a drawer and a modal is
 // packages/runtime/test/personal/personal.test.tsx and apps/client/test/personal-layout.test.tsx,
 // and `path 4` holds the answer those are drawn from to the server.
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { PersonalAnswer } from '@erp/api-contract';
 import {
@@ -34,6 +35,17 @@ import { createPersonalWorld, type Person, type PersonalWorld, setLayout } from 
 afterAll(removeSupportStaff);
 
 const actor = { userId: null, staffId: null, requestId: 'layout-path-tests' };
+
+/** The answer that apps/client/test/personal-layout.test.tsx draws; `path 4` compares it. */
+const RECORDING = fileURLToPath(
+  new URL('../../../../apps/client/test/personal-answer.json', import.meta.url),
+);
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+/** Only the command of `OLD_RECORDING` writes the file; every other run compares. */
+const RECORD = process.env.WRITE_GOLDEN === '1';
+const OLD_RECORDING =
+  'apps/client/test/personal-answer.json is not what the server answers now. When the CRM template or the answer was changed on purpose, the recording is old: renew it with `WRITE_GOLDEN=1 pnpm test packages/server/test/personal/layout-path.test.ts` and read its difference';
+
 const CONTACT = objectOf('record_type', 'contact').id;
 const navItem = (key: string) => objectOf('nav_item', key).id;
 const [DASHBOARD, SALES, COMPANIES, CONTACTS, TASKS, NOTES] = [
@@ -340,14 +352,18 @@ describe('the whole path of an arrangement', () => {
         roles: config.roles.filter(({ id }) => config.heldRoleIds.includes(id)),
       },
     };
-    const file = new URL('../../../../apps/client/test/personal-answer.json', import.meta.url);
-    const drawn = JSON.parse(readFileSync(fileURLToPath(file), 'utf8')) as Start;
-    expect(Object.keys(drawn.config).sort()).toEqual(Object.keys(config).sort());
-    for (const key of Object.keys(config) as (keyof ResolvedConfig)[]) {
-      expect(drawn.config[key], key).toStrictEqual(cut.config[key]);
+    if (RECORD) {
+      writeFileSync(RECORDING, `${JSON.stringify(cut, null, 2)}\n`);
+      execFileSync('node_modules/.bin/biome', ['format', '--write', RECORDING], { cwd: ROOT });
     }
-    expect(drawn.personal).toStrictEqual(cut.personal);
-    expect(drawn).toStrictEqual(cut);
+    const drawn = JSON.parse(readFileSync(RECORDING, 'utf8')) as Start;
+    const keysOf = (value: object) => Object.keys(value).sort();
+    expect(keysOf(drawn.config), OLD_RECORDING).toEqual(keysOf(config));
+    for (const key of Object.keys(config) as (keyof ResolvedConfig)[]) {
+      expect(drawn.config[key], `${key}: ${OLD_RECORDING}`).toStrictEqual(cut.config[key]);
+    }
+    expect(drawn.personal, OLD_RECORDING).toStrictEqual(cut.personal);
+    expect(drawn, OLD_RECORDING).toStrictEqual(cut);
   });
 
   it('path 5: undo, undo again, the reset of one target and the reset of all are drawn', async () => {

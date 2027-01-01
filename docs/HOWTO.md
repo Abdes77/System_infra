@@ -294,6 +294,9 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
    people should reach it.
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
+4. When a change of the template makes `path 4` of the test below red, record the answer the client tests
+   draw again with `WRITE_GOLDEN=1 pnpm test packages/server/test/personal/layout-path.test.ts`, and
+   read the difference of the file.
 
 A type that no role names takes "reads all" away from `admin`, and `audit.list` then holds back counts: give `admin` `read` on it in the same change.
 

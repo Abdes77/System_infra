@@ -25,12 +25,29 @@ const WITHOUT: Record<string, string> = {
   chat: 'A heading and an input hint: no list.',
   'datasource.table':
     'Its `columns` are keys of an outside data source, not ids of fields of a record type.',
+  'email.document':
+    'The root of an e-mail template: a record type, a subject and a preheader, no list.',
   figure: 'One computed number: no list.',
   inboxConversation: 'It names the lead alone; the messages are data, not settings.',
   inboxLeads: 'An optional heading; the leads are data, not settings.',
   meetings: 'An optional heading and an optional booking; the meetings are data, not settings.',
   module_panels:
     'Its `order` and `hidden` hold keys of panels, neither fields nor tabs; they name only what differs from the panels the modules give at run time.',
+  'print.button': 'A record, a template and a text for the button: no list.',
+  'print.document':
+    'The root of a print template: a record type, the paper, its margins and a file name, no list.',
+  'report.chart': 'One measure by one or two groupings; what it draws is computed, not listed.',
+  'report.compare': 'One measure over two periods: no list.',
+  'report.export': 'Its `formats` are kinds of files to offer, neither fields nor tabs.',
+  // A finding for TUP2: the one list here that is of the kind the design lets a person arrange.
+  'report.list':
+    'Its `columns` are ids of fields, as those of a list a person may arrange, but the design was made before this block and does not name it; its `sort` is the order of the rows.',
+  'report.params':
+    'Its `items` are inputs that set variables of the page; they have no id and are neither fields nor tabs.',
+  'report.pivot':
+    'One measure by a grouping for the rows and one for the columns; what it draws is computed, not listed.',
+  'report.table':
+    'Its `measures` and `calculated` are computed columns with keys of their own, not ids of fields.',
   text: 'One text for each language: no list.',
   timeline: 'Switches for what is shown; the entries are data, not settings.',
 };
