@@ -19472,3 +19472,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12S05: every text is compared with the words of all six languages, because the language a document names is the writer's word.
 - TWS12S05: bank details, an account, an identity and BankID are asked for by honest companies too, so they count only beside an alarm (a blocked account, a parcel that waits, a prize); a password, a PIN and a one-time code count always, unless the sentence warns of it. A time alone ("within 24 hours") is no alarm.
 - TWS12S05: links to more than 2,000 different hosts are one finding of the look ("too many hosts") and the hosts are not judged one by one: each costs time, and no honest website comes near it.
+- TWS12S09: the staff pages of websites are coded pages of the shared staff parts (part 60 has no row for TWS12; rule R-B): the blocks over staff views are not in `main`; TBLK12 converts them.
+- TWS12S09: one menu entry "Websites" with two parts, the list and the reports, and a page for one website: two addresses, not four.
+- TWS12S09: an address of a website is a link only while the website neither waits for staff nor is stopped, and only when it is a whole hostname; else it is text.
+- TWS12S09: after `stale` the question closes and the new state is shown. The switch has two states, so somebody else has done what was asked; the other direction is another question, asked anew.

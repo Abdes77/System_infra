@@ -2,6 +2,7 @@
 // keeps one line for all of them. Every page is a chunk of its own that loads when it is opened;
 // only the reading of its address stands here.
 import { type AnyRoute, createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { SITE_STATES } from './site-states';
 
 /** The search parameters of `/alerts`; what is left out is the default: open alerts, every severity. */
 export type AlertsSearch = {
@@ -111,6 +112,31 @@ export function validateCatalogueSearch(raw: Record<string, unknown>): Catalogue
   return kind ? { part: 'changes', kind } : { part: 'changes' };
 }
 
+/** The filters of `/sites`; what is left out is not filtered by. */
+export type SitesSearch = {
+  status?: (typeof SITE_STATES)[number] | undefined;
+  /** Only those that wait for staff. */
+  flagged?: 1 | undefined;
+  /** One whole hostname. */
+  address?: string | undefined;
+  /** The id of one company. */
+  tenant?: string | undefined;
+};
+
+export function validateSitesSearch(raw: Record<string, unknown>): SitesSearch {
+  const out: SitesSearch = {};
+  const status = SITE_STATES.find((known) => known === raw.status);
+  if (status) out.status = status;
+  // The router reads `?flagged=1` as a number, a quoted one stays text.
+  if (Number(raw.flagged) === 1) out.flagged = 1;
+  const address = typeof raw.address === 'number' ? String(raw.address) : raw.address;
+  if (typeof address === 'string' && address.trim() !== '') out.address = address.trim();
+  if (typeof raw.tenant === 'string' && /^[0-9a-f-]{36}$/i.test(raw.tenant)) {
+    out.tenant = raw.tenant;
+  }
+  return out;
+}
+
 export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
   [
     createRoute({
@@ -153,5 +179,14 @@ export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
       path: '/catalogue',
       validateSearch: validateCatalogueSearch,
       component: lazyRouteComponent(() => import('../../routes/catalogue/page'), 'CataloguePage'),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/sites',
+      // Without `status` in its type: the customers' list changes the search of "any page" by the
+      // states of a customer, which are others. The page reads it by `validateSitesSearch`.
+      validateSearch: (raw: Record<string, unknown>): Omit<SitesSearch, 'status'> =>
+        validateSitesSearch(raw),
+      component: lazyRouteComponent(() => import('../../routes/sites/page'), 'SitesPage'),
     }),
   ] as const;
