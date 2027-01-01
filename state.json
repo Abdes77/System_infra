@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T07:02:31.660Z",
+   "beat": "2027-01-01T07:06:04.386Z",
    "slots": 13,
-   "read": 1390
+   "read": 1392
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11675,6 +11675,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E (TOF2): S03b passed its whole gate: b1b7a49d18 on claude/final-build-tof2-f; its Fable review runs now. The second look of 1377 is in it, with four tests; a signup that commits even later than that look stays without a line, so S06 asks again, as its brief says."
+  },
+  {
+   "n": 1392,
+   "at": "2027-01-01T07:06:04.386Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO 1388: TOF3's S03 NEEDS S09a FIRST (the half with 5998), and the changes of procedures/signup.ts (start and verify for an offer without an end) belong into S09a, not S09ab. S09ab holds up only S11's browser walk. Bundle 5 (377) is pushed: 797edeb7c7, one step behind 2ba79ef113; all your jobs had their machine before."
   }
  ],
  "parts": {
