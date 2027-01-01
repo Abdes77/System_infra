@@ -28,6 +28,7 @@ import {
   fieldOf,
   GONE,
   HIDDEN,
+  NAMELESS,
   NOTES,
   OTHER,
   RECORD,
@@ -430,6 +431,27 @@ describe('comments and events', () => {
     // Each render asks once, for everybody.
     expect(rt.askedNames.length).toBe(rt.asked.length);
     for (const ids of rt.askedNames) expect([...ids].sort()).toEqual([SARA, BEN, GONE].sort());
+  });
+
+  it('says that a member has no name, and never shows the id', async () => {
+    const rt = timelineRuntime({
+      comments: [
+        comment('c1', 1, {
+          author: { id: NAMELESS, name: '' },
+          body: `Ask @[${NAMELESS}]`,
+          mentions: [{ id: NAMELESS, name: '' }],
+        }),
+      ],
+      changes: [change(1, 3, { actor: { userId: NAMELESS, staff: false, system: false } })],
+    });
+    const h = await show(rt);
+    const c = entry(h, 'c1');
+    expect(c.querySelector('bdi')?.textContent).toBe('A member without a name');
+    expect(c.querySelector('[data-slot="timeline-mention"]')?.textContent).toBe(
+      '@A member without a name',
+    );
+    expect(entry(h, 'version-1').textContent).toMatch(/^A member without a name changed Status/);
+    expect(h.textContent).not.toContain(NAMELESS);
   });
 
   it('never makes markup or a script of what people wrote', async () => {

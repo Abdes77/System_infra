@@ -655,7 +655,8 @@
       "noMatches": "No people match",
       "loading": "Loading…",
       "unknown": "Former member",
-      "unnamed": "A member without a name"
+      "unnamed": "A member without a name",
+      "unavailable": "Name not available"
     },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
@@ -11363,9 +11364,8 @@
       "searchFailed": "The search did not work.",
       "namesFailed": "Some names could not be loaded.",
       "again": "Try again",
-      "person": "Person {{id}}",
       "gone": "No longer a member",
-      "goneNamed": "No longer a member ({{id}})",
+      "numbered": "{{name}} ({{n}})",
       "inside": "People can be chosen inside the workspace.",
       "remove": "Remove {{name}}",
       "removeShort": "Remove",

@@ -117,8 +117,6 @@ type Search = (input: {
   limit?: number;
 }) => Promise<{ people: { id: string; name: string }[] }>;
 
-const shortId = (id: string) => id.slice(-6);
-
 /** The chosen people, by name, and the box that finds more. */
 function People({
   label,
@@ -138,6 +136,7 @@ function People({
   focusFallback(): void;
 }) {
   const { t } = useTranslation('workflowEditor');
+  const { t: tr } = useTranslation('records');
   const list = useRef<HTMLUListElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const focusAt = useRef<number | null>(null);
@@ -188,16 +187,18 @@ function People({
     else focusFallback();
   }, [ids]);
 
-  const nameOf = (id: string): { shown: string; spoken: string } => {
+  // Somebody no name is known of is never shown by the id; the place in the list tells the
+  // buttons of several of them apart.
+  const nameOf = (id: string, index: number): { shown: string; spoken: string } => {
     const name = names[id];
-    const person = t('recipients.person', { id: shortId(id) });
-    if (name === null) {
-      return {
-        shown: t('recipients.gone'),
-        spoken: t('recipients.goneNamed', { id: shortId(id) }),
-      };
-    }
-    return { shown: name || person, spoken: name || person };
+    if (name) return { shown: name, spoken: name };
+    const shown =
+      name === null
+        ? t('recipients.gone')
+        : name === ''
+          ? tr('user.unnamed')
+          : tr(canSearch && !namesFailed ? 'user.loading' : 'user.unavailable');
+    return { shown, spoken: t('recipients.numbered', { name: shown, n: index + 1 }) };
   };
 
   return (
@@ -209,7 +210,7 @@ function People({
           className="m-0 flex list-none flex-wrap gap-1 p-0"
         >
           {users.map((id, index) => {
-            const name = nameOf(id);
+            const name = nameOf(id, index);
             const problems = problemsAt(index);
             return (
               <li key={`${id} ${index}`} data-user-id={id} className="flex min-w-0 flex-col">
@@ -298,6 +299,7 @@ function PeopleSearch({
   onPick(person: { id: string; name: string }): void;
 }) {
   const { t } = useTranslation('workflowEditor');
+  const { t: tr } = useTranslation('records');
   const base = useId();
   const listId = `${base}-list`;
   const [query, setQuery] = useState('');
@@ -435,9 +437,7 @@ function PeopleSearch({
                 <span aria-hidden="true" className="w-4 text-center">
                   {chosen.includes(p.id) ? '✓' : ''}
                 </span>
-                <span className="min-w-0 truncate">
-                  {p.name || t('recipients.person', { id: shortId(p.id) })}
-                </span>
+                <span className="min-w-0 truncate">{p.name || tr('user.unnamed')}</span>
               </div>
             ))}
           </div>

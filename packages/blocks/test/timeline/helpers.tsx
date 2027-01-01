@@ -29,6 +29,8 @@ export const HIDDEN = '0190a2c4-0000-7000-8000-000000000d19';
 export const SARA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const BEN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 export const GONE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+/** A member who has no name. */
+export const NAMELESS = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 export const fieldOf = (
   id: string,
@@ -215,8 +217,14 @@ export function timelineRuntime(
         usePeople: unused,
         useNames: (ids) => {
           out.askedNames.push(ids);
-          const known: Record<string, string> = { [SARA]: 'Sara K.', [BEN]: 'Ben Okafor' };
-          return Object.fromEntries(ids.flatMap((i) => (known[i] ? [[i, known[i]]] : [])));
+          const known: Record<string, string> = {
+            [SARA]: 'Sara K.',
+            [BEN]: 'Ben Okafor',
+            [NAMELESS]: '',
+          };
+          return Object.fromEntries(
+            ids.flatMap((i) => (known[i] === undefined ? [] : [[i, known[i]]])),
+          );
         },
       },
       timeline: {

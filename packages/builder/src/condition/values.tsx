@@ -92,6 +92,7 @@ export function useNameOf() {
   return (loaded: Loaded, id: string, gone: 'person' | 'record' | 'file'): string => {
     const name = Object.hasOwn(loaded.names, id) ? loaded.names[id] : undefined;
     if (name) return name;
+    if (name === '' && gone === 'person') return tr('user.unnamed');
     const state = loaded.state(id);
     if (state === 'loading') return tr('user.loading');
     return state === 'failed' ? t('condition.namesFailed') : t(`condition.gone.${gone}`);
@@ -251,7 +252,7 @@ function PeopleCombo({ people, chosen, onPick, className }: PeopleProps) {
                   if (e.key === 'Enter') pick(p.id);
                 }}
               >
-                {p.name || t('condition.gone.person')}
+                {p.name || tr('user.unnamed')}
               </div>
             ))}
           </div>

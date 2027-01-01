@@ -71,6 +71,7 @@ const mayOpen = (me: ReturnType<typeof cachedMe>) =>
 
 export function NavigationSettingsPage() {
   const { t } = useTranslation('shell');
+  const { t: tr } = useTranslation('records');
   const me = useQuery(meQuery());
   const allowed = mayOpen(me.data);
   const listsMembers = allowed && me.data?.grants.manageMembers === true;
@@ -116,8 +117,10 @@ export function NavigationSettingsPage() {
 
   const saveChoices = (next: MemberChoice[]) => save(MEMBERS_KEY, next);
   const nameOf = (userId: string) => {
-    const person = people.data?.members.find((m) => m.userId === userId);
-    return person ? person.name || person.email : userId;
+    if (!people.data)
+      return tr(listsMembers && !people.isError ? 'user.loading' : 'user.unavailable');
+    const person = people.data.members.find((m) => m.userId === userId);
+    return person ? person.name || person.email : t('personal.former');
   };
   const free = (people.data?.members ?? []).filter(
     (m) => !choices.some((c) => c.user === m.userId),
