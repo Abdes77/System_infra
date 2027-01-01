@@ -1410,7 +1410,8 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 376, Chain F's bundle 23: TUI01, TUI02 part 1, TUP1, TAS1, TAB3, TIMPC, TBLK2 1-8, TUI26 part 1, TUI04/09/10 follow-ups, keeper 35-51, chain f. Deploy: platform 4320 4321 4323 4325 4326 4327 4329 4380 5940 5990-5997, tenant 3002 4010 4322 4324 4328 4610-4613 4710 5941, all before the code; client, staff, portal, server and worker together
+2. Pull request 377, Chain E's bundle 5: repairs 16 fourth piece (SR-8) and 22, chain e. Deploy: no migration of its own; everybody signs in once more; server and worker, then client, portal, staff app
+3. Pull request 376, Chain F's bundle 23: TUI01, TUI02 part 1, TUP1, TAS1, TAB3, TIMPC, TBLK2 1-8, TUI26 part 1, TUI04/09/10 follow-ups, keeper 35-51, chain f. Deploy: platform 4320 4321 4323 4325 4326 4327 4329 4380 5940 5990-5997, tenant 3002 4010 4322 4324 4328 4610-4613 4710 5941, all before the code; client, staff, portal, server and worker together
 
 ## Who builds what
 
@@ -1473,7 +1474,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1383; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1383; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1383; 14 places
-- e: last heard from 2027-01-01T06:30Z, orders read 1383 of 1383; 12 places
+- e: last heard from 2027-01-01T06:37Z, orders read 1383 of 1383; 12 places
 - f: last heard from 2027-01-01T06:24Z, orders read 1383 of 1383; 27 places
 
 ## Held by the owner
