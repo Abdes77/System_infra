@@ -17,6 +17,8 @@ export interface RuntimeShared {
   navigate(href: string): void;
   /** The page ids that open (navigation and the actions of opened pages). */
   openable: ReadonlySet<string>;
+  /** The builder's preview, also with "Live actions" and "View as": no operation runs in it. */
+  preview?: true;
 }
 
 export const RuntimeCtx = createContext<RuntimeShared | null>(null);

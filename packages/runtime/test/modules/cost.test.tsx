@@ -199,6 +199,37 @@ describe('a page of today', () => {
     });
   }
 
+  it('asks the same under the `modules` the runtime gives itself, and loads no catalogue', async () => {
+    const href = `/p/${pageId('company_detail')}?item=${COMPANY}`;
+    await draw(href, { api: countingApi().api });
+    const before = countingApi();
+    const text = await draw(href, { api: before.api });
+
+    const call = vi.fn(async () => null);
+    const given: (ModulesAccess | undefined)[] = [];
+    function Given() {
+      given.push(useBlockRuntime('Given').modules);
+      return null;
+    }
+    const after = countingApi(call);
+    const same = await draw(href, {
+      api: after.api,
+      children: (
+        <>
+          <Given />
+          <PageView />
+        </>
+      ),
+    });
+    expect(given.at(-1)?.operation).toBeTypeOf('function');
+    // One object for all of it: a page that asks nothing is not drawn again for it.
+    expect(new Set(given).size).toBe(1);
+    expect(same).toBe(text);
+    expect(after.requests).toEqual(before.requests);
+    expect(call).not.toHaveBeenCalled();
+    expect(loaded).toEqual([]);
+  });
+
   it('would be seen loading a catalogue', async () => {
     await import('../../../module-registry/src/catalogue.json');
     await import('../../../api-contract-admin/src/modules/catalogue.json');

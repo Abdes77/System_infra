@@ -1,7 +1,8 @@
 // One open page: its parameters (read from the address by the caller), its variables (component
 // state seeded from their `initial` values), the scope expressions and operands read, and the
-// actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
-import { type PageScope, useBlockRuntime } from '@erp/blocks';
+// actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read, and the block
+// runtime above with its `modules` bound to this page.
+import { BlockRuntimeContext, type PageScope, useBlockRuntime } from '@erp/blocks';
 import type { PageVariable, ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { useTranslation } from '@erp/i18n';
@@ -9,7 +10,7 @@ import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
 import { ownCache } from '../data/cache.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
@@ -17,6 +18,8 @@ import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
+import { useBlocksOfPage } from './OperationsProvider.tsx';
+import { createOnce } from './once.ts';
 
 /** The variables of a page as they start: `initial`, else null. */
 export function initialVars(vars: readonly PageVariable[]): Record<string, ScopeValue> {
@@ -67,11 +70,13 @@ export function OpenPageProvider({
   const { userId, tenantId } = useMe();
   const queryClient = useQueryClient();
   const changes = useRecordChanges();
-  const { features } = useBlockRuntime('an open page');
+  const blocks = useBlockRuntime('an open page');
+  const ownBlocks = useBlocksOfPage(rt, blocks);
+  const { features } = blocks;
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { t: tw } = useTranslation('workflows');
-  const starting = useRef(false);
+  const [once] = useState(createOnce);
   const [vars, setVars] = useState(() => initialVars(page.vars));
 
   const paramsKey = JSON.stringify(params);
@@ -104,21 +109,20 @@ export function OpenPageProvider({
       setVariable,
       changes,
       runWorkflow: async (workflowId, recordId) => {
-        if (starting.current) return;
-        starting.current = true;
-        try {
-          if (!api.workflows) throw new Error('no workflows client');
-          await api.workflows.start({
-            workflowId,
-            ...(recordId ? { recordId } : {}),
-            commandId: newId(),
-          });
-          toast.success(tw('started'));
-        } catch (error) {
-          toast.error(tw(`startErrors.${startErrorKey(error)}`));
-        } finally {
-          starting.current = false;
-        }
+        // One at a time on a page, whichever button it is.
+        await once('runWorkflow', async () => {
+          try {
+            if (!api.workflows) throw new Error('no workflows client');
+            await api.workflows.start({
+              workflowId,
+              ...(recordId ? { recordId } : {}),
+              commandId: newId(),
+            });
+            toast.success(tw('started'));
+          } catch (error) {
+            toast.error(tw(`startErrors.${startErrorKey(error)}`));
+          }
+        });
       },
       currentVersion: async (typeId, id) => {
         let row: RecordRow | null;
@@ -170,6 +174,7 @@ export function OpenPageProvider({
     queryClient,
     tenantId,
     api,
+    once,
     features,
     page,
     lang,
@@ -188,5 +193,9 @@ export function OpenPageProvider({
     () => ({ page, drawer, scope, pageScope, runner }),
     [page, drawer, scope, pageScope, runner],
   );
-  return <PageCtx.Provider value={value}>{children}</PageCtx.Provider>;
+  return (
+    <PageCtx.Provider value={value}>
+      <BlockRuntimeContext.Provider value={ownBlocks}>{children}</BlockRuntimeContext.Provider>
+    </PageCtx.Provider>
+  );
 }

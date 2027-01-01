@@ -10,6 +10,7 @@ import {
   followOwner,
   leaveTo,
   onOtherUser,
+  ownCache,
   ownerOf,
   wipeOnSignOut,
   wipeOnUnauthenticated,
@@ -182,9 +183,13 @@ const link = new RPCLink({
 /** The client of the tenant API, with the `call` that takes a name of the module catalogue. */
 export type AppApi = ContractRouterClient<TenantContract> & { call: ModuleCall };
 
+/** Whose call it is, by the client the shell reads `me` with; it is made further down. */
+const look = () => ownCache(queryClient).mine;
+
 export const api: AppApi = withCall(
   createORPCClient<ContractRouterClient<TenantContract>>(link),
   link,
+  { look, preview: false },
 );
 
 /**
@@ -215,7 +220,7 @@ const previewClients = new Map<string, AppApi>();
 /**
  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
  * `x-config-preview-roles`: the server draws the app from the draft and answers records from the
- * published version (§8.3). One client per kind
+ * published version (§8.3). Its `call` sends no operation of a module. One client per kind
  * and set of roles, so a component that depends on it draws once.
  */
 export function previewApiFor({ live, roles = [] }: PreviewRequest): AppApi {
@@ -236,6 +241,7 @@ export function previewApiFor({ live, roles = [] }: PreviewRequest): AppApi {
     client = withCall(
       createORPCClient<ContractRouterClient<TenantContract>>(previewLink),
       previewLink,
+      { look, preview: true },
     );
     previewClients.set(cacheKey, client);
   }

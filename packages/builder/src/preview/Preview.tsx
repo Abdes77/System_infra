@@ -215,6 +215,7 @@ export function Preview({
               api={client}
               location={href === '/' ? home : href}
               navigate={setHref}
+              preview
             />
           </InlineActions>
         </div>

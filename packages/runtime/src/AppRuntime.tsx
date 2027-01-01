@@ -29,6 +29,7 @@ import { PageCtx, RuntimeCtx, type RuntimeShared, useRuntime } from './render/co
 import { DrawerHost } from './render/DrawerHost.tsx';
 import { drawerHref, modalHref, pageHref, parseHref } from './render/location.ts';
 import { ModalHost } from './render/ModalHost.tsx';
+import { OperationsProvider } from './render/OperationsProvider.tsx';
 import { PageView } from './render/PageView.tsx';
 import { openablePages } from './render/reach.ts';
 import { type RecordPage, recordPageOf } from './render/record-page.ts';
@@ -54,6 +55,8 @@ export interface AppRuntimeProps {
   device?: DeviceBoot;
   /** Offline use of this device (`startOffline`); passed to `RuntimeDataProvider`. */
   offline?: OfflineRuntime;
+  /** The app is drawn as a preview (`RuntimeShared.preview`); every preview of the builder sets it. */
+  preview?: true;
 }
 
 const currentHref = () =>
@@ -165,6 +168,7 @@ export function AppRuntime({
   queryClient,
   device,
   offline,
+  preview,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
   const href = location ?? browserHref;
@@ -177,8 +181,16 @@ export function AppRuntime({
   const api = useMemo(() => withoutUnpublished(given, recordTypes), [given, recordTypes]);
   const dependentsOf = useMemo(() => dependentsFromTypes(recordTypes), [recordTypes]);
   const shared = useMemo<RuntimeShared>(
-    () => ({ config, registry, api, location: parsed, navigate: go, openable }),
-    [config, registry, api, parsed, go, openable],
+    () => ({
+      config,
+      registry,
+      api,
+      location: parsed,
+      navigate: go,
+      openable,
+      ...(preview ? { preview } : {}),
+    }),
+    [config, registry, api, parsed, go, openable, preview],
   );
   return (
     <RuntimeCtx.Provider value={shared}>
@@ -194,10 +206,12 @@ export function AppRuntime({
         {...(device ? { device } : {})}
         {...(offline ? { offline } : {})}
       >
-        {device ? <Warm /> : null}
-        {children ?? <PageView />}
-        <DrawerHost />
-        <ModalHost />
+        <OperationsProvider>
+          {device ? <Warm /> : null}
+          {children ?? <PageView />}
+          <DrawerHost />
+          <ModalHost />
+        </OperationsProvider>
       </RuntimeDataProvider>
     </RuntimeCtx.Provider>
   );

@@ -1899,6 +1899,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/records':
         specifier: workspace:*
         version: link:../records
