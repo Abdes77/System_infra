@@ -1,6 +1,8 @@
 // The Stripe stand-in and the credits command are plain JavaScript; the credit tests use these
-// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, and `prices/` its
-// products and prices, with what the plans of `packages/server/test/billing/price-lines.ts` take.
+// parts of them, `lifecycle/settles.test.ts` those of the connected accounts,
+// `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it shares,
+// and `prices/` its products and prices, with what the plans of
+// `packages/server/test/billing/price-lines.ts` take.
 declare module '*/stripe-mock/server.mjs' {
   type Step = (...args: string[]) => Promise<unknown>;
   export interface ConnectStandIn {
@@ -21,6 +23,12 @@ declare module '*/stripe-mock/server.mjs' {
       charges: { object: { payment_intent: string; amount_refunded: number } }[];
       refunds: { object: { id: string; amount: number; status: string; payment_intent: string } }[];
     };
+  }
+  interface SubscriptionStandIn extends Record<string, unknown> {
+    items: { data: { current_period_start: number; current_period_end: number }[] };
+  }
+  interface InvoiceStandIn extends Record<string, unknown> {
+    lines: { data: { period: { start: number; end: number } }[] };
   }
   export interface StandInPrice {
     id: string;
@@ -51,9 +59,10 @@ declare module '*/stripe-mock/server.mjs' {
     }): StandInPrice;
     state: {
       prices: Map<string, StandInPrice>;
-      sessions: Map<string, { subscription: string | null }>;
       customers: Map<string, { id: string; balance: number; currency: string | null }>;
-      invoices: Map<string, Record<string, unknown>>;
+      subscriptions: Map<string, SubscriptionStandIn>;
+      sessions: Map<string, { subscription: string | null }>;
+      invoices: Map<string, InvoiceStandIn>;
       balanceTransactions: Map<
         string,
         {
@@ -67,6 +76,12 @@ declare module '*/stripe-mock/server.mjs' {
       idempotency: Map<string, { fingerprint: string; answer: unknown }>;
     };
     connect: ConnectStandIn;
+    pay(sessionId: string): Promise<{ subscription: string | null }>;
+    setQuantity(subscriptionId: string, quantity: number): Promise<unknown>;
+    renew(subscriptionId: string, outcome: 'paid' | 'failed'): Promise<{ id: string }>;
+    cancel(subscriptionId: string): Promise<unknown>;
+    endPeriod(subscriptionId: string): Promise<unknown>;
+    payInvoice(invoiceId: string): Promise<unknown>;
     close(): Promise<void>;
   }
   export function startStripeMock(options?: {
@@ -78,13 +93,13 @@ declare module '*/stripe-mock/server.mjs' {
       enforceRefundLimit: boolean;
     };
   }): Promise<StripeMock>;
-  export function signature(payload: string, secret: string, timestamp?: number): string;
   export function fixture(type: string): Record<string, unknown>;
   export function buildEvent(
     type: string,
     object: unknown,
     previous?: unknown,
   ): Record<string, unknown>;
+  export function signature(payload: string, secret: string, timestamp?: number): string;
 }
 
 declare module '*/credits/run.mjs' {

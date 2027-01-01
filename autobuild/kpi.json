@@ -3,25 +3,25 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5476 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 414 of 414; tenant jobs covered 90 of 90"
+    "detail": "5604 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 427 of 427; tenant jobs covered 90 of 90"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "28434 of 28434 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 20133)"
+    "detail": "28214 of 28214 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 19913)"
   },
   "K3": {
-    "value": 33.7,
+    "value": 36.2,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 33.7 ms, grouped total 509.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 33.7 ms; page 21 p95 27.7 ms; count and money sum by status 509.7 ms; count by month 418 ms; pages found by walk1 231)"
+    "detail": "list p95 36.2 ms, grouped total 560.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 36.2 ms; page 21 p95 36.2 ms; count and money sum by status 560.5 ms; count by month 434.6 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 996, B 4115; latency p50 21 ms, p95 2191 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 106 open request(s) in 1010 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows"
+    "detail": "0 failed of 5286 requests (60/s over 90 s; A 1543, B 3743; latency p50 7753 ms, p95 11703 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 2185 ms; jobs: 1585 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/6002_late_end.sql, platform/6005_names_begun.sql (release before: main at 5a021f0f7d58)"
   },
   "K5": {
     "value": 9.75,
@@ -907,37 +907,37 @@
     "value": {
       "late": 0,
       "lastSeconds": {
-        "feature": 77.4,
-        "pause": 67,
-        "stop": 67,
-        "shut": 76.4,
-        "all": 66.9
+        "feature": 77.9,
+        "pause": 67.3,
+        "stop": 66.2,
+        "shut": 78.4,
+        "all": 66.3
       }
     },
     "target": "0 pages, pictures or style sheets seen later than 90 s after one tenant, one site or all websites were switched off, behind a stand-in of the hosting network",
     "pass": true,
-    "detail": "the feature of a tenant: last seen after 77.4 s; a site paused: last seen after 67 s; a site stopped by staff: last seen after 67 s; a tenant that is shut: last seen after 76.4 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 66.9 s; run 1: 200 sites, answers 200 119949, 404 61096, from the stand-in HIT 179245, MISS 1800; run 2: 200 sites, answers 200 108200, 404 72589, from the stand-in HIT 168259, MISS 1800, STALE 10730; 389 s"
+    "detail": "the feature of a tenant: last seen after 77.9 s; a site paused: last seen after 67.3 s; a site stopped by staff: last seen after 66.2 s; a tenant that is shut: last seen after 78.4 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 66.3 s; run 1: 200 sites, answers 200 121195, 404 59944, from the stand-in HIT 179339, MISS 1800; run 2: 200 sites, answers 200 105274, 404 75526, from the stand-in HIT 171038, MISS 1797, STALE 7965; 394 s"
   },
   "KWS4": {
     "value": {
       "histories": 10000,
-      "served": 31833,
+      "served": 32223,
       "unagreed": 0
     },
     "target": "10,000 random histories: 0 pages served without a yes for exactly their content, of at least 10,000 pages served",
     "pass": true,
-    "detail": "10000 histories from seed 3132253265, 62490 times asked: 200 31833, 404 30657; 404 on a site that is live: 0; steps done: back 540, clear 2161, feedback 2121, flag 2179, go_live 16788, pause 1379, resume 1825, save 20852, stop 541, test 2576, withdraw 2381; a yes repeated that wrote nothing: 5642; of them changed nothing: pause 74, resume 1504, withdraw 2169; refused: site_changed 816, site_no_previous 1276, site_no_version 2761, site_not_a_person 561, site_other_content 232, site_stopped 824, site_version_live 1388, site_waits_for_staff 3673; 303 s"
+    "detail": "10000 histories from seed 476913802, 62362 times asked: 200 32223, 404 30139; 404 on a site that is live: 0; steps done: back 512, clear 2136, feedback 2178, flag 2101, go_live 16936, pause 1349, resume 1817, save 21005, stop 505, test 2613, withdraw 2359; a yes repeated that wrote nothing: 5722; of them changed nothing: pause 69, resume 1496, withdraw 2148; refused: site_changed 859, site_no_previous 1275, site_no_version 2914, site_not_a_person 589, site_other_content 193, site_stopped 772, site_version_live 1361, site_waits_for_staff 3537; 343 s"
   },
   "KWS5": {
     "value": {
-      "knownP95Ms": 3.5,
-      "newP95Ms": 14.3,
+      "knownP95Ms": 4.3,
+      "newP95Ms": 17.4,
       "errors": 0,
       "connections": 4
     },
     "target": "p95 at most 50 ms for a page from memory and 250 ms for a new one, 0 errors, at 500 requests a second over 10,000 websites of 5,000 companies",
     "pass": true,
-    "detail": "known pages p95 3.5 ms (middle 1, slowest 147.7, 142500 pages); new ones p95 14.3 ms (middle 9.6, slowest 218.5, 7500 pages). 150000 requests in 300 s, each timed from when it was due, sent at most 38 ms late. at most 4 connections; memory of the app 590 MB at the end, 590 MB at most. 5051 companies, 10101 websites, 101010 pages, 503 MB. core 3 the app, 2 the visitors, the database free; busy 7/5/14/41 %, load of the machine before 1.28, cores kept awake. no target: a page that waits for the company's data p95 77.9 ms (middle 5.5, slowest 154.6, 250 pages); a picture p95 7.1 ms (middle 3.1, slowest 16.3, 250 pages); a style sheet p95 5.7 ms (middle 3, slowest 9.6, 250 pages). no target: one tenant database of 5 does not answer, 50 requests a second for 15 s: websites of the other four p95 17.6 ms (middle 1.7, slowest 37.3, 600 pages), before p95 19.4 ms (middle 1.6, slowest 30.4, 600 pages); websites on it p95 2.9 ms (middle 1.8, slowest 6.9, 40 pages), errors: 110 x 503, before p95 20.8 ms (middle 1.5, slowest 34.4, 150 pages). no target: the door waits for 10 s at rows somebody holds and asks for both platform connections (14 tries, each given up after 1499 to 1502 ms): known pages p95 3.3 ms (middle 1.3, slowest 8.7, 475 pages); new ones p95 14 ms (middle 11.2, slowest 19.8, 25 pages)"
+    "detail": "known pages p95 4.3 ms (middle 1.1, slowest 220.5, 142500 pages); new ones p95 17.4 ms (middle 10.9, slowest 273.9, 7500 pages). 150000 requests in 300 s, each timed from when it was due, sent at most 31 ms late. at most 4 connections; memory of the app 567 MB at the end, 567 MB at most. 5051 companies, 10101 websites, 101010 pages, 504 MB. core 3 the app, 2 the visitors, the database free; busy 6/7/16/49 %, load of the machine before 0.33, cores kept awake. no target: a page that waits for the company's data p95 8.8 ms (middle 5.9, slowest 11.3, 250 pages); a picture p95 15.3 ms (middle 4, slowest 176.8, 250 pages); a style sheet p95 5 ms (middle 3.6, slowest 9.3, 250 pages). no target: one tenant database of 5 does not answer, 50 requests a second for 15 s: websites of the other four p95 24.5 ms (middle 2.1, slowest 34.5, 600 pages), before p95 22.2 ms (middle 2, slowest 32.6, 600 pages); websites on it p95 5.4 ms (middle 2.5, slowest 7.6, 40 pages), errors: 110 x 503, before p95 23.8 ms (middle 2, slowest 32.4, 150 pages). no target: the door waits for 10 s at rows somebody holds and asks for both platform connections (14 tries, each given up after 1500 to 1504 ms): known pages p95 4.8 ms (middle 1.9, slowest 13.5, 475 pages); new ones p95 21.6 ms (middle 13.5, slowest 39, 25 pages)"
   },
   "KWS7": {
     "value": {

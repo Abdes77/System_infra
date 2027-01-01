@@ -267,6 +267,43 @@ const WORDS: [string, Partial<Billing>, string, string | null, boolean][] = [
     LATER,
     false,
   ],
+  [
+    'ended by Stripe for a debt that was paid since: nobody cancelled it',
+    {
+      subscription: {
+        ended: true,
+        at: PAST,
+        cancelled: false,
+        openUntil: LATER,
+        ownUntil: LATER,
+      },
+    },
+    'over',
+    LATER,
+    false,
+  ],
+  [
+    'open again, and the end of the closing may still stand',
+    {
+      subscription: {
+        ended: false,
+        at: TO_COME,
+        cancelled: false,
+        openUntil: LATER,
+        closing: true,
+      },
+    },
+    'closing',
+    TO_COME,
+    false,
+  ],
+  [
+    'set to end, and not by a closing',
+    { subscription: { ended: false, at: TO_COME, openUntil: TO_COME, closing: false } },
+    'cancelled',
+    TO_COME,
+    false,
+  ],
   ['held', { subscription: { ended: true, at: PAST, held: true } }, 'held', PAST, false],
   [
     'ended, with a debt from after the end',
@@ -298,6 +335,8 @@ describe('the words of a subscription that ends or ended', () => {
   it('says the words the documents name', () => {
     expect(tx('billingTab.states.cancelled', { date: 'D' })).toBe('Cancelled, open until D');
     expect(tx('billingTab.states.ended', { date: 'D' })).toBe('Ended on D');
+    expect(tx('billingTab.states.over', { date: 'D' })).toBe('Subscription over, open until D');
+    expect(tx('overview.over', { date: 'D' })).toBe('Subscription over, open until D');
     expect(tx('billingTab.states.endedNoDate')).toBe('Ended, day not known');
     expect(tx('billingTab.states.held', { date: 'D' })).toBe(
       'Ended on D, stays open until the customer was told',
@@ -387,6 +426,11 @@ describe('until when the data is kept', () => {
       ],
     ],
     ['not known yet', { ...keep, until: null }, []],
+    [
+      'the next deletion waits, after one that failed half-way',
+      { ...keep, until: null, pending: PENDING },
+      [['deletedOn', PENDING]],
+    ],
     ['an older server, without it', undefined, []],
   ];
 
@@ -543,6 +587,23 @@ describe('the form that gives a later end', () => {
     expect(link.sent.map((s) => s.path)).not.toContain('overrides.setStage');
   });
 
+  it('calls no trial cancelled, and promises no end, while the end may be the one of a closing', async () => {
+    const closing: Sub = { ended: false, at: TO_COME, ownUntil: TO_COME, closing: true };
+    const trial = { billingState: 'trialing', trialEndsAt: TO_COME } as const;
+    await drawTab({ ...trial, subscription: closing });
+    expect(slot('billing-card-charge')?.textContent).toBe(
+      tx('billingTab.cardClosing', { date: inTab(TO_COME) }),
+    );
+    expect(document.body.textContent).not.toMatch(/cancelled/i);
+    await open();
+    expect(dialog().textContent).not.toContain('changes nothing');
+    await endCase();
+    await drawTab({ ...trial, subscription: { ...closing, closing: false } });
+    expect(slot('billing-card-charge')?.textContent).toBe(
+      tx('billingTab.cardNotCharged', { date: inTab(TO_COME) }),
+    );
+  });
+
   it('says nothing of it to a customer without an end', async () => {
     await drawTab({});
     await open();
@@ -636,6 +697,11 @@ describe('opening such a workspace again', () => {
       { subscription: { ended: false, at: null, cancelled: true }, pastDueSince: SINCE },
       'ended',
     ],
+    [
+      'over, a debt decides, and nobody asked for the end',
+      { subscription: { ended: false, at: null, cancelled: false }, pastDueSince: SINCE },
+      'ended',
+    ],
     ['set to end', { subscription: { ended: false, at: TO_COME } }, 'ends'],
     [
       'set to end, with a debt',
@@ -677,6 +743,43 @@ describe('opening such a workspace again', () => {
     );
   });
 
+  it.each<[string, Sub | undefined, Sub | undefined, string | null]>([
+    ['it goes on', { ended: false, at: TO_COME }, undefined, 'goes_on'],
+    [
+      'not taken back yet',
+      { ended: false, at: TO_COME },
+      { ended: false, at: TO_COME, closing: true },
+      'pending',
+    ],
+    [
+      'the customer had cancelled it',
+      { ended: false, at: TO_COME },
+      { ended: false, at: TO_COME, closing: false },
+      'ends',
+    ],
+    [
+      'an older server, which does not say whose end it is',
+      { ended: false, at: TO_COME },
+      { ended: false, at: TO_COME },
+      'pending',
+    ],
+    ['over meanwhile', { ended: false, at: TO_COME }, { ended: true, at: PAST }, 'ended'],
+    ['it never had one', undefined, undefined, null],
+  ])(
+    'after a lost answer, what the workspace read anew says: %s',
+    async (_name, before, now, said) => {
+      await drawOverview(closed(before ? { subscription: before } : {}));
+      reopenAnswer = async () => {
+        detail = tenantWith(now ? { subscription: now } : {});
+        throw new Error('lost');
+      };
+      await reopenByKeyboard();
+      expect(slot('overview-said')?.textContent).toBe(
+        said ? `${tx('reopen.said')} ${tx(`reopen.after.${said}`)}` : tx('reopen.said'),
+      );
+    },
+  );
+
   it('says that it stays shut when the answer says so', async () => {
     reopenAnswer = async () => ({ shut: true });
     await drawOverview(closed());
@@ -686,16 +789,16 @@ describe('opening such a workspace again', () => {
   });
 
   it.each([
-    ['shut because it ended', true, true, 'saidShut'],
-    ['open', false, true, 'said'],
-  ] as const)('after a lost answer, looks: %s', async (_name, locked, ended, said) => {
+    ['shut because it ended', true, () => tx('reopen.saidShut')],
+    ['open', false, () => `${tx('reopen.said')} ${tx('reopen.after.ended')}`],
+  ] as const)('after a lost answer, looks: %s', async (_name, locked, said) => {
     await drawOverview(closed());
     reopenAnswer = async () => {
-      detail = tenantWith({ locked, subscription: { ended, at: PAST } });
+      detail = tenantWith({ locked, subscription: { ended: true, at: PAST } });
       throw new Error('lost');
     };
     await reopenByKeyboard();
-    expect(slot('overview-said')?.textContent).toBe(tx(`reopen.${said}`));
+    expect(slot('overview-said')?.textContent).toBe(said());
   });
 });
 
