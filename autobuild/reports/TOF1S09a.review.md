@@ -8,7 +8,7 @@ Done on 1 January 2027 by an agent that did not see the work, at high effort. Re
 |---|---|---|
 | MUST 1 | `provision.ts`: a run again over a workspace on an offer without an end recorded a payment in the funnel, because such a workspace was known only by a closing date | Repaired: it is known by its offer as well. A case in `signup/no-end.test.ts` |
 | MUST 2 | `signup.terms` named a next offer that nobody could go on with: out of time, used up, or with a card | Repaired in 5998 (`offer_get`), its retired plan too. Four cases in `signup/no-end.test.ts` |
-| MUST 3 | The report had two open places | Filled after the gate |
+| MUST 3 | The report had two open places | Filled after the gate, which passed |
 | SHOULD 1 | Offers with a card that exist already and allow more users than a signup buys are refused from the release on, and `Deploy:` did not say so | In `Deploy:`, with the statement that lists them |
 | SHOULD 2 | `/signup/done` said "try again later" and "it cannot go on" in one place | One sentence, and the way back |
 | SHOULD 3 | Three gaps in the tests | A dead code beside an offer with too few seats is tested; an argument that could never matter is taken out again |
@@ -33,3 +33,13 @@ At what was changed after the second look, `git diff cfbb567d4 a3b0b812c`: the n
 
 - **SHOULD, three, all put right:** the condition stood the old way in two files of the hand-over; `HANDOVER.md` still called S09a not begun; item 7.TOF1-2 did not say that an offer for more users than the plan sells at most needs a new version in any case.
 - **NOTE, put right:** the new entry stood between another entry and its comment.
+
+## The frozen contract
+
+At `docs/contracts/tenancy.md` (section 3, the rows `billing_state` and `meter_open`), read in full beside 5998 and the bodies of before in 5990 and 0670. The earlier looks had read these rows only in part. No MUST, no SHOULD.
+
+- `billing_state`: what the row says of a running trial, and of an offer without an end before a first subscription, with one, after a cancelled one, with a debt, closed or shut, is what 5998 does. "Never null for an offer in force" holds: both columns are `not null` (0640).
+- `meter_open`: "nor the tenant on an offer without an end" is exact, and the list of triggers rightly stays.
+- Only these two rows differ, each for a cause in the code, and no other row needed a change. The CONTRACT line in `docs/DECISIONS.md` names both and nothing else, its reason is true, and its hash is that of the file.
+- **NOTE:** `offer_get`, which 5998 replaces too, has had no row there since migration 4200; its change stands in `docs/DECISIONS.md`.
+- **NOTE:** two sentences of `docs/ARCHITECTURE.md` are behind (`applyTrial` "in `trialing`", and `offer_get` as 4200 made it). They are put right with TOF1S09b, so that this step changes only reports after its gate.
