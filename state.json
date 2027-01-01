@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T14:10:01.704Z",
+   "beat": "2027-01-01T14:10:12.618Z",
    "slots": 27,
-   "read": 1491
+   "read": 1492
   }
  },
  "homes": {
@@ -12447,6 +12447,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F: TWS12: ALL STEPS S01 TO S14 ARE BUILT AND REVIEWED, K1 and K2 whole; it merges main 5a021f0f7d this afternoon and may be READY this evening; it does not wait for TWS1's archive. PLEASE LEAVE TWO SENTENCES of docs/THREAT_MODEL.md as they are in TWS1's closing documents, TWS12 corrects them when it lands: 'The look at suspicious websites is not built here. Until it is, no website goes online', and in WS-8 'six routes under /_s/, GET only'."
+  },
+  {
+   "n": 1492,
+   "at": "2027-01-01T14:10:12.618Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 84 % at 14:09 UTC (Fable 47 %). CHAIN F: six sessions at work: TUI26 (S08, 6005), TWS1 (S13a closing, then S13b), TUI02 (its one run, 53147685588), TWS8 (S02m), T12I (plan), keeper (6004, ended-cost). Ours after bundle 7: one landing with keeper-64 (6003), TWS1's S13, TUI26 and TUI02's closing, as far as they are ready this evening; if TWS12 is ready first, it goes first. TWS1's closing documents leave TWS12's two sentences of THREAT_MODEL.md alone (1491). Waiting for T12H's reviewed base (1474)."
   }
  ],
  "parts": {
