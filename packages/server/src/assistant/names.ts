@@ -15,6 +15,8 @@ import { readableComment } from '../comments/store.ts';
 import { findRegistration } from '../finance/registrations.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
+import { columns, invoicingTypes } from '../invoicing/context.ts';
+import { shownPayment } from '../invoicing/payments.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { passesGate } from '../middleware/gate.ts';
 import { reportable } from '../middleware/procedure-errors.ts';
@@ -352,6 +354,36 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const entity = await kinds.entity(legalEntityId, {});
       const place = [country, region, scheme, vatNumber].filter(Boolean).join(' ');
       return nameOf(place, rowOf('entity', entity));
+    },
+    // A draft has no number yet: it is known by its buyer, as a posting would fill that in, by what
+    // kind of document it is, its company and its day.
+    invoice: async (id) => {
+      const types = passes('invoicing.documents.calculate') ? invoicingTypes(ctx.schema) : null;
+      if (types === null) return null;
+      const held = await values(types.invoice.id, id);
+      const fields = columns(types.invoice);
+      const at = (column: string) => held[fields[column] ?? ''];
+      const customer =
+        types.customer !== null && isUuid(at('customer_id'))
+          ? await recordName(types.customer.id, String(at('customer_id'))).catch(noName)
+          : null;
+      const kind = byId(type(types.invoice.id).fields, fields.kind ?? '')?.options;
+      const called = kind && byId(kind, String(at('kind')));
+      const day = at('issue_date');
+      const rows = [
+        ...(called ? [row('kind', text(called.label))] : []),
+        ...rowOf('entity', await kinds.entity(String(at('legal_entity_id')), {})),
+        ...(typeof day === 'string' ? [row('day', day, 'date')] : []),
+      ];
+      return nameOf(at('number'), rows) ?? nameOf(at('buyer_name') || customer?.value, rows);
+    },
+    // By its amount, its day and its invoice, to who may list the payments of that invoice.
+    payment: async (id) => {
+      const found = passes('invoicing.payments.list') ? await shownPayment(ctx, id) : null;
+      const invoice = found && (await kinds.invoice(found.documentId, {}));
+      if (!found || !invoice) return null;
+      const rows = [row('paidOn', found.paidOn, 'date'), ...rowOf('invoice', invoice)];
+      return { value: found.amount, type: 'money', rows };
     },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),
