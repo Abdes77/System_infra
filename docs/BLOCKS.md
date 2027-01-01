@@ -42,8 +42,8 @@ no literal text), so a new block passes it before anything else.
   yes** (the builder's canvas), so ask `leads?.('<event>') !== false`, beside a right the block asks
   anyway. Not drawn is also not reachable: no tab stop, key or address does what the control did. The
   block never asks for the pages or the features; the server has decided and still refuses. So do
-  `list` (`create`, `rowClick`), `detail` (`edit`), `board` (`cardClick`) and `calendar` (`open`,
-  `create`). A region that scrolls stays a tab stop when nothing in it is one any more.
+  `list` (`create`, `rowClick`), `detail` (`edit`), `board` (`cardClick`), `calendar` (`open`,
+  `create`) and `timeline` (`add`, `openRelated`). A region that scrolls stays a tab stop when nothing in it is one any more.
 - `slots`: `'children'` when the component renders `children` (`text`, `figure`: there is no
   separate layout block, so a page of several blocks has a `text` root). A block whose slot
   names come from its settings (`tabs`: one slot per tab id) lists none and reads `slots`.
@@ -161,7 +161,8 @@ downloads it. Settings `{ typeId, recordId: operand, templatePageId?, label? }`;
 of a printed page. It shows nothing without printing in the runtime, without a record, while the
 templates load, and when the person has no template (or not the named one); a failed poll keeps the
 templates known before. One template is a button
-(`label`, else "Download PDF"), several are a menu of their titles.
+(`label`, else "Download PDF"), several are a menu of their titles. A long text wraps inside the
+button or menu entry and never makes the page scroll sideways.
 
 `ProgressDialog.tsx` follows one file and serves every "Download PDF": props
 `{ outputId, refusal?, onRetry, onClose }` (`outputId` null while the file is asked for, `refusal`
@@ -350,27 +351,6 @@ money context either.
 mounts `useMoney`, which always calls the server: `ConvertGate` and `MoneyValue` do, so a workspace without rates is asked
 for no rate table. Only the money input (`MoneyControl`) calls `useMoney` without it, for the currencies one can choose.
 
-## Print button
-
-`print.button` (feature `print.templates`) makes the PDF of a print template for one record and
-downloads it. Settings `{ typeId, recordId: operand, templatePageId?, label? }`; no events, left out
-of a printed page. It shows nothing without printing in the runtime, without a record, while the
-templates load, and when the person has no template (or not the named one); a failed poll keeps the
-templates known before. One template is a button
-(`label`, else "Download PDF"), several are a menu of their titles. A long text wraps inside the
-button or menu entry and never makes the page scroll sideways.
-
-`ProgressDialog.tsx` follows one file and serves every "Download PDF": props
-`{ outputId, refusal?, onRetry, onClose }` (`outputId` null while the file is asked for, `refusal`
-the code of a refused `render`). It downloads once when the file is ready, takes the text of an error
-from `print:error.<code>` and leaves focus to its caller: return it to the pressed button after
-`onClose`.
-It closes with "Close" or Escape, not by a press beside it (the second press of a
-double press lands there). Keep it mounted until `onClose`: drawn anew it downloads the file again.
-
-`usePrintJob` (`packages/blocks/src/document/usePrintJob.ts`) holds the press, the one file at a time
-and the way back of the focus, for this button.
-
 ## Calendar
 
 Block `calendar` (feature `calendar.view`, off unless granted; version 1) shows the records of up
@@ -432,10 +412,10 @@ Block `timeline` (feature `records.comments`, off unless granted; version 2) sho
 - Names: one `usePeopleNames` call for everybody shown, at most 100 ids.
 - Room: that of the slot it stands in (in a tab 16 px, see `tabs` above); the block has no margin of its own.
 - Markup: `data-slot="timeline-block"`; one `<ol>`; each entry and reply `data-slot="timeline-entry"` with `data-kind` (`comment`, `event`, `change`) and `data-entry-id`; `timeline-loading`, `timeline-failed` (with `data-feed`) and `timeline-more`. Texts are `records:timeline.*`.
-- Related records: `related` (at most 5) `{ typeId, fieldId, dateFieldId, titleFieldId? }` (custom fields), records of another type whose reference field `fieldId` holds the id of the shown record, at their `dateFieldId` (date or date-time; a day counts from its start in the browser's zone; a record without a date is left out, by the query too). A source whose type may not be read, or with a hidden or unsuitable field, is left out (`related.ts`). `RelatedChain.tsx` reads them, one component per visible source with one `useRecords` of `pageSize` rows, newest first; each is one more feed `related:<index>` of the merge. An entry (`data-kind="related"`) shows the title field (else the type's name), the record's label as a button that emits `openRelated { id, typeId }`, and the date. A failed source says so in one line with "Try again" and hides nothing else; one that is refused (`NOT_FOUND`, `FORBIDDEN`) also takes its own loaded entries away until a read succeeds. While a computed date field is still being calculated, the block says so once (`Filling`, as the list) and asks again every five seconds; a source whose date is computed on read (mode `read`) is left out, since the server cannot sort by it.
+- Related records: `related` (at most 5) `{ typeId, fieldId, dateFieldId, titleFieldId? }` (custom fields), records of another type whose reference field `fieldId` holds the id of the shown record, at their `dateFieldId` (date or date-time; a day counts from its start in the browser's zone; a record without a date is left out, by the query too). A source whose type may not be read, or with a hidden or unsuitable field, is left out (`related.ts`). `RelatedChain.tsx` reads them, one component per visible source with one `useRecords` of `pageSize` rows, newest first; each is one more feed `related:<index>` of the merge. An entry (`data-kind="related"`) shows the title field (else the type's name), the record's label as a button that emits `openRelated { id, typeId }` (plain text where that event leads nowhere), and the date. A failed source says so in one line with "Try again" and hides nothing else; one that is refused (`NOT_FOUND`, `FORBIDDEN`) also takes its own loaded entries away until a read succeeds. While a computed date field is still being calculated, the block says so once (`Filling`, as the list) and asks again every five seconds; a source whose date is computed on read (mode `read`) is left out, since the server cannot sort by it.
 - While the label of a related record is missing (the labels of a record still being saved can come back empty), its button shows the name from the record's own label field (`nameInRow` of `form/model.ts`), else "Open". Its entry has `data-kind="related"`.
 - Names for a screen reader: each "Reply" button is named by itself, the author and the time of the comment, and each comment menu (the button and the open menu) by "Actions for the comment of <name>" and the time. Times are shown to the minute, so two comments of one person within a minute share their names.
-- Adding: `add` (at most 5) `{ label, typeId, value? }`, buttons in the head of the card (`AddButtons.tsx`, `data-slot="timeline-add"`), shown when the user may create records of `typeId`; a press emits `add { typeId, value }` (`value` null when the setting has none). The page's action opens the form.
+- Adding: `add` (at most 5) `{ label, typeId, value? }`, buttons in the head of the card (`AddButtons.tsx`, `data-slot="timeline-add"`), shown when the user may create records of `typeId` and the event `add` leads somewhere; a press emits `add { typeId, value }` (`value` null when the setting has none). The page's action opens the form.
 
 ## Inbox and meetings (track TUI17)
 

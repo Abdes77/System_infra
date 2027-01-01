@@ -43,7 +43,7 @@ function Notice({ id, children }: { id: string; children: string }) {
   );
 }
 
-export default function TimelineBlock({ id, settings, emit }: BlockProps<TimelineSettings>) {
+export default function TimelineBlock({ id, settings, emit, leads }: BlockProps<TimelineSettings>) {
   const { t } = useTranslation('records');
   const { recordTypes, scope } = usePageScope();
   const type = recordTypes.find((x) => x.id === settings.typeId);
@@ -58,6 +58,7 @@ export default function TimelineBlock({ id, settings, emit }: BlockProps<Timelin
       id={id}
       settings={settings}
       emit={emit}
+      leads={leads}
       type={type}
       recordId={recordId}
     />
@@ -68,6 +69,7 @@ interface TimelineProps {
   id: string;
   settings: TimelineSettings;
   emit: BlockProps<TimelineSettings>['emit'];
+  leads: BlockProps<TimelineSettings>['leads'];
   type: ResolvedRecordType;
   recordId: string;
 }
@@ -145,6 +147,7 @@ function Timeline({
   id,
   settings,
   emit,
+  leads,
   type,
   recordId,
   related,
@@ -287,7 +290,10 @@ function Timeline({
   };
   const tools: EntryTools = {
     canReply: settings.compose && canWrite,
-    onOpenRelated: (id, typeId) => emit('openRelated', { id, typeId }),
+    onOpenRelated:
+      leads?.('openRelated') === false
+        ? undefined
+        : (id, typeId) => emit('openRelated', { id, typeId }),
     onReply: (comment) => open('reply', comment),
     onEdit: (comment) => open('edit', comment),
     onDelete: (comment) => {
@@ -356,7 +362,7 @@ function Timeline({
           <h3 id={headingId} tabIndex={-1} className="text-base font-bold">
             {pickText(settings.title ?? {}, i18n.language) || t('timeline.title')}
           </h3>
-          <AddButtons buttons={settings.add ?? []} emit={emit} />
+          <AddButtons buttons={settings.add ?? []} emit={emit} leads={leads} />
         </div>
         {/* Only where the comments are read: a refusal of them takes the writing away too. */}
         {settings.compose && canWrite ? (

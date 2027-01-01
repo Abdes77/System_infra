@@ -87,8 +87,8 @@ export interface EntryTools {
   onReply(comment: CommentEntry): void;
   onEdit(comment: CommentEntry): void;
   onDelete(comment: CommentEntry): void;
-  /** A related record was chosen. */
-  onOpenRelated(recordId: string, typeId: string): void;
+  /** A related record was chosen; absent when the page leads to none (`BlockProps.leads`). */
+  onOpenRelated: ((recordId: string, typeId: string) => void) | undefined;
 }
 
 function Comment({
@@ -276,7 +276,10 @@ function Change({ entry, names }: { entry: Extract<Entry, { kind: 'change' }>; n
   );
 }
 
-/** A related record: its title (else its type's name), its label as a button, and its date. */
+/**
+ * A related record: its title (else its type's name), its label, and its date. The label is a button
+ * where the page opens the record, else plain text.
+ */
 function Related({
   entry,
   tools,
@@ -287,6 +290,10 @@ function Related({
   const { t, i18n } = useTranslation('records');
   const { labels } = useLabels(entry.typeId, [entry.recordId]);
   const { date } = entry;
+  // The labels of a record made a moment ago may have been asked for before the server had it: until
+  // they are asked again the loaded record names itself.
+  const name = labels[entry.recordId] || entry.name;
+  const { onOpenRelated } = tools;
   return (
     <>
       <p data-slot="timeline-title" className="font-medium">
@@ -296,17 +303,21 @@ function Related({
           pickText(entry.typeName, i18n.language)
         )}
       </p>
-      <Button
-        type="button"
-        variant="link"
-        data-slot="timeline-open"
-        className="h-auto min-h-9 max-w-full justify-start self-start p-0 text-start whitespace-normal"
-        onClick={() => tools.onOpenRelated(entry.recordId, entry.typeId)}
-      >
-        {/* The labels of a record made a moment ago may have been asked for before the server had
-            it: until they are asked again the loaded record names itself. */}
-        <bdi>{labels[entry.recordId] || entry.name || t('timeline.open')}</bdi>
-      </Button>
+      {onOpenRelated ? (
+        <Button
+          type="button"
+          variant="link"
+          data-slot="timeline-open"
+          className="h-auto min-h-9 max-w-full justify-start self-start p-0 text-start whitespace-normal"
+          onClick={() => onOpenRelated(entry.recordId, entry.typeId)}
+        >
+          <bdi>{name || t('timeline.open')}</bdi>
+        </Button>
+      ) : name ? (
+        <p data-slot="timeline-label">
+          <bdi>{name}</bdi>
+        </p>
+      ) : null}
       {date.type === 'dateTime' ? (
         <When at={date.value} />
       ) : (

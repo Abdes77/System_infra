@@ -1,5 +1,6 @@
 // The buttons in the head of the timeline that add a related record: one per `add` entry whose type
-// the user may create. What a press does is the page's action on the event `add`.
+// the user may create. What a press does is the page's action on the event `add`; without one there
+// are no buttons (`BlockProps.leads`).
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import type { BlockProps } from '../../contract.ts';
@@ -9,9 +10,11 @@ import type { AddButton } from './settings.ts';
 export function AddButtons({
   buttons,
   emit,
+  leads,
 }: {
   buttons: readonly AddButton[];
   emit: BlockProps<unknown>['emit'];
+  leads: BlockProps<unknown>['leads'];
 }) {
   const { i18n } = useTranslation('records');
   const { recordTypes } = usePageScope();
@@ -19,7 +22,7 @@ export function AddButtons({
     const type = recordTypes.find((t) => t.id === button.typeId);
     return type?.access.create.allow ? [{ button, type, index }] : [];
   });
-  if (shown.length === 0) return null;
+  if (shown.length === 0 || leads?.('add') === false) return null;
   return (
     <div data-slot="timeline-add" className="ms-auto flex max-w-full flex-wrap justify-end gap-2">
       {shown.map(({ button, type, index }) => (

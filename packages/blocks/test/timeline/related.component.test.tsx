@@ -50,13 +50,19 @@ afterEach(async () => {
 });
 
 const emit = vi.fn();
-async function show(rt: TimelineRuntime, settings: object = {}, runtime = rt.runtime()) {
+async function show(
+  rt: TimelineRuntime,
+  settings: object = {},
+  runtime = rt.runtime(),
+  leads?: (event: string) => boolean,
+) {
   m ??= mount();
   await m.render(
     <BlockRuntimeContext.Provider value={runtime}>
       <BlockBoundary
         registry={registry}
         emit={emit}
+        {...(leads ? { leads } : {})}
         node={{
           id: 'node-1',
           type: 'timeline',
@@ -120,6 +126,34 @@ describe('a related entry', () => {
     m?.unmount();
     m = undefined;
     expect(name(await show(rt, settings))).toBe('Open');
+  });
+
+  it('is plain text, and its page has no add button, where the events lead nowhere', async () => {
+    const rows = [callRow('rec-1', '2027-01-15T09:30:00.000Z'), callRow('new-1', null)];
+    const rt = timelineRuntime({
+      types: types(),
+      records: { [CALL_DEAL]: recordsFeed(rows) },
+    });
+    const settings = {
+      related: [callSource()],
+      add: [{ label: { en: 'Log call' }, typeId: CALL, value: 'call' }],
+    };
+    const without = (event: string) => (e: string) => e !== event;
+    const label = (h: HTMLElement) =>
+      h.querySelector('[data-entry-id="related-0-rec-1"] [data-slot="timeline-label"]');
+    const opens = (h: HTMLElement) => h.querySelectorAll('[data-slot="timeline-open"]').length;
+
+    let h = await show(rt, settings, rt.runtime(), without('openRelated'));
+    expect([label(h)?.textContent, opens(h), adds(h).length]).toEqual(['Label rec-1', 0, 1]);
+    expect(h.textContent).not.toContain('Open');
+    h = await show(rt, settings, rt.runtime(), without('add'));
+    expect(label(h)).toBeNull();
+    expect(opens(h)).toBeGreaterThan(0);
+    expect(h.querySelector('[data-slot="timeline-add"]')).toBeNull();
+    // Both bound: both are there.
+    h = await show(rt, settings, rt.runtime(), () => true);
+    expect(opens(h)).toBeGreaterThan(0);
+    expect(adds(h).map((b) => b.textContent)).toEqual(['Log call']);
   });
 
   it('takes the type name without a title, and shows a date without a time', async () => {

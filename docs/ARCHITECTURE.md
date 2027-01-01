@@ -9753,7 +9753,7 @@ Track TUI09 (part 59) builds the screens that tracks T07C and T10D put off, and 
 button with its progress dialog (the same block as track TUI10's; TUI09 added that a long text wraps); of T03 only the hook for the history, not its own screens. No server
 procedure, migration, feature key, environment variable or frozen contract file is new. How to use
 the blocks: `docs/BLOCKS.md`, "Timeline", "Print button", "Calendar", "Settings with labels" (at its end
-`copyFrom` and `createLabel`) and "Detail: delete, and tabs that need a feature".
+`copyFrom` and `createLabel`) and "Detail: delete, files, and tabs that need a feature".
 
 **History hook.** `useRecordHistory(typeId, id | null)` of `@erp/blocks` answers `HistoryState`
 (`entries`, `isLoading`, `error`, `hasMore`, `loadMore()`, `refetch()`), or null when the runtime
@@ -9809,8 +9809,8 @@ type, asks `print.render` and follows the file in `print.button/ProgressDialog.t
 | `calendar`, `tasks_meetings_entry` | menu "Calendar" under "Sales"; tasks by due date and meetings; the drawer of an entry | `calendar.view` for `calendar` (without it no such page and no menu entry); the drawer names no key, only the calendar leads to it |
 
 `records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox`
-(without it a mention tells nobody) are in no plan; the seed gives all five to `acme` by override, and
-all but `print.templates` to `gallery`.
+(without it a mention tells nobody) are in no plan; the seed gives all five to `acme` and to `gallery`
+by override.
 
 ## 26. The model adapter, routes and the evaluation set (track T13C)
 

@@ -235,8 +235,35 @@ describe('the actions', () => {
       }
     }
     expect(seen).toBeGreaterThan(40);
-    // Only the calendar goes with its key, and only the form nobody is led to without it names it.
-    expect(absent).toEqual(features === WITH ? [] : ['interaction_new form.cancelled calendar']);
+    // An action to a page the person does not get is taken out of the resolved page (`closePages`).
+    expect(absent).toEqual([]);
+  });
+
+  it.each(CASES)('$role $name: the way back to the calendar goes with its page', (c) => {
+    const calendar = pageId('calendar');
+    const ways = (nodes: readonly BlockNode[]) =>
+      nodes.flatMap((n) =>
+        Object.entries(n.on ?? {})
+          .filter(([, action]) => 'pageId' in action && action.pageId === calendar)
+          .map(([event]) => `${n.id} ${event}`),
+      );
+    const stored = nodesOf((objectOf('page', 'interaction_new').body as PageBody).root);
+    const [way, ...more] = ways(stored);
+    if (!way) throw new Error('no form of interaction_new leads to the calendar');
+    expect(more).toEqual([]);
+    expect(way).toMatch(/ cancelled$/);
+
+    const config = configOf(c.role, c.features);
+    const on = c.features === WITH;
+    expect(config.pages.some((p) => p.id === calendar)).toBe(on);
+    expect(ways(config.pages.flatMap((p) => nodesOf(p.root)))).toEqual(on ? [way] : []);
+    // The form itself stays, with its other action as stored.
+    const form = way.split(' ')[0];
+    const { cancelled, ...rest } = stored.find((n) => n.id === form)?.on ?? {};
+    expect(Object.keys(rest)).toEqual(['saved']);
+    const left = nodesOf(pageOf(config, 'interaction_new').root).find((n) => n.id === form);
+    expect(left?.type).toBe('form');
+    expect(left?.on).toEqual(on ? { ...rest, cancelled } : rest);
   });
 
   it('no `cancelled` and no `create` of a list reads a member of a payload', () => {

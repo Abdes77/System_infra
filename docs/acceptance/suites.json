@@ -66,8 +66,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 33.5,
-    "at": "2026-12-31T22:37:11.322Z",
+    "seconds": 27.2,
+    "at": "2026-12-31T17:25:39.981Z",
     "tail": "selftest: module-catalogue/label-without-text fails as expected\nselftest: module-catalogue/missing fails as expected\nselftest: module-catalogue/name-gone fails as expected\nselftest: module-catalogue/no-procedure fails as expected\nselftest: module-catalogue/operation-reads fails as expected\nselftest: module-catalogue/stale fails as expected\nselftest: module-catalogue/view-changes fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 338 fixtures of 51 checks"
   },
   {
@@ -144,10 +144,10 @@
     "command": "pnpm kpi:k7",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 14.6,
-    "at": "2026-12-31T22:42:00.321Z",
+    "seconds": 8.1,
+    "at": "2026-12-31T17:36:42.497Z",
     "kpi": "K7",
-    "tail": "> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 0, deleted 0 stale test tenants, 0 old rows)\nKF9b: 13 fixtures, 13 overrides converted, 0 differing objects\nJSON report written to /tmp/kpi-suite-BQ5VwN/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 42 timed, 1771 asked for, writing 5844.0 s, flushing 1.9 s; log of changes 192798 MB, writing 70.7 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK7: 100% (70 of 70 fixture cases open, 0 fail)"
+    "tail": "> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.1 s (closed 316, deleted 0 stale test tenants, 0 old rows)\nKF9b: 13 fixtures, 13 overrides converted, 0 differing objects\nJSON report written to /tmp/kpi-suite-JfNV5U/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 36 timed, 75 asked for, writing 3089.2 s, flushing 0.1 s; log of changes 13644 MB, writing 4.5 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK7: 100% (70 of 70 fixture cases open, 0 fail)"
   },
   {
     "id": "kpi:k1:selftest",
@@ -447,8 +447,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 4.3,
-    "at": "2026-12-31T22:42:04.670Z",
+    "seconds": 2.6,
+    "at": "2026-12-31T17:36:45.137Z",
     "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
@@ -457,7 +457,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-31T22:42:04.708Z",
+    "at": "2026-12-31T17:36:45.165Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
