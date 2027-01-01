@@ -6,6 +6,7 @@
 // query over its own connection.
 import type { DatabaseEntry, UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
+import { dbLimits } from './db-limits.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
 import { answerWithin, NoAnswerError } from './no-answer.ts';
 import { isPostgresError } from './pg-error.ts';
@@ -38,8 +39,28 @@ const REST_MS = 2000;
 /** And how long a dropped one may take to say that it was not checked. */
 const LAST_WORD_MS = 500;
 
+/** Runs `work` as soon as fewer than `most` others run, in order of arrival. */
+type InTurn = <T>(work: () => Promise<T>) => Promise<T>;
+function atMost(most: number): InTurn {
+  let busy = 0;
+  const waiting: (() => void)[] = [];
+  return async (work) => {
+    if (busy < most) busy += 1;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await work();
+    } finally {
+      // The place goes to the next one, or is free.
+      const next = waiting.shift();
+      if (next) next();
+      else busy -= 1;
+    }
+  };
+}
+
 /**
- * Looks at every database, side by side. An unsafe role is told although another database cannot be
+ * Looks at every database, side by side; in a process that called `setDbLimits` only at as many at once
+ * as it may have connections to tenant databases, for the registry may name any number. An unsafe role is told although another database cannot be
  * reached or hangs, in whatever order; only when none is unsafe is an error told, the first in the
  * order of `looks`, then of `later`. What still runs then is dropped with its connection.
  *
@@ -53,6 +74,7 @@ async function lookAll(
   const found = new Set<UnsafeDbRoleReason>();
   const errors: { error: unknown }[] = [];
   const stop = new AbortController();
+  const inTurn = atMost(dbLimits()?.tenantConnections ?? Number.POSITIVE_INFINITY);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let hurry = () => {};
   const inAHurry = new Promise<void>((resolve) => {
@@ -60,7 +82,8 @@ async function lookAll(
       timer ??= setTimeout(resolve, REST_MS);
     };
   });
-  const run = async (look: Look, i: number): Promise<void> => {
+  const run = (look: Look, i: number): Promise<void> => inTurn(() => lookOnce(look, i));
+  const lookOnce = async (look: Look, i: number): Promise<void> => {
     // Nothing is opened any more once the answer stands.
     if (stop.signal.aborted) return;
     try {

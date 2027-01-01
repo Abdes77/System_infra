@@ -6,6 +6,10 @@
 // hosting project serves already. The platform rows are reached only through
 // `platform_api.site_domain_*`, which trust the caller with the tenant and the site id.
 //
+// Every rule on a name that changes hands (`../domain-proof.ts`) is that module's too: a website's
+// name that another workspace held before, as any kind of name, needs the proof, and a website's
+// name counts as held for the other kinds.
+//
 // The job `domain-recheck` gets the websites' path from `siteDomainRules` (`../cron.ts`): the same
 // clock rules as for the other names, for every tenant that has one, with or without
 // `sites.domains`; only the activation of a pending name needs the feature. Audit actions
@@ -20,6 +24,7 @@ import {
   type SiteDomain,
 } from '@erp/db';
 import { checkDomain, hostingAvailable, removeDomain } from '../adapters/hosting.ts';
+import type { Budget } from '../cron.ts';
 import {
   audit,
   type DomainJobHosting,
@@ -220,12 +225,14 @@ export interface SiteDomainRulesOptions {
 /**
  * The websites' path of the job for one tenant: the clock rules on its `custom` names, whether it
  * has `sites.domains` or not (a name must not stay taken because a feature is off), then the
- * activation of its pending names that verify, each with its own site and only with the feature.
+ * activation of its pending names that verify, each with its own site and only with the feature,
+ * until the time of the call is over (`budget`).
  */
 async function runSiteDomainRules(
   tenantId: string,
   now: Date,
   options: SiteDomainRulesOptions,
+  budget?: Budget,
 ): Promise<unknown[]> {
   const api = platformApi();
   let pending = false;
@@ -260,12 +267,13 @@ async function runSiteDomainRules(
       .map((d) => d.siteId),
   );
   for (const siteId of sites) {
-    await recheckPendingDomains(tenantId, expired, siteDomainsOn(siteId));
+    if (budget?.expired()) break;
+    await recheckPendingDomains(tenantId, expired, siteDomainsOn(siteId), budget);
   }
   return failures;
 }
 
 /** The paths `domainRecheckJob` runs for websites (`DomainJobOptions.more`). */
 export const siteDomainRules = (options: SiteDomainRulesOptions = {}): readonly DomainRules[] => [
-  (tenantId, now) => runSiteDomainRules(tenantId, now, options),
+  (tenantId, now, budget) => runSiteDomainRules(tenantId, now, options, budget),
 ];

@@ -6505,7 +6505,7 @@ What happens to a company's websites when it does not pay is a setting of staff,
 | `keep` | the same | online, to be looked at only: whatever is sent is refused, forms too; a withdrawal and a cancelling go on |
 | `until_restricted` | offline | offline |
 
-The days are those of the company's billing policy. Offline is the plain 404 for every address of the site. A company that is closed (by staff, or at the end of a trial nobody paid) or deleted, a paused or stopped site and a switch or feature that is off win over every value. A change shows within 90 seconds.
+The days are those of the company's billing policy. Offline is the plain 404 for every address of the site. A company that is closed (by staff, or at the end of a trial nobody paid) or deleted, one that cancelled and whose paid time is over, a paused or stopped site and a switch or feature that is off win over every value. A change shows within 90 seconds.
 
 **Set it.** In the admin app, `/setting-presets` (right `plans.write`), under the module `sites`: "Website of a company that does not pay", "Set".
 
@@ -6519,6 +6519,6 @@ The days are those of the company's billing policy. Offline is the plain 404 for
 
 The staff audit says who set which setting in which preset, not the value.
 
-**How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site.
+**How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site, or until the company cancels and its paid time is over (`platform_api.workspace_end`, `cancelled`). A subscription that ended because nobody paid is no cancellation.
 
 **A log line `settings.module.invalid_value`** with the module `sites`: the stored value is none of the three, and `until_shut` applies. Set it again.

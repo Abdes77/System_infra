@@ -474,6 +474,16 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'the check of the role looks at every database, and at no more of them at once than the limit',
+    async () => {
+      const { answer, tenant } = await scenario('roleCheck');
+      expect(answer).toEqual({ ok: true, asked: 8, atOnce: 2 });
+      expect(tenant).toBeLessThanOrEqual(2);
+    },
+    CASE_MS,
+  );
+
+  it(
     'a check of a silent reporting copy that gave up while it waited keeps no connection',
     async () => {
       const { answer } = await scenario('givenUp');

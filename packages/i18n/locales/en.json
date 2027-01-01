@@ -7257,7 +7257,7 @@
     },
     "siteUnpaid": {
       "website": "Website of a company that does not pay",
-      "websiteHelp": "What happens to a company's websites when it does not pay. Access is restricted first and shut later. After access is shut the websites take nothing new, also when they stay online: no forms, orders or bookings. When a company is closed its websites are offline with every choice.",
+      "websiteHelp": "What happens to a company's websites when it does not pay. Access is restricted first and shut later. After access is shut the websites take nothing new, also when they stay online: no forms, orders or bookings. When a company is closed, or has cancelled and its paid time is over, its websites are offline with every choice.",
       "untilShut": "Online until access is shut",
       "keep": "Stay online, also after access is shut",
       "untilRestricted": "Offline as soon as access is restricted"

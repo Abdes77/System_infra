@@ -6,6 +6,7 @@ import { type AddressInfo, connect, createServer } from 'node:net';
 import postgres from 'postgres';
 import { connectionPlaces, dbLimits, type Places } from '../src/db-limits.ts';
 import {
+  assertSafeDbRole,
   authDb,
   isDbUnavailable,
   pingDb,
@@ -714,6 +715,40 @@ const scenarios: Record<string, () => Promise<unknown>> = {
    * A copy that goes silent, and a check of it that gives up while its question to the copy still
    * waits for a connection: nobody may ask it later, on a connection that then never comes back.
    */
+  /** The role check of eight more databases, each behind a way that takes its time. */
+  async roleCheck() {
+    setDbLimits({ tenantConnections: 2, platformConnections: 2, statementMs: 2_000 });
+    // The database whose credential is refused is one line of the check.
+    console.error = () => {};
+    const LA = 'CLIENT_TENANT_DATABASE_URL_LA';
+    const url = new URL(process.env[LA] as string);
+    const to = { host: url.hostname, port: Number(url.port || 5432) };
+    const seen = { asked: 0, open: 0, atOnce: 0 };
+    const server = createServer((near) => {
+      seen.asked += 1;
+      seen.open += 1;
+      seen.atOnce = Math.max(seen.atOnce, seen.open);
+      near.on('error', () => {});
+      near.on('close', () => {
+        seen.open -= 1;
+      });
+      setTimeout(() => {
+        const far = connect(to);
+        far.on('error', () => near.destroy());
+        near.pipe(far).pipe(near);
+      }, 50);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    url.host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for (let i = 1; i <= 8; i += 1) {
+      url.searchParams.set('application_name', `w${i}`);
+      process.env[`CLIENT_TENANT_DATABASE_URL_W${i}`] = url.toString();
+    }
+    const { ok, message } = await outcomeOf(() => assertSafeDbRole('client'));
+    server.close();
+    return { ok, message, asked: seen.asked, atOnce: seen.atOnce };
+  },
+
   async givenUp() {
     const id = 'lb';
     const real = new URL(process.env[`CLIENT_TENANT_DATABASE_URL_${id.toUpperCase()}`] as string);

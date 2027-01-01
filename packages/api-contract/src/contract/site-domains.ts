@@ -23,8 +23,9 @@ export const siteDomains = {
   /**
    * Adds a pending name, at most 3 a site. `VALIDATION` (path `hostname`, code `invalid`, `reserved`
    * or `too_many`); `CONFLICT` (reason `hostname_taken`) when any tenant has it as any kind of name
-   * or the hosting already holds it; `NOT_FOUND` while the websites' hosting project is not
-   * configured.
+   * or the hosting already holds it, or reason `hostname_proof` with the `record` to create first
+   * when another workspace held it before (`domains.request`); `NOT_FOUND` while the websites'
+   * hosting project is not configured.
    */
   request: procedure({ ...manage, effect: 'change' })
     .input(nameInput)

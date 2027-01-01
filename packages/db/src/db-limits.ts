@@ -113,7 +113,8 @@ const MAX_LIMIT = 2_147_483_647;
 
 /**
  * Holds this process to a few database connections and to a time per statement. Called once,
- * before the first connection of the process (the check of `assertSafeDbRole` does not count);
+ * before the first connection of the process (the check of `assertSafeDbRole` does not count: its
+ * connections are its own, as many at once as `tenantConnections` and no more);
  * later, a second time or with anything but whole numbers from 1 it throws a `TypeError`.
  */
 export function setDbLimits(limits: DbLimits): void {

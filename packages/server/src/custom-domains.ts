@@ -594,8 +594,11 @@ export type PortalDomainJobPlatform = Pick<
   'portal_domain_due' | 'portal_domain_check_record' | 'portal_domain_deactivate'
 >;
 
-/** The path of a further kind of name, run for one tenant; returns the failures of its names. */
-export type DomainRules = (tenantId: string, now: Date) => Promise<unknown[]>;
+/**
+ * The path of a further kind of name, run for one tenant; returns the failures of its names. An
+ * expired `budget` ends its activations, as in `recheckPendingDomains`.
+ */
+export type DomainRules = (tenantId: string, now: Date, budget?: Budget) => Promise<unknown[]>;
 
 /**
  * What the job needs from outside, replaced in tests: the clock, and for each kind of name its
@@ -893,7 +896,8 @@ export function domainRecheckJob(options: DomainJobOptions = {}): CronJob {
       const { failures, expired } = await runDomainRules(tenantId, workspaceJobPath(options), now);
       await recheckPendingDomains(tenantId, expired, WORKSPACE_DOMAINS, budget);
       failures.push(...(await runPortalDomainRules(tenantId, options, now, budget)));
-      for (const rules of options.more ?? []) failures.push(...(await rules(tenantId, now)));
+      for (const rules of options.more ?? [])
+        failures.push(...(await rules(tenantId, now, budget)));
       if (failures.length > 0) {
         throw new Error(`domains: ${failures.length} domain(s) of tenant ${tenantId} failed`, {
           cause: failures[0],

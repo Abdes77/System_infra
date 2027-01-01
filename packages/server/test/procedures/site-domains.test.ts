@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { mockHostedDomains } from '../../src/adapters/hosting.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { appDomain, tenantDomain } from '../../src/domain.ts';
+import { proofRecord, setMockTxtRecords } from '../../src/domain-proof.ts';
 import { resolveSiteHost } from '../../src/sites/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { keyFor, v1 } from '../api-keys/support.ts';
@@ -26,6 +27,7 @@ afterAll(async () => {
   vi.resetModules();
 });
 afterEach(() => {
+  setMockTxtRecords({});
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -131,7 +133,12 @@ describe('who may use siteDomains.*', () => {
     expect(await resolveSiteHost(active)).toBeNull();
     for (const n of [active, pending]) expect(mockHostedDomains('site')).not.toContain(n);
     expect(await list(siteId, plain)).toEqual([]);
-    // Given back: another company can have it.
+    // Given back: another company can have it, with the proof that it is theirs now.
+    const proof = proofRecord(b.tenantId, active);
+    const refused = await request(active, theirs, b);
+    expect(refused.status).toBe(409);
+    expect(refused.data).toMatchObject({ data: { reason: 'hostname_proof', record: proof } });
+    setMockTxtRecords({ [proof.name]: [proof.value] });
     expect((await request(active, theirs, b)).status).toBe(200);
     for (const n of [active, other]) expect((await remove(n, theirs, b)).status, n).toBe(200);
   }, 60_000);
