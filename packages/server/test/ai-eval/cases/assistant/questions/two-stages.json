@@ -1,0 +1,33 @@
+{
+  "id": "assistant.q-two-stages",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["Iris 1 upgrade back to lead and Birch 2 upgrade to lost pls"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.iris-1-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "lead"
+        }
+      },
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.birch-2-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "lost"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

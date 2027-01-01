@@ -227,6 +227,11 @@ export type ActionRule =
        */
       repeat: 'command' | 'safe' | 'once';
       words?: string[];
+      /**
+       * The members that the contract takes a call without and a proposal must hold, each with where
+       * a model gets its value.
+       */
+      needs?: Readonly<Record<string, string>>;
       /** What the ids of the input name; an id that is not told here hides the card. */
       ids?: IdMembers;
       card?: CardOf;

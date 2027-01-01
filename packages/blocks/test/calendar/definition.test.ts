@@ -258,6 +258,23 @@ describe('visible sources', () => {
     });
   });
 
+  it.each(['user', 'reference', 'orgUnit', 'legalEntity'] as const)(
+    'calls no entry by a %s field, whose value is an id',
+    (type) => {
+      const base = itemType();
+      const first = base.fields[0];
+      if (!first) throw new Error('no field');
+      const HELD = '0190a2c4-0000-7000-8000-000000000a77';
+      const withId = {
+        ...base,
+        fields: [...base.fields, { ...first, id: HELD, key: 'held', type }],
+      };
+      const s = parse({ sources: [{ typeId: ITEM, startFieldId: DUE, titleFieldId: HELD }] });
+      expect(visibleSources(s, [withId])[0]?.title?.id).toBe(TITLE);
+      expect(visibleSources(s, [{ ...withId, labelFieldId: HELD }])[0]?.title).toBeUndefined();
+    },
+  );
+
   it('takes no colour from a field that is not a single choice', () => {
     const s = parse({ sources: [{ typeId: ITEM, startFieldId: DUE, colorFieldId: TITLE }] });
     expect(visibleSources(s, [itemType()])[0]?.color).toBeUndefined();

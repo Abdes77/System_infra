@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-phone-which-number",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["change the phone number of Grove 2 Industries"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "asksBack": true,
+    "toolsAny": [],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

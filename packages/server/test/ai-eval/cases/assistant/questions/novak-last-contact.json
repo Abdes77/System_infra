@@ -1,0 +1,15 @@
+{
+  "id": "assistant.q-novak-last-contact",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["when did we last talk to Novak, and what came out of it"],
+  "expect": {
+    "answerIncludes": ["signed", ["{{day.-3}}", "3 days ago", "three days ago"]],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 7
+  }
+}

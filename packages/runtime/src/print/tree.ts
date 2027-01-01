@@ -46,8 +46,17 @@ function resolveNode(
   }
 }
 
-function childNodes(node: BlockNode): BlockNode[] {
-  return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
+/**
+ * The children and slots of a node, in order, without the tabs a block `tabs` does not offer: those
+ * that name a feature the tenant lacks (as `offeredNodes` of `packages/print/src/walk.ts`).
+ */
+function childNodes(node: BlockNode, features: readonly string[]): BlockNode[] {
+  const tabs = (node.settings as { tabs?: unknown } | undefined)?.tabs;
+  const off = (node.type === 'tabs' && Array.isArray(tabs) ? tabs : [])
+    .filter((tab) => tab?.feature && !features.includes(tab.feature))
+    .map((tab) => tab.id);
+  const slots = Object.entries(node.slots ?? {}).filter(([name]) => !off.includes(name));
+  return [...(node.children ?? []), ...slots.flatMap(([, nodes]) => nodes)];
 }
 
 /** The data needs of every visible block of the tree, once each. */
@@ -65,7 +74,7 @@ export function printNeeds(root: BlockNode, walk: PrintWalk): DataNeed[] {
         // a block whose needs cannot be worked out prints without data
       }
     }
-    for (const child of childNodes(node)) visit(child);
+    for (const child of childNodes(node, walk.features)) visit(child);
   };
   visit(root);
   return [...out.values()];
@@ -84,7 +93,7 @@ export function printTree(root: BlockNode, walk: PrintWalk, ctx: PrintContext): 
         console.warn(`block ${node.id} could not be printed and was left out`, error);
       }
     }
-    return [...own, ...childNodes(node).flatMap(visit)];
+    return [...own, ...childNodes(node, walk.features).flatMap(visit)];
   };
   return { kind: 'stack', children: visit(root) };
 }

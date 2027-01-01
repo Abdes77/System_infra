@@ -17,10 +17,16 @@ import {
   effectivePolicy,
   type SchemaView,
 } from '@erp/records/model';
+import { canonicalJson } from '@erp/workflow/canonical';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
 import { isPortalRole } from './portal.ts';
-import { expandedRoleDef, type RoleSource, roleDefChanged } from './role-compare.ts';
+import {
+  expandedRoleDef,
+  type RoleSource,
+  roleAudienceIn,
+  roleDefChanged,
+} from './role-compare.ts';
 
 /** A role of the write, before or after it, that the publisher does not cover, at `objects.<role id>`. */
 export interface RoleDelegationIssue {
@@ -46,6 +52,11 @@ export interface RoleDelegationInput {
    * judged as one on any type the publisher cannot read.
    */
   newTypeIds?: readonly string[] | undefined;
+  /**
+   * The roles of `arrivingRoleIds` that nobody has yet, as the caller proves: what such a role
+   * allows widens no other role. Absent: none, and every arriving role counts as held.
+   */
+  unheldRoleIds?: readonly string[] | undefined;
 }
 
 const effectiveOf = (source: RoleSource): EffectiveConfig =>
@@ -69,6 +80,19 @@ export function addedTypeIds(before: EffectiveConfig, after: EffectiveConfig): s
   const was = new Set(before.objects.map((o) => o.id));
   return after.objects
     .filter((o) => o.kind === 'record_type' && o.body.storage === 'json' && !was.has(o.id))
+    .map((o) => o.id);
+}
+
+/**
+ * The roles live in `after` that nobody could be given in `before`: not live there, or for other
+ * people (a members' role that becomes a portal role). Who has one of these ids already gets the
+ * role with the write itself.
+ */
+export function arrivingRoleIds(before: EffectiveConfig, after: EffectiveConfig): string[] {
+  return after.objects
+    .filter(
+      (o) => o.kind === 'role' && roleAudienceIn(before, o.id) !== roleAudienceIn(after, o.id),
+    )
     .map((o) => o.id);
 }
 
@@ -105,34 +129,113 @@ function withNewTypes(
 const hasCondition = (rule: unknown): boolean =>
   typeof rule === 'object' && rule !== null && ('when' in rule || 'via' in rule);
 
+/** The actions of a linked type whose rules a link rule asks (design 2.9; `BRANCH_ACTIONS`). */
+const LINKED_ACTIONS = ['read', 'update'] as const;
+/** Record types by the action whose rule there changes what a link to them gives. */
+type LinkedTypes = Record<(typeof LINKED_ACTIONS)[number], Set<string>>;
+
+/** The link fields that some rule follows with `action: 'update'`; any other asks `read` only. */
+const asksUpdate = (rules: readonly unknown[]): Set<string> =>
+  new Set(
+    rules.flatMap((rule) => {
+      const { via } = (rule ?? {}) as { via?: unknown };
+      if (!Array.isArray(via)) return [];
+      return (via as { field: string; action?: string }[]).flatMap((b) =>
+        b.action === 'update' ? [b.field] : [],
+      );
+    }),
+  );
+
+/**
+ * The records a rule of a linked type gives a link to it, as text: every one, those of its own
+ * condition, or `null` for none. A rule with links of its own gives none: its condition holds
+ * inside its branches only (`buildAccessPolicy`), and those are not followed, one step far.
+ */
+function givesLinks(rule: TypeRule[keyof TypeRule] | undefined): string | null {
+  const { allow, when, via } = (rule ?? {}) as { allow?: unknown; when?: unknown; via?: unknown };
+  if (allow !== true || via !== undefined) return null;
+  return when === undefined ? 'every' : canonicalJson(when);
+}
+
+/**
+ * The record types of which a role gives a link more or other records after the write than before:
+ * whoever holds that role beside one that reads through a link to the type sees more by the other
+ * role too. A role that nobody has yet (`unheld`) gives nobody anything;
+ * `leftOut` names roles that are not asked.
+ */
+function loosenedTypes(
+  before: EffectiveConfig,
+  after: EffectiveConfig,
+  unheld: ReadonlySet<string>,
+  leftOut: ReadonlySet<string>,
+): LinkedTypes {
+  const arriving = new Set(arrivingRoleIds(before, after));
+  const rulesBefore = new Map(
+    before.objects.flatMap((o) =>
+      o.kind === 'role' && !arriving.has(o.id) ? [[o.id, o.body.rules] as const] : [],
+    ),
+  );
+  const types: LinkedTypes = { read: new Set(), update: new Set() };
+  for (const o of after.objects) {
+    if (o.kind !== 'role' || leftOut.has(o.id)) continue;
+    if (arriving.has(o.id) && unheld.has(o.id)) continue;
+    const had = rulesBefore.get(o.id) ?? {};
+    for (const [typeId, rule] of Object.entries(o.body.rules)) {
+      const old = Object.hasOwn(had, typeId) ? had[typeId] : undefined;
+      for (const action of LINKED_ACTIONS) {
+        const [was, now] = [givesLinks(old?.[action]), givesLinks(rule[action])];
+        if (now !== null && was !== 'every' && was !== now) types[action].add(typeId);
+      }
+    }
+  }
+  return types;
+}
+
 /**
  * What the write changes beneath the conditions of the roles live in `after`: the fields whose
- * value it may change (`changedFieldValues`), and the links to a type of which some role reads
- * the records by a condition on such a field. A link rule follows the read rules of every role of
- * its reader, one step far (design 2.9). `null`: nothing any condition depends on.
+ * value it may change (`changedFieldValues`), and the links to a type of which some role reads or
+ * updates the records by a condition on such a field, or gives other records than before
+ * (`loosenedTypes`). A link rule follows the read rules of every role of its reader, and for a
+ * branch that asks it the update rules, one step far (design 2.9). `null`: nothing any condition
+ * depends on.
  */
 function changedConditions(
+  before: EffectiveConfig,
   after: EffectiveConfig,
+  unheld: ReadonlySet<string>,
   schemas: { before: () => SchemaView; after: () => SchemaView },
+  leftOut: ReadonlySet<string> = new Set(),
 ): ChangedConditions | null {
   const rules = after.objects.flatMap((o) =>
     o.kind === 'role' ? Object.entries(o.body.rules) : [],
   );
-  const conditioned = rules.some(([, rule]) =>
-    [...Object.values(rule), ...Object.values(rule.actions ?? {})].some(hasCondition),
-  );
+  // The action rules only: a tag or a named action may be called `when` or `via` as well.
+  const actions = rules.flatMap(([, { read, create, update, delete: remove, actions: named }]) => [
+    read,
+    create,
+    update,
+    remove,
+    ...Object.values(named ?? {}),
+  ]);
+  const conditioned = actions.some(hasCondition);
   // Most writes: no role has a condition, and neither schema is built for this.
   if (!conditioned) return null;
   const fields = changedFieldValues(schemas.before(), schemas.after());
-  if (fields.size === 0) return null;
-  const types = new Set(
-    rules.flatMap(([typeId, rule]) => (conditionNames(rule.read, fields) ? [typeId] : [])),
-  );
+  const types = loosenedTypes(before, after, unheld, leftOut);
+  for (const [typeId, rule] of rules) {
+    for (const action of LINKED_ACTIONS) {
+      if (conditionNames(rule[action], fields)) types[action].add(typeId);
+    }
+  }
+  if (fields.size === 0 && types.read.size === 0 && types.update.size === 0) return null;
+  const updating = asksUpdate(actions);
   const links = new Set<string>();
   for (const type of schemas.after().types) {
     for (const f of type.fields) {
       if (f.targetTypeId === undefined) continue;
-      if (types.has(f.targetTypeId) || fields.has(f.id)) links.add(f.id);
+      const given =
+        types.read.has(f.targetTypeId) || (types.update.has(f.targetTypeId) && updating.has(f.id));
+      if (given || fields.has(f.id)) links.add(f.id);
     }
   }
   return { fields, links };
@@ -150,7 +253,8 @@ function changedConditions(
  * - a changed role live in `before` whose `before` body the same roles do not cover, all of it as
  *   published (`before`'s schema): a lesser publisher can neither strip nor remove a greater role;
  * - a role live in `after`, changed or not, with an action whose condition depends on a field whose
- *   value the write changes (another formula, or other inputs of it), unless the publisher holds
+ *   value the write changes (another formula or default, or other inputs of it), or that follows a
+ *   link to a type of which some role gives other records than before, unless the publisher holds
  *   that action on the type without a condition (`coversChangedConditions`): the body reads the
  *   same and allows other records. Holding the role itself does not count here.
  *
@@ -189,22 +293,17 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
     ),
   ].sort(byCodeUnit);
   const changed = new Set(live.filter((id) => roleDefChanged(before, after, id, schemas)));
-  const beneath = changedConditions(after, schemas);
-  if (changed.size === 0 && beneath === null) return [];
+  const unheld = new Set(input.unheldRoleIds);
+  const conditions = changedConditions(before, after, unheld, schemas);
+  if (changed.size === 0 && conditions === null) return [];
 
   const { heldRoleIds } = input;
-  let refused: (id: string) => boolean;
-  if (heldRoleIds === null) {
-    refused = (id) => {
-      const target = expandedRoleDef(after, id, schemaAfter);
-      return (
-        changed.has(id) ||
-        (beneath !== null &&
-          target !== undefined &&
-          !coversChangedConditions([], target, beneath).ok)
-      );
-    };
-  } else {
+  /** A changed role that the publisher does not cover. */
+  let exceeds: (id: string) => boolean = () => true;
+  /** Whether they may change what the write changes beneath the conditions of a role. */
+  let mayChange = (target: RoleDef, beneath: ChangedConditions) =>
+    coversChangedConditions([], target, beneath).ok;
+  if (heldRoleIds !== null) {
     let union: SchemaView | undefined;
     const added = new Set(addedTypeIds(before, after));
     const created = (input.newTypeIds ?? []).filter((id) => added.has(id));
@@ -221,23 +320,34 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       );
     const portalBefore = portalIn(before);
     const portalAfter = portalIn(after);
-    refused = (id) => {
+    exceeds = (id) => {
+      const prior = expandedRoleDef(before, id, schemaBefore);
+      const linkedBefore = { linked: portalBefore.has(id), applied: onBefore };
+      if (prior !== undefined && !covers(heldBefore, prior, linkedBefore).ok) return true;
       const target = expandedRoleDef(after, id, schemaAfter);
-      if (changed.has(id)) {
-        const prior = expandedRoleDef(before, id, schemaBefore);
-        const linkedBefore = { linked: portalBefore.has(id), applied: onBefore };
-        if (prior !== undefined && !covers(heldBefore, prior, linkedBefore).ok) return true;
-        const linkedAfter = { linked: portalAfter.has(id), applied: onBoth };
-        if (target !== undefined && !covers(held, target, linkedAfter).ok) return true;
-      }
-      return (
-        beneath !== null &&
-        target !== undefined &&
-        !coversChangedConditions(held, target, beneath, { applied: onBoth }).ok
-      );
+      const linkedAfter = { linked: portalAfter.has(id), applied: onBoth };
+      // The publisher's own members' role is not the portal role it becomes: holding it does not
+      // cover it as such, so it is compared under another id.
+      const becomes = portalAfter.has(id) && !portalBefore.has(id);
+      const given = target && becomes ? { ...target, id: `${id} portal` } : target;
+      return given !== undefined && !covers(held, given, linkedAfter).ok;
     };
+    mayChange = (target, beneath) =>
+      coversChangedConditions(held, target, beneath, { applied: onBoth }).ok;
+  }
+  const refused = new Set(live.filter((id) => changed.has(id) && exceeds(id)));
+  // A refused role is what would open more to the roles that follow a link: it is named, and they
+  // are not for its sake.
+  const beneath =
+    refused.size === 0 ? conditions : changedConditions(before, after, unheld, schemas, refused);
+  if (beneath !== null) {
+    for (const id of live) {
+      if (refused.has(id)) continue;
+      const target = expandedRoleDef(after, id, schemaAfter);
+      if (target !== undefined && !mayChange(target, beneath)) refused.add(id);
+    }
   }
   return live
-    .filter(refused)
+    .filter((id) => refused.has(id))
     .map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' as const }));
 }

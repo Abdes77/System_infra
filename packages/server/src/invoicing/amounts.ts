@@ -180,10 +180,10 @@ export interface CreditedRow extends CreditRow {
 }
 
 export interface CreditIssue {
-  /** `null`, as `rate`, for an issue of the whole credit: its total is not positive or too high. */
+  /** `null`, as `rate`, for an issue of the whole credit: its total, or the VAT it leaves. */
   category: string | null;
   rate: string | null;
-  code: 'credit_exceeds' | 'credit_not_positive';
+  code: 'credit_exceeds' | 'credit_not_positive' | 'vat_uncredited';
 }
 
 export type CreditAmounts =
@@ -202,6 +202,9 @@ export type CreditAmounts =
  * remaining tax and base amounts, and an earlier part takes its own, at most what remains.
  * All credits together are at most the invoice's total: a row can hold more than that when another
  * row is a discount, and its credit alone would give back money and VAT that were never charged.
+ * For the same reason parts of one row can reach that total while VAT of a row is left. Nothing could
+ * credit it afterwards, so the credit that would do so is refused (`vat_uncredited`); all that is
+ * left, credited together, always passes.
  * `original` holds the invoice's rows, `earlier` the rows of all earlier credits (several per
  * category and rate are added up), `credit` the freshly calculated rows of this one. All three use
  * the same signs: a credit of a positive row is positive.
@@ -281,5 +284,13 @@ export function creditAmounts(input: {
     ([key, row]) =>
       (used.get(key)?.taxable ?? 0n) + big(credit.get(key)?.taxable ?? 0) === big(row.taxable),
   );
+  const taxOf = new Map(rows.map((row) => [rowKey(row), big(row.tax)]));
+  const taxLeft = [...original].some(
+    ([key, row]) => (used.get(key)?.tax ?? 0n) + (taxOf.get(key) ?? 0n) !== big(row.tax),
+  );
+  // An invoice of 0 is at its total from the start: a part of it closes nothing.
+  if (invoiceTotal !== 0n && creditedBefore + creditTotal === invoiceTotal && taxLeft) {
+    return { ok: false, issues: [{ category: null, rate: null, code: 'vat_uncredited' }] };
+  }
   return { ok: true, rows, complete };
 }

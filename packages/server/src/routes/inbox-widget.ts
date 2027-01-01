@@ -21,7 +21,8 @@
 // (`OPTIONS`) is answered for any origin, with the methods and headers above and no credentials
 // (it carries no key or token, so there is nothing to check yet; Hono's `cors` middleware answers
 // it). A real request gets `access-control-allow-origin` only on an answer the service gave after
-// it found the origin allowed for the channel (a success, or a `429` past a limit); every refusal
+// it found the origin allowed for the channel (a success, a `429` past a limit, or the `403` of a
+// chat the billing state closes for now, whose body says only that it is closed); every refusal
 // (unknown key, wrong origin, a forged, expired, revoked or other-tenant token, a paused channel,
 // a tenant without `inbox.widget`, a body the shapes refuse) is the one refusal of
 // `inbox/refusal.ts`, without CORS headers, sent no earlier than its floor. Never
@@ -29,7 +30,8 @@
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import { refusalStart, refuseAfterFloor } from '../inbox/refusal.ts';
-import type { WidgetOutcome } from '../inbox/widget/contract.ts';
+import { inboxText } from '../inbox/text.ts';
+import { WIDGET_CLOSED, WIDGET_REFUSED, type WidgetOutcome } from '../inbox/widget/contract.ts';
 import { createWidgetService, type WidgetService } from '../inbox/widget/service.ts';
 import { clientIp } from '../middleware/client-ip.ts';
 import type { AppEnv } from '../middleware/context.ts';
@@ -74,9 +76,9 @@ async function jsonOf(c: WidgetContext): Promise<unknown> {
 }
 
 /**
- * The answer of a service outcome: `200` with the value, or `429` with `retry-after`, both with
- * the request's origin allowed (the service found it allowed for the channel before either); any
- * refusal is the one refusal, without CORS headers, after the floor.
+ * The answer of a service outcome: `200` with the value, `403` of a closed chat, or `429` with
+ * `retry-after`, each with the request's origin allowed (the service found it allowed for the
+ * channel before any of them); any refusal is the one refusal, without CORS headers, after the floor.
  */
 async function answerOf<T>(
   c: WidgetContext,
@@ -84,7 +86,7 @@ async function answerOf<T>(
   outcome: WidgetOutcome<T>,
 ): Promise<Response> {
   const requestId = c.get('requestId');
-  if (!outcome.ok && outcome.code !== 'inbox_widget_limited') {
+  if (!outcome.ok && outcome.code === WIDGET_REFUSED) {
     return refuseAfterFloor(startedAt, requestId);
   }
   const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -92,6 +94,11 @@ async function answerOf<T>(
   if (origin !== undefined) {
     headers.set('access-control-allow-origin', origin);
     headers.set('vary', 'Origin');
+  }
+  if (!outcome.ok && outcome.code === WIDGET_CLOSED) {
+    const message = inboxText(`error.${WIDGET_CLOSED}`);
+    const body = { json: { defined: false, code: 'FORBIDDEN', status: 403, message }, meta: [] };
+    return new Response(JSON.stringify(body), { status: 403, headers });
   }
   if (!outcome.ok) {
     headers.set('retry-after', String(outcome.retryAfter));

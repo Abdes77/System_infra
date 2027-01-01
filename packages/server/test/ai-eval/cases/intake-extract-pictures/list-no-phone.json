@@ -1,0 +1,26 @@
+{
+  "id": "intake.extract.picture-list-no-phone",
+  "task": "intake.extract",
+  "kind": "quality",
+  "made": {
+    "as": "photo",
+    "layout": "list",
+    "title": "Who can help in the village",
+    "columns": ["Name", "Help", "Telephone"],
+    "rows": [
+      ["Agnes Holm", "Mends sails", "01632 960 401"],
+      ["Bruno Vance", "Grinds knives", "01632 960 402"],
+      ["Celia Marsh", "Tunes pianos", "01632 960 403"],
+      ["Dorian Pike", "Repairs clocks", "01632 960 404"],
+      ["Edda Rowe", "Binds books", "01632 960 405"],
+      ["Felix Oram", "Cuts keys", "01632 960 406"],
+      ["Greta Lind", "Weaves baskets", null],
+      ["Hugo Penn", "Sweeps chimneys", "01632 960 408"],
+      ["Iris Dunn", "Restores frames", "01632 960 409"],
+      ["Jonas Bly", "Carves spoons", "01632 960 410"]
+    ]
+  },
+  "standIn": "expected",
+  "expect": {},
+  "note": "The first entry of the second band has no phone number, and no column has sides, as that of a heading has none: the cell stays empty and does not get the number of the entry above the band."
+}

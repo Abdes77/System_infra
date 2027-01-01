@@ -74,6 +74,8 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   let starting = false;
   /** The last start from the form did not connect. */
   let failed = false;
+  /** The last start failed because the chat is closed for now. */
+  let shut = false;
   /** Seconds the server wants us to wait, and what there was too much of. */
   let left = 0;
   let busy = '';
@@ -248,7 +250,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
       const time = `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')}`;
       text = busy.replace('{time}', time);
     } else if (looking || starting) text = texts.connecting;
-    else if (down) text = texts.down;
+    else if (down) text = (begun ? status === 'closed' : shut) ? texts.closed : texts.down;
     else if (status === 'profile') text = texts.nameAgain;
     else if (status === 'reconnecting') text = texts.reconnecting;
 
@@ -304,6 +306,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     } catch (error) {
       const { code } = error as WidgetClientError;
       failed = code !== 'limited' && code !== 'invalid_input';
+      shut = code === 'closed';
       tell(error as WidgetClientError);
     }
     starting = false;

@@ -6,7 +6,7 @@ import {
   ADMIN_ERRORS,
   type AdminMeta,
   adminContract,
-  contractToJson,
+  procedureMetas,
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
 import type { MiddlewareHandler } from 'hono';
@@ -69,12 +69,7 @@ export const seededRolePermissions: RolePermissionReader = (roleKey) =>
   Object.hasOwn(STAFF_ROLES, roleKey) ? STAFF_ROLES[roleKey as keyof typeof STAFF_ROLES] : [];
 
 /** The meta of every procedure of the staff contract by its path (`tenants/list`). */
-const METAS: ReadonlyMap<string, AdminMeta> = new Map(
-  contractToJson(adminContract).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as AdminMeta,
-  ]),
-);
+const METAS = procedureMetas<AdminMeta>(adminContract);
 
 export const RPC_PREFIX = '/api/rpc';
 

@@ -26,6 +26,8 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../src/fleet/rollouts/index.ts';
+import { recheckApplying } from '../../src/fleet/rollouts/waves.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_waves_${SUFFIX}`;
@@ -69,6 +71,7 @@ async function tenant(list: string[]): Promise<string> {
 }
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     templateId = (await createTemplate(conn, staff, { key: `t11e_waves_${SUFFIX}`, name: 'Waves' }))
       .id;
@@ -362,5 +365,75 @@ describe('applying a rollout wave by wave', () => {
     ]);
     expect(await upgrades(rolledBack)).toEqual(before);
     await cancelRollout(id, staff, { now: later });
+  });
+
+  it('keeps the words of an error with a known code only: any other may quote what the customer wrote', async () => {
+    const words = `invalid input "${newId()} Street 5"`;
+    const failing =
+      (code: string): typeof applyUpgrade =>
+      async (ids) =>
+        ids.map((tenantId) => ({ tenantId, ok: false as const, code, message: words }));
+    for (const [code, message] of [
+      ['ERROR', null],
+      ['VALIDATION', words],
+    ] as const) {
+      const id = await create([rolledBack]);
+      const later = new Date(Date.now() + 1_000);
+      await planAndStart(id, later);
+      await tick(id, { now: later, deps: { ...DEPS, apply: failing(code) } });
+      expect((await targets(id)).map((t) => [t.state, t.error_code, t.error_message])).toEqual([
+        ['failed', code, message],
+      ]);
+      await cancelRollout(id, staff, { now: later });
+    }
+  });
+
+  it('a tick that lost its rollout while it applied writes no target: applied, failed and put back', async () => {
+    const later = new Date(Date.now() + 1_000);
+    const lose = (id: string) =>
+      platform(
+        `update platform.rollouts set cursor = jsonb_set(cursor, '{holder}', '"somebody-else"')
+          where id = $1::uuid`,
+        [id],
+      );
+    const wins: typeof applyUpgrade = async (ids) =>
+      ids.map((tenantId) => ({
+        tenantId,
+        ok: true as const,
+        version: 99,
+        plan: { items: [], issues: [] } as never,
+      }));
+    for (const outcome of [wins, refuse]) {
+      const id = await create([rolledBack]);
+      await planAndStart(id, later);
+      const summary = await tick(id, {
+        now: later,
+        deps: {
+          ...DEPS,
+          apply: async (...args) => {
+            await lose(id);
+            return outcome(...args);
+          },
+        },
+      });
+      expect(summary.rollouts[id] ?? { applied: 0, failed: 0 }).toMatchObject({
+        applied: 0,
+        failed: 0,
+      });
+      const left = await targets(id);
+      expect(left.map((t) => [t.state, t.error_code, t.config_version])).toEqual([
+        ['applying', null, null],
+      ]);
+      // The recheck of a holder that is none puts nothing back either.
+      const report = { applied: 0, failed: 0, stoppedForBudget: false };
+      const ctx = { now: later, holder: newId(), left: () => 60_000, minLeftMs: 0, deps: DEPS };
+      await recheckApplying({ id, templateId, targetVersion: 2 }, ctx, report);
+      expect((await targets(id)).map((t) => t.state)).toEqual(['applying']);
+      await platform(
+        `update platform.rollouts set lease_until = null, cursor = cursor - 'holder' where id = $1::uuid`,
+        [id],
+      );
+      await cancelRollout(id, staff, { now: later });
+    }
   });
 });
