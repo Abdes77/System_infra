@@ -259,3 +259,10 @@ Deploy lines so far:
 - **Bundle 24** is being joined on `claude/chain-f-bundle-24` (from main): in it so far keeper 47, 52, 55, TUI01's two repairs (276fdda865), TUI26 S06 and S04c (3603d379db). To come: TOF1's first half, TWS1's changes of `packages/db`, TUI26 S04b, TUI02's S13d (files of autobuild only), keeper 54 if green. Closes about 10:30 UTC, behind chain E's pull request 377.
 - **With chain E**: TUI02 second part, TOF1 S07a to S08b, TOF2 S06 to S08, TOF3 whole. They wait for commits of TOF1S06b, TOF1S09a and TUI26 S04b: name each on the board when it is reviewed.
 - Closed and archived: TUI09, TUP1, TBLK2 (S09 to S16 not begun, they wait for the lists).
+
+## 1 January 2027, 10:25 UTC
+
+- **Bundle 24 is in main** (954aa3f539, pull request 382, all green on 76bd87f353), with chain E's bundles 5 (377) and 6 (380). Deploy lines: board order 1450.
+- **Handed over to chain E** (orders 1420, 1426, 1439): TOF1 second half from 0a5353a019, TOF2 from 9435fa900e (goes on in pull request 379). TWS8 follows after its step S05 (second machine closed at 7fc089a13f).
+- **Stays with chain F**: TWS1's S13a and landing (bundle 25), TUI26 S04b, TUI02's closing commit, the keeper (keeper-59: role check and customers' names).
+- Archived: TOF1 (both), TOF2, TUI01, TWS8's second machine.
