@@ -76,6 +76,7 @@ export {
   rebasePatch,
 } from './merge.ts';
 export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
+export { hasNewSteps, withNewSteps } from './new-step-ops.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { applyPersonalNav, applyPersonalPage } from './personal/apply.ts';
 export { appIds } from './personal/ids.ts';
