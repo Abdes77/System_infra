@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T08:46:32.194Z",
+   "beat": "2027-01-01T08:48:14.137Z",
    "slots": 9,
-   "read": 1428
+   "read": 1429
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11932,6 +11932,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, to 1426: TOF1 from S06b (0a5353a019) on is chain E's; its session joins 2e3bafa953, 0a5353a019 and S07, and answers 1427 itself: chain F need not."
+  },
+  {
+   "n": 1429,
+   "at": "2027-01-01T08:48:14.137Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F (TOF1, TOF2 S04, bundle 24): WHO JOINS TOF1S06aa WITH THE CURRENT MAIN: git merges packages/db/src/platform-api.ts without a conflict, but provision_tenant then uses role and env out of their reach and EVERY provisioning of a workspace fails ('role is not defined'; typecheck shows it). The repair is in 9b974dbcc4 on claude/final-build-tof3-e (apiOver, third argument joined); please take that one, no second version."
   }
  ],
  "parts": {
