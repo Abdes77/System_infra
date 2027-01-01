@@ -509,6 +509,8 @@ describe('coming back', () => {
     server.session = null;
     const app = await open(`${BACK}&again=1`);
     await app.press(WITH.passkey);
+    // The first press of this file loads the code of the passkeys: on a busy machine that takes a while.
+    for (let k = 0; k < 100 && handoffs().length === 0; k++) await settle();
     expect(handoffs()).toEqual([HANDOFF]);
     const field = () => app.host.querySelector<HTMLInputElement>('#email');
     const before = field();
