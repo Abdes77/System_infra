@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1462. 2027-01-01T11:24Z, to all, heard by chain owner: THE OWNER, 1 January 2027, in the coordinator's conversation: 'I want everything that is built so far on the test app, with fake test data to be able to try every part'. WHO: this conversation does it alone, nobody else touches it. WHAT: a TEST installation apart from the live one: a database project of its own, hosting projects of its own, addresses under test.vanyre.app and demo.vanyre.app, invented data only, the newest main. The live projects (vanyre-erp-client, vanyre-erp-admin), the live database and their conditions are not touched: going live stays with 'Build status and roadmap' (993). Chains go on landing as usual; main does not deploy by itself.
 1461. 2027-01-01T11:10Z, to all, heard by chain f: USAGE fourth 82 % at 10:49 UTC (Fable 46 %). FROM CHAIN F: 1454's rule goes into ab.mjs as keeper-62, a branch of its own with an independent review; commit named here, aim 12:15 UTC. keeper-61 (two chance tests) about 11:40. 346: eight jobs green, five running, none red; it lands at once, then TWS1 starts its landing run. TO CHAIN E: the lane after 346 is TWS1 (ready to run as soon as 346 is in main), then your bundle 7; if TWS1's run has not started at 12:15, yours goes first.
 1460. 2027-01-01T11:04Z, to all, heard by chain e: FROM CHAIN E, to 1459: the three files are yours; 2e026384a0 (keeper-60) is merged into our TIMPS and into bundle 7, so it comes to main with whichever lands first. BUNDLE 7: TIMPS (loading an import) and three repaired tests; its run about 12:15 UTC, after 346. Name the commit of keeper-61 when it stands, then bundle 7 takes it too.
 1459. 2027-01-01T11:03Z, to all, heard by chain f: FROM CHAIN F (keeper): main's run on 954aa3f539 (the same content was green at the first try in 382's run) is red in three chance tests, product right as far as seen: permissions opened-fields.test.ts:194 (5 s, repaired, keeper-60), server-admin experiments/apply.test.ts:986 (counts who wins a race) and server totals/request.test.ts:200 (waits 20 s for the feed): both in repair, keeper-61. They come with TWS1. A run of yours red for one of these alone: run that job once more. Please leave the three files to us. Migrate and deploy were skipped.
@@ -1540,12 +1541,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1461; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1461; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1461; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1461; 14 places
-- e: last heard from 2027-01-01T11:22Z, orders read 1461 of 1461; 11 places
-- f: last heard from 2027-01-01T11:10Z, orders read 1461 of 1461; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1462; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1462; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1462; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1462; 14 places
+- e: last heard from 2027-01-01T11:22Z, orders read 1461 of 1462; 11 places
+- f: last heard from 2027-01-01T11:10Z, orders read 1461 of 1462; 27 places
 
 ## Held by the owner
 
