@@ -1786,11 +1786,11 @@ function MeGate({
   const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
     if (!features?.includes('files.attachments') || !api.files) return;
     const { hook, call } = recordFilesLayer(
-      (module) => module.createRecordFiles(api, tenantId, userId),
+      (module) => module.createRecordFiles(api, tenantId, userId, ask),
       cache.mine,
     );
     return { useFiles: hook('useFiles'), open: call('open') };
-  }, [api, cache, tenantId, userId, features]);
+  }, [api, cache, ask, tenantId, userId, features]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features

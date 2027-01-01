@@ -20448,3 +20448,9 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TUI04 merge of bundle 21 (cd8892af03): a refusal at a load again goes through `sayRefused` with the words for `ROLE_ISSUES` (TUI23), so what a workflow card says is not said twice; the menu test names the entries of both tracks.
 - TUI04 after the merge of bundle 21: the forms of a workflow offer no role with the audience `portal` (TUI23), because the server's check answers `missing_ref` for it in every place of a workflow; one already stored keeps its name in the pickers of several and can be taken out, and "Runs with the rights of" shows it as a removed role. The check in the browser (`browser-check.ts`) follows the server here.
 - CONTRACT 2026-12-31 | file: `docs/contracts/configuration.md` | sha256: a2a141cdecc575b61885e74bfd7db7cdef817d8b2a43c98ad5dd5044dd48b61b | merge of: 07e8823b4348b05a337c2574f9a31f9d5108b5a539dedf9cf7e4b52204a4b71e, ea1a9a5c4c7daa7799a7ac2323c616593f396f3b03cbf8d363ca732e4e01abf8
+
+## TUI10, after bundle 22: names of attached files (1 January 2027)
+
+- A made file gets its readable name when it is attached to a record (`packages/server/src/print/file-name.ts`): the template's title and the day it was made in the person's time zone, "Document label 2026-12-31.pdf". Not the record's title or number, which the keeper's order allowed: whoever may see the field sees the name, also who may not read the title (design part 10, 3). A title with a formula or an id in it gives "Document", because `configuration.md` 5.9 withholds such a title from some. Before it is attached the stored name stays the id, which nobody sees: "My files" and its download have their own names already.
+- Files attached before this keep the id as their name; nothing renames them.
+- `recordFiles.open` of the runtime asks through `ask`, the same check as the other members.
