@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T06:02:50.541Z",
+   "beat": "2027-01-01T06:23:43.581Z",
    "slots": 27,
    "read": 1379
   }
@@ -528,6 +528,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 376,
+   "what": "Chain F's bundle 23: TUI01, TUI02 part 1, TUP1, TAS1, TAB3, TIMPC, TBLK2 1-8, TUI26 part 1, TUI04/09/10 follow-ups, keeper 35-51",
+   "branch": "claude/chain-f-bundle-23",
+   "chain": "f",
+   "deploy": "platform 4320 4321 4323 4325 4326 4327 4329 4380 5940 5990-5997, tenant 3002 4010 4322 4324 4328 4610-4613 4710 5941, all before the code; client, staff, portal, server and worker together",
+   "at": "2027-01-01T06:23:43.581Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
