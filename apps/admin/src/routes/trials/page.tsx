@@ -1,7 +1,7 @@
-// `/trials`: the trial offers for a campaign code, a plan or one person (`trials.offers.*`). The
-// table with its filters (kept in the address), the drawer that makes or changes an offer, the
-// signup link of a campaign and the question before an offer ends. Reads need `tenants.read`,
-// changes `plans.write`; an ended offer can only be read.
+// `/trials`: the offers for a campaign code, a plan or one person (`trials.offers.*`). The table, one
+// row an offer whatever versions it has, with its filters (kept in the address), the drawer that
+// makes or changes an offer, the signup link of a campaign and the question before an offer ends.
+// Reads need `tenants.read`, changes `plans.write`; an ended offer can only be read.
 import type { Plan, TrialOffer } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -30,6 +30,7 @@ import {
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { plansListQuery } from '../plans/queries';
+import { useWho } from './offer-fields';
 import { OfferForm } from './offer-form';
 import {
   offerState,
@@ -41,6 +42,7 @@ import {
   type TrialsSearch,
   validateTrialsSearch,
 } from './queries';
+import { familyOf, rowsOf } from './versions';
 
 /** What the drawer or the question shows; `id` draws it anew at each opening. */
 type Shown = { id: number; open: boolean; offer: TrialOffer | null };
@@ -63,15 +65,6 @@ function usePlans(): Plan[] {
 
 const nameOfPlan = (plans: Plan[], key: string): string =>
   plans.find((plan) => plan.key === key)?.name || key;
-
-/** How an offer is called: its code, its address, or everyone on its plan. */
-function useWho() {
-  const { t } = useTranslation('admin');
-  return (offer: TrialOffer, plans: Plan[]): string =>
-    offer.code ??
-    offer.email ??
-    t('trialsPage.everyone', { plan: nameOfPlan(plans, offer.planKey) });
-}
 
 export function TrialsPage() {
   const { t } = useTranslation('admin');
@@ -141,9 +134,9 @@ export function TrialsPage() {
           offer={form.shown.offer}
           canWrite={canWrite}
           onClose={form.close}
-          onSaved={(who) => {
+          onSaved={(what) => {
             form.close();
-            setSaid(t('trialsPage.saved', { who }));
+            setSaid(what);
           }}
         />
       )}
@@ -352,7 +345,7 @@ function Offers({
           };
         }}
       >
-        {({ offers: rows }) => (
+        {(data) => (
           <TableBox wide label={t('trialsPage.title')}>
             <Table data-slot="trials">
               <TableHeader>
@@ -370,13 +363,13 @@ function Offers({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((offer) => {
+                {rowsOf(data.offers).map(({ offer }) => {
                   const who = whoIs(offer, plans);
-                  const active = offer.status === 'active';
-                  const change = canWrite && active;
+                  const change = canWrite && offer.status !== 'ended';
                   const state = offerState(offer, Date.now());
                   return (
-                    <TableRow key={offer.id} data-offer={offer.id}>
+                    // By the offer: the row, and the focus in it, outlive a new version.
+                    <TableRow key={familyOf(offer)} data-offer={offer.id}>
                       <th scope="row" className="px-3 py-2 text-start align-middle">
                         <span className="block font-bold">{who}</span>
                         <span className="block text-[13px] font-normal text-muted-foreground">
@@ -391,7 +384,7 @@ function Offers({
                         className="text-end tabular-nums"
                       >
                         {offer.days === undefined
-                          ? t('trialsPage.noEnd')
+                          ? t('trialsPage.noEndShort')
                           : number.format(offer.days)}
                       </TableCell>
                       <TableCell data-label={t('trialsPage.card')}>

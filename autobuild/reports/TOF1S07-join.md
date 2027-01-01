@@ -73,6 +73,8 @@ The independent review (`TOF1S07join.review.md`) found nothing lost and asked fo
 | `offers/`, `limits/exact-count`, `inbox/inbound-storage`, `inbox/ai/reply`, `limits/import-job`, the two of `packages/db` | each passes |
 | `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
 
+Run on `aa184cb60e`, 1 January 2027: `packages/permissions`, `packages/config`, `packages/db/test/platform`, `packages/server/test/{offers,limits,workflows,permissions,procedures,inbox,schedule,jobs,isolation,request-path,signup}`, `packages/server-admin/test/trials`: 636 of 637 files, 37,741 tests passed, 1 failed. The one is main's `packages/permissions/test/opened-fields.test.ts` ("with two roles held, read and written"): it computes for 7 seconds on this machine and has 5, alone too; with more time it passes. Neither it nor the code it tests differs from main. Its limit was not raised. `typecheck`, `lint` and `check` exit 0.
+
 **Not run:** the six parts of the long gate on the joined state, browser suites, the KPIs again. The whole run is GitHub's.
 
 ## Main 954aa3f539

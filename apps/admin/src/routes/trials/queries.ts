@@ -2,13 +2,15 @@
 // hold, how an offer becomes them and how they become the input of `trials.offers.save`) and the
 // signup link of a campaign.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
-import { TRIAL_DEFAULTS } from '@erp/config';
+import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
+import { SWITCH_LANGUAGES } from '@erp/i18n';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 import { wholeNumber } from '../plans/queries';
+import { differences, familyOf, inOrder } from './versions';
 
 export const SCOPES = ['campaign', 'plan', 'prospect'] as const;
-export const STATUSES = ['active', 'ended'] as const;
+export const STATUSES = ['draft', 'active', 'ended'] as const;
 export type Scope = TrialOffer['scope'];
 
 /**
@@ -43,49 +45,48 @@ export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch
 
 const OFFERS = ['trials', 'offers'] as const;
 
-/**
- * The offers, each by the version a new visitor gets: the server answers the older ones too, which the
- * page does not show yet (TOF1S08a).
- */
+/** Every version of every offer; `rowsOf` makes one row an offer of them. */
 export const offersQuery = (filter: TrialsSearch) =>
   queryOptions({
     queryKey: [...OFFERS, filter],
-    queryFn: async () => {
-      const { offers } = await api.trials.offers.list({
+    queryFn: () =>
+      api.trials.offers.list({
         ...(filter.scope ? { scope: filter.scope } : {}),
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.plan ? { planKey: filter.plan } : {}),
-      });
-      return { offers: offers.filter((offer) => offer.offered !== false) };
-    },
+      }),
   });
-
-/** Two versions of one offer, or the same one. */
-export const sameOffer = (a: TrialOffer, b: TrialOffer): boolean =>
-  a.id === b.id || (a.family !== undefined && a.family === b.family);
 
 const matches = (offer: TrialOffer, filter: TrialsSearch): boolean =>
   (!filter.scope || offer.scope === filter.scope) &&
   (!filter.status || offer.status === filter.status) &&
   (!filter.plan || offer.planKey === filter.plan);
 
-/** Newest first, then by id: the order in which `trials.offers.list` answers. */
-const inOrder = (a: TrialOffer, b: TrialOffer): number => {
-  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
-  return a.id < b.id ? -1 : 1;
-};
+/** An older version after a change of its offer: these five are the same for all its versions. */
+const besides = (older: TrialOffer, answer: TrialOffer): TrialOffer => ({
+  ...older,
+  status: answer.status,
+  uses: answer.uses,
+  maxUses: answer.maxUses,
+  validUntil: answer.validUntil,
+  ...(answer.offered ? { offered: false } : {}),
+});
 
 /**
  * Puts an offer answered by a change, new or changed, in every cached list whose filter it matches
- * and takes it out of the others, so no read is needed after it. A list that is on its way may have
- * been read before the change and would undo it here: that one is asked for again.
+ * and takes it out of the others, so no read is needed after it. It goes by the offer and not by the
+ * id: an answer may be a new version, and the ones before it are then earlier ones. A list that is
+ * on its way may have been read before the change and would undo it here: that one is asked for again.
  */
 export function storeOffer(client: QueryClient, offer: TrialOffer): void {
   for (const [key, data] of client.getQueriesData<{ offers: TrialOffer[] }>({ queryKey: OFFERS })) {
     if (!data) continue;
-    // A new version takes the place of the one before it.
-    const others = data.offers.filter((o) => !sameOffer(o, offer));
-    const offers = matches(offer, key[2] as TrialsSearch) ? [...others, offer] : others;
+    const family = familyOf(offer);
+    const others = data.offers.filter((o) => familyOf(o) !== family);
+    const versions = data.offers.filter((o) => familyOf(o) === family && o.id !== offer.id);
+    const offers = matches(offer, key[2] as TrialsSearch)
+      ? [...others, ...versions.map((older) => besides(older, offer)), offer]
+      : others;
     client.setQueryData(key, { offers: offers.sort(inOrder) });
   }
   const late = client.getQueryCache().findAll({ queryKey: OFFERS, fetchStatus: 'fetching' });
@@ -102,15 +103,37 @@ export type OfferValues = {
   code: string;
   email: string;
   planKey: string;
+  noEnd: boolean;
   days: string;
+  /** Of an offer without an end. */
+  perPerson: string;
   cardRequired: boolean;
   /** Feature keys that are off during the trial, sorted. */
   featuresOff: string[];
   limits: Record<string, string>;
+  allKinds: boolean;
+  /** The keys of the kinds of record it gives, unless it gives all. */
+  recordTypes: string[];
+  /** A key that is typed and not yet in the list. */
+  newKind: string;
+  /** The `family` of the offer that follows; '' is none. */
+  nextFamily: string;
   maxUses: string;
   /** As a `datetime-local` field holds it: in the time zone of the browser; '' is no end. */
   validUntil: string;
+  /** One of each a language: `title_en`. */
+  [words: `title_${string}` | `description_${string}`]: string;
 };
+
+/** The texts of an offer for a visitor, in the order of the form. */
+export const WORDS = ['title', 'description'] as const;
+type Words = (typeof WORDS)[number];
+
+/** The languages the form has fields for, in the order of its values. */
+export const languagesOf = (values: OfferValues): string[] =>
+  Object.keys(values)
+    .filter((field) => field.startsWith('title_'))
+    .map((field) => field.slice('title_'.length));
 
 /** A moment as a `datetime-local` field holds it, in the browser's time zone. */
 export function localInput(iso: string | null): string {
@@ -119,23 +142,39 @@ export function localInput(iso: string | null): string {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-/** The values of an offer; a new one starts with what the server holds back by default in a trial. */
-export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
-  scope: offer?.scope ?? 'campaign',
-  code: offer?.code ?? '',
-  email: offer?.email ?? '',
-  planKey: offer?.planKey ?? '',
-  days: offer?.days === undefined ? '' : String(offer.days),
-  cardRequired: offer?.cardRequired ?? false,
-  featuresOff: [...(offer ?? TRIAL_DEFAULTS).featuresOff].sort(),
-  limits: Object.fromEntries(
-    Object.entries((offer ?? TRIAL_DEFAULTS).limits)
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, value]) => [key, String(value)]),
-  ),
-  maxUses: offer?.maxUses == null ? '' : String(offer.maxUses),
-  validUntil: localInput(offer?.validUntil ?? null),
-});
+/**
+ * The values of an offer; a new one starts with what the server holds back by default in a trial.
+ * The texts: the app's languages and every other one the offer holds.
+ */
+export function valuesOf(offer: TrialOffer | null): OfferValues {
+  const values: OfferValues = {
+    scope: offer?.scope ?? 'campaign',
+    code: offer?.code ?? '',
+    email: offer?.email ?? '',
+    planKey: offer?.planKey ?? '',
+    noEnd: offer !== null && offer.days === undefined,
+    days: offer?.days === undefined ? '' : String(offer.days),
+    perPerson: String(offer?.perPerson ?? 1),
+    cardRequired: offer?.cardRequired ?? false,
+    featuresOff: [...(offer ?? TRIAL_DEFAULTS).featuresOff].sort(),
+    limits: Object.fromEntries(
+      Object.entries((offer ?? TRIAL_DEFAULTS).limits)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([key, value]) => [key, String(value)]),
+    ),
+    allKinds: !offer?.recordTypes,
+    recordTypes: [...(offer?.recordTypes ?? [])].sort(),
+    newKind: '',
+    nextFamily: offer?.nextFamily ?? '',
+    maxUses: offer?.maxUses == null ? '' : String(offer.maxUses),
+    validUntil: localInput(offer?.validUntil ?? null),
+  };
+  const held = WORDS.flatMap((field) => Object.keys(offer?.[field] ?? {}));
+  for (const tag of new Set<string>([...SWITCH_LANGUAGES, ...held])) {
+    for (const field of WORDS) values[`${field}_${tag}`] = offer?.[field]?.[tag] ?? '';
+  }
+  return values;
+}
 
 /** The limits every trial has that are not among `limits`: the server stores them at a save. */
 export const missingGuards = (limits: Readonly<Record<string, unknown>>): [string, number][] =>
@@ -144,33 +183,36 @@ export const missingGuards = (limits: Readonly<Record<string, unknown>>): [strin
 /** The name a field of a limit has in the form and in its refusals: a dot would end the name. */
 export const limitField = (key: string): string => `limits_${key.replaceAll('.', '_')}`;
 
-/** The offer the form was opened with, or the newest after `stale`; no id for a new one. */
-export type Opened = {
-  id: string | null;
-  version: string;
-  validUntil: string | null;
-  status: TrialOffer['status'];
-  values: OfferValues;
-};
+/** What the form was opened with, or the newest after `stale`; no offer for a new one. */
+export type Opened = { offer: TrialOffer | null; values: OfferValues };
 
 export const openedWith = (offer: TrialOffer | null): Opened => ({
-  id: offer?.id ?? null,
-  version: offer?.version ?? '',
-  validUntil: offer?.validUntil ?? null,
-  status: offer?.status ?? 'active',
+  offer,
   values: valuesOf(offer),
 });
 
+/** A published offer: whom it is for and its plan are fixed, and other content is a new version. */
+export const isPublished = (offer: TrialOffer | null): boolean =>
+  offer !== null && offer.status !== 'draft';
+
+/** A text by language: a language without one is left out; null: none at all. */
+function wordsOf(values: OfferValues, field: Words): Record<string, string> | null {
+  const typed = languagesOf(values).map((tag) => [tag, values[`${field}_${tag}`]?.trim() ?? '']);
+  const kept = typed.filter(([, text]) => text !== '');
+  return kept.length > 0 ? Object.fromEntries(kept) : null;
+}
+
 /**
- * The input of `trials.offers.save`, or the fields that are wrong before the server sees them with
+ * The input of `trials.offers.save`, and the fields that are wrong before the server sees them with
  * their codes (a number that is none, a moment that is none). Every field is sent at each save,
  * because the server clears an omitted `maxUses` and `validUntil`; a change names the version of
- * the values the form was opened with.
+ * the values the form was opened with. What an offer without an end cannot have is not sent: a card
+ * and an offer that follows; only such an offer has a number for one person.
  */
 export function readValues(
   values: OfferValues,
-  from: Opened,
-): { input: TrialOfferSaveInput } | { codes: Record<string, string> } {
+  { offer, values: opened }: Opened,
+): { input: TrialOfferSaveInput; codes: Record<string, string> } {
   const codes: Record<string, string> = {};
   const number = (field: string, text: string): number => {
     const value = wholeNumber(text.trim());
@@ -181,29 +223,55 @@ export function readValues(
   let validUntil: string | null = null;
   if (values.validUntil !== '') {
     // An untouched moment goes back as it was read: the field drops its seconds.
-    if (values.validUntil === from.values.validUntil) validUntil = from.validUntil;
+    if (values.validUntil === opened.validUntil) validUntil = offer?.validUntil ?? null;
     else {
       const at = new Date(values.validUntil);
       if (Number.isNaN(at.getTime())) codes.validUntil = 'invalid_date';
       else validUntil = at.toISOString();
     }
   }
+  if (!values.allKinds && values.newKind.trim() !== '') codes.recordTypes = 'not_added';
   const input: TrialOfferSaveInput = {
-    ...(from.id === null ? {} : { id: from.id, expectedVersion: from.version }),
+    ...(offer === null ? {} : { id: offer.id, expectedVersion: offer.version }),
     scope: values.scope,
     code: values.scope === 'campaign' ? values.code.trim() : null,
     email: values.scope === 'prospect' ? values.email.trim() : null,
     planKey: values.planKey,
-    days: number('days', values.days),
-    cardRequired: values.cardRequired,
+    days: values.noEnd ? null : number('days', values.days),
+    cardRequired: !values.noEnd && values.cardRequired,
     featuresOff: values.featuresOff,
     limits: Object.fromEntries(
       Object.entries(values.limits).map(([key, text]) => [key, number(limitField(key), text)]),
     ),
+    recordTypes: values.allKinds ? null : values.recordTypes,
+    nextFamily: values.noEnd || values.nextFamily === '' ? null : values.nextFamily,
+    ...(values.noEnd ? { perPerson: number('perPerson', values.perPerson) } : {}),
+    title: wordsOf(values, 'title'),
+    description: wordsOf(values, 'description'),
     maxUses: values.maxUses.trim() === '' ? null : number('maxUses', values.maxUses),
     validUntil,
   };
-  return Object.keys(codes).length > 0 ? { codes } : { input };
+  return { input, codes };
+}
+
+/** The fields that change no content: a save of only these makes no version. */
+const NO_CONTENT = new Set(['code', 'email', 'planKey', 'maxUses', 'validUntil']);
+
+/** Whether saving these values makes a new version of a published offer, as the server decides it. */
+export function makesVersion(values: OfferValues, from: Opened): boolean {
+  const { offer } = from;
+  if (offer?.status !== 'active') return false;
+  const { input, codes } = readValues(values, from);
+  if (Object.keys(codes).some((field) => !NO_CONTENT.has(field))) return true;
+  const { days, perPerson = offer.perPerson, limits = {}, ...content } = input;
+  const next = {
+    ...content,
+    ...(days === null ? {} : { days }),
+    ...(perPerson === undefined ? {} : { perPerson }),
+    // The server fills in the guards an old offer lacks, which is other content too.
+    limits: withTrialGuards(limits),
+  };
+  return differences(offer, next).length > 0;
 }
 
 /**
