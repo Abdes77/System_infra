@@ -9,7 +9,7 @@ import {
   type OperationRunOptions,
   useBlockRuntime,
 } from '@erp/blocks';
-import type { PageVariable } from '@erp/config';
+import type { PageVariable, ResolvedRole } from '@erp/config';
 import type { CatalogueEntry, CatalogueOperation } from '@erp/module-registry/catalogue';
 import { toast } from '@erp/ui';
 import { QueryClient } from '@tanstack/react-query';
@@ -204,7 +204,7 @@ export interface Drawn {
   block(name: string, args: ModuleValues, opts?: OperationRunOptions): ReturnType<PageRun>;
 }
 
-/** The page `home` with a button "Run" bound to `action`, a block, and a page `beside` without them. */
+/** The page `home` with a button ("Run") bound to `action`, a block, and a page `beside` without them. */
 export async function drawPage(
   entries: readonly CatalogueEntry[],
   action: object,
@@ -217,6 +217,10 @@ export async function drawPage(
     call = vi.fn(async () => null),
     vars = [],
     beside = [],
+    label = 'Run',
+    grants = {},
+    roles = [],
+    api = {},
   }: {
     payload?: EventPayload;
     ours?: boolean;
@@ -227,16 +231,17 @@ export async function drawPage(
     vars?: PageVariable[];
     /** More blocks of the page `home`. */
     beside?: ReturnType<typeof node>[];
+    label?: string;
+    grants?: Record<string, boolean>;
+    roles?: ResolvedRole[];
+    /** More of the client, or other answers of it. */
+    api?: object;
   } = {},
 ): Promise<Drawn> {
   const fake = fakeApi();
-  fake.me.mockImplementation(async () => ({ ...meOf(), features }));
+  fake.me.mockImplementation(async () => ({ ...meOf(), features, grants }));
   const children = [
-    node(
-      'button',
-      { label: 'Run', ...(payload && { payload }) },
-      { on: { press: action as never } },
-    ),
+    node('button', { label, ...(payload && { payload }) }, { on: { press: action as never } }),
     node('runs', { run: 'home' }),
     node('scope', {}, { id: 's' }),
     ...beside,
@@ -248,6 +253,7 @@ export async function drawPage(
     ],
     [nav('n1', 'Home', 'home'), nav('n2', 'Beside', 'beside')],
   );
+  cfg.roles = roles;
   const catalogue = async () => entries;
   const inside = (
     <OperationsProvider catalogue={catalogue} {...(parts && { parts })}>
@@ -261,7 +267,7 @@ export async function drawPage(
     </OperationsProvider>
   );
   const app = await mountApp(cfg, '/p/home', {
-    api: { ...fake.api, call } as RuntimeApi,
+    api: { ...fake.api, ...api, call } as RuntimeApi,
     registry,
     children: modules ? <With modules={modules}>{inside}</With> : inside,
   });

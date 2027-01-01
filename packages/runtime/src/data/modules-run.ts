@@ -14,6 +14,7 @@ import type { CatalogueOperation } from '@erp/module-registry/catalogue';
 import { toast } from '@erp/ui';
 import { issuesOf, type ProblemMap, problemOf } from '@erp/ui/problem';
 import { onlineManager, type QueryClient } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import type { PageFacts } from '../render/page-of.ts';
 import {
   type OwnCache,
@@ -37,6 +38,8 @@ export interface Press {
   /** The args the person is asked for. */
   readonly ask?: readonly string[] | undefined;
   readonly row?: ModuleRow | undefined;
+  /** The view `row` came from. */
+  readonly view?: string | undefined;
   readonly version?: number | undefined;
   /** What a version is read from in the payload of the event. */
   readonly event?: { readonly id?: unknown; readonly version?: unknown } | undefined;
@@ -80,8 +83,28 @@ export interface RunParts {
     entry: CatalogueOperation;
     values: Values;
     row?: ModuleRow | undefined;
+    view?: string | undefined;
   }): Promise<boolean>;
 }
+
+/** Where the runtime draws its own form and question, and what gives the focus back after them. */
+export interface RunWindows {
+  readonly form: (window: ReactNode) => void;
+  readonly question: (window: ReactNode) => void;
+  readonly back: (event: Event) => void;
+}
+
+/** The runtime's own parts, each loaded with its first use, for the person who pressed. */
+const ownParts = (own: OwnCache, { form, question, back }: RunWindows): RunParts => ({
+  form: async (ask) => {
+    const { askForm } = await import('../render/OperationForm.tsx');
+    return askForm(ask, own, form, back);
+  },
+  question: async (ask) => {
+    const { askQuestion } = await import('../render/OperationQuestion.tsx');
+    return askQuestion(ask, own, question, back);
+  },
+});
 
 /** A client that can call a procedure by its path. */
 export type CallingApi = RuntimeApi & Required<Pick<RuntimeApi, 'call'>>;
@@ -102,7 +125,10 @@ export interface RunAround {
   readonly modules:
     | (Partial<ModulesAccess> & { reread?(views: readonly string[]): void })
     | undefined;
-  readonly parts: RunParts;
+  /** Absent: nothing is drawn, and only `parts` ask. */
+  readonly windows?: RunWindows | undefined;
+  /** In place of the runtime's own parts of the same name. */
+  readonly parts?: RunParts | undefined;
   /** The guard of this press once more, for *Try again*: null when the same one is under way. */
   again<T>(work: () => Promise<T>): Promise<T> | null;
 }
@@ -215,7 +241,8 @@ async function ownInput(
 
 /** Never rejects once the operation was called; before that only when nothing can be said at all. */
 export async function runOperation(press: Press, around: RunAround): Promise<OperationOutcome> {
-  const { i18n, page, parts, operations, client } = around;
+  const { i18n, page, operations, client, windows } = around;
+  const parts = { ...(windows && ownParts(around.own, windows)), ...around.parts };
   const { mine } = around.own;
   const ask = askFor(around.own);
 
@@ -280,8 +307,8 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
   };
 
   /**
-   * Steps 5 and 6 with these values: the end, the call, which is not made here, or `'away'` when
-   * there is no connection any more.
+   * Steps 5 and 6 with these values: the end, the call, which is not made here, `'no'` when the person
+   * does not want it, or `'away'` when there is no connection any more.
    */
   const send = async (
     { entry, isAsked, declared }: Exclude<Awaited<ReturnType<typeof prepare>>, OperationOutcome>,
@@ -298,8 +325,11 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
       return unavailable('the version of its row is missing');
 
     if (isAsked) {
-      const isSure = await ask(async () => parts.question?.({ entry, values, row: press.row }));
-      if (isSure !== true) return CANCELLED;
+      // The form may have stood for long: what they may not do any more they are not asked.
+      if (allowed() !== entry) return unavailable();
+      const { row, view } = press;
+      const isSure = await ask(async () => parts.question?.({ entry, values, row, view }));
+      if (isSure !== true) return 'no' as const;
     }
 
     // One id for the press: whatever is sent again is the same command.
@@ -457,6 +487,10 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
         if (!link.stays) return away();
         const offline = i18n.t('modules:run.offline');
         refusal = { args: {}, other: [offline] };
+      } else if (next === 'no') {
+        if (!link.stays) return CANCELLED;
+        // Nothing is wrong: the form is there again with what was typed.
+        refusal = { args: {}, other: [] };
       } else if (typeof next !== 'function') {
         return next;
       } else {

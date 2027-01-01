@@ -31,6 +31,7 @@ import {
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type OwnCache, onClientLeft, onRuntimeCacheCleared } from '../data/cache.ts';
 import type { FormRefusal, RunParts } from '../data/modules-run.ts';
+import { Watched } from './Watched.tsx';
 import { WINDOW_CLASS } from './window-class.ts';
 
 type Values = Readonly<Record<string, unknown>>;
@@ -352,24 +353,6 @@ export function OperationForm(props: OperationFormProps) {
       </Dialog>
     </>
   );
-}
-
-/** Calls `gone` once the form is no longer drawn, after its window has given the focus back. */
-function Watched({ gone, children }: { gone(): void; children: ReactNode }) {
-  const drawn = useRef(false);
-  const told = useRef(gone);
-  told.current = gone;
-  useEffect(() => {
-    drawn.current = true;
-    return () => {
-      drawn.current = false;
-      // A timer, so that it comes after the one with which the window gives the focus back.
-      setTimeout(() => {
-        if (!drawn.current) told.current();
-      }, 0);
-    };
-  }, []);
-  return children;
 }
 
 /** The forms that are open, each by the place it is drawn in: one for a person at a time. */

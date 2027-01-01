@@ -3,6 +3,7 @@
 // its own (`@erp/module-registry/catalogue`) and imports types only, so an app that reads the
 // catalogue loads no declaration.
 import type { FieldDescription } from '@erp/settings-registry';
+import type { NamedThing } from './check.ts';
 import type { ModuleOperationSpec } from './operation.ts';
 import type { ModuleViewSpec } from './view.ts';
 
@@ -11,6 +12,8 @@ export interface CatalogueField {
   readonly field: FieldDescription;
   readonly labelKey: string;
   readonly helpKey?: string;
+  /** Of an arg only: what the id in it belongs to. */
+  readonly names?: NamedThing;
 }
 
 /**

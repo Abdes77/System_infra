@@ -11,6 +11,10 @@ export class ModulePartError extends Error {
 /** The names of columns, params and args: `NAME_PATTERN` of `@erp/config` (a test compares them). */
 export const MEMBER_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
+/** What the id in an arg belongs to: the question asked before an operation runs names it by that. */
+export const NAMED_THINGS = ['person', 'role', 'invitation'] as const;
+export type NamedThing = (typeof NAMED_THINGS)[number];
+
 /**
  * One param of a view or one arg of an operation: a field built with `f.*` and the words a form
  * shows for it, the shape of an object's property in @erp/settings-registry. An optional one is
@@ -20,6 +24,11 @@ export interface PartField<F extends AnyField = AnyField> {
   readonly field: F;
   readonly labelKey: string;
   readonly helpKey?: string;
+  /**
+   * Of an arg only: its value is the id of this, or a list of such ids. `person` is a user id. The
+   * question before the operation runs then shows the name, which an id alone does not tell.
+   */
+  readonly names?: NamedThing;
 }
 
 /** Params or args by name, the required ones first. */
@@ -105,9 +114,16 @@ export function checkFields<P extends PartFields>(part: string, what: string, fi
     ) {
       refuse(`${part}: the field of ${what} "${name}" must come from a builder of f.`);
     }
-    checkMembers(part, `${what} "${name}"`, entry, ['field', 'labelKey', 'helpKey']);
+    checkMembers(part, `${what} "${name}"`, entry, [
+      'field',
+      'labelKey',
+      'helpKey',
+      // A param of a view is asked in no question.
+      ...(what === 'arg' ? ['names'] : []),
+    ]);
     checkKey(part, `labelKey of ${what} "${name}"`, entry.labelKey);
     if (entry.helpKey !== undefined) checkKey(part, `helpKey of ${what} "${name}"`, entry.helpKey);
+    checkOneOf(part, `names of ${what} "${name}"`, entry.names, NAMED_THINGS);
     if (field.description.kind === 'nullable') optional ??= name;
     else if (optional !== null) {
       refuse(`${part}: the required ${what} "${name}" stands after the optional "${optional}".`);

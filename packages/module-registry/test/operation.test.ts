@@ -62,6 +62,15 @@ describe('a good operation', () => {
     expect(readAgain).toMatchObject({ quiet: true, result: 'row', ownInput: true });
   });
 
+  it.each(['person', 'role', 'invitation'])(
+    'an arg may say that its id is that of a %s',
+    (names) => {
+      for (const field of [f.text(), f.nullable(f.list(f.text()), 'demo:none')]) {
+        expect(declare({ args: { id: arg(field, { names }) } })().args.id).toMatchObject({ names });
+      }
+    },
+  );
+
   it('leaves out what was not declared', () => {
     expect(Object.keys(declare({})()).sort()).toEqual(
       [...Object.keys(good), 'fullName', 'toInput'].sort(),
@@ -203,6 +212,11 @@ const refused: [string, object, string][] = [
     'an arg with a help text',
     { args: { a: arg(f.text(), { helpKey: 'Help' }) } },
     `demo.send: helpKey of arg "a" ${label}`,
+  ],
+  [
+    'an arg that names an unknown thing',
+    { args: { a: arg(f.text(), { names: 'company' }) } },
+    'demo.send: names of arg "a" must be "person" or "role" or "invitation".',
   ],
   [
     'a required arg after an optional one',

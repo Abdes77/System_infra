@@ -51,9 +51,9 @@ function rightsOf(meta: unknown): CatalogueRights {
 
 const fieldsOf = (fields: PartFields): Record<string, CatalogueField> =>
   Object.fromEntries(
-    Object.entries(fields).map(([name, { field, labelKey, helpKey }]) => [
+    Object.entries(fields).map(([name, { field, labelKey, helpKey, names }]) => [
       name,
-      present({ field: field.description, labelKey, helpKey }),
+      present({ field: field.description, labelKey, helpKey, names }),
     ]),
   );
 

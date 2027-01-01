@@ -76,7 +76,7 @@ export function createRunFor(client: QueryClient, around: () => Around | null): 
   const drawnFor = ownCache(client);
   const once = createOnce();
   return (page) =>
-    async (name, args, { ask, event, row, version, after } = {}) => {
+    async (name, args, { ask, event, row, view, version, after } = {}) => {
       const own = ownCache(client);
       const owner = ownerOf(client);
       // Nobody is known yet, or what was pressed was drawn for the person before.
@@ -85,7 +85,7 @@ export function createRunFor(client: QueryClient, around: () => Around | null): 
       let key: string;
       try {
         const from = event && { id: event.id, version: event.version };
-        press = { ...structuredClone({ name, args, ask, row, version, event: from }), after };
+        press = { ...structuredClone({ name, args, ask, row, view, version, event: from }), after };
         const sorted = Object.entries(press.args).sort(([a], [b]) => (a < b ? -1 : 1));
         key = JSON.stringify([name, sorted, (press.row ?? press.event)?.id]);
       } catch (error) {
@@ -118,14 +118,12 @@ RunCtx.displayName = 'RunCtx';
 const runOfBlocks =
   (run: PageRun): ModulesAccess['run'] =>
   (name, args, opts) =>
-    run(name, args, { row: opts?.row, version: opts?.version });
+    run(name, args, { row: opts?.row, view: opts?.view, version: opts?.version });
 
 /** A bare oRPC client answers any property (`RuntimeApi.call`). */
 const canCall = (api: RuntimeApi): api is CallingApi => Object.hasOwn(api, 'call');
 
 const NO_RIGHTS: PersonRights = { features: [] };
-
-const NO_PARTS: RunParts = {};
 
 export interface OperationsProviderProps {
   children: ReactNode;
@@ -141,7 +139,7 @@ export interface OperationsProviderProps {
 export function OperationsProvider({
   children,
   catalogue = clientCatalogue,
-  parts = NO_PARTS,
+  parts,
   runFor: given,
 }: OperationsProviderProps) {
   const { api, preview, config } = useRuntime('OperationsProvider');
@@ -158,17 +156,10 @@ export function OperationsProvider({
   // runs nothing, and is told of no operation.
   const calling = canCall(api) ? api : undefined;
   const there = calling && blocks.modules;
-  // The form of an operation, drawn here and loaded with its first use.
+  // The form of an operation and the question over it: the run draws them here.
   const [drawn, setDrawn] = useState<ReactNode>(null);
-  const back = useFocusReturn(drawn !== null);
-  const [asks] = useState<RunParts>(() => ({
-    form: async (ask) => {
-      // Taken before the code comes: the form is for who pressed, and for nobody after them.
-      const own = ownCache(client);
-      const { askForm } = await import('./OperationForm.tsx');
-      return askForm(ask, own, setDrawn, back);
-    },
-  }));
+  const [asked, setAsked] = useState<ReactNode>(null);
+  const back = useFocusReturn((drawn ?? asked) !== null);
   const around = useRef<Around | null>(null);
   around.current = calling
     ? {
@@ -178,7 +169,8 @@ export function OperationsProvider({
         recordTypes: config.recordTypes,
         operations: store,
         modules: there,
-        parts: { ...asks, ...parts },
+        windows: { form: setDrawn, question: setAsked, back },
+        parts,
       }
     : null;
   const [ownRun] = useState(() => createRunFor(client, () => around.current));
@@ -197,6 +189,7 @@ export function OperationsProvider({
     <RunCtx.Provider value={there ? runFor : null}>
       <BlockRuntimeContext.Provider value={value}>{children}</BlockRuntimeContext.Provider>
       {drawn}
+      {asked}
     </RunCtx.Provider>
   );
 }

@@ -35,6 +35,8 @@ type Shared<A, B> = Pick<B, keyof A & keyof B>;
 
 const SAME: {
   field: Same<ModuleFieldInfo, CatalogueField>;
+  fieldMembers: Same<keyof ModuleFieldInfo, keyof CatalogueField>;
+  names: Same<ModuleFieldInfo['names'], CatalogueField['names']>;
   view: Same<ViewInfo, Shared<ViewInfo, CatalogueView>>;
   operation: Same<OperationInfo, Shared<OperationInfo, CatalogueOperation>>;
   // `Same` lets an optional member be missing on one side, so the names are tied too.
@@ -48,6 +50,8 @@ const SAME: {
   sources: Same<SettingsAccess['sources'][string], SettingLayer>;
 } = {
   field: true,
+  fieldMembers: true,
+  names: true,
   view: true,
   operation: true,
   viewMembers: true,

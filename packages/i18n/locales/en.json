@@ -15014,6 +15014,20 @@
       "leaveText": "What you typed is lost.",
       "keep": "Keep editing",
       "leave": "Close"
+    },
+    "question": {
+      "text": "This will be done for {{name}}",
+      "plain": "This will be done.",
+      "beside": "{{name}} ({{sure}})",
+      "labelled": "{{label}}: {{value}}",
+      "unread": "{{id}} (this name could not be read)",
+      "blank": "Empty",
+      "waitNames": "One moment: the names are being read.",
+      "waitPreview": "One moment: what will happen is being read.",
+      "previewFailed": "What will happen could not be read, so this cannot be answered yet.",
+      "noPreview": "A preview cannot be shown.",
+      "type": "Type “{{name}}” to go on",
+      "typeFirst": "The button works once the text is typed exactly as it is shown."
     }
   },
   "audit": {
