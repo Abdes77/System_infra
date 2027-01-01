@@ -50,6 +50,7 @@ export * from './offline-app/index.ts';
 export { type OwnPageEntry, ownPageHref, ownPageIdOf, withOwnPages } from './personal/pages.ts';
 export {
   loadPersonalCode,
+  ownPagesOf,
   type PersonalLayer,
   personalLayer,
   personalOf,

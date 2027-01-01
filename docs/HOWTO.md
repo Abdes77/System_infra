@@ -4903,6 +4903,14 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
 - A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
   table at the head of `makers.ts`, and an independent review.
 
+### In the menu, and for the assistant
+
+- What a part puts into the menu goes through `menuOf` (`packages/runtime/src/nav/menu.ts`), which arranges the top level
+  by the user's layout; nothing is added to its answer, or a thing the user hid comes back. What is drawn before the
+  code of the layer is there leaves out what the layout hides (`ownPagesOf`), and counts in `isSeen` (`usePersonal.ts`).
+- No word of a row in `assistant/rules/personal.ts` is a word of a row of `records`, and no title says "company"
+  (`packages/server/test/assistant/rules.test.ts`).
+
 ### A screen
 
 A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do

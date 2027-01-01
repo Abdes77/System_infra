@@ -215,7 +215,7 @@ describe('the rows', () => {
     const titles = rules
       .filter(([path]) => path.startsWith('personal.'))
       .map(([path]) => assistantText(`assistant.actions.${path}`));
-    expect(titles).toHaveLength(4);
+    expect(titles).toHaveLength(9);
     expect(titles.filter((title) => /compan/i.test(title))).toEqual([]);
   });
 });

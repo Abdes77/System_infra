@@ -9229,7 +9229,7 @@
         },
         "pages": {
           "list": "List your own pages",
-          "get": "Open a page of your own",
+          "get": "Show a page of your own",
           "create": "Keep a page of your own",
           "update": "Change a page of your own",
           "remove": "Delete a page of your own"

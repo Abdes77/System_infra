@@ -1,6 +1,10 @@
 // The rows of `personal` (packages/api-contract/src/contract/personal): what the user makes of the
-// app for themselves. Nothing of it is ever saved unasked. Each `layout.*` changes only the user's own view and can be taken back;
-// `admin.reset` takes away what a colleague arranged, for good, so it is asked every time.
+// app for themselves. Nothing of it is ever saved unasked. Each `layout.*` changes only the user's
+// own view and can be taken back; what changes or deletes an own page, and `admin.reset`, which
+// takes away what a colleague arranged for good, is asked every time.
+//
+// No word of a row here is one that finds a row of `records` ("open a deal", "move a deal"), and no
+// title says "company" (packages/server/test/assistant/rules.test.ts).
 import type { TenantContext } from '../../middleware/context.ts';
 import { defineRules } from './registry.ts';
 import type { CardOf, CardRow, CardTools } from './types.ts';
@@ -62,7 +66,9 @@ const changeCard: CardOf = async (ctx, input, tools) => {
   const labels = labelsOf(ctx, target);
   /** The label of an entry; empty without one, and for one nobody can read. */
   const labelAt = (id: unknown): string => tools.text(labels.get(String(id)) ?? {}).trim();
-  const nameOf = async (id: unknown): Promise<string> => labelAt(id) || tools.name('field', id);
+  // What has no label: in the menu an own page, on a page a column or a field.
+  const kind = target === 'navigation' ? 'ownPage' : 'field';
+  const nameOf = async (id: unknown): Promise<string> => labelAt(id) || tools.name(kind, id);
   const rows = [await targetRow(target, tools)];
   for (const [index, { op, container, id, after }] of ops.entries()) {
     if (!WAYS.includes(String(op)) || typeof container !== 'string') return 'hidden';
@@ -112,12 +118,12 @@ defineRules('personal', {
   'layout.change': {
     class: 'write',
     about: "Hides, shows or moves entries of the menu or of a page, in the user's own view only.",
-    // No word here is one that finds a row of records ("move a deal", "show the deals"), nor
-    // "order", which a workspace says of its orders: `about` holds those, at the lowest weight.
+    // Nor "order", which a workspace says of its orders: `about` holds it, at the lowest weight, as
+    // "move" and "show".
     words: ['arrange', 'reorder', 'hide', 'unhide', 'my menu', 'columns', 'layout'],
     repeat: 'safe',
-    // The card names each id itself: an entry of the menu, a block or a tab by its label, else a
-    // field.
+    // The card names each id itself: an entry of the menu, a block or a tab by its label, an own
+    // page by its title, else a field.
     ids: { target: 'page', 'ops.**': 'field' },
     card: changeCard,
   },
@@ -150,7 +156,7 @@ defineRules('personal', {
   'pages.get': {
     class: 'read',
     about: "Opens one of the user's own pages: its title and the blocks the user may see now.",
-    words: ['open', 'my page', 'dashboard', 'screen'],
+    words: ['my page', 'dashboard', 'screen'],
     grounds: 'overflow',
   },
   'pages.create': {
@@ -163,9 +169,10 @@ defineRules('personal', {
   },
   'pages.update': {
     class: 'always',
-    about: "Changes one of the user's own pages: its title, its blocks or its place in the menu.",
+    about:
+      "Renames or changes one of the user's own pages: its title, blocks or place in the menu.",
     repeat: 'once',
-    words: ['rename', 'reorder', 'my page', 'menu', 'dashboard'],
+    words: ['reorder', 'my page', 'menu', 'dashboard'],
     ids: { id: 'ownPage', 'root.**': 'block' },
     card: pageCard,
   },
@@ -173,7 +180,7 @@ defineRules('personal', {
     class: 'always',
     about: "Deletes one of the user's own pages for good.",
     repeat: 'safe',
-    words: ['delete', 'my page', 'menu', 'dashboard'],
+    words: ['my page', 'menu', 'dashboard'],
     ids: { id: 'ownPage' },
   },
 });

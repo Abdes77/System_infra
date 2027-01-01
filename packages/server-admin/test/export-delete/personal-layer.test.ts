@@ -19,7 +19,15 @@ import { createOperation } from '../../src/lifecycle/operations.ts';
 import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
 import { exportFile, tableLines, untar } from './archive.ts';
 
-let ws: Awaited<ReturnType<typeof seedTenant>>;
+/** A workspace of its own. */
+const workspace = () =>
+  seedTenant({
+    subdomain: `xp${newId().replaceAll('-', '').slice(-12)}`,
+    plan: 'standard',
+    users: [`owner-${newId()}@example.test`],
+  });
+
+let ws: Awaited<ReturnType<typeof workspace>>;
 /** A member with a layer of their own; nothing of the archive may name them for it. */
 const member = newId();
 
@@ -28,12 +36,7 @@ beforeAll(async () => {
   vi.stubEnv('FILES_DIR', mkdtempSync(join(tmpdir(), 'erp-personal-export-')));
   vi.stubEnv('OPS_S3_BUCKET', '');
   vi.stubEnv('OPS_DIR', mkdtempSync(join(tmpdir(), 'erp-personal-ops-')));
-  const subdomain = `xp${newId().replaceAll('-', '').slice(-12)}`;
-  ws = await seedTenant({
-    subdomain,
-    plan: 'standard',
-    users: [`owner-${newId()}@example.test`],
-  });
+  ws = await workspace();
 }, 180_000);
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -316,27 +319,29 @@ it('holds no page a member made for themselves, and says the same of it for ever
 }, 120_000);
 
 it("holds nothing of a member's own change: not its audit row, its event or its row of the change feed", async () => {
+  // Its own workspace: the setting's row of the feed of `export feed 1` is not in it.
+  const { tenantId } = await workspace();
   const [pageId, owner, setting] = [newId(), newId(), newId()];
   await asMigrator(
-    ws.tenantId,
+    tenantId,
     `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
      values ($1::uuid, $2::uuid, $3::uuid, 'own', '{}', 0, $4::uuid)`,
-    [ws.tenantId, pageId, owner, newId()],
+    [tenantId, pageId, owner, newId()],
   );
   await removeOwnPage(
-    getTenantDb(ws.tenantId),
+    getTenantDb(tenantId),
     { userId: owner, staffId: null, requestId: 'export-tests' },
-    personalUser(ws.tenantId, owner),
+    personalUser(tenantId, owner),
     pageId,
   );
   // The control: the workspace's own setting of the part tells every member, and names nobody.
   await asMigrator(
-    ws.tenantId,
+    tenantId,
     `insert into tenant.change_log (tenant_id, id, subject, kind)
      values ($1::uuid, $2::uuid, 'personal', 'subject')`,
-    [ws.tenantId, setting],
+    [tenantId, setting],
   );
-  const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
+  const operation = await createOperation(tenantId, 'export', { notBefore: new Date() });
   const archive = untar(await exportFile(operation.id));
   const own = tableLines(archive, 'change_log').filter((r) => r.subject === 'personal');
   expect(own.map((r) => [r.id, r.user_id])).toEqual([[setting, null]]);

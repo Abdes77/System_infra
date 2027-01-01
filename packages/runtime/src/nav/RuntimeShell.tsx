@@ -21,7 +21,10 @@ export type RuntimeShellProps = Omit<AppShellProps, 'nav' | 'onNavigate' | 'wait
   shell?: MeShell;
   /** The label of the sidebar group of the navigation (already translated). */
   navLabel?: string;
-  /** The user's own pages, put behind the menu (`withOwnPages`). */
+  /**
+   * The user's own pages without those they hid (`ownPagesOf`), put behind the menu (`withOwnPages`)
+   * as long as the user's layer does not draw it; where it does, the pages are the layer's.
+   */
   ownPages?: readonly OwnPageEntry[];
 };
 
@@ -49,7 +52,9 @@ export function RuntimeShell({ shell, navLabel, ownPages, lang, ...props }: Runt
   const { t, ready } = useShellTexts(shell);
   // The menu's own handler: a page or an entry of the menu opens in the app; any other path the
   // browser loads, as the plain link would have.
-  const isOwn = (path: string) => ownPages?.some(({ id }) => id === ownPageIdOf(path));
+  const { personalMenu } = usePersonal();
+  const isOwn = (path: string) =>
+    (personalMenu.pages ?? ownPages)?.some(({ id }) => id === ownPageIdOf(path));
   const openInApp = (path: string) => {
     if (isOwn(path)) return rt.navigate(path);
     if (isPagePath(path) || shell?.menu.some(({ to }) => to === path)) rt.navigate(path);
@@ -62,7 +67,7 @@ export function RuntimeShell({ shell, navLabel, ownPages, lang, ...props }: Runt
     ready,
     activePageId: pageIdOf(pathname),
     pathname,
-    ...usePersonal().personalMenu,
+    ...personalMenu,
   }).map((group) => (navLabel && group.key === 'main' ? { ...group, label: navLabel } : group));
   return (
     // A pointer resting on a page link, or focus reaching it, warms the page it leads to.
@@ -83,7 +88,7 @@ export function RuntimeShell({ shell, navLabel, ownPages, lang, ...props }: Runt
       <AppShell
         {...props}
         lang={language}
-        nav={withOwnPages(nav, ownPages, pathname)}
+        nav={personalMenu.pages ? nav : withOwnPages(nav, ownPages, pathname)}
         waitingLabel={t('shell:navigation.waiting')}
         onNavigate={openInApp}
       />

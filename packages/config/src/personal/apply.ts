@@ -132,8 +132,10 @@ function drawn<T extends { id: string }>(
 
 /**
  * The menu as the user has it. Own pages stand among the top items. `PersonalOwn` holds only their
- * ids, so an own page is an item without a label and without a `pageId`: the menu of the runtime
- * (`toNavItems`) draws nothing for such an item until track TUP3 gives it its title and address.
+ * ids, so an own page is an item without a label and without a `pageId`. The menu on screen has
+ * entries of modules at its top too, so the runtime lays only what lies deeper with this function
+ * and arranges the top itself, by the same rules (`menuOf` of `@erp/runtime`): there an own page has
+ * its title and its address `/my/<id>`.
  */
 export function applyPersonalNav(
   items: readonly ResolvedNavItem[],

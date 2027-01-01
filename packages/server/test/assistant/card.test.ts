@@ -555,6 +555,30 @@ describe("the card of an arrangement of one's own", () => {
     expect(shown(card)).toEqual(['Dashboard', 'place', 'Stage', 'Amount', 'a list']);
   });
 
+  it("names an own page by its title, in the menu and behind what; a colleague's hides the card", async () => {
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const title = `${w.a.sentinel} spare own page`;
+    const tasks = byKey('nav_item', 'nav_tasks');
+    const ops = [
+      { op: 'place', container: 'root', id, after: tasks },
+      { op: 'hide', container: 'root', id },
+      { op: 'place', container: 'root', id: tasks, after: id },
+    ];
+    const input = { target: 'navigation', ops };
+    expect(shown(await cardOf(owner, 'personal.layout.change', input))).toEqual([
+      ...['the menu', 1, 'place', title, 'Tasks', 'top of the menu'],
+      ...[2, 'hide', title, 'top of the menu'],
+      ...[3, 'place', 'Tasks', title, 'top of the menu'],
+    ]);
+    expect(await cardOf(limited, 'personal.layout.change', input)).toEqual(HIDDEN);
+    // On a page no own page can stand.
+    const onPage = {
+      target: byKey('page', 'dashboard'),
+      ops: [{ op: 'hide', container: 'x', id }],
+    };
+    expect(await cardOf(owner, 'personal.layout.change', onPage)).toEqual(HIDDEN);
+  });
+
   it('is hidden when one thing in it has no name for the caller, or is no operation', async () => {
     const hide = { op: 'hide', container: 'root', id: byKey('nav_item', 'nav_tasks') };
     for (const [target, ops] of [

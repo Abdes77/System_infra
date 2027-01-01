@@ -1,9 +1,10 @@
-// The menu (autobuild/steps/TUI01A-DESIGN.md section 4): the company's own items (`config.navigation`)
-// and the entries of the modules (`me.shell`) put together. This is the only place where that is
-// done; it decides no right, it arranges what the server answered.
+// The menu (autobuild/steps/TUI01A-DESIGN.md section 4): the company's own items (`config.navigation`),
+// the entries of the modules (`me.shell`) and the user's own pages put together. This is the only
+// place where that is done; it decides no right, it arranges what the server answered.
 import type { MeShell } from '@erp/api-contract';
 import type { ResolvedNavItem } from '@erp/config';
 import type { NavGroup, NavItem } from '@erp/ui';
+import { type OwnPageEntry, ownPageItems } from '../personal/pages.ts';
 import { navIcon } from './icons.ts';
 import { OWN_PAGE_SUFFIX, type PageMark, toNavItems } from './toNav.ts';
 
@@ -16,7 +17,7 @@ const SETTINGS_ROUTE = '/settings';
 /** What a screen reader says of a locked entry. */
 const LOCK_TEXT = { plan: 'shell:modules.notInPlan', trial: 'shell:modules.notInTrial' } as const;
 
-/** How a member arranged the top level: ids of company items, keys of entries. */
+/** How a member arranged the top level: ids of company items and of own pages, keys of entries. */
 export interface OwnOrder {
   order: string[];
   hidden: string[];
@@ -31,6 +32,11 @@ export interface MenuOptions {
   /** Absent: the company's order. */
   own?: OwnOrder;
   /**
+   * The user's own pages: each once, where `own` puts it, not at all when `own` hides it, and without
+   * a place there behind everything else of the group `main`.
+   */
+  pages?: readonly OwnPageEntry[];
+  /**
    * The company's items with the deeper containers as the member arranged them; the top level is the
    * work of `own`. Asked after the locked modules have marked the items of the full navigation, so
    * that an item left out here does not bring the module's own entry back. Absent: the items as given.
@@ -40,8 +46,12 @@ export interface MenuOptions {
   ready?: (text: { labelKey: string } | { textKey: string }) => boolean;
 }
 
-/** A place of the top level: a company item as it is stored, or an entry of a module. */
-type Place = { item: NavItem } & ({ stored: ResolvedNavItem } | { entry: ShellEntry });
+/** A place of the top level: a company item as it is stored, an entry of a module, or an own page. */
+type Place = { item: NavItem } & (
+  | { stored: ResolvedNavItem }
+  | { entry: ShellEntry }
+  | { isOwnPage: true }
+);
 
 /** The address of the entry that holds `pathname`; the longest when one lies under another. */
 function openAddress(entries: readonly ShellEntry[], pathname: string): string | undefined {
@@ -53,30 +63,33 @@ function openAddress(entries: readonly ShellEntry[], pathname: string): string |
 
 /**
  * The places as the member arranged them. A place the order does not name (the admin added it
- * later) goes behind its nearest predecessor of the company's order, or first; nothing is added.
+ * later) goes behind its nearest predecessor of the company's order, or first; an own page it does
+ * not name goes to the end, as in `applyPersonalNav`. Nothing is added.
  */
 function arrange(places: readonly Place[], { order, hidden }: OwnOrder): Place[] {
   const byKey = new Map(places.map((place) => [place.item.key, place]));
   const keys = [...new Set(order)].filter((key) => byKey.has(key));
   const named = new Set(keys);
   let before: string | undefined;
-  for (const key of byKey.keys()) {
+  for (const [key, place] of byKey) {
+    if ('isOwnPage' in place) continue;
     // Every predecessor is placed by now, so the nearest one is the one just before.
     if (!named.has(key)) keys.splice(before === undefined ? 0 : keys.indexOf(before) + 1, 0, key);
     before = key;
   }
+  for (const [key, place] of byKey) if ('isOwnPage' in place && !named.has(key)) keys.push(key);
   return keys.flatMap((key) => (hidden.includes(key) ? [] : (byKey.get(key) ?? [])));
 }
 
 /**
- * The side menu, top bar and bottom bar: the group `main` with the company's items and the modules
- * (open ones before locked ones), and the group `admin` when it has an entry. Without `shell`
- * (an older answer kept on the device) the menu is the company's own.
+ * The side menu, top bar and bottom bar: the group `main` with the company's items, the modules
+ * (open ones before locked ones) and the user's own pages, and the group `admin` when it has an
+ * entry. Without `shell` (an older answer kept on the device) the modules are not in it.
  */
 export function menuOf(
   navigation: readonly ResolvedNavItem[],
   shell: MeShell | undefined,
-  { lang, t, activePageId, pathname, own, laid, ready = () => true }: MenuOptions,
+  { lang, t, activePageId, pathname, own, pages = [], laid, ready = () => true }: MenuOptions,
 ): NavGroup[] {
   const entries = shell?.menu ?? [];
   const open = openAddress(entries, pathname);
@@ -122,11 +135,16 @@ export function menuOf(
       },
     }));
   const inMain = modules.filter(({ entry }) => entry.group !== 'admin');
-  const all: Place[] = [
+  const given: Place[] = [
     ...appItems,
     ...inMain.filter(({ entry }) => !entry.locked),
     ...inMain.filter(({ entry }) => entry.locked),
     ...modules.filter(({ entry }) => entry.group === 'admin'),
+  ];
+  const taken = given.map(({ item }) => item);
+  const all: Place[] = [
+    ...given,
+    ...ownPageItems(taken, pages, pathname).map((item) => ({ item, isOwnPage: true as const })),
   ];
   const places = own ? arrange(all, own) : all;
 

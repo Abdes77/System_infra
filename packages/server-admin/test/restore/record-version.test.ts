@@ -64,10 +64,12 @@ import {
   type RestoreRun,
   requestRun,
 } from '../../src/restore/engine.ts';
+import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
 import {
   EMPTY_FORMS,
   HARMLESS_KEYS,
   liveVersions,
+  loggedVersions,
   REMOVALS,
   versionedTables,
 } from '../../src/restore/versions.ts';
@@ -249,6 +251,11 @@ const oldSource = newId();
 const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
 const projectId = newId();
 const pageId = newId();
+/**
+ * Who made the page; not the owner, who arranged the menu. Both write `personal.changed`, and the entries
+ * that name no version are counted by member (`loggedVersions`).
+ */
+const pageOwner = newId();
 /** G's rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
   onTenant(g.tenantId, (q) =>
@@ -313,8 +320,8 @@ async function seedRemovable(): Promise<void> {
     );
     await q(
       `insert into tenant.personal_users (tenant_id, user_id, has_layout, has_pages)
-       values ($1::uuid, $2::uuid, true, true)`,
-      [g.tenantId, g.ownerId],
+       values ($1::uuid, $2::uuid, true, false), ($1::uuid, $3::uuid, false, true)`,
+      [g.tenantId, g.ownerId, pageOwner],
     );
     await q(
       `insert into tenant.personal_layouts (tenant_id, user_id, target, layout)
@@ -335,7 +342,7 @@ async function seedRemovable(): Promise<void> {
     await q(
       `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
        values ($1::uuid, $2::uuid, $3::uuid, 'at the point', '{}', 0, $4::uuid)`,
-      [g.tenantId, pageId, g.ownerId, newId()],
+      [g.tenantId, pageId, pageOwner, newId()],
     );
     // Deleted below by nobody's change: only the snapshot knows its version.
     await q(
@@ -368,7 +375,12 @@ async function changeAndRemove(): Promise<void> {
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },
   );
-  await removeOwnPage(db, actor, personalUser(g.tenantId, g.ownerId), pageId);
+  await removeOwnPage(
+    db,
+    { ...actor, userId: pageOwner },
+    personalUser(g.tenantId, pageOwner),
+    pageId,
+  );
   const owner = personalUser(g.tenantId, g.ownerId);
   for (const text of ['changed', 'changed twice']) {
     await ownLayout((tx) => writeLayout(tx, owner, 'navigation', menuFrom(text)));
@@ -684,6 +696,36 @@ describe('a save with a version read before a tenant restore', () => {
     },
     RUN_CASE_MS,
   );
+
+  it('a deleted page is never counted below its last version, whatever its member wrote beside it', async () => {
+    const applied = { kind: RUN_OBJECT, action: APPLIED_ACTION };
+    const counted = () =>
+      onTenant(g.tenantId, (q) =>
+        loggedVersions(q, g.tenantId, ['personal_pages', 'personal_layouts'], applied),
+      );
+    const before = await counted();
+    // A page with more versions than its member has entries in the log, and a layout of theirs.
+    const [id, version] = [newId(), 40];
+    await onTenant(g.tenantId, (q) =>
+      q(
+        `insert into tenant.personal_pages
+           (tenant_id, id, user_id, title, screen, position, command_id, version)
+         values ($1::uuid, $2::uuid, $3::uuid, 'changed often', '{}', 0, $4::uuid, $5::int)`,
+        [g.tenantId, id, g.ownerId, newId(), version],
+      ),
+    );
+    const owner = personalUser(g.tenantId, g.ownerId);
+    const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
+    await ownLayout((tx) => writeLayout(tx, owner, 'navigation', menuFrom('beside the page')));
+    await removeOwnPage(getTenantDb(g.tenantId), actor, owner, id);
+    await ownLayout((tx) => dropLayouts(tx, owner, 'navigation'));
+    expect(before.versions.get('personal_pages')).toBeLessThan(version);
+    // One action, so the number of the page stands for the layout too: too high, which is safe.
+    expect([...(await counted()).versions]).toEqual([
+      ['personal_pages', version],
+      ['personal_layouts', version],
+    ]);
+  });
 
   it(
     'a settings row the restore takes away and somebody makes again refuses the version from before',

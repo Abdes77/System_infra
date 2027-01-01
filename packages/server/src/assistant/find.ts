@@ -111,7 +111,18 @@ const limitOf = (limit: unknown): number =>
     : Math.min(LIMIT_MAX, Math.max(1, Math.trunc(limit)));
 
 /**
- * The actions `query` finds, best first and equal ones by path, among those the user passes at the
+ * Whether a row is about what the user made of the app for themselves. Who means that says so ("my
+ * page", "my menu"); "delete a deal" or "change a deal" says the verb alone, which these rows share
+ * with those of the workspace's own data, and is not to find them first by the alphabet.
+ */
+const isPersonal = (path: string): boolean => path.startsWith('personal.');
+
+/** Of two paths that match equally well, which comes first: those of `isPersonal` last, else by name. */
+const byPath = (a: string, b: string): number =>
+  Number(isPersonal(a)) - Number(isPersonal(b)) || (a < b ? -1 : 1);
+
+/**
+ * The actions `query` finds, best first and equal ones by `byPath`, among those the user passes at the
  * gate now (stage, feature, grant). The quota is not asked: it answers when the action runs.
  */
 export function findActions(
@@ -124,7 +135,7 @@ export function findActions(
   return indexedActions()
     .map((action) => ({ action, score: scoreOf(asked, action) }))
     .filter(({ action, score }) => score > 0 && passesGate(ctx, action.meta))
-    .sort((a, b) => b.score - a.score || (a.action.found.path < b.action.found.path ? -1 : 1))
+    .sort((a, b) => b.score - a.score || byPath(a.action.found.path, b.action.found.path))
     .slice(0, limitOf(q.limit))
     .map(({ action }) => ({ ...action.found }));
 }

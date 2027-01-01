@@ -199,7 +199,7 @@ defineRules('records', {
     class: 'write',
     about:
       'Changes field values of one record, from the version last read. Use it to correct or fill in a record.',
-    words: ['change', 'edit', 'set', 'correct', 'assign', 'move'],
+    words: ['change', 'edit', 'set', 'correct', 'assign', 'move', 'rename'],
     repeat: 'command',
     card: recordCard(false),
     covers: recordCovers('update'),

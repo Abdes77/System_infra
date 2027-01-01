@@ -7,6 +7,7 @@ import {
   AppRuntime,
   FEED_ME_POLL_MS,
   onFeed,
+  ownPagesOf,
   pageIdOf,
   personalLayer,
   RuntimeShell,
@@ -293,9 +294,7 @@ export function TenantShell() {
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
         {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
-        {...(me.data.features.includes('personal.pages') && config.data.personal?.pages
-          ? { ownPages: [...new Map(config.data.personal.pages.map((p) => [p.id, p])).values()] }
-          : {})}
+        ownPages={ownPagesOf(personal)}
         bottomNavLabel={t('shell:navigation.label')}
         moreLabel={t('common:more')}
         brand={

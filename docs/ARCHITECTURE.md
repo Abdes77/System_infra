@@ -16975,8 +16975,11 @@ does every change and undo of a user whose rows, written by hand, are above 64 k
 `personalLayer` (`packages/runtime/src/personal/usePersonal.ts`) takes from the answer the parts that are on in `me`
 too. `personalRoot(page)` gives the root that `PageView`, `DrawerHost` and `ModalHost` draw; reading ahead uses the same
 root (`rootOf`), so a hidden block is not read (what stands in a hidden tab still is). `menuOf` gets `own` (the top
-level) and `laid` (what lies deeper). The code that lays a layer is a file of its own (`laying.ts`), loaded only for who
-has something of their own: the first drawing waits for it at most 3 s, then the role's app is drawn until it is there.
+level), `pages` (the user's own pages, which stand there beside the role's items and the entries of the modules) and
+`laid` (what lies deeper, by `applyPersonalNav`). It arranges the top by the three rules itself, because a module's entry
+is no item of the configuration; an own page without a place goes to the end. The code that lays a layer is a file of its
+own (`laying.ts`), loaded only for who has something of their own, own pages alone too: the first drawing waits for it
+at most 3 s, then the role's app is drawn until it is there, with the own pages behind it ("Menu and address" below).
 `withPersonalLayout` puts an answered layout into the kept `['config']`; nothing in the product calls it yet.
 
 `config` stays the role's, and everything else reads that: which pages open (`openablePages`; a hidden page still opens
@@ -16988,9 +16991,8 @@ No access decision reads it.
 A restore puts the rows back as they were, with a `version` above every earlier one it can count; no client holds that
 number.
 
-**Not built:** own pages in the menu (TUP3 gives them a title and an address; until then nothing is drawn for one),
-arranging the entries of modules (`personal.layout.change` knows only the configuration and answers `unknown_id`), and
-the editor ("Arrange", `autobuild/UI_DEFERRED.md`, "Part 47").
+**Not built:** arranging the entries of modules (`personal.layout.change` knows only the configuration and the user's
+own pages, and answers `unknown_id`), and the editor ("Arrange", `autobuild/UI_DEFERRED.md`, "Part 47").
 
 ## Own pages (track TUP3; docs/design/part-47.md)
 
@@ -17024,7 +17026,9 @@ support session reads the pages of its member, cut to that member's rights.
 | `get` `{ id }` | `{ title, screen, removed, version }` | |
 
 The assistant's rules (`assistant/rules/personal.ts`) read `list` and `get` and ask the user before each `create`,
-`update` and `remove`.
+`update` and `remove`. Their words are none that find a row of `records`, and of rows that match equally well
+`findActions` answers those of `personal.` last: "delete a deal" is no question about one's own page. The card of
+`personal.layout.change` names an own page by its title.
 
 ### Cut at each opening
 
@@ -17037,13 +17041,23 @@ name). An error of the record store is an error of the request, never an empty p
 
 ### Menu and address
 
-The address is `/my/<id>`, never `/p/<id>`: an own page enters neither `config`, `openablePages` nor `pageHref`.
-`shell.tsx` passes `config.resolved`'s `personal.pages` to `RuntimeShell` only while `me.features` holds
-`personal.pages`, each id once; `withOwnPages` (`packages/runtime/src/personal/pages.ts`) puts them behind
-everything of the group `main`, by `position`, then `id`, and they open in the app. `views/own-page.tsx` asks `get`
-once at each visit (query keyed by user and page, through `ownWork`), draws the title as plain text, says how many
-parts are missing and draws the screen with `AnswerScreen`, which shows and does not act. "Not found" for an unknown
-page and for one of which nothing is left. A sign-in asked for at `/my/<id>` returns to `/`.
+The address is `/my/<id>`, never `/p/<id>`: an own page enters neither `config`, `openablePages`, `landingPageOf` nor
+`pageHref`. `ownPageItems` (`packages/runtime/src/personal/pages.ts`) makes the entries, each page once, by `position`,
+then `id`, and they open in the app. One menu has them from one place:
+
+- **The layer draws the menu** (its code is there): `menuOf` puts each page where the member's layout has it, and a
+  page they hid nowhere. Without a layout, or without `personal.layout`, they stand behind everything of the group
+  `main`.
+- **Its code is not there** (still loading, or it could not be loaded): `RuntimeShell` puts them behind the group
+  `main` with `withOwnPages`. `shell.tsx` gives it `ownPagesOf(layer)`: the pages of the answer without those its
+  layout hides. So a page the member hid is not shown, though the role's entries they hid are for that time.
+
+`personalLayer` lets pages through only while both `me.features` and the answer's `can` have the part. Hiding a page is
+no right: its address still opens it, for its owner alone.
+
+`views/own-page.tsx` asks `get` once at each visit (query keyed by user and page, through `ownWork`), draws the title as
+plain text, says how many parts are missing and draws the screen with `AnswerScreen`, which shows and does not act. "Not
+found" for an unknown page and for one of which nothing is left. A sign-in asked for at `/my/<id>` returns to `/`.
 
 ### What a change leaves behind
 

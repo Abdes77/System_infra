@@ -8,6 +8,7 @@ import type { BlockNode, PersonalLayout, ResolvedNavItem, ResolvedPage } from '@
 import { useEffect, useRef, useState } from 'react';
 import type { MenuOptions } from '../nav/menu.ts';
 import { useRuntime } from '../render/context.tsx';
+import type { OwnPageEntry } from './pages.ts';
 
 /** What of the answer's `personal` is drawn; a part that is not on is empty. */
 export type PersonalLayer = Pick<PersonalAnswer, 'layouts' | 'fields' | 'pages'>;
@@ -23,8 +24,11 @@ export interface Personal {
    * draw. The same object for the same page and layer.
    */
   personalRoot(page: ResolvedPage): BlockNode;
-  /** What `menuOf` takes of the layer: the top level (`own`) and what lies deeper (`laid`). */
-  personalMenu: Pick<MenuOptions, 'own' | 'laid'>;
+  /**
+   * What `menuOf` takes of the layer: the top level (`own`), the own pages in it (`pages`) and what
+   * lies deeper (`laid`). `pages` is there, if empty, whenever the layer draws the menu.
+   */
+  personalMenu: Pick<MenuOptions, 'own' | 'pages' | 'laid'>;
 }
 
 /** Without a layer: the page's own root, and nothing for the menu. */
@@ -82,6 +86,17 @@ const NAVIGATION = 'navigation';
 const layoutOf = ({ layouts }: PersonalLayer, target: string): PersonalLayout =>
   (Object.hasOwn(layouts, target) && layouts[target]) || {};
 
+/**
+ * The own pages a menu shows that the layer does not draw (`withOwnPages`): those of the answer
+ * without the ones its layout of the menu hides. The role's entries are all shown then, those the
+ * user hid too; an own page is not, since nobody but the user put it there.
+ */
+export function ownPagesOf(layer: PersonalLayer | undefined): readonly OwnPageEntry[] {
+  if (!layer) return [];
+  const hidden = layoutOf(layer, NAVIGATION).root?.hidden ?? [];
+  return layer.pages.filter(({ id }) => !hidden.includes(id));
+}
+
 function drawingOf(layer: PersonalLayer, code: typeof import('./laying.ts')): Personal {
   const { root, ...deeper } = layoutOf(layer, NAVIGATION);
   return {
@@ -90,8 +105,10 @@ function drawingOf(layer: PersonalLayer, code: typeof import('./laying.ts')): Pe
     ),
     personalMenu: {
       ...(root ? { own: root } : {}),
+      pages: layer.pages,
+      // Own pages stand at the top alone, which `menuOf` arranges: none is laid here.
       laid: remembered((items: readonly ResolvedNavItem[]) =>
-        code.applyPersonalNav(items, deeper, layer),
+        code.applyPersonalNav(items, deeper, { ...layer, pages: [] }),
       ),
     },
   };
@@ -137,12 +154,9 @@ export async function loadPersonalCode(): Promise<void> {
 /** How a layer is drawn, the same object for the same layer; without its code as if there were none. */
 export const personalOf = (layer: PersonalLayer): Personal => drawings?.(layer) ?? NONE;
 
-/**
- * Whether the layer changes what is drawn. Own pages alone do not: until track TUP3 gives them a
- * title and an address, the menu draws nothing for them (docs/DECISIONS.md, TUP1S02).
- */
-const isSeen = ({ layouts, fields }: PersonalLayer): boolean =>
-  Object.keys(layouts).length > 0 || fields.length > 0;
+/** Whether the layer changes what is drawn: an order, own fields in the pages, own pages in the menu. */
+const isSeen = ({ layouts, fields, pages }: PersonalLayer): boolean =>
+  Object.keys(layouts).length > 0 || fields.length > 0 || pages.length > 0;
 
 /**
  * What of `layer` can be drawn now, and whether the first drawing of the app waits for the code, so

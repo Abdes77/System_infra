@@ -55,6 +55,35 @@ describe('what is found', () => {
     expect(paths(everything, 'add a new company')).toContain('records.create');
   });
 
+  // The rows of the user's own order and pages share their verbs with those of the records.
+  it.each([
+    ['open', 'records.get'],
+    ['show', 'records.get'],
+    ['delete', 'records.remove'],
+    ['rename', 'records.update'],
+    ['change', 'records.update'],
+    ['move', 'records.update'],
+  ])('"%s a deal" finds %s before every row of the personal layer', (verb, path) => {
+    // With few features, so that the row is among the ten that are answered: others know the verbs too.
+    const features = FEATURE_KEYS.filter((key) => key === 'core' || key.startsWith('personal.'));
+    const ctx = { ...everything, runtime: { ...everything.runtime, features } };
+    for (const thing of ['deal', 'company', 'record']) {
+      const found = paths(ctx, `${verb} a ${thing}`);
+      const own = found.findIndex((one) => one.startsWith('personal.'));
+      expect(found.slice(0, own === -1 ? undefined : own), `${verb} a ${thing}`).toContain(path);
+    }
+  });
+
+  it.each([
+    ['open my page', 'personal.pages.get'],
+    ['delete my page', 'personal.pages.remove'],
+    ['rename my page', 'personal.pages.update'],
+    ['list my pages', 'personal.pages.list'],
+    ['keep this screen as my page', 'personal.pages.create'],
+  ])('"%s" finds %s first', (query, path) => {
+    expect(paths(everything, query)[0]).toBe(path);
+  });
+
   it('gives title, line, class and input schema of the row', () => {
     const [remove] = findActions(contexts.admin, { query: 'delete a record' });
     expect(remove).toMatchObject({

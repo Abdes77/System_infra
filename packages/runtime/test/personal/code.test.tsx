@@ -103,15 +103,23 @@ describe('the code that lays a layer, loaded only for who has one', () => {
     });
   });
 
-  it('code 4: a start with own pages alone, for which nothing is drawn yet, does not wait', async () => {
+  it('code 4: a start with own pages alone waits as well: they stand in the menu', async () => {
+    const gate = deferred<undefined>();
     const own = { id: 'mine', title: 'My week', position: 1 };
-    const asked = await freshApp(() => new Promise(() => {}), {
-      layouts: {},
-      fields: [],
-      pages: [own],
-    });
+    const asked = await freshApp(
+      async () => {
+        await gate.promise;
+        return real();
+      },
+      { layouts: {}, fields: [], pages: [own] },
+    );
     expect(asked).toHaveBeenCalledTimes(1);
-    expect(texts()).toEqual(['a', 'b', 'c']);
+    expect(app?.host.textContent).toBe('loading');
+    await act(async () => gate.resolve(undefined));
+    await vi.waitFor(async () => {
+      await settle();
+      expect(texts()).toEqual(['a', 'b', 'c']);
+    });
   });
 
   it('code 5: a start waits once in all, and what comes after that is drawn when it is there', async () => {

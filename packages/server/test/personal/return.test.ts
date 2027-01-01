@@ -30,7 +30,9 @@ import {
   removeOrganizationMember,
 } from '../../src/auth/index.ts';
 import { NAVIGATION, readLayouts, writeLayout } from '../../src/personal/layouts.ts';
+import { createOwnPage, listOwnPages } from '../../src/personal/pages.ts';
 import { layoutPart } from '../../src/personal/parts/layout.ts';
+import { pagesPart } from '../../src/personal/parts/pages.ts';
 import { provisionUser } from '../../src/scim/provision.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import { ensureMembership } from '../../src/sso/membership.ts';
@@ -276,6 +278,41 @@ describe('back, and gone again', () => {
     expect(await wholeRows(other.tenantId)).toEqual(before);
     expect(await askedFor(other.tenantId)).toBe(true);
   }, 60_000);
+
+  it('return 4: with an own page and its place in the menu, both are kept, and the 30 days begin anew', async () => {
+    const t = await sweepTenant();
+    const { id } = await somebody();
+    const who = personalUser(t.tenantId, id);
+    await addOrganizationMember(t.tenantId, id);
+    const actor = { userId: id, staffId: null, requestId: 'return-tests' };
+    const text = { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Mine' } } };
+    const page = { title: 'My week', screen: { format: 1 as const, title: '', root: text } };
+    const pageId = await createOwnPage(t.db, actor, who, newId(), page);
+    const layout = { root: { order: [pageId], hidden: [] } };
+    await ownChange(t.db, id, (tx) => writeLayout(tx, who, NAVIGATION, layout));
+    /** What a run `days` after the first leaves. */
+    const run = async (days: number) => {
+      const now = after(days);
+      expect((await runSweep(t, { parts: [pagesPart, layoutPart], now })).outcome).toBe('done');
+      const pages = await t.db.read((tx) => listOwnPages(tx, who));
+      const layouts = await t.db.read((tx) => readLayouts(tx, who));
+      return {
+        goneSince: (await stateOf(t))[id]?.goneSince,
+        pages: pages.map(({ id: one, title, version }) => [one, title, version]),
+        layouts: layouts.map((row) => row.layout),
+      };
+    };
+    const noted = (days: number) => after(days).toISOString();
+    const both = { pages: [[pageId, 'My week', 1]], layouts: [layout] };
+
+    await removeOrganizationMember(t.tenantId, id);
+    expect(await run(0)).toEqual({ goneSince: noted(0), ...both });
+    await addOrganizationMember(t.tenantId, id);
+    await removeOrganizationMember(t.tenantId, id);
+    expect(await run(31)).toEqual({ goneSince: noted(31), ...both });
+    expect(await run(60)).toEqual({ goneSince: noted(31), ...both });
+    expect(await run(61)).toEqual({ goneSince: undefined, pages: [], layouts: [] });
+  });
 });
 
 /** While `run` runs, the tenant's database refuses the changes of the personal layer. */

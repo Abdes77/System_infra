@@ -259,12 +259,14 @@ describe('the personal layer in the client', () => {
     // The arrangement goes, the fields stay; and the other way round.
     await now(LAYER.filter((key) => key !== 'personal.layout'));
     expect(last()).toEqual({ layout: {}, fields: 1, pages: 1 });
-    expect(menu()).toEqual(ROLE_MENU);
+    // The own page has nobody's place any more: it stands behind the role's entries.
+    expect(menu()).toEqual([...ROLE_MENU, 'My week']);
     await now(LAYER.filter((key) => key !== 'personal.fields'));
     expect(last()).toEqual({ layout: all[LIST], fields: 0, pages: 1 });
-    expect(menu()).toEqual(OWN_MENU);
+    expect(menu()).toEqual([...OWN_MENU, 'My week']);
     await now(['personal.layout']);
     expect(last()).toEqual({ layout: all[LIST], fields: 0, pages: 0 });
+    expect(menu()).toEqual(OWN_MENU);
 
     // The other of the two processes: `me` still lists what the answer no longer allows.
     const { personalLayer } = await import('@erp/runtime');
@@ -547,5 +549,25 @@ describe('the personal layer in the client', () => {
     queryClient.setQueryData(['config'], answer as never);
     await loadRuntimePage(registry, `/p/${LIST}`);
     expect(listed()).toEqual([COMPANY]);
+  });
+
+  it('client 15: an own page stands where the user put it, and one they hid is not in the menu', async () => {
+    const [week, month] = [
+      { id: idOf('e2'), title: 'My week', position: 0 },
+      { id: idOf('e3'), title: 'My month', position: 1 },
+    ];
+    const answer = stored();
+    answer.personal.pages = [week, month];
+    // The whole order, as a change writes it, with `Dashboard` and one of the two pages hidden.
+    const ids = answer.config.navigation.map(({ id }) => id);
+    const root = { order: [week.id, ...ids, month.id], hidden: [idOf('4001'), month.id] };
+    answer.personal.layouts.navigation = { root };
+    fake.api.config.resolved.mockImplementation(async () => structuredClone(answer));
+    await mountApp();
+    expect(menu()).toEqual(['My week', 'Today', 'Sales', 'Tasks', 'Notes', 'Settings']);
+    const own = [...document.querySelectorAll('a[href^="/my/"]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect([...new Set(own)]).toEqual([`/my/${week.id}`]);
   });
 });

@@ -32,7 +32,9 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
  * The entries of a member's own layout name no version, because the log says nothing of it (design
  * part 47, D11): their number stands for it (`loggedVersions`), one for each change of the member.
  * After a restore, which raises a row above the number of its entries, that number can be too low; no
- * client ever gets the version of a layout, so none can hold one (`HARMLESS_KEYS`).
+ * client ever gets the version of a layout, so none can hold one (`HARMLESS_KEYS`). An own page shares
+ * the action with the layouts, and a browser does hold its version: the entry that deletes one names
+ * it, and the greatest number of the action stands for both tables, so it is never too low for a page.
  */
 export const REMOVALS: Readonly<Record<string, string>> = {
   import_schedules: 'import_schedule.remove',

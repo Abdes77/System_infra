@@ -1027,3 +1027,52 @@ describe('the attacks', () => {
     expect((await change(me, NAVIGATION, [hide('root', TASKS)])).status).toBe(200);
   });
 });
+
+// TUP1S12: the ids above are stand-ins; here the pages are those of `personal.pages.*`.
+describe('with the own pages of the procedures', () => {
+  it('a page is placed and hidden like an entry of the role, still opens, and its id goes with it', async () => {
+    const make = async (who: Person, words: string) => {
+      const root = { id: newId(), type: 'text', settings: { text: { en: words } } };
+      const input = { title: words, root, commandId: newId() };
+      const { status, data } = await w.call(who, 'personal.pages.create', input);
+      expect(status).toBe(200);
+      return (data as { pageId: string }).pageId;
+    };
+    const mine = await make(me, 'Mine');
+    const theirs = await make(w.colleague, 'Theirs');
+    try {
+      const placed = await change(me, NAVIGATION, [place('root', mine, TODAY)]);
+      expect(placed.status).toBe(200);
+      const order = placed.data.layout.root?.order ?? [];
+      expect(order.indexOf(mine)).toBe(order.indexOf(TODAY) + 1);
+      expect(order.filter((id) => id === mine)).toHaveLength(1);
+      // A colleague's page answers as an id nobody has, to place, to hide and to stand behind.
+      for (const op of [
+        place('root', theirs, TODAY),
+        hide('root', theirs),
+        place('root', TASKS, theirs),
+      ]) {
+        expect(issueOf(await change(me, NAVIGATION, [op]))).toEqual(refusal('unknown_id'));
+      }
+      // At the top alone.
+      expect(issueOf(await change(me, NAVIGATION, [place(SALES, mine, null)]))).toEqual(
+        refusal('not_here'),
+      );
+      const layout = { root: { order, hidden: [mine] } };
+      expect(await change(me, NAVIGATION, [hide('root', mine)])).toEqual(ok(layout));
+      const { data } = await w.call(me, 'config.resolved');
+      const { personal } = data as {
+        personal: { pages: { id: string }[]; layouts: Record<string, PersonalLayout> };
+      };
+      expect(personal.pages.map(({ id }) => id)).toEqual([mine]);
+      expect(personal.layouts.navigation).toEqual(layout);
+      // Hiding decides no access.
+      expect((await w.call(me, 'personal.pages.get', { id: mine })).status).toBe(200);
+      expect((await w.call(w.colleague, 'personal.pages.get', { id: mine })).status).toBe(404);
+    } finally {
+      await w.call(me, 'personal.pages.remove', { id: mine });
+      await w.call(w.colleague, 'personal.pages.remove', { id: theirs });
+    }
+    expect(JSON.stringify(await told(me))).not.toContain(mine);
+  });
+});
