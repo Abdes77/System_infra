@@ -7,11 +7,16 @@ import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { takeBack } from '../../../src/sites/consent/back.ts';
-import { registerSites, type SiteStep, type SiteStepKind } from '../../../src/sites/index.ts';
+import {
+  recordSiteOutcome,
+  registerSites,
+  type SiteStep,
+  type SiteStepKind,
+} from '../../../src/sites/index.ts';
 import { keepingSite } from '../consent/answers-support.ts';
 import { busyVisitor, leftOf, NOTHING, placesOf } from '../consent/back-support.ts';
 import { addVisit, addVisitor, dropVisitor } from '../consent/support.ts';
-import { inChange, tracesOf } from '../seams-support.ts';
+import { inChange, outcome, tracesOf } from '../seams-support.ts';
 import { type Online, SITES } from '../serve-support.ts';
 import { rowsOf } from '../store-support.ts';
 import { makeSite, removeSiteNames } from '../support.ts';
@@ -155,6 +160,37 @@ describe('each kind', () => {
       await record(site.t, later(kind, signup.subjectId));
       expect((await outcomes())[second.id]).toBe(is);
     }
+  });
+
+  it('an outcome before the step whose job has not run yet is what the visit led to first', async () => {
+    const day = Date.parse('2026-12-31T10:00:00Z');
+    // The visit of `known` has one moment; the step comes 20 minutes after it.
+    for (const [minutes, is] of [
+      [-1, 'signup'],
+      [0, 'booking'],
+      [20, 'booking'],
+      [21, 'signup'],
+    ] as const) {
+      const { id, second } = await known();
+      const stranger = await known();
+      for (const [visitorId, after] of [
+        [id, minutes],
+        [stranger.id, 1],
+      ] as const) {
+        const over = { visitorId, consent: 'granted', kind: 'booking', via: 'booking' } as const;
+        const at = new Date(day + after * 60_000).toISOString();
+        await inChange(site.t, (tx) => recordSiteOutcome(tx, outcome(site, { ...over, at })));
+      }
+      await record(site.t, signupOf(id, { at: new Date(day + 20 * 60_000).toISOString() }));
+      const now = await outcomes();
+      expect([now[second.id], now[stranger.second.id]], `${minutes}`).toEqual([is, null]);
+    }
+    // An hour later it is no outcome of that visit, though the signup names it.
+    const { id, second } = await known();
+    const over = { visitorId: id, consent: 'granted', at: '2026-12-31T11:00:00Z' } as const;
+    await inChange(site.t, (tx) => recordSiteOutcome(tx, outcome(site, over)));
+    await record(site.t, signupOf(id));
+    expect((await outcomes())[second.id]).toBe('signup');
   });
 
   it('takes the largest amount, none of a payment, and nought', async () => {

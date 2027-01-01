@@ -220,7 +220,7 @@ export async function recordSiteStep(tx: TenantWriteTx, step: SiteStep): Promise
     return { state: 'repeated', id: first.id };
   }
   await writeEvent(tx, { topic: 'site.step.recorded', payload: { id: made.id } });
-  if (origin.visit_id !== null) await markVisit(tx, origin.visit_id, kind);
+  if (origin.visit_id !== null) await markVisit(tx, origin.visit_id, { at, kind });
   return { state: 'recorded', id: made.id };
 }
 

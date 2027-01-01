@@ -18,8 +18,13 @@ const MARK_AT = `update tenant.site_visits v set outcome = $5
      where n.tenant_id = $1::uuid and n.site_id = $2::uuid and n.visitor_id = $3::uuid
        and n.started_at <= $4::timestamptz and n.ended_at >= $4::timestamptz - ${GAP}
      order by n.started_at desc, n.id desc limit 1)`;
-const MARK = `update tenant.site_visits set outcome = $3
-  where tenant_id = $1::uuid and id = $2::uuid and outcome is null`;
+// An outcome of the visit until then that is recorded, and whose job has not run yet, came first.
+const MARK = `update tenant.site_visits v set outcome = coalesce((
+    select f.kind from tenant.site_outcomes f
+     where f.tenant_id = $1::uuid and f.visitor_id = v.visitor_id and f.site_id = v.site_id
+       and f.at >= v.started_at and f.at <= least(v.ended_at + ${GAP}, $4::timestamptz)
+     order by f.at, f.id limit 1), $3)
+  where v.tenant_id = $1::uuid and v.id = $2::uuid and v.outcome is null`;
 const FIRST = `select v.site_id::text as "siteId", v.visitor_id::text as "visitorId",
     o.at::text as at, o.kind
   from jsonb_to_recordset($2::jsonb) as r
@@ -48,9 +53,16 @@ export async function markVisitOutcome(
   await tx.query(MARK_AT, [tx.tenantId, of.siteId, of.visitorId, of.at, of.kind]);
 }
 
-/** The same at a visit that is known by its id; one that is gone is no error. */
-export async function markVisit(tx: TenantWriteTx, visitId: string, kind: string): Promise<void> {
-  await tx.query(MARK, [tx.tenantId, visitId, kind]);
+/**
+ * The same for a step of this time, at a visit that is known by its id; one that is gone is no error.
+ * An outcome of that visit that is older than the step and waits for its job goes before it.
+ */
+export async function markVisit(
+  tx: TenantWriteTx,
+  visitId: string,
+  step: { at: string; kind: string },
+): Promise<void> {
+  await tx.query(MARK, [tx.tenantId, visitId, step.kind, step.at]);
 }
 
 /**

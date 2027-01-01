@@ -19505,3 +19505,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S10: of the 200 refs of a page, version and day, room is kept for the four ways of an outcome too: 4 links fewer before `other`.
 - TWS3S10: a wrong member of a step is a `TypeError` for every field, and so is a website that is not this company's: only our own code calls it. A signup with a visitor and no website is recorded without the visitor, for nobody can say whose it is.
 - TWS3S10: one signup a subject is kept by a lock of the transaction on the subject: the table has no key for it, and a key would need a migration for a function nobody calls yet.
+- TWS3S10: when a step marks its visit and an outcome of that visit, older than the step, still waits for its job, the visit gets the kind of that outcome: what came first does not depend on how full the queue is.
