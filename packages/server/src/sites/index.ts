@@ -2,11 +2,15 @@
 // hostname means, whether it may be shown, the server of its pages (`app.ts`) and of the addresses
 // under `/_s/` every site has (`routes.ts`, with the files of `assets.ts`), what its process
 // answers before them (`health.ts`), its names (`domains.ts`), its pictures (`images.ts`), the one
-// way to change it (`store.ts`), private links to a version (`preview.ts`), and the seams other
-// tracks use (`outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts`, `erase.ts`), all set in
-// `register.ts`. It loads nothing of the member path (`auth/`, `billing/`, `procedures/`).
+// way to change it (`store.ts`), private links to a version (`preview.ts`), who its visitor is and
+// whether the law wants him or her asked (`consent/`), and the seams other tracks use (`outcomes.ts`,
+// `visitor.ts`, `pick.ts`, `loaders.ts`, `erase.ts`), all set in `register.ts`. It loads nothing of
+// the member path (`auth/`, `billing/`, `procedures/`).
 export { createSiteApp, type SiteApp } from './app.ts';
 export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
+export { type OnConsent, onConsent } from './consent/given.ts';
+export { asksHere, refusesBySignal } from './consent/here.ts';
+export { standingOf, type VisitorStanding, visitorToken } from './consent/visitors.ts';
 export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
@@ -135,3 +139,4 @@ export {
   visitorNow,
   visitorOf,
 } from './visitor.ts';
+export { type FoldedView, type OnVisitsFolded, onVisitsFolded } from './visits/folded.ts';

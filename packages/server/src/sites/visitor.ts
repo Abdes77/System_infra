@@ -60,12 +60,14 @@ const wholeLanding = (address: string | null): string | null =>
     : address;
 
 /**
- * What holds whoever gave the answer: without a visitor nothing is `granted`, and only a trace
- * that is granted keeps the whole landing address.
+ * What holds whoever gave the answer: without a visitor nothing is `granted`, and only a trace that
+ * has a visitor and is not `denied` keeps the whole landing address. `unknown` beside a visitor is
+ * somebody who was not asked, because the law there does not want it: nobody refused, so the address
+ * stays whole, but nobody said yes either, so it is never told as `granted`.
  */
 function sealed(trace: VisitorTrace): VisitorTrace {
   const { visitorId, landingUrl, consent } = trace;
-  if (visitorId !== null && consent === 'granted') {
+  if (visitorId !== null && (consent === 'granted' || consent === 'unknown')) {
     return { visitorId, landingUrl: wholeLanding(landingUrl), consent };
   }
   return {

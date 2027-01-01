@@ -4,13 +4,22 @@
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
 import { refusalApplies } from '../domain.ts';
+import { answerKeys } from './consent/given.ts';
+import { readVisitor, visitorUnderLock } from './consent/visitors.ts';
 import { eraseKeys, onSitePersonErased } from './erase.ts';
 import { loaderKeys } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
 import { passEveryLook } from './stand-in.ts';
 import { riskCheckSet } from './store.ts';
-import { consentKeys, onConsentBack, visitorSeams } from './visitor.ts';
+import {
+  consentKeys,
+  onConsentBack,
+  setVisitorNow,
+  setVisitorReader,
+  visitorSeams,
+} from './visitor.ts';
+import { foldedKeys } from './visits/folded.ts';
 
 let registered = false;
 
@@ -20,6 +29,8 @@ export function registerSites(): void {
   // In the order of the keys.
   onConsentBack('outcomes', clearOutcomeVisitor);
   onSitePersonErased('outcomes', eraseOutcomePerson);
+  setVisitorReader(readVisitor);
+  setVisitorNow(visitorUnderLock);
   if (process.env.SITES_RISK_CHECK === 'stand-in') {
     // The process goes on: its other work does not depend on it, and no site goes online.
     if (refusalApplies())
@@ -30,14 +41,17 @@ export function registerSites(): void {
 }
 
 /**
- * What is registered in this process, sorted: `consent:<key>`, `erase:<key>`, `loader:<key>`, `look`
- * (somebody looks at suspicious websites), `picker` and `visitor` (when both the reader and the check
- * under the lock are set).
+ * What is registered in this process, sorted: `answer:<key>` (`onConsent`), `consent:<key>`,
+ * `erase:<key>`, `folded:<key>` (`onVisitsFolded`), `loader:<key>`, `look` (somebody looks at
+ * suspicious websites), `picker` and `visitor` (when both the reader and the check under the lock are
+ * set).
  */
 export function siteSeamKeys(): string[] {
   return [
+    ...answerKeys().map((key) => `answer:${key}`),
     ...consentKeys().map((key) => `consent:${key}`),
     ...eraseKeys().map((key) => `erase:${key}`),
+    ...foldedKeys().map((key) => `folded:${key}`),
     ...loaderKeys().map((key) => `loader:${key}`),
     ...(riskCheckSet() ? ['look'] : []),
     ...(pickerSet() ? ['picker'] : []),

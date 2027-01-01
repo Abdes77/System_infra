@@ -19445,3 +19445,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S03: the links to `/_s/c` carry `?language=` in every language but the site's first: the address is one for all languages, and the page has to know which one was being read.
 - TWS3S03: on `/_s/c` the boxes are ticked only for a yes somebody gave and that still holds, never for "not asked": a box ticked by us is no consent.
 - TWS3S03: the rules of the question stand in the one style sheet of every website, also without the feature: a second sheet would need the route of the style to know the feature. The pages keep their bytes; the sheet's own hash changes as with every release.
+- TWS3S04: "not asked here" is told as `unknown` to whoever writes an outcome, never as `granted`; such a visitor's landing address stays whole, because nobody refused.
+- TWS3S04: whether a company's own domains reach us directly is a staff setting, off: a wrong "yes" there would leave people in the EU unasked.
+- TWS3S04: the setting is stored as `visits.own_domains_direct`, where the spec writes `visits.ownDomainsDirect`: `defineSetting` takes only keys in lower case.
+- TWS3S04: `standingOf` asks the database every time, and only `readVisitor` (the pages) uses what is remembered for 60 s: a deleted row can be seen as gone at once only by asking, and only an answer, a beacon or `/_s/c` calls `standingOf`.
+- TWS3S04: a refusal signal beside a cookie whose row is gone is `gone`, not `none`: there is no basis to weigh, and the cookie has to end.
+- TWS3S04: a header `Sec-GPC` sent twice counts as a refusal when one of its values is `1`.

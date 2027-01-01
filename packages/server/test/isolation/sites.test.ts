@@ -8,7 +8,8 @@
 // The site app (step S08a1), one process with one memory for all, never gives a byte of the other;
 // nor do its files, tickets, maps and private links (step S08a2). What shows a picture to everybody
 // is a yes of its own site and tenant (step S08c). What staff chose for a company that does not pay
-// holds for that company alone (step S08d).
+// holds for that company alone (step S08d). A visitor of A's website is nobody at B's, and what staff
+// marked for A's own domains frees nobody at B's (track TWS3, step TWS3S04).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -28,6 +29,7 @@ import type { SafePicture } from '../../src/images/safe.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { hostnameOf, previewAllowed, previewTenantOf } from '../../src/middleware/host.ts';
 import { contentHash, pictureAddress, styleAddress } from '../../src/sites/addresses.ts';
+import { readVisitor, visitorUnderLock } from '../../src/sites/consent/visitors.ts';
 import { doorKeys } from '../../src/sites/door/keys.ts';
 import { readTicket } from '../../src/sites/door/ticket.ts';
 import {
@@ -39,6 +41,7 @@ import {
 } from '../../src/sites/images.ts';
 import {
   approveVersion,
+  asksHere,
   changeSiteOutcome,
   claimSiteSubdomain,
   createSite,
@@ -70,7 +73,9 @@ import {
   siteDomainRules,
   siteDomainsOn,
   siteHostResolver,
+  standingOf,
   stopSite,
+  visitorToken,
   withdrawApproval,
 } from '../../src/sites/index.ts';
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
@@ -78,6 +83,13 @@ import { siteRoutes } from '../../src/sites/routes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { isActiveSiteAddress } from '../../src/tenant-payments/seams.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
+import {
+  addVisitor,
+  chooseDirect,
+  dropVisitor,
+  removeDirectChoices,
+  requestWith,
+} from '../sites/consent/support.ts';
 import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
 import {
   addPicture,
@@ -945,6 +957,66 @@ describe("K1: what staff chose for one company's sites is not another's (S08d)",
     } finally {
       await removeUnpaidChoices();
       for (const { t } of [first, second]) await purgeTenant(t.tenantId);
+    }
+  });
+});
+
+describe("K1: a website's visitor is its own tenant's (TWS3S04)", () => {
+  const siteId = newId();
+  const refOf = (s: Side, host = s.free) => ({ tenantId: s.t.tenantId, siteId, host });
+  beforeAll(async () => {
+    for (const s of [a, b]) await makeSite(s.t, { siteId });
+  });
+  afterAll(removeDirectChoices);
+
+  it("A's cookie is nobody at B's site of the same id, both ways, also from what is kept", async () => {
+    const mine = await addVisitor(a.t, siteId);
+    const request = requestWith(mine.token);
+    for (let round = 0; round < 2; round += 1) {
+      expect(await readVisitor(request, refOf(a))).toMatchObject({ id: mine.id });
+      expect(await readVisitor(request, refOf(b))).toBeNull();
+      expect(await standingOf(request, refOf(b))).toEqual({ state: 'gone' });
+    }
+    // The same token and the same id in B, with another answer: each keeps its own.
+    await addVisitor(b.t, siteId, { ...mine, marketing: false });
+    for (let round = 0; round < 2; round += 1) {
+      expect(await readVisitor(request, refOf(a))).toMatchObject({ marketing: true });
+      expect(await readVisitor(request, refOf(b))).toMatchObject({ marketing: false });
+    }
+    await dropVisitor(b.t, mine.id);
+    expect(await standingOf(request, refOf(b))).toEqual({ state: 'gone' });
+    expect(await standingOf(request, refOf(a))).toMatchObject({ state: 'known' });
+  });
+
+  it("a trace in A with B's visitor is that of nobody", async () => {
+    const theirs = await addVisitor(b.t, siteId);
+    const trace = { visitorId: theirs.id, landingUrl: '/a', consent: 'granted' as const };
+    expect(await inChange(a.t, (tx) => visitorUnderLock(tx, siteId, trace))).toEqual({
+      visitorId: null,
+      landingUrl: null,
+      consent: 'denied',
+    });
+    expect(await inChange(b.t, (tx) => visitorUnderLock(tx, siteId, trace))).toEqual(trace);
+  });
+
+  it('one command gives two tenants two tokens', () => {
+    vi.stubEnv('SITES_SIGNING_KEY', `k1-${run}-0123456789abcdef0123456789`);
+    const command = newId();
+    expect(visitorToken(refOf(a), command)).not.toBe(visitorToken(refOf(b), command));
+  });
+
+  it("what staff marked for A's own domains frees nobody at B's", async () => {
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('CLIENT_COUNTRY_HEADER', '');
+    await chooseDirect(a.t.tenantId, true);
+    const request = requestWith(null, {
+      'x-vercel-ip-country': 'US',
+      'x-tenant': a.t.tenantId,
+      'x-forwarded-host': a.own,
+    });
+    for (let round = 0; round < 2; round += 1) {
+      expect(await asksHere(request, refOf(a, a.own))).toBe(false);
+      expect(await asksHere(request, refOf(b, b.own))).toBe(true);
     }
   });
 });

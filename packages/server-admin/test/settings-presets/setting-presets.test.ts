@@ -533,6 +533,35 @@ describe("the websites' choice for a company that does not pay (TWS1S08d)", () =
   });
 });
 
+describe("whether a company's own domains reach us directly (TWS3S04)", () => {
+  const setting = { module: 'sites', key: 'visits.own_domains_direct' };
+  const preset = `direct-${RUN}`;
+  afterAll(() => sql('delete from platform.module_setting_presets where preset = $1', [preset]));
+
+  it('staff say yes or no, and nothing else; who may not write plans says nothing', async () => {
+    const stored = async () =>
+      (
+        await sql<{ value: unknown }>(
+          'select value from platform.module_setting_presets where preset = $1 and module = $2 and key = $3',
+          [preset, setting.module, setting.key],
+        )
+      )[0]?.value;
+    for (const value of [true, false, true]) {
+      const res = await call('staff.settingPresets.set', { preset, ...setting, value });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(await stored()).toBe(value);
+    }
+    for (const value of ['true', 1, null, [true]]) {
+      const res = await call('staff.settingPresets.set', { preset, ...setting, value });
+      expect(res.status, JSON.stringify(value)).toBe(422);
+    }
+    const input = { preset, ...setting, value: false };
+    const refused = await call('staff.settingPresets.set', input, () => support);
+    expect(refused.status).toBe(403);
+    expect(await stored()).toBe(true);
+  });
+});
+
 describe('permissions and audit', () => {
   it('support may list but not write', async () => {
     expect((await call('staff.settingPresets.list', { preset: NAMED }, () => support)).status).toBe(

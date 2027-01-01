@@ -6421,6 +6421,10 @@
       "untilShut": "Online until access is shut",
       "keep": "Stay online, also after access is shut",
       "untilRestricted": "Offline as soon as access is restricted"
+    },
+    "siteVisits": {
+      "ownDomainsDirect": "The company's own domains reach us directly",
+      "ownDomainsDirectHelp": "Turn this on only when no proxy stands in front of any of the company's own domains. Visitors from countries where the law does not want the cookie question are then not asked there. Behind a proxy we see the country of the proxy, and people in the EU would be left unasked. While this is off, everybody is asked on an own domain."
     }
   },
   "emails": {

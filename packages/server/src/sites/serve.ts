@@ -20,7 +20,7 @@ import {
   type TenantReadTx,
   tenantWorkSettingsOf,
 } from '@erp/db';
-import { resolveSetting } from '@erp/settings-registry';
+import { resolveSetting, type SettingDeclaration } from '@erp/settings-registry';
 import type { Context } from 'hono';
 import { applyReadOnly, applyTrial, LOCK_EXEMPT_FEATURES } from '../middleware/allowance.ts';
 import { ttlCache } from '../middleware/cache.ts';
@@ -154,14 +154,19 @@ async function readSite(tx: TenantReadTx, siteId: string): Promise<SiteRow | nul
 }
 
 /**
- * What staff chose for this company, or for its plan. Platform data only: a visitor of a site that is
- * off must not wake the tenant's database, and no row of the tenant's counts. A stored value that is
- * no choice is the default, with a line in the log that does not say it.
+ * What staff chose for this company, or for its plan, in a setting of the module `sites`. Platform
+ * data only: a visitor of a site that is off must not wake the tenant's database, and no row of the
+ * tenant's counts. A stored value that is no choice is the default, with a line in the log that does
+ * not say it.
  */
-async function readUnpaidWebsite(tenantId: string, planKey: string): Promise<UnpaidWebsite> {
+export async function readStaffChoice<T>(
+  choice: SettingDeclaration<T>,
+  tenantId: string,
+  planKey: string,
+): Promise<T> {
   const platform = platformApi();
   const preset = await presetNameOf(tenantId, planKey, platform);
-  const { setting, issues } = resolveSetting(unpaidWebsite, {
+  const { setting, issues } = resolveSetting(choice, {
     preset: (await platform.module_setting_presets_of(preset))
       .filter(({ module }) => module === SITES_MODULE)
       .map(({ key, value }) => ({ key, value, version: null, updatedAt: null })),
@@ -221,7 +226,7 @@ export function createSiteGate(
     const key = `${tenantId}/${planKey}`;
     const kept = unpaid.get(key);
     if (kept) return kept;
-    const choice = await readUnpaidWebsite(tenantId, planKey);
+    const choice = await readStaffChoice(unpaidWebsite, tenantId, planKey);
     unpaid.set(key, choice);
     return choice;
   }
