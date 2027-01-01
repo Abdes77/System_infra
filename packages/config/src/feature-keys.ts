@@ -128,6 +128,9 @@ const KEYS = [
   'blocks.general',
   'inbox.ai.leads',
   'access.tags',
+  'sites.core',
+  'sites.domains',
+  'sites.edit',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];

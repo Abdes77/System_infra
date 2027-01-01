@@ -138,6 +138,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { SITE_LIMIT_DEFAULTS, type SiteLimits, siteLimitsOf } from './site-limits.ts';
 export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {

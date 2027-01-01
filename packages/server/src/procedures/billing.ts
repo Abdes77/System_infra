@@ -41,6 +41,7 @@ import {
   subscriptionSeats,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
+  WorkspaceClosedError,
   workspaceEndOf,
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
@@ -188,6 +189,8 @@ export const billing = {
       });
       return { url: session.url };
     } catch (error) {
+      // As every route answers for a closed workspace, which this one was not yet when the request came.
+      if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
       throw refusalOf(error, errors);
     }
   }),

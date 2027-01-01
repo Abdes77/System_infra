@@ -267,6 +267,14 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSI1: what each version of an automation did, evidence that the totals of the platform are
   // computed from: a rewind would make a version look better or worse than it was.
   automation_units: { restore: 'keep' },
+  // TWS1: a stop, a withdrawal, a flag or an outcome of a website is never rewound, and a kept
+  // version keeps its approvals and pictures.
+  sites: { restore: 'keep' },
+  site_versions: { restore: 'keep' },
+  site_approvals: { restore: 'keep' },
+  site_outcomes: { restore: 'keep' },
+  site_images: { restore: 'keep' },
+  site_flags: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
@@ -318,6 +326,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // export of a tenant, never rewound; the conversation keeps the question and the answer. A backup
   // of the whole database holds the turns of its moment for as long as the backup is kept.
   assistant_turns: { restore: 'transient' },
+  // TWS1: private links to a version of a website: a restore neither stages nor ends them, and the
+  // sites and versions they open are kept, so a link shows what it showed until its seven days end.
+  site_previews: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */
