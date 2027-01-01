@@ -1,0 +1,10 @@
+{
+  "made_up": {
+    "title": "Made up",
+    "intro": "A page for the test",
+    "open": "Open",
+    "side": {
+      "title": "Beside it"
+    }
+  }
+}

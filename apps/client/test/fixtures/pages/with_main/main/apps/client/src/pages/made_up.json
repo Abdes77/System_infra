@@ -1,0 +1,101 @@
+{
+  "name": "made_up",
+  "pages": [
+    {
+      "id": "01a2d169-44ef-7380-bb2d-3cfc9c1240aa",
+      "key": "made_up",
+      "title": {
+        "key": "made_up:title"
+      },
+      "params": [
+        {
+          "name": "module",
+          "type": "text"
+        }
+      ],
+      "vars": [],
+      "root": {
+        "id": "01a2d169-44ef-7381-9f18-5a5871894429",
+        "type": "text",
+        "v": 1,
+        "settings": {
+          "text": {
+            "key": "made_up:intro"
+          }
+        },
+        "children": [
+          {
+            "id": "01a2d169-44ef-7382-a958-9b38313bce0c",
+            "type": "text",
+            "v": 1,
+            "settings": {
+              "text": {
+                "key": "made_up:intro"
+              }
+            }
+          },
+          {
+            "id": "01a2d169-44ef-7383-a1b9-5cbf60cdb890",
+            "type": "settings",
+            "v": 1,
+            "settings": {
+              "module": {
+                "var": "page.module"
+              },
+              "title": {
+                "key": "made_up:title"
+              }
+            }
+          },
+          {
+            "id": "01a2d169-44ef-7384-ad24-ff9e6758bf71",
+            "type": "button",
+            "v": 1,
+            "settings": {
+              "label": {
+                "key": "made_up:open"
+              }
+            },
+            "on": {
+              "click": {
+                "do": "openDrawer",
+                "pageId": "01a2d169-44ef-7385-9c91-d55413f6b3a6"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2d169-44ef-7385-9c91-d55413f6b3a6",
+      "key": "made_up_side",
+      "title": {
+        "key": "made_up:side.title"
+      },
+      "params": [],
+      "vars": [],
+      "root": {
+        "id": "01a2d169-44ef-7386-b366-362cde5fa39f",
+        "type": "text",
+        "v": 1,
+        "settings": {
+          "text": {
+            "key": "made_up:intro"
+          }
+        },
+        "children": [
+          {
+            "id": "01a2d169-44ef-7387-9904-546f45917cfc",
+            "type": "text",
+            "v": 1,
+            "settings": {
+              "text": {
+                "key": "made_up:side.title"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
