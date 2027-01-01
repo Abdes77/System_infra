@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 import { getI18n } from '@erp/i18n';
 import { beginRest, endOwnWork, endRest, restedSince, restMark } from '@erp/runtime';
 import { toast } from '@erp/ui';
+import { askSignOutNow, stillSignedIn } from '@erp/ui/sign-out';
 import { queryOptions } from '@tanstack/react-query';
 import type { RegisteredRouter } from '@tanstack/react-router';
 import { createElement, type ReactNode } from 'react';
@@ -56,7 +57,12 @@ function opened(): BroadcastChannel | undefined {
     if (data != null && typeof data !== 'string') return;
     const user = data as string | null | undefined;
     // A sign-out: no page is kept for its person here either. The message lets nobody in.
-    if (user === null) personLeft();
+    if (user === null) {
+      personLeft();
+      // A sign-out of this tab that the server has not confirmed asks it now, not at its next try:
+      // the cover says "still signed in" no longer than that is so.
+      askSignOutNow();
+    }
     if (listeners.size === 0) unheard.add(user);
     for (const listener of [...listeners]) listener(user);
   };
@@ -123,6 +129,8 @@ export const ownerQuery = () =>
   queryOptions({
     queryKey: ['owner'],
     queryFn: async () => {
+      // The person wanted to go: nothing is read for them under the cover, as by the API client.
+      if (stillSignedIn()) throw new Error('signing out');
       const mark = restMark();
       const owner = await platformOwner();
       if (owner) return owner;

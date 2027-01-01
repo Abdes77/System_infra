@@ -16,3 +16,5 @@ It holds main a2562ec47d, chain E's bundle 3 (repairs 16: what follows a sign-ou
 | documents, catalogs, `docs/acceptance/suites.json` | both sides; the readings of the browser suites are ours (the higher counts) |
 
 Read by script: no other line or text key of either side is missing.
+
+Found by the tests, in the bundle without this track as well: `packages/runtime/test/invoicing/invoicing.test.tsx` read before the invoicing layer, loaded on first use since bundle 22, was there. It is loaded before the tests now; no expectation changed.

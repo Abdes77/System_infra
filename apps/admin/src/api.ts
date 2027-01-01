@@ -131,11 +131,7 @@ export const plansQuery = () =>
 
 // ---------- sign-in (the routes of the staff instance) ----------
 
-export async function post(
-  path: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<Response> {
+export async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(path, {
     ...(signal ? { signal } : {}),
     method: 'POST',

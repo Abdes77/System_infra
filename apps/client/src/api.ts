@@ -628,15 +628,26 @@ async function dropKept(): Promise<void> {
   await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
 }
 
+/** The sign-out under way. */
+let leavingNow: Promise<boolean> | undefined;
+
 /**
  * Ends the session and forgets everything fetched while it lasted (`dropKept`), whatever the server
  * answers. True only once the server has said that the session ended: until then `SignOutGuard` (Root)
  * stands in the place of the page and says that the person is still signed in, and this asks again.
  * With unsent changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is
  * done, when they decline. `before` runs once it is certain; then the device's enrolment is revoked,
- * best effort, while the session lasts.
+ * best effort, while the session lasts. A second press meanwhile joins the first: the server is asked
+ * by one of them, and the other tabs are told once.
  */
-export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+export function signOut(options: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  leavingNow ??= leave(options).finally(() => {
+    leavingNow = undefined;
+  });
+  return leavingNow;
+}
+
+async function leave({ before }: { before?: () => Promise<void> }): Promise<boolean> {
   const view = offlineView();
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;

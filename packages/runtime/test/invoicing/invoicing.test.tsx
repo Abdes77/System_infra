@@ -16,7 +16,7 @@ import {
   useRecords,
 } from '@erp/blocks';
 import { act, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calculationKey, paymentsKey, recordKey, taxCodesKey } from '../../src/data/keys.ts';
 import type { RuntimeApi } from '../../src/index.ts';
 import {
@@ -80,6 +80,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALL = ['core', 'invoicing.core', 'finance.tax'];
 
 let mounted: Mounted | undefined;
+// The runtime loads this layer on first use (loaded-later.test.tsx); here it is there already.
+beforeAll(async () => {
+  await import('../../src/data/invoicing.ts');
+});
 beforeEach(() => vi.useFakeTimers());
 afterEach(async () => {
   await mounted?.unmount();
