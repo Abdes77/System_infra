@@ -381,6 +381,9 @@ const SURFACE: Record<string, Surface> = {
   site_state_put: at('CF-8'),
   site_states_of: at('CF-8'),
   site_look_note: at('CF-8'),
+  // ... and what a visitor reports of a website (migration 4565; pg_temp last): written once for each
+  // command, for a tenant and a site of that tenant, and read by no function of the client role.
+  site_report_put: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
@@ -782,6 +785,17 @@ describe('the client role’s function surface (CF-1)', () => {
           'site_look_note',
           ['uuid', 'uuid', 'date', 'uuid', 'int4'],
           [tenantId, siteId, '2026-12-31', newId(), 1],
+        ],
+        [
+          'site_report_put',
+          [
+            ...['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'bool'],
+            ...['text', 'text', 'text', 'text', 'bool', 'bool'],
+          ],
+          [
+            ...[newId(), newId(), tenantId, siteId, newId(), false],
+            ...['home', 'fraud', 'A made-up report', null, false, true],
+          ],
         ],
         ['site_states_of', ['uuid'], [tenantId]],
       ] as const;

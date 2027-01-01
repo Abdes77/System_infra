@@ -2227,6 +2227,29 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).noted as boolean;
     },
+    async site_report_put(tenantId, siteId, report) {
+      const { id, commandId, versionId, page, reason, text, email, suspect, newSender } = report;
+      const r = await first(
+        `select platform_api.site_report_put(
+           $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::boolean, $7::text, $8::text,
+           $9::text, $10::text, $11::boolean, $12::boolean) as added`,
+        [
+          id,
+          commandId,
+          tenantId,
+          siteId,
+          versionId,
+          report.private,
+          page,
+          reason,
+          text,
+          email,
+          suspect,
+          newSender,
+        ],
+      );
+      return (r as Row).added as boolean;
+    },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(
         'select platform_api.fx_rates_put($1::text, $2::text::jsonb) as added',

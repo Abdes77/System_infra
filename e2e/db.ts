@@ -871,7 +871,21 @@ export async function removeSite(subdomain: string, name: string, upload: string
     await sql`
       delete from platform.site_states
        where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    await sql`
+      delete from platform.site_reports
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
   });
+}
+
+/** What visitors reported of a website; no screen of staff shows it yet. */
+export async function siteReports(subdomain: string, siteId: string): Promise<unknown[]> {
+  const tenantId = await tenantIdOf(subdomain);
+  return asMigrator(async (sql) => [
+    ...(await sql`
+        select version_id::text as "versionId", private, page, reason, text
+          from platform.site_reports
+         where tenant_id = ${tenantId}::uuid and site_id = ${siteId}::uuid`),
+  ]);
 }
 
 /**

@@ -1007,6 +1007,12 @@ export interface PlatformApi {
     failed: number,
   ): Promise<boolean>;
   /**
+   * Stores what a visitor reported of a site (`platform.site_reports`, for staff alone). True when it
+   * is new; false, and nothing written, when `commandId` was stored before. `SITE_NOT_FOUND` when the
+   * tenant has no name of this site. No function gives a report back.
+   */
+  site_report_put(tenantId: string, siteId: string, report: SiteReportInput): Promise<boolean>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.
@@ -2054,6 +2060,35 @@ export interface SiteStateRow extends SiteStateCopy {
   lookAfter: string | null;
   /** How many looks of that day failed. */
   lookFailed: number;
+}
+
+/** Why a visitor reports a website; the values of `platform.site_reports.reason`. */
+export type SiteReportReason =
+  | 'false_identity'
+  | 'asks_for_secrets'
+  | 'fraud'
+  | 'illegal'
+  | 'harmful'
+  | 'copied'
+  | 'other';
+
+/** What a visitor reports of a website (`platform_api.site_report_put`, migration 4565). */
+export interface SiteReportInput {
+  id: string;
+  /** `command` of the door's ticket. */
+  commandId: string;
+  versionId: string;
+  /** Made from a private link to the version. */
+  private: boolean;
+  /** The key of the page, never an address. */
+  page: string;
+  reason: SiteReportReason;
+  /** 1 to 2,000 characters. */
+  text: string;
+  email: string | null;
+  suspect: boolean;
+  /** The address of the sender reported this site for the first time that day. */
+  newSender: boolean;
 }
 
 export type PlatformErrorCode =
