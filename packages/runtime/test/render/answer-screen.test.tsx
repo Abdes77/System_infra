@@ -375,6 +375,9 @@ const HOSTILE = [
 
 beforeAll(async () => {
   await import('../../src/render/AnswerScreen.tsx');
+  // Loaded when something first uses one, which takes the machine's time.
+  await import('../../src/data/timeline/writes.ts');
+  await import('../../src/data/print/access.ts');
   await Promise.all(standard().list().map(loadBlock));
 }, 60_000);
 beforeEach(() => {

@@ -14,6 +14,10 @@
 //      new identity of a channel with a connection gets the person's name from the adapter's
 //      `profileName` (Messenger, Instagram; TINB2S05): one call, no transaction open, and a
 //      failure only leaves the name empty.
+//      A tenant has two of these runs at once, so the run of a sender's second message may be ahead
+//      of the first one's: it waits a moment for an earlier staged message of the same sender or
+//      thread (`waitForTurn`), because the first one names the conversation and its subject and the
+//      order of storing is the message's place in the thread (`seq`).
 //   2. Assign ids, in one `commitChange(ctx.db, …)` that first takes the advisory locks of the
 //      identity's proven keys, of the identity and of the email thread, then re-reads: the
 //      identity (found or written), its lead (`resolveLead`: an id and the command id of the
@@ -163,7 +167,15 @@ export interface IngestOptions {
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
   /** The clock of the notification's hour (`dedupeKey`); default the time now. */
   now?: () => Date;
+  /** How long it waits for an earlier message of its sender; default `TURN_WAIT_MS`. */
+  turnWaitMs?: number;
 }
+
+/** How long a message waits for an earlier one of its sender, and how often it looks. */
+const TURN_WAIT_MS = 2_000;
+const TURN_LOOK_MS = 50;
+/** How many of the messages staged before it are looked at. */
+const BEFORE_MAX = 20;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -179,6 +191,8 @@ interface StagedRow {
   automated: string | null;
   /** Of an email: whether its sender is proven (`stage.ts`). */
   senderProven: boolean | null;
+  /** An earlier message of the same sender or thread is still staged (`waitForTurn`). */
+  behind: boolean;
 }
 
 /** What step 2 assigned to the message. */
@@ -276,6 +290,8 @@ async function ingestOnce(
     requestId: ctx.idempotencyKey,
     ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
   });
+  // After what fails at once, so that messages which cannot be stored do not wait for each other.
+  await waitForTurn(ctx, row, options.turnWaitMs ?? TURN_WAIT_MS);
   // A new identity's name from the provider, before step 2 and with no transaction open.
   const message = await withProfileName(ctx, channel, parsed.data);
   const keys = normalizeLeadKeys(channel.kind, provenKeys(channel.kind, message));
@@ -521,11 +537,24 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
       payload: unknown;
       automated: string | null;
       sender_proven: boolean | null;
+      behind: boolean;
     }>(
-      `select message_id, channel_id, state, command_id, automated, sender_proven,
-              to_json(coalesce(received_at, created_at)) #>> '{}' as received_at, payload
-         from tenant.inbox_messages
-        where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'in'`,
+      `select m.message_id, m.channel_id, m.state, m.command_id, m.automated, m.sender_proven,
+              to_json(coalesce(m.received_at, m.created_at)) #>> '{}' as received_at, m.payload,
+              exists (
+                select 1 from (
+                  select e.channel_id, e.direction, e.state, e.created_at, e.payload
+                    from tenant.inbox_messages e
+                   where e.tenant_id = $1::uuid and e.message_id < $2::uuid
+                   order by e.message_id desc limit ${BEFORE_MAX}) e
+                 where e.state = 'staged' and e.direction = 'in' and m.state = 'staged'
+                   and e.channel_id = m.channel_id
+                   and e.created_at > m.created_at - interval '1 day'
+                   and (e.payload #>> '{sender,externalId}' = m.payload #>> '{sender,externalId}'
+                     or e.payload ->> 'externalThreadId' = m.payload ->> 'externalThreadId')
+              ) as behind
+         from tenant.inbox_messages m
+        where m.tenant_id = $1::uuid and m.message_id = $2::uuid and m.direction = 'in'`,
       [tx.tenantId, messageId],
     ),
   );
@@ -539,7 +568,24 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
     payload: row.payload,
     automated: row.automated,
     senderProven: row.sender_proven,
+    behind: row.behind,
   };
+}
+
+/**
+ * Waits while an earlier message of the same sender or thread is still being taken in. The wait has
+ * an end, because the earlier one may be slow, waiting for its retry or failed for good: then this
+ * one goes ahead, as it did before, rather than hold up what the customer wrote, and the locks of
+ * step 2 keep the two apart. Only the messages staged just before it are looked at: those whose runs
+ * can be at work beside this one. They may be hours older, when the worker was away.
+ */
+async function waitForTurn(ctx: JobContext, row: StagedRow, waitMs: number): Promise<void> {
+  const until = performance.now() + waitMs;
+  let behind = row.behind;
+  while (behind && !ctx.signal.aborted && performance.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, TURN_LOOK_MS));
+    behind = (await readStaged(ctx.db, row.messageId))?.behind ?? false;
+  }
 }
 
 /** The channel of a staged message, as the ingest reads it. */

@@ -2,9 +2,15 @@
 // draft's roles; ticking roles draws the preview from the client of those roles, names in a mark
 // the ones the server answered as, and turns "Live actions" off and disables it while any role is
 // ticked. A block sees `building` in the preview as oneself, and not while any role is ticked.
-import { createRegistry, registerStandardBlocks, useBlockRuntime } from '@erp/blocks';
+import {
+  type AnyBlockDefinition,
+  createRegistry,
+  loadBlock,
+  registerStandardBlocks,
+  useBlockRuntime,
+} from '@erp/blocks';
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   Preview,
@@ -81,6 +87,8 @@ const client = (heldRoleIds: readonly string[] = []) =>
 
 const registry = createRegistry();
 registerStandardBlocks(registry);
+// A block is loaded when it is first drawn, which takes the machine's time: it is here before.
+beforeAll(() => loadBlock(registry.get('text') as AnyBlockDefinition));
 /** Shows `BlockRuntime.building` as a block sees it. */
 registry.register({
   type: 'probe',
