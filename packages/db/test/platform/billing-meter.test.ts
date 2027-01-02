@@ -20,11 +20,12 @@ beforeAll(async () => {
   // The cases here roll back what they plant. When autovacuum looks at `tenants` just then, it finds
   // pages without a row; from then on PostgreSQL takes the statement of the meter for a very expensive
   // one and compiles it at every call, 0.8 s each time (F-KEEPER55-1). The statistics are made that way
-  // here, so every run meets them. The servers' sessions compile nothing (migration 6192, which leaves
-  // the migrator out), and neither do the sessions of this file, which stand for them.
+  // here and kept, so every run meets them. Migration 6192 has the servers' sessions compile nothing
+  // and leaves the migrator out; the sessions of this file stand for the servers', so they do not either.
   copy.psql(`alter role erp_migrator in database "${copy.name}" set jit = off`);
   copy.psql(
-    `begin;
+    `alter table platform.tenants set (autovacuum_enabled = false);
+     begin;
      insert into platform.plans (key, name) values ('rolled_back', 'rolled_back');
      insert into platform.tenants (id, name, subdomain, plan_key, database_id)
        select gen_random_uuid(), 'BM', 'bm' || n, 'rolled_back', 'main' from generate_series(1, 360) n;
@@ -311,6 +312,16 @@ const itemNoted = (c: SqlRunner, id: string, month: string, itemFor: string | nu
 /** The newest stored row's item is noted for the tenant's own subscription and plan. */
 const itemThere = async (c: SqlRunner, id: string, key: string) =>
   itemNoted(c, id, await monthOf(c), `${subOf(id)}:${key}`);
+
+it('the statistics of `tenants` mislead PostgreSQL, and the sessions here compile nothing', async () => {
+  await rolledBack(async (c) => {
+    const [row] = await c.query(
+      `select relpages > 0 as pages, reltuples::int as rows, current_setting('jit') as jit
+         from pg_class where oid = 'platform.tenants'::regclass`,
+    );
+    expect(row).toEqual({ pages: true, rows: 0, jit: 'off' });
+  });
+});
 
 describe('meter_open and meter_due: who is listed (0670)', () => {
   it('only a tenant with ai.overage = 1 and a positive whole ai.tokens_month, the override laid over the plan', async () => {
