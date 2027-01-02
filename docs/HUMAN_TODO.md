@@ -620,7 +620,8 @@ itself.
      end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
      ends, and a third user is refused with a sentence that says why.
    - To stop it: end the offer on `/trials`. Nobody new gets it, and the companies on it keep it.
-7.TOF1-3 (Claude Code, once, **before** the release that brings TOF1S09a, where offers exist already)
+7.TOF1-3 (Claude Code, once, where offers exist already: **after** the migrations 4201 to 4203 and 5998
+   and **before** the new servers of that release; the query reads a column that 4201 makes)
    **Look at the offers that ask for a card.** From that release on, such an offer never allows more
    people than the seats the customer pays for. An offer that allows more refuses whoever signs up
    with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:

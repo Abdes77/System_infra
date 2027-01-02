@@ -11187,7 +11187,7 @@ K1 and K2 are read by the step's gate.
 
 ### Second half: offers of any kind
 
-TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/specs/TOF1/SPEC.md`). How it works: `docs/ARCHITECTURE.md`, "Offers: versions, kinds, no end (track TOF1)". **A customer notices nothing until staff publish an offer.**
+TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/archive/TOF1/SPEC.md`). How it works: `docs/ARCHITECTURE.md`, "Offers: versions, kinds, no end (track TOF1)". **A customer notices nothing until staff publish an offer.**
 
 | Step | What it built |
 | --- | --- |
@@ -11203,11 +11203,13 @@ TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/sp
 | TOF1S09c | The same on `/billing`, with making room first |
 | TOF1S10 | Acceptance, the third offer in the browser, the documents and the required review |
 
+Reports and reviews: `autobuild/archive/TOF1/reports/`.
+
 **Measurements** (on this branch with main a87690a442, 1 January 2027):
 
 | What | Reading |
 | --- | --- |
-| `pnpm verify` and the browser suites | GitHub's run on the head of the pull request (`autobuild/reports/TOF1B-whole-runs.md`) |
+| `pnpm verify` and the browser suites | GitHub run 1849 on aa3fd27a38, every job green at the first try (`autobuild/archive/TOF1/reports/TOF1B-whole-runs.md`) |
 | K1, K2 | 0 leaks in 5,807 cases; 28,434 of 28,434 |
 | K4, upgrade under load | 0 failed of 5,115 requests; 1,534 job events, 0 lost, 0 run twice; `4201` to `4203` and `5998` applied under load |
 | K5, signup to a workspace | signup 11.62 s, provisioning 2.18 s |
@@ -11215,11 +11217,11 @@ TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/sp
 | KOF1, a list for a company with an offer of kinds | p95 30.7 ms with kinds, 30.8 ms without |
 | KOF2, the exact number of records | p95 3.9 ms at 5,000 records (target at most 5); 50 creates at once at 499 of 500: 529 records, the bound is 549 |
 | `e2e/offers.spec.ts` | 18.1 s (target at most 25) |
-| `pnpm test:a11y` | not read whole on this machine: stopped at its 566 s twice while the 88th test was done, as in track TUI02; the files behind it, run by themselves, 5 of 5 passed. GitHub's browser jobs hold the whole folder |
+| `pnpm test:a11y` | not read whole on this machine: stopped at its 566 s twice while the 88th test was done, as in track TUI02; the files behind it, run by themselves, 5 of 5 passed. GitHub's browser jobs hold the whole folder, and were green |
 
 **Open:**
 
-- `docs/HUMAN_TODO.md`, items 7.TOF1-1 to 7.TOF1-3; 7.TOF1-3 comes before the release.
+- `docs/HUMAN_TODO.md`, items 7.TOF1-1 to 7.TOF1-3; 7.TOF1-3 comes after the migrations and before the new servers.
 - The findings TOF1-F3 to TOF1-F6 (`autobuild/FINDINGS.md`).
 - A live call at the payment service: only the stand-in was used.
 
