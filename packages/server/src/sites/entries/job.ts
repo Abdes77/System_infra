@@ -84,7 +84,7 @@ function changeOf<T>(
     audit: () => audit,
     events: () => [
       { topic: action, payload: { id: entryId } },
-      ...(tell ? [jobEvent(SITES_TELL_JOB, {})] : []),
+      ...(tell ? [jobEvent(SITES_TELL_JOB, { entryId })] : []),
     ],
   };
 }
@@ -208,6 +208,8 @@ async function makeLeadOf(
           await endWithoutLead(tx, { id: entry.id }, 'lead_gone', { all: true });
         },
         { code: 'lead_gone' },
+        // It may have waited with a code: the figures are one less.
+        true,
       ),
     );
     return false;

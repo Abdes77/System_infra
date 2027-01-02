@@ -2986,6 +2986,13 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   administrators were told once that day (`sites.entries_waiting`), with the reason. Nothing is lost:
   when the cause is repaired, `sites.entries.accept` tries an entry again. We see numbers only,
   never what was sent. It resolves when none is stuck.
+  The same job, `sites.entries.tell`, tells people of new enquiries. At most one run of a workspace waits,
+  an event `job.sites.entries.tell` whose `available_at` is the moment somebody can be told again (five
+  minutes, an hour on a day over its limit); every other run ends at once, so hundreds of short runs in an
+  hour with many enquiries are as it should be. When a run fails for good another one comes after five
+  minutes, then once an hour until one succeeds, and the daily run reads everything: repair the cause
+  and nothing else. On a database that still writes the old outbox (`logs` is `legacy`, "Dated logs") each
+  run looks through all events of the workspace, as no index serves them there.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or

@@ -45,6 +45,7 @@ import {
   someone,
   work,
 } from './lead-support.ts';
+import { waitingRuns } from './tell-support.ts';
 import {
   alter,
   type Caller,
@@ -120,6 +121,12 @@ type Notice = {
   typeId: string | null;
   recordId: string | null;
   key: string | null;
+};
+/** The seconds from `now` until the one run that waits; null: none waits. */
+const waitAfter = async (now: Date): Promise<number | null> => {
+  const [run, ...more] = await waitingRuns(side(), now);
+  expect(more).toEqual([]);
+  return run ? Math.ceil((run.at.getTime() - now.getTime()) / 1000) : null;
 };
 const notices = (kind?: string): Promise<Notice[]> =>
   rowsOf<Notice>(
@@ -201,12 +208,14 @@ describe('what became a lead', () => {
     for (let i = 0; i < 99; i += 1) await sendAs(side(), someone());
     await work(side());
     expect(await notices(NEW)).toHaveLength(1);
-    const early = (await tell()) as { again: { afterSeconds: number } };
-    expect(early.again.afterSeconds).toBeGreaterThan(0);
-    expect(early.again.afterSeconds).toBeLessThanOrEqual(TELL_EVERY_MS / 1000);
+    await tell();
+    const early = await waitAfter(new Date());
+    expect(early).toBeGreaterThan(0);
+    expect(early).toBeLessThanOrEqual(TELL_EVERY_MS / 1000);
     await tell(later(TELL_EVERY_MS - 60_000));
     expect(await notices(NEW)).toHaveLength(1);
-    expect(await tell(later(TELL_EVERY_MS + 1_000))).toBeUndefined();
+    await tell(later(TELL_EVERY_MS + 1_000));
+    expect(await waitAfter(later(TELL_EVERY_MS + 1_000))).toBeNull();
     expect((await notices(NEW)).map(({ subject }) => subject)).toEqual([
       { count: 1 },
       { count: 99 },
@@ -249,10 +258,10 @@ describe('on a day over its limit', () => {
         at: at(minutes).toISOString(),
       })),
     );
-  /** One run at that minute; a notice it writes is of that minute too. Its wait in seconds. */
+  /** One run at that minute; a notice it writes is of that minute too. What is waited for after it. */
   const tellAt = async (minutes: number): Promise<number | null> => {
     const before = (await notices()).length;
-    const result = (await tell(at(minutes))) as { again?: { afterSeconds: number } } | undefined;
+    await tell(at(minutes));
     if ((await notices()).length > before) {
       await tenantSql(side().t, 'migrator', [
         [
@@ -262,7 +271,7 @@ describe('on a day over its limit', () => {
         ],
       ]);
     }
-    return result?.again?.afterSeconds ?? null;
+    return waitAfter(at(minutes));
   };
   const counts = async (userId = it1.people.admin.userId) =>
     (await notices(NEW)).filter(({ user }) => user === userId).map(({ subject }) => subject.count);

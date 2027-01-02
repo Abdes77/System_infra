@@ -167,6 +167,14 @@ export const SITES_ENTRY_JOB = 'sites.entry';
 export const SITES_TELL_JOB = 'sites.entries.tell';
 
 /**
+ * Has `sites.entries.tell` look at what waits, after this change: every change that lets an entry
+ * wait, or ends its waiting, queues it, so that the figures for staff are those of the last one.
+ */
+export async function lookAtWaiting(tx: TenantWriteTx): Promise<void> {
+  await writeEvent(tx, { topic: `job.${SITES_TELL_JOB}`, payload: {} });
+}
+
+/**
  * What follows in the change that stores an entry, and again in the one that releases it. The one
  * place where the work on a `received` entry starts: a form that is not suspect at once, a booking
  * or an order when it is released. The event is the one `enqueueJob` of `@erp/jobs` writes; that
@@ -188,7 +196,7 @@ async function afterStored(
   if (entry.state !== 'received') return;
   // Nothing works on a doubtful one until a person accepts it, so a person is told.
   if (entry.suspect) {
-    await writeEvent(tx, { topic: `job.${SITES_TELL_JOB}`, payload: {} });
+    await lookAtWaiting(tx);
     return;
   }
   if (!entry.released && entry.kind !== 'form') return;

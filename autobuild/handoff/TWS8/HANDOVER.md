@@ -44,6 +44,15 @@ The reviewer of S07t also reads this change of the plan, for the track session w
 
 **3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 lands first. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that the chain session gives at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
 
+### Forgetting a visitor by the record (order 1666; a part of S07n, after the join with TWS3)
+
+A condition before `sites.forms`. TWS3's `siteVisitors.forget` finds the visitors of a record through the outcomes that name it (`visitorsOfRecord` in packages/server/src/sites/outcomes.ts: `record_id` or `lead_record_id`, with a `visitor_id`). Read on its a0c0a2effd, not tried: part d of our job writes exactly such a row, with the visitor and the lead, for a lead it makes and for one it finds (`changeSiteOutcome` for a booking or an order). So no new trace is expected; what is missing is the proof on joined code, with TWS3's real visitors and not `fakeVisitors()`:
+
+- an entry that makes a lead, one that finds a lead, and a released booking: after "forget" by the lead's record there is no visitor, no visit and no page view, the outcome names none, and the entry has lost its visitor and landing address and says `denied`;
+- an entry still waiting for a person at that moment, whose lead is made afterwards, brings no trace back;
+- two entries of two visitors on one lead: both are forgotten; another person's entry keeps its own;
+- docs/RUNBOOK.md of TWS3 says that no part of a website writes the trace yet: that sentence is changed with it.
+
 ### S08n
 
 As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed`, `e2e-gate --reviewed`, the whole browser suite once (`test:e2e` was at 2,378 of 2,400 s), the whole GitHub run in place of the whole verify. Then the closing by autobuild/CHAIN.md, step 6: archive the run files, delete autobuild/specs/TWS8, merge main (see the join above), the pull request, "ready" to the chain session with the Deploy line.
@@ -54,7 +63,8 @@ As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed
 2. One waiting run of `sites.entries.tell`, measured (S07t).
 3. The wider list of what a form may not ask for (S07n).
 4. The independent review over the whole range, and its repairs; the owed Fable review.
-5. TWS3 (consent) as part 45 orders it, and the erasing of a person by T12I/T12H calling `eraseSitePerson`, which nothing calls today.
+5. Forgetting a visitor by the record, proved after the join (order 1666, above).
+6. TWS3 (consent) as part 45 orders it, and the erasing of a person by T12I/T12H calling `eraseSitePerson`, which nothing calls today.
 
 **Deploy line so far:** tenant migrations 3817 (or its new number, see the join) and 4510 first, then the apps; no new variable; `sites.forms` stays off.
 

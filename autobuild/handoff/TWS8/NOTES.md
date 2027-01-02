@@ -66,3 +66,5 @@ How it is built (track session): the row of a notification holds identifiers onl
 - 12:20 UTC, S06n closed (115d80bae1). Of four whole verifies one was red by chance: packages/posts/test/stand-in/words.test.ts, repaired by keeper-82. Main 9b0cbaafe0 and keepers 81 to 83 joined (3db2ddf9cc): typecheck, lint, check and 43,401 tests green.
 - Order 1657: see "The join" in HANDOVER.md.
 - 13:00 UTC, the plan changed while the run was paused: S07t is new, the eleven shards of S07n and the verify-check of S08n gave way to run-check.sh. A run of a pull request tests its head merged with main, so run-check.sh also asks that the head holds the main of the moment the run began.
+- 13:41 UTC, run 53300198289 of the draft (400): one red of all, our own erase-race.test.ts, "a booking released at the same time as the erasure": that both orders came up was left to milliseconds. Repaired in 9ca952ac93; the code was right.
+- Order 1666 (chain E): see "Forgetting a visitor by the record" in HANDOVER.md. Goes into S07n's brief between S07t's closing gate and S07n (pause first).

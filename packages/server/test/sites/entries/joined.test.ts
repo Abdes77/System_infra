@@ -4,9 +4,9 @@
 // erase.test.ts); here stands what only both together can show. Tenants of this file only; everybody
 // is made up.
 import { newId } from '@erp/db/id';
-import { closeConnections, purgeTenant } from '@erp/db/testing';
+import { closeConnections, purgeTenant, setLogFlagClock } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import ar from '../../../../site/locales/ar.json' with { type: 'json' };
 import en from '../../../../site/locales/en.json' with { type: 'json' };
 import sv from '../../../../site/locales/sv.json' with { type: 'json' };
@@ -365,8 +365,11 @@ describe('the answer to the sender', { timeout: 30_000 }, () => {
     'is the same, after the same work, whoever is known here already (%s)',
     async (accept) => {
       // What the process keeps of a site runs out by its clock, the same for everybody: it stands here.
+      // So does which outbox is written, which is asked again every 30 seconds by a clock of its own.
       const side = await joined();
       const still = Date.now();
+      setLogFlagClock(() => still);
+      onTestFinished(() => setLogFlagClock(null));
       app = newApp({}, () => still);
       const known = {
         email: someone(),

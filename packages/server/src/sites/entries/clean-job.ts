@@ -12,7 +12,7 @@ import {
 } from '@erp/jobs';
 import { registerRecordReaction } from '../../assistant/reactions.ts';
 import { emptyEntries, HELD_COLUMNS, type HeldEntry } from './erase.ts';
-import { ask, UUID } from './store.ts';
+import { ask, lookAtWaiting, UUID } from './store.ts';
 
 /** Empties the entries of a deleted record. */
 export const SITES_ENTRIES_FORGET_JOB = 'sites.entries.forget';
@@ -56,6 +56,7 @@ export async function forgetLeadEntries(ctx: JobContext): Promise<JobResult> {
         of,
       );
       await emptyEntries(tx, entries, 'lead_gone');
+      if (entries.some(({ state }) => state === 'received')) await lookAtWaiting(tx);
       return entries.length;
     },
     audit: (entries) => ({ typeId, entries }),
@@ -143,6 +144,7 @@ export async function cleanSiteEntries(
             returning 1`,
           [tx.tenantId, over],
         );
+        if (gone.length > 0) await lookAtWaiting(tx);
         options.deleted?.();
         return { found: over.length, entries: gone.length };
       },
