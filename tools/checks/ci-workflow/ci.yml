@@ -9,6 +9,7 @@
 # to other code, which would then run here with the secrets.
 # The database is Docker's official image postgres:16 (16.16) from Google's public mirror, pinned by
 # digest: Docker Hub refuses pulls without a login now and then, and the job then ends before checkout.
+# The database gets 256 MB of shared memory: with Docker's 64 MB two vacuums of a large table (54 MB each) fail. No more: a query plan that asks for 295 MB (docs/DECISIONS.md, T12C) must stay red.
 # No job before `migrate` has a secret. Check `ci-workflow` guards this shape.
 name: ci
 
@@ -38,6 +39,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+          --shm-size 256m
     env:
       PGHOST: localhost
       PGUSER: postgres
@@ -106,6 +108,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+          --shm-size 256m
     env:
       PGHOST: localhost
       PGUSER: postgres
@@ -179,6 +182,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+          --shm-size 256m
     env:
       PGHOST: localhost
       PGUSER: postgres
@@ -259,6 +263,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+          --shm-size 256m
     env:
       PGHOST: localhost
       PGUSER: postgres
@@ -334,6 +339,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+          --shm-size 256m
     env:
       PGHOST: localhost
       PGUSER: postgres
