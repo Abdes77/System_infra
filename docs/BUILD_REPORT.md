@@ -11461,7 +11461,7 @@ place of an offer, and an offer after a cancelled plan (third part of part 42). 
 | TOF3S04a, S04b, S04c, S05 | A price of its own for an offer: database (`4240`), signup, staff's save, page and browser |
 | TOF3S06, S07, S08 | Another price for one company: given and held, mail and change at the next period, the two pages (`4245`, `4246`, `4249`) |
 | TOF3S09, S10 | An offer after a plan that has ended: database, procedure, mails (`4247`, `6190`) |
-| TOF3S11 | Its pages and the browser journey (S11: to come) |
+| TOF3S11 | Its pages for staff and customers, what is read before a cancellation (`6191`), and the whole way in a browser |
 | TOF3S12 | Acceptance, documents |
 
 Reports and reviews: `autobuild/reports/TOF3S*.md`.
