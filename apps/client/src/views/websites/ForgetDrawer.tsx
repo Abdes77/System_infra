@@ -161,7 +161,11 @@ export function ForgetDrawer({
   );
 }
 
-/** The question before it is done, which says which record was chosen. */
+/**
+ * The question before it is done, which says which record was chosen. It cannot be answered with yes
+ * before the record and its name were read: until then it does not say whom it is about. Nothing is
+ * lost by it, for the server reads the record the same way before it forgets.
+ */
 function Question({
   type,
   chosen,
@@ -174,7 +178,10 @@ function Question({
   onForget: (chosen: Chosen) => void;
 }) {
   const { t } = useTranslation(['sites', 'common']);
-  const name = useLabels(chosen.typeId, [chosen.recordId]).labels[chosen.recordId];
+  const names = useLabels(chosen.typeId, [chosen.recordId]);
+  const name = names.labels[chosen.recordId];
+  const record = useRecord(chosen.typeId, chosen.recordId);
+  const ready = record.row !== null && names.status !== 'pending';
   return (
     <>
       <DialogHeader className="px-6 sm:ps-0">
@@ -183,7 +190,7 @@ function Question({
         </DialogTitle>
         <DialogDescription asChild>
           <div className="flex min-w-0 flex-col gap-2">
-            <WhichRecord type={type} chosen={chosen} />
+            <WhichRecord type={type} chosen={chosen} record={record} />
             <p>{t('visitors.forget.askText')}</p>
           </div>
         </DialogDescription>
@@ -192,7 +199,12 @@ function Question({
         <Button type="button" variant="outline" onClick={onKeep}>
           {t('common:cancel')}
         </Button>
-        <Button type="button" variant="destructive" onClick={() => onForget(chosen)}>
+        <Button
+          type="button"
+          variant="destructive"
+          disabled={!ready}
+          onClick={() => onForget(chosen)}
+        >
           {t('visitors.forget.confirm')}
         </Button>
       </DialogFooter>
@@ -205,9 +217,17 @@ function Question({
  * hidden fields out of the record and of the person's record types, so none is shown; for that reason
  * the text for none does not say that the record has none.
  */
-function WhichRecord({ type, chosen }: { type: ResolvedRecordType | undefined; chosen: Chosen }) {
-  const { t, i18n } = useTranslation('sites');
-  const { status, row } = useRecord(chosen.typeId, chosen.recordId);
+function WhichRecord({
+  type,
+  chosen,
+  record: { status, row, refetch },
+}: {
+  type: ResolvedRecordType | undefined;
+  chosen: Chosen;
+  record: ReturnType<typeof useRecord>;
+}) {
+  const { t, i18n } = useTranslation(['sites', 'common']);
+  const unread = row === null && status !== 'pending';
   const href = useRecordOpener()?.hrefOf(chosen.typeId, chosen.recordId) ?? null;
   const contacts = (type?.fields ?? []).flatMap((field) => {
     const value = CONTACT_KINDS.has(field.type) ? row?.values[field.id] : undefined;
@@ -232,13 +252,21 @@ function WhichRecord({ type, chosen }: { type: ResolvedRecordType | undefined; c
             {t(
               row
                 ? 'visitors.forget.noContact'
-                : status === 'pending'
-                  ? 'visitors.forget.reading'
-                  : 'visitors.forget.unread',
+                : unread
+                  ? 'visitors.forget.unread'
+                  : 'visitors.forget.reading',
             )}
           </p>
         )}
+        {row && contacts.length === 0 && href !== null ? (
+          <p>{t('visitors.forget.lookFirst')}</p>
+        ) : null}
       </div>
+      {unread ? (
+        <Button type="button" variant="outline" size="sm" onClick={refetch}>
+          {t('common:tryAgain')}
+        </Button>
+      ) : null}
       {href === null ? (
         <p>{t('visitors.forget.noPage')}</p>
       ) : (

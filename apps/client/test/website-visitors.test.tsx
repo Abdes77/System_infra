@@ -18,6 +18,8 @@ const fake = vi.hoisted(() => ({
   client: null as null | import('@tanstack/react-query').QueryClient,
   // The read of one record: by id its values, or a read that is still open or failed.
   records: {} as Record<string, Record<string, unknown> | 'pending' | 'error'>,
+  again: vi.fn(),
+  naming: false,
   pagesFor: [] as string[],
 }));
 
@@ -140,8 +142,10 @@ const runtime = {
     refetch() {},
   }),
   useLabels: (_type: string, ids: readonly string[]) => ({
-    status: 'success',
-    labels: Object.fromEntries(ids.filter((i) => NAMES[i]).map((i) => [i, NAMES[i]])),
+    status: fake.naming ? 'pending' : 'success',
+    labels: Object.fromEntries(
+      ids.filter((i) => NAMES[i] && !fake.naming).map((i) => [i, NAMES[i]]),
+    ),
   }),
   useRecord: (_type: string, id: string) => {
     const values = fake.records[id] ?? {};
@@ -150,7 +154,7 @@ const runtime = {
       status,
       row: typeof values === 'string' ? null : { id, values },
       error: null,
-      refetch() {},
+      refetch: fake.again,
     };
   },
   useRecordOpener: () => ({
@@ -174,6 +178,8 @@ beforeEach(() => {
   fake.client?.clear();
   fake.records = {};
   fake.pagesFor = ['lead', 'contact'];
+  fake.again.mockReset();
+  fake.naming = false;
 });
 afterEach(() => {
   page?.unmount();
@@ -602,15 +608,47 @@ describe('forgetting a visitor', () => {
     fake.records = { l1: record };
     await open();
     await ask();
+    // Nobody says yes before the question could say whom it is about.
+    const read = typeof record !== 'string';
+    await click(button(forget.confirm, dialog()));
+    expect(fake.forget).toHaveBeenCalledTimes(read ? 1 : 0);
+    if (read) await ask();
+    expect(question()?.textContent?.includes(forget.lookFirst)).toBe(read);
     expect(question()?.querySelector('p')?.textContent).toBe(text);
     expect(question()?.querySelector('li')).toBeNull();
     expect(question()?.querySelector('a')?.getAttribute('href')).toBe('/p/lead?record=l1');
   });
 
-  it('says so when no page shows the record', async () => {
+  it('reads the record again when that failed, and can be answered once it is read', async () => {
+    fake.records = { l1: 'error' };
+    await open();
+    await ask();
+    await click(button('Try again', question()));
+    expect(fake.again).toHaveBeenCalledTimes(1);
+    await click(button('Cancel', dialog()));
+    fake.records = { l1: { work: 'ada@one.example.test' } };
+    await click(button(forget.save, sheet()));
+    expect(() => button('Try again', question())).toThrow();
+    await click(button(forget.confirm, dialog()));
+    expect(fake.forget).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot be answered with yes before the name is read', async () => {
+    await open();
+    await choose();
+    fake.naming = true;
+    await click(button(forget.save, sheet()));
+    expect(dialog()?.textContent).toContain(forget.askNameless);
+    await click(button(forget.confirm, dialog()));
+    expect(fake.forget).not.toHaveBeenCalled();
+  });
+
+  it('says so when no page shows the record, and does not say to open it', async () => {
     fake.pagesFor = [];
     await open();
     await ask();
+    expect(question()?.textContent).toContain(forget.noContact);
+    expect(question()?.textContent).not.toContain(forget.lookFirst);
     expect(question()?.querySelector('a')).toBeNull();
     expect(question()?.textContent).toContain(forget.noPage);
   });

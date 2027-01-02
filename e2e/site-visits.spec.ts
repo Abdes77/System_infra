@@ -663,7 +663,9 @@ async function asTheAdmin(browser: Browser): Promise<void> {
     await drawer.getByRole('button', { name: 'Forget visitor' }).click();
     const question = admin.getByRole('dialog', { name: `Forget the visits of ${name}?` });
     await expect(question).toContainText('No e-mail address and no phone number can be shown');
-    await expect(question).toContainText('No page you can open shows this kind of record');
+    await expect(question).toContainText(
+      'There is no page with this record that could be linked here',
+    );
     await question.getByRole('button', { name: 'Yes, forget' }).click();
     await expect(admin.getByText('1 visitor was forgotten, with all visits.')).toBeVisible();
     expect(await keptOf(visitorId)).toEqual([]);
