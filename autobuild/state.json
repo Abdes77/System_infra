@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2027-01-01T14:27:18Z",
   "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
-  "current": {
-    "id": "T12IS03j",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6859d5f85eb1c50278679b9b4e0b502d8f572242",
-    "issued": false,
-    "issued_at": "2027-01-01T23:49:53Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12IS01": {
       "status": "done",
@@ -122,15 +113,26 @@
       "attempts": 0
     },
     "T12IS03j": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "efd43003cd1b0e45bebc6f2f0dd3415bd7654d51",
           "at": "2027-01-02T00:14:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-02T00:33:04Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T00:33:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -152,5 +154,6 @@
     "T12IS14"
   ],
   "watchdog": null,
-  "runner_started_at": "2027-01-01T14:27:21Z"
+  "runner_started_at": "2027-01-01T14:27:21Z",
+  "reason": "M1 is closed: everything after it waits for T12H in main"
 }

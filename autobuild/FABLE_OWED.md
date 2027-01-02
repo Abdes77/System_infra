@@ -425,3 +425,11 @@ The account's Fable usage stood at 68 percent when the review was due; the chain
 | TOF1 | TOF1S09c (review) | independent review of the page that goes on with the next offer: what it says of costs and losses, making room, one call per press, an answer after another person signed in; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c'; `autobuild/reports/TOF1S09c.review.md` |
 | TOF1 | TOF1S09c, after it (`noPrice`) | independent review of one additive value of `billing.status` and of what `/billing` offers on a plan without a price; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c, after it'; `autobuild/reports/TOF1S09c.review.md` |
 | TOF1 | TOF1S10 (review) | the required independent review of the whole second half, up to the join with main 468f041ce8 (permissions and money: offers, limits, imports, the next offer, the free version, how it meets TOF2's prices); three looks, on Opus at high (board order 1438) | `autobuild/reports/TOF1S10.review.md`; git log --oneline --grep '^TOF1S' |
+
+## Track T12I: audit chain, erasing and exporting one person, 2 January 2027
+
+One review of the whole track, before the part that puts it to use lands. The first part (T12IS01 to T12IS03j) lands before it: nothing in the product calls it, and the check `erase-importers` keeps it so. Each step was reviewed by a fresh reader that did not see the work.
+
+| Track | Step | Review | Commits |
+| --- | --- | --- | --- |
+| T12I | whole track | isolation, permissions and personal data: the chain of the audit log, the list of places where a person is, emptying a record in the record store (hidden fields, other tenants' ids, copies, the search index), what the history and the audit view answer afterwards, and the steps T12IS04 to T12IS14 when they are built | `git log --oneline --grep '^T12IS'` |
