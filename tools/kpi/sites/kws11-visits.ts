@@ -261,6 +261,7 @@ export class Walk {
     if (held?.[2] !== want) this.miss('last', `the browser holds ${held?.[2]}, not ${want}`);
     const token = this.device.cookie(VISITOR);
     if (want === 'none' && token !== undefined) this.miss('last', 'a refusal and still a visitor');
+    if (want === undefined && token !== undefined) this.miss('cookies', 'a visitor and no answer');
     if (want !== 'none' && want !== undefined) {
       if (token === undefined) this.miss('lost', 'a yes and no visitor in the browser');
       const basis = said?.by === 'unasked' ? 'unasked' : said?.over ? 'over' : 'yes';
@@ -269,12 +270,16 @@ export class Walk {
   }
 
   /** Who the server takes this browser for, as the endpoint of a form asks it. */
-  who(): Promise<SiteVisitor | null> {
+  async who(): Promise<SiteVisitor | null> {
     const { hostname } = this.device.nature;
     const request = new Request(`https://${hostname}/`, {
       headers: this.device.headers(this.device.cookies()),
     });
-    return this.device.within(() => visitorOf(request, this.site.ref));
+    const who = await this.device.within(() => visitorOf(request, this.site.ref));
+    if (who !== null && !law.mayStore(this.here)) {
+      this.miss('unallowed', 'the server knows somebody who allows nothing now');
+    }
+    return who;
   }
 
   /** What a form, and a signup with its payment, will write of somebody. */
@@ -362,6 +367,7 @@ export class Walk {
     const { lane, site, tally } = this;
     this.#runsOut();
     const { said } = this;
+    this.ends();
     const now = await newVisitors(lane);
     for (const row of now) {
       if (this.rows.has(row.id)) continue;
@@ -387,6 +393,12 @@ export class Walk {
         this.miss(count, `${mine.length} visitors of somebody who said ${said?.what ?? 'nothing'}`);
       }
       if (yes) this.#kept(mine, said);
+      // Whom no browser knows any more may stay for a while, but without an address.
+      const token = this.device.cookie(VISITOR);
+      const own = token === undefined ? null : hashOf(token);
+      if (this.strays > 0 && mine.some((row) => row.token_hash !== own && row.landing !== null)) {
+        this.miss('unallowed', 'a visitor of a lost yes has a landing address');
+      }
     }
     await this.#messages(mine);
     await this.#search(said);
@@ -419,7 +431,8 @@ export class Walk {
     this.#waiting = there;
     if (more > 0) this.tally.saw('stored', more);
     if (more > left) this.miss('unallowed', `${more} page views stored, ${left} were sent`);
-    if (more > 0 && !law.mayStore(this.here) && left === 0) {
+    // What was sent before something changed in this step may be there.
+    if (more > 0 && !law.mayStore(this.here) && (left === 0 || this.#same)) {
       this.miss('unallowed', 'a page view was stored without a yes');
     }
     const elsewhere = there - (await beaconsAt(this.lane, this.site));
@@ -460,6 +473,8 @@ export class Walk {
     const { site, lane, retired } = this;
     this.tally.saw('searches');
     const texts = [...mine.map(({ id }) => id), ...mine.map(({ token_hash }) => token_hash)];
+    // The cookie itself is nowhere, not even while a yes stands.
+    texts.push(...this.device.tokens);
     if (retired.size === 0) texts.push(this.click);
     for (const { at } of await placesOf(lane, site.t.tenantId, texts)) {
       if (at === 'site_consents.visitor_id') continue;

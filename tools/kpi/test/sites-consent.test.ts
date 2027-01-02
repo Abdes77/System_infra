@@ -215,6 +215,14 @@ describe('what ought to be', () => {
     expect(law.mayLeave({ ...here, said: { ...yes, over: true }, signal: 'both' })).toBe(true);
     expect(law.mayLeave(here)).toBe(false);
   });
+  it('the server stores nothing under a signal it hears, but for a yes by hand over it', () => {
+    const store = (signal: 'no' | 'header' | 'both', said: object | null) =>
+      law.mayStore({ ...here, signal, said: said && { ...yes, ...said } });
+    expect([store('no', {}), store('header', {}), store('both', {})]).toEqual([true, false, false]);
+    expect([store('header', { over: true }), store('no', null)]).toEqual([true, false]);
+    expect(store('no', { what: 'none' })).toBe(false);
+    expect(store('no', { by: 'unasked' })).toBe(false);
+  });
   it('who was not asked is told of where nobody has to be asked, and nowhere else', () => {
     const said = { ...yes, by: 'unasked' } as const;
     expect(law.mayLeave({ ...here, said, place: US })).toBe(true);

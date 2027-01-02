@@ -329,6 +329,7 @@ export async function stepVisitors(
 // ---------- the logs ----------
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const COMMANDS = 'the log of commands';
 /** What of this track may stand in a log: numbers, ids, and words of ours. */
 const CODE = /^(?:[a-z][a-z0-9_]{0,40}|[0-9a-f-]{36})$/;
 const codesOnly = (value: unknown): boolean => {
@@ -347,8 +348,9 @@ export async function readLogs(lane: Lane, tally: Tally, marks: RegExp): Promise
     const visitors = new Set(lane.known);
     await asTenant(owner, tenantId);
     // Also those of whom only the proof is left.
-    const proofs = await owner.query<{ id: string | null }>(
-      'select distinct visitor_id::text as id from tenant.site_consents where tenant_id = $1::uuid',
+    const proofs = await owner.query<{ id: string | null; basis: string }>(
+      `select distinct visitor_id::text as id, basis from tenant.site_consents
+        where tenant_id = $1::uuid`,
       [tenantId],
     );
     for (const { id } of proofs) if (id !== null) visitors.add(id);
@@ -369,7 +371,7 @@ export async function readLogs(lane: Lane, tally: Tally, marks: RegExp): Promise
         ),
       ],
       [
-        'the log of commands',
+        COMMANDS,
         await owner.query(
           `select to_jsonb(l) as row from tenant.command_log l where l.tenant_id = $1::uuid`,
           [tenantId],
@@ -377,7 +379,10 @@ export async function readLogs(lane: Lane, tally: Tally, marks: RegExp): Promise
       ],
     ];
     for (const [name, rows] of logs) {
-      if (rows.length === 0 && proofs.length > 0) throw new Error(`nothing was read of ${name}`);
+      // Only an answer of a browser claims a ticket: what a company asks for is no command.
+      const some =
+        name === COMMANDS ? proofs.some(({ basis }) => basis !== 'on_request') : proofs.length > 0;
+      if (rows.length === 0 && some) throw new Error(`nothing was read of ${name}`);
       tally.saw('logRows', rows.length);
       for (const { row } of rows) {
         const text = JSON.stringify(row);

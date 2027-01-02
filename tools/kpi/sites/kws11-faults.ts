@@ -32,6 +32,7 @@ const OUTCOMES = `${SITES}/outcomes.ts`;
 const VISITS_ROUTE = `${SITES}/visits/route.ts`;
 const FOLD = `${SITES}/visits/fold.ts`;
 const STEPS = `${SITES}/visits/steps.ts`;
+const COUNTING = `${SITES}/visits/outcome.ts`;
 const BEACONS = 'packages/db/src/site-beacons.ts';
 const WORDS = 'packages/site/src/words.ts';
 const CLIENT = 'packages/site/src/client/consent.ts';
@@ -267,6 +268,49 @@ export const FAULTS: readonly Fault[] = [
         file: BACK,
         from: '  const [visitor] = await tx.query<{ landing: string | null }>(',
         to: '  await outcomeLeadsOf(tx, { siteId, visitorId });\n  const [visitor] = await tx.query<{ landing: string | null }>(',
+      },
+    ],
+  },
+  {
+    key: 'count-locks-outcome-first',
+    what: 'the job that counts an outcome takes the outcome before the visitor',
+    found: ['deadlocks'],
+    part: 'races',
+    only: ['withdrawal / the count of an outcome', 'the count of an outcome / withdrawal'],
+    edits: [
+      {
+        file: COUNTING,
+        from: '  if (visitor_id !== null) {\n',
+        to: '  if (visitor_id !== null) {\n    await tx.query(OUTCOME + " for update", [tx.tenantId, id]);\n',
+      },
+    ],
+  },
+  {
+    key: 'signal-unheard',
+    what: 'the server goes on with a yes although the browser signals a refusal',
+    found: ['unallowed'],
+    part: 'orders',
+    only: ['heardByServer'],
+    edits: [
+      {
+        file: VISITORS,
+        from: "  if (refusesBySignal(request) && basis !== 'yes_over_signal') return { state: 'none' };\n",
+        to: '',
+      },
+    ],
+  },
+  {
+    key: 'signal-leaves-cookie',
+    what: 'a refusal by signal leaves the cookie of the visitor in the browser',
+    found: ['last'],
+    part: 'orders',
+    only: ['signalled'],
+    edits: [
+      {
+        file: ROUTES,
+        from: "return withCookies(json({ do: holds ? 'track' : 'quiet' }), answer, token);",
+        // The first of the two cookies is the answer.
+        to: "{ const to = withCookies(json({ do: holds ? 'track' : 'quiet' }), answer, token); if (signal && answer.what === 'none') to.headers.set('Set-Cookie', to.headers.getSetCookie()[0] ?? ''); return to; }",
       },
     ],
   },

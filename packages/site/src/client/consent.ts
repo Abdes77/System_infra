@@ -230,7 +230,7 @@ export function visits(section: HTMLElement): void {
 
   /** An answer without a reply: the same words go out again, so that they are stored once. */
   let tried: { name: string; values: URLSearchParams } | undefined;
-  /** The last answer with a reply, and the cookie set by it: pressed twice it is sent once. */
+  /** The last answer the server took, and the cookie set by it: pressed twice it is sent once. */
   let done: { name: string; cookie: string | null; said: string | undefined } | undefined;
   /** Telling stopped for an answer; after a yes it goes on in the same view. */
   let paused = false;
@@ -296,7 +296,8 @@ export function visits(section: HTMLElement): void {
           got = await clientOf(doorNow()).send(values);
         plain = got.state === 'plain' && holds();
         said = await toDo(got);
-        done = { name, cookie: cookie(), said };
+        // Only what the server answered: what goes the ordinary way was not saved yet.
+        if (got.state === 'answered') done = { name, cookie: cookie(), said };
       });
     } catch {
       // No answer came: said below.

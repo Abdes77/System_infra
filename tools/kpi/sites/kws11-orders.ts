@@ -308,6 +308,35 @@ const signalled: Order = async ({ random, start }) => {
 };
 
 /**
+ * A refusal only the server hears of, after a yes: the script goes on telling, for it cannot know, and
+ * the server keeps none of it and knows nobody; until a yes by hand over it.
+ */
+const heardByServer: Order = async ({ random, start }) => {
+  const walk = start({ place: pick(random, [SE, US]) });
+  const { device } = walk;
+  await walk.open(0, null, true);
+  await walk.answer(pick(random, YES));
+  walk.page?.leave();
+  await device.pass(50);
+  await walk.check();
+  device.nature.signal = 'header';
+  walk.quiet(true);
+  await walk.open(1);
+  walk.page?.read();
+  walk.page?.hide();
+  await walk.check();
+  await walk.leads('lead', false);
+  await walk.leads('signup', false);
+  await walk.check();
+  if (random() < 0.5) return walk;
+  walk.quiet(false);
+  await walk.answer(pick(random, [...YES, 'none']));
+  await walk.check();
+  await walk.open(2);
+  return walk;
+};
+
+/**
  * Statistics alone, and the whole address all the same: our script cuts it before it is sent, and the
  * server cuts it again, in the answer as in each message.
  */
@@ -377,6 +406,7 @@ export const ORDERS: Readonly<Record<string, Order>> = {
   refusalWithSignal,
   moreThanAllowed,
   calendar,
+  heardByServer,
 };
 
 /**

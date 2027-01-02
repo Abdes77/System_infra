@@ -294,6 +294,7 @@ async function race(
   const site = lane.sites.a1;
   const bare = first === FIRST || second === FIRST;
   const who = await busy(site, bare);
+  lane.known.add(who.id);
   const where = `${first} held behind statement ${at}, and ${second}`;
   const one = new Party(() => PARTIES[first](site, who), at);
   await Promise.race([one.stopped, one.ended]);

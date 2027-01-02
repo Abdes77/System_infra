@@ -134,6 +134,26 @@ describe.each([true, false])('two tabs, with locks: %s', (locks) => {
     expect([browser.answer, tab.visible, browser.events]).toEqual([YES, null, ['view']]);
   });
 
+  it('a double press that the door wants confirmed goes the ordinary way, once', async () => {
+    const browser = new Browser({ locks });
+    const tab = await open(browser);
+    tab.touch();
+    await pass(3_000);
+    browser.instead = async ({ method }) => {
+      if (method !== 'POST') return undefined;
+      await new Promise((done) => setTimeout(done, 1_000));
+      return Response.json(
+        { code: 'confirm', ticket: 'consent-x', repeat: false },
+        { headers: { 'x-door': 'confirm' } },
+      );
+    };
+    tab.press('none');
+    await pass(3_100);
+    tab.press('none');
+    await pass(20_000);
+    expect(tab.plain.map((form) => new URLSearchParams(form).get('what'))).toEqual(['none']);
+  });
+
   it('a yes that waits for its ticket when the other tab says no', async () => {
     const browser = new Browser({ cookie: `1.${TODAY}.stats.yes`, locks });
     const [one, other] = [await open(browser), await open(browser)];

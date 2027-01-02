@@ -3,8 +3,6 @@
 // is ./kws11-law.ts.
 import { randomOf } from './kws9-plan.mjs';
 
-export const SEED = 20270101;
-
 /** What the person answers; `ads` ticks advertising alone and `neither` nothing, which both refuse. */
 export type What = 'all' | 'stats' | 'none' | 'ads' | 'neither';
 /** Who can see that the browser refuses: nobody, the server and the script, or one of them. */
