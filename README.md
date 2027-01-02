@@ -1715,6 +1715,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 399, TWS15, early part: the owner's site with plans and offers, chain e. Deploy: no migration; seed:platform; project site: APP_DOMAIN, PLAN_PRICES_MODE
 
 ## Who builds what
 
@@ -1765,7 +1766,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1688; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2027-01-02T16:17Z, orders read 1684 of 1688; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1688; 14 places
-- e: last heard from 2027-01-02T17:44Z, orders read 1688 of 1688; 3 places
+- e: last heard from 2027-01-02T17:58Z, orders read 1688 of 1688; 3 places
 - f: last heard from 2027-01-02T16:17Z, orders read 1685 of 1688; marked away until 2027-01-07T13:00Z; 27 places
 
 ## Held by the owner

@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T17:44:24.674Z",
+   "beat": "2027-01-02T17:58:18.091Z",
    "slots": 3,
    "read": 1688
   },
@@ -474,6 +474,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 399,
+   "what": "TWS15, early part: the owner's site with plans and offers",
+   "branch": "claude/final-build-tws15",
+   "chain": "e",
+   "deploy": "no migration; seed:platform; project site: APP_DOMAIN, PLAN_PRICES_MODE",
+   "at": "2027-01-02T17:58:18.091Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
