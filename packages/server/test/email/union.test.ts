@@ -417,6 +417,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // user, the custom domain it hosts (merged after T09C; decided as platform mail).
     'packages/server/src/domain-events.ts': ['platform:domainNoticeMessage'],
     'packages/server/src/staff-access.ts': ['platform:staffAccessMessage'],
+    // T12HS13's notice to a tenant's admins that staff made an export of its data: the platform's
+    // own words about what its own staff did, as for a sign-in of support.
+    'packages/server/src/export-notice.ts': ['platform:tenantExportedMessage'],
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],

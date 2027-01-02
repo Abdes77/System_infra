@@ -434,6 +434,25 @@ describe('tenant export and deletion', () => {
     expect(json).toEqual({ operationId: expect.any(String) });
     const file = await exportFile(json.operationId);
     const all = await tenantCounts(tenantId);
+    // T12HS13: the tenant is told once the file is whole, so the one row and the one event of that
+    // are not in the file.
+    const told = await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const rows = await c.query(
+        `select (select count(*)::int from tenant.audit_log
+                  where tenant_id = $1::uuid and action = 'tenant.exported' and request_id = $2) as log,
+                (select count(*)::int from tenant.outbox
+                  where tenant_id = $1::uuid and topic = 'tenant.exported'
+                    and payload->>'operationId' = $2) as events`,
+        [tenantId, json.operationId],
+      );
+      await c.query('rollback');
+      return rows[0];
+    });
+    expect(told).toEqual({ log: 1, events: 1 });
+    all.audit_log = (all.audit_log as number) - 1;
+    all.outbox = (all.outbox as number) - 1;
     const link = await app.call(
       'lifecycle.exportLink',
       { operationId: json.operationId },

@@ -39,7 +39,8 @@
 //             `notClean`: the `file_objects` entries the scanner has not found clean, by status;
 //             `leftOut`: the columns the database has and the archive has not, `column` null for a
 //             whole table; `replaced`: the columns whose values are not all as stored).
-//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`.
+//   finish    `writer.finish`; the row `tenant.exported` of an export that staff asked for (`logExported`);
+//             the result `{ key, bytes, sha256, fileName, rule }`.
 // The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
@@ -68,7 +69,9 @@
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
 import {
+  AUDIT_LOG_SOURCE,
   authDb,
+  commitChange,
   getTenantDb,
   hiddenFromTenant,
   type TenantDb,
@@ -693,6 +696,57 @@ async function logAccess({
   return null;
 }
 
+/** How much older than its operation a row of the tenant's log may say it is: two databases, two clocks. */
+const CLOCKS_APART_MS = 3_600_000;
+/** Thrown inside the change whose row is already there: nothing is written. */
+class AlreadyTold extends Error {}
+
+/**
+ * Tells the tenant that staff have its data: the row `tenant.exported` in its own log and the event that
+ * mails its admins (`packages/server/src/export-notice.ts`), in one change, once the file is whole. Nothing
+ * of the file is named. Nobody is told of an export that no staff member asked for. The log itself says
+ * whether the row is there, in the transaction that writes it, so a last slice that repeats adds none.
+ */
+async function logExported(
+  { id, tenantId, requestedBy, createdAt }: ClaimedOperation,
+  exportedAt: string,
+): Promise<void> {
+  if (!requestedBy) return;
+  const action = 'tenant.exported';
+  try {
+    await commitChange(getTenantDb(tenantId), {
+      actor: { userId: null, staffId: requestedBy, requestId: id },
+      action,
+      object: { kind: 'tenant', id: tenantId },
+      authorize: async () => {},
+      validate: async (tx) => {
+        // Two that write it at once come one after the other, and the second finds the row.
+        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `${action}:${id}`,
+        ]);
+        const rows = await tx.query(
+          `select 1 as one from ${AUDIT_LOG_SOURCE} a
+            where a.tenant_id = $1::uuid and a.at >= $2::timestamptz
+              and a.action = $3 and a.request_id = $4
+            limit 1`,
+          [
+            tx.tenantId,
+            new Date(Date.parse(createdAt) - CLOCKS_APART_MS).toISOString(),
+            action,
+            id,
+          ],
+        );
+        if (rows.length > 0) throw new AlreadyTold();
+      },
+      apply: async () => null,
+      audit: () => ({ operationId: id }),
+      events: () => [{ topic: action, payload: { operationId: id, exportedAt } }],
+    });
+  } catch (error) {
+    if (!(error instanceof AlreadyTold)) throw error;
+  }
+}
+
 /** The runner of kind `export` with `options` (tests); the tick's default is `exportRunner`. */
 export function createExportRunner(options: ExportRunnerOptions = {}): LifecycleRunner {
   const pageRows = options.pageRows ?? EXPORT_PAGE_ROWS;
@@ -969,6 +1023,11 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
               : await (writer ?? (await openWriter(store, key, c.writer ?? undefined))).finish();
           writer = null;
           await source.close(tenantId, c.source, operation.id);
+          if (operation.requestedBy) {
+            // Stops here when the export was cancelled, or another host took it over, since the last look.
+            await save();
+            await logExported(operation, c.exportedAt as string);
+          }
           return {
             done: {
               key,

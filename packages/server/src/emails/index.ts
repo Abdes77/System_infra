@@ -81,6 +81,11 @@ import {
   type StaffAccessEmailProps,
   staffAccessSubject,
 } from './staff-access.tsx';
+import {
+  TenantExportedEmail,
+  type TenantExportedEmailProps,
+  tenantExportedSubject,
+} from './tenant-exported.tsx';
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 import {
   WebhookPausedEmail,
@@ -117,6 +122,7 @@ export type {
   SsoDomainUnverifiedEmailProps,
   SsoLinkCodeEmailProps,
   StaffAccessEmailProps,
+  TenantExportedEmailProps,
   TestEmailProps,
   WebhookPausedEmailProps,
 };
@@ -283,6 +289,14 @@ export function webhookPausedMessage(
 /** The test message of the email settings, ready for `sendEmail`. */
 export function testMessage(to: string, props: TestEmailProps): Promise<EmailContent> {
   return message(to, testSubject(props.tenant, props.lang), createElement(TestEmail, props));
+}
+
+/** The email that staff exported the data of the workspace, ready for `sendEmail`. */
+export function tenantExportedMessage(
+  to: string,
+  props: TenantExportedEmailProps,
+): Promise<EmailContent> {
+  return message(to, tenantExportedSubject(props), createElement(TenantExportedEmail, props));
 }
 
 /** The staff-access email (a staff member signed in as a user), ready for `sendEmail`. */

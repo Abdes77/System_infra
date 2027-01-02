@@ -11,6 +11,7 @@ import { domainDeactivated, domainExpired, domainFailing } from './domain-events
 import { domainNotesJob } from './domain-notes.ts';
 import { domainReleaseJob } from './domain-release.ts';
 import { emailDailyJob } from './email/daily.ts';
+import { tenantExported } from './export-notice.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { siteDomainRules } from './sites/domains.ts';
@@ -44,6 +45,7 @@ export interface CronJob {
  */
 export const outboxHandlers: Record<string, OutboxHandler> = {
   'staff_access.started': staffAccessStarted,
+  'tenant.exported': tenantExported,
   'domains.expired': domainExpired,
   'domains.failing': domainFailing,
   'domains.deactivated': domainDeactivated,
