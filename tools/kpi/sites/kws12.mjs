@@ -113,7 +113,8 @@ export function verdictOf(measured) {
       `${times(turns.othersBesideFlood)}; one change ${times(changes)}; automation jobs beside the folding ` +
       `${times(probes.steady)}, in the storm ${times(probes.storm)}, without it ${times(probes.without)}: ` +
       `${word(met.automation)}; strangers beside the flood ${door.strangers.written} of ` +
-      `${door.strangers.sent} written; the question of among ${times(asked.beside)}, at the speed of life ${times(asked.steady)}; the hourly pass ` +
+      `${door.strangers.sent} written; ${measured.passes.n} ticks for which the workers asked ` +
+      `${measured.passes.questions} times who has page views, each ${times(asked.beside)}, at the speed of life ${times(asked.steady)}; the hourly pass ` +
       `${times(hourly.runs)}; ${measured.jobsPerSecond.storm.toFixed(1)} jobs a second with ${busy.storm} % of the ` +
       `processors busy; the storm took ${took.storm} s, all of it ${took.all} s on ${cpus().length} cores`,
   };

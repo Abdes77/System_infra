@@ -138,28 +138,31 @@ export interface Turn {
   killed: boolean;
 }
 
-/** When a question of `among` began and ended. */
-export interface Asked {
+/**
+ * A pass of the schedule that queued jobs: from its question of `among` until its last job was there.
+ * Every worker asks for the same tick, and one of them queues: the others' questions are no pass.
+ */
+export interface Pass {
   from: number;
+  /** Its question was answered. */
+  asked: number;
   to: number;
 }
 
 /**
- * The turns in a list of runs. A turn begins with the tick that queued its job, which is the last
- * question that was answered before, and ends with the run that asks for no other one; a run that was killed or that asked for another goes on with the next
- * of its company. What never ended is in `open`.
+ * The turns in a list of runs. A turn begins with the tick that queued its job, which is the start of
+ * that pass, and ends with the run that asks for no other one; a run that was killed or that asked for
+ * another goes on with the next of its company. What never ended is in `open`. A job of no known pass
+ * (its process was killed while it queued) begins when it was queued.
  */
 export function turnsOf(
   runs: readonly FoldRun[],
-  asked: readonly Asked[],
+  passes: readonly Pass[],
 ): { turns: Turn[]; open: string[] } {
+  const tickOf = (queued: number): number =>
+    passes.find(({ asked, to }) => asked <= queued && queued <= to)?.from ?? queued;
   const under = new Map<string, Turn>();
   const turns: Turn[] = [];
-  const tickOf = (queued: number): number =>
-    asked.reduce<Asked | null>(
-      (last, one) => (one.to <= queued && one.to > (last?.to ?? 0) ? one : last),
-      null,
-    )?.from ?? queued;
   for (const run of [...runs].sort((a, b) => a.start - b.start)) {
     const turn = under.get(run.tenant) ?? {
       tenant: run.tenant,

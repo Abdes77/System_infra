@@ -22,7 +22,16 @@ import {
 import { psqlAsync } from '../../db/lib.mjs';
 import { sleep } from '../../rehearse/lib.mjs';
 import { repoRoot } from '../lib.mjs';
-import { type FoldRun, lastWave, type Plan, SMALL, timesOf, turnsOf, WHOLE } from './kws12-plan.ts';
+import {
+  type FoldRun,
+  lastWave,
+  type Pass,
+  type Plan,
+  SMALL,
+  timesOf,
+  turnsOf,
+  WHOLE,
+} from './kws12-plan.ts';
 import { floodSql, releaseSql, rowsSql, seedSql } from './kws12-rows.ts';
 import { type Judged, judgeSql, mustBeExact, PAGE_KEYS, together } from './kws12-truth.ts';
 import { running } from './lib.mjs';
@@ -92,6 +101,7 @@ const told = {
   changes: [] as { at: number; ms: number; job: string }[],
   asked: [] as { at: number; ms: number; tenants: number; named: number; schedule: string }[],
   probes: [] as { at: number; waited: number }[],
+  passes: [] as Pass[],
 };
 /** Called when a transaction began. */
 const onChange = new Set<() => void>();
@@ -102,6 +112,8 @@ class Process {
   #ended: Promise<unknown>;
   #pid: number;
   gone = false;
+  /** Its last question, which no pass has used yet. */
+  #asked: Omit<Pass, 'to'> | null = null;
   constructor(defer: Defer, schedules: string[], holdMs = 0) {
     let up: () => void = () => {};
     const isUp = new Promise<void>((resolve) => {
@@ -116,6 +128,7 @@ class Process {
       ],
       line: (text = '') => {
         if (text.startsWith('KWS12 ')) this.#take(JSON.parse(text.slice(6)) as Line, up);
+        else if (text.startsWith('schedules.run ')) this.#queued(JSON.parse(text.slice(14)));
         else if (/error|failed|refuses/i.test(text))
           console.log(`  [worker] ${text.slice(0, 300)}`);
       },
@@ -156,8 +169,18 @@ class Process {
       run.end = at;
       run.again = line.again as boolean;
       this.open.delete(line.run as number);
-    } else if (on === 'asked') told.asked.push(line as never);
-    else if (on === 'probe') told.probes.push({ at, waited: line.waited as number });
+    } else if (on === 'asked') {
+      told.asked.push(line as never);
+      if (line.schedule === SITES_VISITS_JOB)
+        this.#asked = { from: at - (line.ms as number), asked: at };
+    } else if (on === 'probe') told.probes.push({ at, waited: line.waited as number });
+  }
+  /** The worker says that a pass of the schedules ended: this process claimed the tick it had asked for. */
+  #queued({ schedules }: { schedules: string[] }): void {
+    if (this.#asked && schedules.includes(SITES_VISITS_JOB)) {
+      told.passes.push({ ...this.#asked, to: Date.now() });
+    }
+    this.#asked = null;
   }
   /** Ends it as a lost machine does; what it was doing stays in `open`. */
   async kill(): Promise<void> {
@@ -195,7 +218,7 @@ function child(defer: Defer, mode: string, given: object, env = process.env) {
   });
   // Waited for later; until then a failure is not unhandled.
   value.catch(() => {});
-  return { end: () => proc.stdin.end(), value };
+  return { end: () => void proc.stdin.end(), value };
 }
 
 const until = async (what: string, ms: number, done: () => Promise<boolean>): Promise<void> => {
@@ -538,7 +561,7 @@ await running(async (defer: Defer) => {
   const flooded = new Set(companies.filter((one) => one.flooded).map(({ id }) => id));
   const { turns, open } = turnsOf(
     told.runs.filter(({ job }) => job === SITES_VISITS_JOB),
-    visitsAsked.map(({ at, ms }) => ({ from: at - ms, to: at })),
+    told.passes,
   );
   if (open.length > 0) throw new Error(`${open.length} companies never came to an end`);
   const waited = (of: typeof turns) => timesOf(of.map(({ tick, end }) => end - tick));
@@ -593,6 +616,11 @@ await running(async (defer: Defer) => {
       othersSteady: worked(others(calm)),
       othersBesideFlood: worked(others(beside)),
     },
+    passes: {
+      n: told.passes.length,
+      questions: visitsAsked.length,
+      without: turns.filter(({ tick, queued }) => tick === queued).length,
+    },
     jobsPerSecond: { storm: perSecond(stormAt, stormEnd), steady: perSecond(steadyAt, steadyEnd) },
     longestTurn: Math.max(...turns.map((t) => t.worked)),
     changes: timesOf(
@@ -626,7 +654,7 @@ await running(async (defer: Defer) => {
   };
   writeFileSync(
     join(repoRoot, '.tmp', `${database}.json`),
-    JSON.stringify({ result, turns, asked: told.asked }, null, 1),
+    JSON.stringify({ result, turns, asked: told.asked, passes: told.passes }, null, 1),
   );
   console.log(`KWS12 ${JSON.stringify(result)}`);
 });

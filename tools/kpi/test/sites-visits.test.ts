@@ -61,9 +61,8 @@ describe('a company and tick', () => {
         run({ queued: 1_000, start: 1_100, end: 1_150 }),
       ],
       [
-        { from: 900, to: 990 },
-        { from: 20, to: 40 },
-        { from: 980, to: 1_001 },
+        { from: 20, asked: 40, to: 60 },
+        { from: 900, asked: 990, to: 1_010 },
       ],
     );
     expect(open).toEqual([]);
@@ -123,6 +122,7 @@ describe('the verdict', () => {
     changes: times(1),
     asked: { beside: times(1), steady: times(1) },
     hourly: { runs: times(1) },
+    passes: { n: 1, questions: 4 },
     jobsPerSecond: { storm: 4 },
     busy: { storm: 20 },
     seconds: { storm: 1, all: 2 },
