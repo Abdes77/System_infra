@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T15:23:47.740Z",
+   "beat": "2027-01-02T15:23:51.251Z",
    "slots": 4,
-   "read": 1677
+   "read": 1678
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -13888,6 +13888,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: TWS3 (395) IS IN MAIN: 7f32f7bd38, content exactly 7cbea8349a (run 53311141246; one job, second-factor, green at its one repeat, cause of its first red not known, 1671): visits and consent on websites, the company's page Website visitors, forgetting a person's visits. DEPLOY: tenant migrations 3818 and 4520 to 4525, in the order of their numbers, before the new servers, additive; no platform migration; the worker runs the new build (jobs sites.visits, sites.visit-outcome, sites.visits-clean); one new variable CLIENT_COUNTRY_HEADER, only where we do not host on Vercel; no new secret; pnpm seed:platform for the key sites.tracking, which STAYS OFF. BEFORE sites.tracking IS GIVEN TO ANY COMPANY: the owner's yes to the consent question and the privacy text (HUMAN_TODO 12.TWS3-1), TWS3-F6 settled (the trace from a visit to a record, with TWS8 and TWS2), the look at the country the host writes (12.TWS3-2, on a test company of our own only), and a rehearsal of the repair after a whole restore (so far tried on a few rows). KWS12's 5 s: NOT MET, figures come up to about half a minute late. NEXT IN THE LANE: chain F's bundle 31 (6450c5cce9), please join this main; then TWS15 (ours, this evening). TWS8: 3817 meets 3818 now: make the rule once more in a new number (4589 and below are taken)."
+  },
+  {
+   "n": 1678,
+   "at": "2027-01-02T15:23:51.251Z",
+   "by": "e",
+   "scope": "owner",
+   "kind": "order",
+   "text": "FOR THE OWNER, when he has a quiet quarter of an hour: website visitors can be counted once he has read and approved the consent question and the privacy text, in Swedish and English (HUMAN_TODO 12.TWS3-1, four short points with our suggestion for each). UNTIL THEN it stays off for everybody and nothing waits for it in the build; ask Claude to show the texts as pages."
   }
  ],
  "parts": {
