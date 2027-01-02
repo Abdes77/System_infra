@@ -95,7 +95,20 @@ export interface ScheduleDef {
    * Absent otherwise.
    */
   mayWait?: true;
+  /** Which tenants a pass is for; absent: all the job would run for. See `defineSchedule`. */
+  among?: ScheduleAmong;
 }
+
+/**
+ * Of `tenantIds`, tenants of `databaseId` for which the job would run, those that have work now.
+ * It names a tenant it is not sure about: that job finds out. An id it was not asked for is ignored.
+ * `withinMs`: the pass has no more time than this; whoever is not known by then is named.
+ */
+export type ScheduleAmong = (
+  databaseId: string,
+  tenantIds: readonly string[],
+  withinMs?: number,
+) => Promise<readonly string[]>;
 
 /** The queues a job may name, in the order of `WORK_QUEUES` of `@erp/db/queue`. */
 export const JOB_QUEUES: readonly QueueName[] = [
@@ -316,12 +329,18 @@ export function onEvent(topic: string, job: JobDef): void {
  * false) only for a job that does nothing unless somebody wrote to the tenant's data since its last
  * run, or whose repair may come late (up to two hours, finding TS6C-L2-2); never for work from
  * outside or from the calendar.
+ *
+ * `among`: for a job that has nothing to do for most tenants. Each pass asks it once which of them it
+ * is for, before the schedule is claimed: when it throws the schedule stays due for the next pass. It
+ * should answer within seconds, as the next pass of the database waits for it. A schedule with
+ * `among` never wakes a sleeping database.
  */
 export function defineSchedule(def: {
   name: string;
   job: JobDef;
   everySeconds: number;
   mayWait?: boolean;
+  among?: ScheduleAmong;
 }): void {
   const name = def?.name;
   if (typeof name !== 'string' || !JOB_NAME.test(name)) {
@@ -338,12 +357,16 @@ export function defineSchedule(def: {
   if (def.job.name.startsWith(STAFF_PREFIX)) {
     throw new Error(`schedule "${name}": a staff job cannot be scheduled`);
   }
+  if (def.among !== undefined && typeof def.among !== 'function') {
+    throw new Error(`schedule "${name}": among must be a function`);
+  }
   if (schedules.has(name)) throw new Error(`schedule "${name}" is already defined`);
   schedules.set(name, {
     name,
     job: def.job,
     everySeconds: def.everySeconds,
     ...(def.mayWait === true ? { mayWait: true } : {}),
+    ...(def.among === undefined ? {} : { among: def.among }),
   });
 }
 

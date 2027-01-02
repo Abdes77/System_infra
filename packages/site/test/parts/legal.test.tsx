@@ -24,6 +24,8 @@ const EMPTY: SiteLegal = {
 };
 const catalogs: Record<string, Record<string, string>> = { en, sv, ar };
 const paragraphs = PRIVACY_TOPICS.flatMap((topic) => topic.paragraphs);
+/** Those of a site that keeps no visits. */
+const always = PRIVACY_TOPICS.filter(({ key }) => key !== 'visits').flatMap((t) => t.paragraphs);
 
 const section = (
   variant: string,
@@ -87,7 +89,7 @@ describe('imprint', () => {
 
 describe('privacy', () => {
   it.each(['en', 'sv', 'ar'])('says each paragraph once, filled from the details, in %s', (l) => {
-    const root = section('privacy', FULL_LEGAL, l);
+    const root = pageWith('legal', 'privacy', nothing, { language: l, visits: 'on' }).section;
     const { companyName, address, email } = FULL_LEGAL;
     const said = paragraphs.map(({ text }) =>
       (catalogs[l]?.[text] ?? '')
@@ -101,9 +103,21 @@ describe('privacy', () => {
     expect(all('dl', root)).toEqual([]);
   });
 
+  it('speaks of visits wherever an answer on them can be given, and nowhere else', () => {
+    const said = (visits: 'on' | 'link' | null) =>
+      all('p', pageWith('legal', 'privacy', nothing, { visits }).section).map(words);
+    const visits = PRIVACY_TOPICS.find(({ key }) => key === 'visits')?.paragraphs ?? [];
+    expect(visits.length).toBeGreaterThan(0);
+    expect(said(null)).toHaveLength(always.length);
+    expect(said('on').slice(always.length)).toEqual(visits.map(({ text }) => en[text]));
+    expect(said('link')).toEqual(said('on'));
+    // Still true with it: nothing comes from another company.
+    expect(said('on')).toContain(en['legal.base.others']);
+  });
+
   it('has no sentence with a gap where a detail is empty', () => {
     const texts = all('p', section('privacy', EMPTY)).map(words);
-    const whole = paragraphs.filter(({ needs }) => needs === undefined);
+    const whole = always.filter(({ needs }) => needs === undefined);
     expect(texts).toEqual(whole.map(({ text }) => en[text]));
     expect(texts.join()).not.toMatch(/[{}]/);
     expect(all('p', section('privacy', { ...EMPTY, address: 'Here 1' }))).toHaveLength(
@@ -125,11 +139,13 @@ describe('the paragraphs', () => {
   const names = (text = '') => (text.match(/\{[^{}]*\}/g) ?? []).sort();
 
   it('are the same in the three languages, with the same placeholders', () => {
-    const keys = Object.keys(en).filter((key) => key.startsWith('legal.base.'));
-    const base = PRIVACY_TOPICS.find((topic) => topic.key === 'base');
-    expect(base?.paragraphs.map(({ text }) => text as string).sort()).toEqual(keys);
-    for (const catalog of Object.values(catalogs)) {
-      expect(Object.keys(catalog).filter((key) => key.startsWith('legal.base.'))).toEqual(keys);
+    for (const { key: topic, paragraphs: own } of PRIVACY_TOPICS) {
+      const ofTopic = (key: string) => key.startsWith(`legal.${topic}.`);
+      const keys = Object.keys(en).filter(ofTopic);
+      expect(own.map(({ text }) => text as string).sort()).toEqual(keys);
+      for (const catalog of Object.values(catalogs)) {
+        expect(Object.keys(catalog).filter(ofTopic)).toEqual(keys);
+      }
     }
     for (const { text, needs } of paragraphs) {
       for (const catalog of Object.values(catalogs)) {
@@ -154,7 +170,7 @@ describe('full', () => {
     const root = section('full', FULL_LEGAL, 'en', { ...nothing, extra });
     expect(headings(root)).toEqual(['h2 Company details', 'h2 Privacy', 'h2 More']);
     expect(details(root)).toHaveLength(7);
-    expect(all('p', root)).toHaveLength(paragraphs.length + 1);
+    expect(all('p', root)).toHaveLength(always.length + 1);
     expect(words(root).endsWith('Last words.')).toBe(true);
     const titled = { title: both('About us', 'من نحن'), extra };
     expect(headings(section('full', FULL_LEGAL, 'en', titled))).toEqual([

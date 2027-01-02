@@ -3,7 +3,14 @@
 // `readAddress`: a mistake there must not hide itself here.
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { z } from 'zod';
-import { fieldsOf, PARTS, type PartDef, PHONE_PATTERN, type SiteBase } from '../../src/index.ts';
+import {
+  fieldsOf,
+  LANGUAGE_PATTERN,
+  PARTS,
+  type PartDef,
+  PHONE_PATTERN,
+  type SiteBase,
+} from '../../src/index.ts';
 import { MARK } from './hostile.ts';
 
 /** A `base` that remembers every address it gave out. */
@@ -281,6 +288,11 @@ export function intrusions(html: string, origin: PageOrigin): Intrusion[] {
 
   const isAllowed = (address: string): boolean => {
     if (address === '#main' || base.given.has(address) || ours.has(address)) return true;
+    // `/_s/c`, whose link says the language of the page it stands on.
+    const [own = '', asked] = address.split('?language=');
+    if (asked !== undefined && LANGUAGE_PATTERN.test(asked)) {
+      return own.endsWith('/_s/c') && base.given.has(own);
+    }
     const link = linkOf(address);
     return link !== null && links.has(link);
   };

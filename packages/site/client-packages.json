@@ -1,4 +1,5 @@
 [
   { "path": "src/client/ticket.ts", "package": "altcha-lib" },
+  { "path": "src/client/words.ts", "package": "@erp/site/words" },
   { "path": "src/parts/chat/browser", "package": "@erp/inbox-widget-client" }
 ]

@@ -124,7 +124,7 @@ describe('until TWS3 sets its reader and its check', () => {
 });
 
 describe('whoever answers', () => {
-  it('nothing is granted without a visitor, and only what is granted keeps its whole address', async () => {
+  it('nothing is granted without a visitor, and only a visitor who did not refuse keeps the whole address', async () => {
     const restore = fakeVisitors().restore;
     const visitorId = newId();
     try {
@@ -137,11 +137,19 @@ describe('whoever answers', () => {
         landingUrl: CUT,
         consent: 'denied',
       });
-      expect(await now({ visitorId, landingUrl: LANDING, consent: 'unknown' })).toEqual({
-        visitorId,
+      expect(await now({ visitorId: null, landingUrl: LANDING, consent: 'unknown' })).toEqual({
+        visitorId: null,
         landingUrl: CUT,
         consent: 'unknown',
       });
+      expect(await now({ visitorId, landingUrl: LANDING, consent: 'denied' })).toEqual({
+        visitorId,
+        landingUrl: CUT,
+        consent: 'denied',
+      });
+      // Somebody who was not asked: nobody refused, and nobody said yes (TWS3S04).
+      const unasked: VisitorTrace = { visitorId, landingUrl: LANDING, consent: 'unknown' };
+      expect(await now(unasked)).toEqual(unasked);
       const granted: VisitorTrace = { visitorId, landingUrl: LANDING, consent: 'granted' };
       expect(await now(granted)).toEqual(granted);
       const long = `${LANDING}${'x'.repeat(2_000)}`;

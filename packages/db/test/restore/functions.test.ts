@@ -86,7 +86,7 @@ const COLUMNS = `
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /**
- * What the rule of migrations 3811 to 3816 says of every table of schema tenant for one tenant,
+ * What the rule of migrations 3811 to 3818 says of every table of schema tenant for one tenant,
  * read as its owner (`rule.test.ts` holds it against the manifest and the privileges).
  */
 const rulesOf = async (target: DbTarget, tenant: string): Promise<Record<string, string>> => {

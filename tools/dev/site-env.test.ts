@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { foreignDbUrls } from '../../packages/db/src/env.ts';
 import { closeConnections } from '../../packages/db/src/testing.ts';
+import { countryOf } from '../../packages/server/src/sites/consent/country.ts';
 import { FOREIGN_SECRETS, foreignSecrets } from '../../packages/server/src/sites/health.ts';
-import { dbEnv, siteEnv } from './lib.mjs';
+import { dbEnv, LOCAL_COUNTRY_HEADER, siteEnv } from './lib.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -52,6 +53,19 @@ describe('the environment of the site app in the local stack', () => {
       PLATFORM_DATABASE_URL: shell.CLIENT_PLATFORM_DATABASE_URL,
       TENANT_DATABASE_URL: shell.CLIENT_TENANT_DATABASE_URL,
     });
+  });
+
+  it('reads the country of a visitor from the header of the tests, whatever the shell names', () => {
+    for (const named of [undefined, '', 'x-vercel-ip-country']) {
+      const { env } = given({
+        ...shell,
+        ...(named === undefined ? {} : { CLIENT_COUNTRY_HEADER: named }),
+      });
+      const request = new Request('http://a.sites.localhost/', {
+        headers: { [LOCAL_COUNTRY_HEADER]: 'US', 'x-vercel-ip-country': 'SE' },
+      });
+      expect(countryOf(request, { ownDomain: false, direct: false }, env)).toBe('US');
+    }
   });
 
   it('says which second tenant database it takes out, by name and never by value', () => {

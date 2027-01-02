@@ -1,7 +1,13 @@
 // A page with one section and what `show` of `test/support/part-page.ts` leaves out: the values of
 // the loaders, the legal details of the site and any language.
 import { EXAMPLE_SITES } from '../../src/examples/index.ts';
-import { renderPage, type SiteData, type SiteDoc, type SiteLegal } from '../../src/index.ts';
+import {
+  renderPage,
+  type SiteBase,
+  type SiteData,
+  type SiteDoc,
+  type SiteLegal,
+} from '../../src/index.ts';
 import { byClass, type Element, one, read, testBase } from '../render/read.ts';
 import { both } from '../support/part-page.ts';
 
@@ -21,13 +27,14 @@ interface Given {
   current?: unknown;
   legal?: SiteLegal;
   language?: string;
+  visits?: SiteBase['visits'];
 }
 
 export function pageWith(
   part: string,
   variant: string,
   content: unknown,
-  { current, legal = FULL_LEGAL, language = 'en' }: Given = {},
+  { current, legal = FULL_LEGAL, language = 'en', visits = null }: Given = {},
 ): { html: string; section: Element } {
   const [example] = EXAMPLE_SITES;
   if (example === undefined) throw new Error('no example');
@@ -49,7 +56,7 @@ export function pageWith(
     ],
   };
   const data: SiteData = current === undefined ? {} : { s1: { 'profile.current': current } };
-  const html = renderPage({ doc, pageKey: 'home', language, data, base: testBase() });
+  const html = renderPage({ doc, pageKey: 'home', language, data, base: testBase({ visits }) });
   const [section] = byClass(`part-${part}`, one('main', read(html)));
   if (section === undefined) throw new Error('the section is not in the page');
   return { html, section };

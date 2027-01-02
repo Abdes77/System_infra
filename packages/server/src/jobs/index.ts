@@ -24,6 +24,7 @@ import { registerSiteLookJob } from '../sites/look-job.ts';
 import { registerSites } from '../sites/register.ts';
 import { registerSiteStateJobs } from '../sites/state-job.ts';
 import { registerSiteTellJob } from '../sites/tell-job.ts';
+import { registerSiteVisitsJobs } from '../sites/visits/jobs.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -147,6 +148,7 @@ export function registerServerJobs(): void {
   registerScreensShareExpireJob();
   registerSites();
   registerSitesJobs();
+  registerSiteVisitsJobs();
   registerSiteStateJobs();
   registerSiteLookJob();
   registerSiteTellJob();

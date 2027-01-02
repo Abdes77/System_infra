@@ -110,7 +110,9 @@
         "personal.sweep",
         "sites.clean",
         "sites.look",
-        "sites.states"
+        "sites.states",
+        "sites.visits",
+        "sites.visits-clean"
       ]
     },
     {

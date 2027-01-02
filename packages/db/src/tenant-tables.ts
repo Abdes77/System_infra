@@ -275,6 +275,13 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   site_outcomes: { restore: 'keep' },
   site_images: { restore: 'keep' },
   site_flags: { restore: 'keep' },
+  // TWS3: who said yes, the answers as proof, the visits and what came of them. A restore must never
+  // bring back what a person had taken back, nor count a day twice.
+  site_visitors: { restore: 'keep' },
+  site_consents: { restore: 'keep' },
+  site_visits: { restore: 'keep' },
+  site_days: { restore: 'keep' },
+  site_steps: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
@@ -329,6 +336,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TWS1: private links to a version of a website: a restore neither stages nor ends them, and the
   // sites and versions they open are kept, so a link shows what it showed until its seven days end.
   site_previews: { restore: 'transient' },
+  // TWS3: page views that wait to be made visits of, at most 25 hours old.
+  site_beacons: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

@@ -2517,7 +2517,7 @@ given a private link; a company that does not pay. Attacked in the step TWS1S12:
 | WS-5 (TWS1S12) | a private link is guessed, altered, used at another company, or its token gets out | 256 random bits, stored as a hash, bound to the version and the tenant; made only after the look at its version; ends after 7 days, with a flag, with the withdrawal of the yes or when the company ends the links of the version; 20 run for a site at most; `no-store`, `no-referrer`, no token in a log, a report, an audit row or an event; 600 answers a minute for an address | closed | attacks, question 5; `packages/server/test/sites/headers.test.ts`, `preview.test.ts` beside it |
 | WS-6 (TWS1S12) | what the network keeps is poisoned, or shows a picture of a draft | no answer depends on a header, a cookie or a query; an error is kept by nobody, a 404 for a minute under its own address; a picture is shown only when a version that may be shown names it | closed | attacks, question 6; `packages/server/test/sites/keep.test.ts`, `shown-pictures.test.ts` beside it |
 | WS-7 (TWS1S12) | a company that does not pay, has cancelled, is closed or was stopped stays online, or learns what staff chose for it | the state of the company comes before the choice of staff; the choice opens pages only where the company does not pay; once the paid time of a company that cancelled is over (`workspace_end`) no choice keeps its website; the setting is answered as one that is not there | closed | attacks, question 7; `packages/server/test/sites/unpaid.test.ts`; `packages/server/test/procedures/settings-module.test.ts` |
-| WS-8 (TWS1S12) | the process gives a way into the product, or runs with rights it must not have | six routes under `/_s/`, `GET` only, and the report of track TWS12 (`/_s/report`: a `GET` shows the form, a `POST` goes through the door); five secrets, and every other one in its environment turns its health answer to 503 and is named in its log; the role of the database is checked before the first page, on a clock nobody sets back | closed | attacks, question 8; `packages/server/test/sites/health.test.ts` |
+| WS-8 (TWS1S12) | the process gives a way into the product, or runs with rights it must not have | six routes under `/_s/`, `GET` only, the report of track TWS12 (`/_s/report`: a `GET` shows the form, a `POST` goes through the door) and three addresses of track TWS3 (`/_s/where`: `GET`, stores nothing; `/_s/c`: a `GET` shows the answer, a `POST` goes through the door; `/_s/v`: a `POST` of page views from the site's own pages, not through the door, with limits of its own; see "Consent and visits on websites" below); five secrets, and every other one in its environment turns its health answer to 503 and is named in its log; the role of the database is checked before the first page, on a clock nobody sets back | closed | attacks, question 8; `packages/server/test/sites/health.test.ts`; the three addresses: `packages/server/test/sites/consent/attack.test.ts` |
 | WS-9 (TWS1S12) | what a stranger sends stands in a log, a report, an audit row or an event | none of them holds an address, a header or a query of a request; an error is told without the token | closed | attacks, question 9 |
 | WS-10 (TWS1S12) | websites go online unlooked at because the environment of a process is missing or mistyped | the stand-in of the look is taken only where the environment says `development` or `test` by name and is no hosted one; with no look nothing is saved, linked to or goes online | closed | attacks, question 10; `packages/server/test/sites/register.test.ts` |
 
@@ -2648,3 +2648,30 @@ jobs) and `packages/server-admin/test/sites/attacks.test.ts` (the staff API). Th
 
 A role with `sites.manage` or `sites.mainDomain` but without `sites.read` is answered the website it acted on, as
 `sites.get` shows it: whoever may stop a website may see what was stopped. The company's log has the row.
+
+## Consent and visits on websites (track TWS3, step TWS3S17)
+
+Attacked by an agent that did not build it: `packages/server/test/sites/consent/attack.test.ts`, whose `describe`s carry the
+letters. The law and its limits are in `autobuild/archive/TWS3/SPEC.md`, "Honest weak points".
+
+| Attack | What stops it |
+| --- | --- |
+| A1. a cookie, a token, a ticket, a version, a page or an id of one website, company or person is used at another | company and website are part of every question, of the ticket's signature and of the token; they come from the host alone. Two companies with the same ids stay apart. Whoever brings a strange cookie is answered as one who refused |
+| A1. the field `young`, or `unasked`, opens more than it says | one rule has it and it must be that of its line; `unasked` writes "not asked" alone, after the server worked out the country itself |
+| A2. something else is written without an audit row | `insertBeacon` is one fixed statement into one table; four files write that table, one caller adds to it, no function of the database does, and a trigger refuses every change |
+| A3. the figures tell of one person; somebody forgets a visitor who may not | whole groups of days with 5 visits or more; the record is read with the caller's own rights first; no preview, no support session, no key for `forget` |
+| A4. a signup is tied to a stranger's visitor | the visitor must be there, at this website of this company; otherwise the step names nobody |
+| B1. something is kept before the yes | no `GET` sets a cookie or writes a row; a page view without a visitor's cookie is let go; the readable cookie opens nothing |
+| B2. something is left after the no | the rows go in one change under the lock every writer takes; the proof alone keeps an id, which names nobody any more; no id, token, landing address or network address stands in a table of the platform, a queue, an audit row, an event or a log |
+| B2. a page view outlives the 25 hours because the company closed | the cleaning also runs for a closed company, until its deletion begins |
+| B3. tracked from the EU without a yes | only the exact `US` of the hosting's own header frees; a proxy's header, a list, another case, none and an unmarked own domain ask. A forged header changes what the forger is told. The field `signal` marks a yes by hand and makes none |
+| B4. one network, address or visitor uses up what others need | an address has 600 page views a minute of a website's 3,000 and a /48 has 1,000; a /48 has 9,500 new visitors an hour of 20,000, and 9,500 changed answers; a visitor has 20 changes an hour. Nothing of it holds up a refusal. The counters of each rule of the door are its own |
+| B4. made-up referrers cost a look at the platform database each | the names of a website are read once in 30 s, and a referrer is compared with them |
+
+What remains: several networks together can use up a website's hour for new visitors (a real yes is then told that it was
+not saved) or its minute of page views. A refusal above 2,000 an hour writes nothing, but still costs the company's database
+one change that is given up, and one IPv6 line (/56, 256 addresses of 300) can send 76,800 of them an hour at a website
+without solving a sum. A backup of the
+whole database, or an export the company made before the no, still holds what was deleted since; a restore of one
+company does not bring it back. Somebody whose browser refuses by a signal the page does not act on yet (no script)
+reads on `/_s/c` that nothing is kept, while visits of before the signal stand until he or she refuses there or they run out.

@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5807 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 434 of 434; tenant jobs covered 96 of 96"
+    "detail": "5938 cases, 0 failed; tenant tables covered 187 of 187; tenant procedures covered 436 of 436; tenant jobs covered 100 of 100"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5949 requests (60/s over 113 s; A 1610, B 4339; latency p50 15223 ms, p95 17752 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1942 ms; jobs: 1786 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/4240_offer_price.sql, platform/4241_offer_figures_idx.sql, platform/4241_offer_figures_signups_idx.sql, platform/4241_offer_figures_uses_idx.sql, platform/4242_offer_places.sql, platform/4243_offer_hold_limits.sql, platform/4244_offer_holds_address_idx.sql, platform/4244_offer_holds_person_idx.sql, platform/4245_price_for_one.sql, platform/4246_price_for_one_sweep.sql, platform/4247_plan_next_offer.sql, platform/4248_next_offer_places.sql, platform/4249_next_price.sql, platform/6190_offer_after_plan.sql, platform/6191_offer_after_end.sql, platform/6192_no_jit.sql, tenant/6192_no_jit.sql (release before: main at 95b113c9f65b)"
+    "detail": "0 failed of 6256 requests (60/s over 121 s; A 1567, B 4689; latency p50 18634 ms, p95 22281 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1977 ms; jobs: 1877 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: tenant/3818_restore_rule_visits.sql, tenant/4520_site_visitors.sql, tenant/4521_site_consents.sql, tenant/4522_site_beacons.sql, tenant/4523_site_visits.sql, tenant/4524_site_days.sql, tenant/4525_site_steps.sql (release before: main at 9b0cbaafe01f)"
   },
   "K5": {
     "value": 11.24,
@@ -295,18 +295,18 @@
     "value": 0,
     "target": "0 axe violations over every part, variant, design and direction",
     "pass": true,
-    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1149 (color-contrast 702, hidden-content 432, identical-links-same-purpose 15); contrast undecided for bgOverlap 645, elmPartiallyObscured 20, elmPartiallyObscuring 37; 125 s"
+    "detail": "150 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; the question on visits on 19 pages, at both widths, \"Choose\" closed and open; incomplete 4567 (color-contrast 860, hidden-content 3684, identical-links-same-purpose 23); contrast undecided for bgOverlap 757, elmPartiallyObscured 28, elmPartiallyObscuring 75; 127 s"
   },
   "KWS1": {
     "value": {
       "score": 100,
-      "lcpMs": 1652,
-      "bytes": 7239,
-      "scriptBytes": 461
+      "lcpMs": 1651,
+      "bytes": 14715,
+      "scriptBytes": 6900
     },
     "target": "every measured page at least 95 points and its largest content after at most 1,800 ms; every page at most 60,000 bytes gzip of HTML, style sheet and script, the script at most 15,000",
     "pass": true,
-    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 7239 bytes, of them script 461; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/groups 100 points, 0.76 s, first picture 35.7 kB; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/legal 100 points, 0.76 s, no picture"
+    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 14715 bytes, of them script 6900; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/privacy 100 points, 0.75 s, no picture; /consultancy/ 100 points, 0.75 s, no picture; /consultancy/legal 100 points, 0.75 s, no picture"
   },
   "KWS3": {
     "value": {
@@ -965,6 +965,43 @@
     "target": "from a stop to the last page at most 90 s, one website and all, behind the stand-in of the network's cache; list of 10,000 websites p95 at most 300 ms",
     "pass": true,
     "detail": "one: last page 67.6 s after the answer (middle 53.9 s), 50 websites with 200 addresses, 39648 pages before it, 38281 of them out of the network's memory, 158749 answers in all, 11 pages again after a 404; the 50 websites beside them were served 79442 pages; all: last page 66.7 s after the answer (middle 56.7 s), 100 websites with 400 addresses, 39657 pages before it, 38288 of them out of the network's memory, 156621 answers in all, 0 pages again after a 404; list: p95 24.8 ms over 400 calls, 4 at a time, 16 filters, slowest call 50.4 ms, slowest first call of a filter 50.4 ms, slowest filter paused (p95 33.1 ms); load before the start 1.20, 179 s in all"
+  },
+  "KWS11": {
+    "value": {
+      "cookies": 0,
+      "unallowed": 0,
+      "notAsked": 0,
+      "left": 0,
+      "traces": 0,
+      "logs": 0,
+      "early": 0,
+      "before": 0,
+      "last": 0,
+      "other": 0,
+      "deadlocks": 0,
+      "lost": 0,
+      "missing": 0,
+      "broken": 0,
+      "unseenFaults": 0
+    },
+    "target": "part consent, 5,000 visits: 0 cookies beyond those named; 0 rows or messages without a yes where the law asks; 0 visitors \"not asked\" from a country that asks; 0 rows left after a withdrawal, site_consents apart; 0 outcomes or steps that still say granted or hold the visitor or landing; 0 visitors, addresses or answers in the audit log and the events; 0 questions too early; 0 ends other than the last answer; 0 deadlocks; every planted fault found",
+    "pass": true,
+    "detail": "seed 20270101; 0 cookies beyond those named, 0 rows or messages without a yes, 0 \"not asked\" where the law asks, 0 rows left after a withdrawal, 0 outcomes or steps left after it, 0 of a visitor in the logs, 0 questions too early, 0 requests before the question was touched, 0 ends other than the last answer, 0 rows at another site or company, 0 deadlocks, 0 of a yes not kept, 0 questions missing, 0 errors; 625 orders of answers, 11537 pages, 7812 answers by hand (98 that were not saved and the page said so), 4610 questions, 3668 visitors, 9040 messages sent and 8685 stored, 1726 withdrawals, 9028 searches through every table, 2127 outcomes, 2068 steps, 2391 forgeries, 108913 rows of the logs, 1141 races in which one waited; told, not counted: 20 visitors of a lost or late yes taken by the hourly pass, 20 of a lost yes without script that stay 400 days, 48 refusals an hour late that took back a newer yes; planted: readable-cookie (unallowed 28), laws-turned-round (notAsked 19), own-domain (notAsked 7), fold-without-lock (lost 7), beacon-from-the-copy (left 16), landing-left (traces 16), address-with-statistics (unallowed 56), gone-and-not-told (last 84), visitor-in-audit (logs 102), visitor-in-command-log (logs 51), landing-in-event (logs 68), token-changed (lost 97), claim-without-words (last 15), yes-before-signal (unallowed 42), second-cookie (cookies 153), outcomes-locked-first (deadlocks 2), count-locks-outcome-first (deadlocks 3), signal-unheard (unallowed 42), signal-leaves-cookie (last 73), signal-turns-refusal (last 86), asked-a-day-early (early 3), ticket-at-once (before 86), tells-before-where (unallowed 16842), step-keeps-visitor (traces 44), page-views-left (left 149), outcome-believes-caller (traces 40), late-yes-makes-visitor (left 78); 506 s"
+  },
+  "KWS12": {
+    "value": {
+      "waitedP95Ms": 180029,
+      "workedP95Ms": 192,
+      "steadyWaitedP95Ms": 36789,
+      "automationP95Ms": {
+        "beside": 790,
+        "without": 1371
+      },
+      "wrong": 0
+    },
+    "target": "10 million beacons of 5,000 tenants through the real queue, with killed jobs and a hostile flood: every beacon in exactly one visit or dropped for a named reason, every event counted once, the sums below their ceiling (hard: a miss ends with exit 1); p95 at most 5 s a tenant and tick, and an automation job beside it waits no longer than without it (recorded)",
+    "pass": false,
+    "detail": "1961718 visits, 534292 sums, dropped: page 42803, section 1114807, version 97063, old 9294, gone 123588, rate 31228; most rows of a page, version and day 193, 5 of them with more links than there is room for; 200 running jobs killed (165 inside their transaction); from the time the tick was due until nothing is left: all p50 39.3 s, p95 180.0 s, longest 832.5 s (57847), of it until its job was queued p50 21.9 s, p95 158.9 s, longest 168.2 s (57847), then until the job began p50 12.7 s, p95 100.3 s, longest 316.8 s (57847); at the speed of life p50 27.1 s, p95 36.8 s, longest 39.8 s (12661), beside the flood p50 28.6 s, p95 39.0 s, longest 41.9 s (12512); work: all p50 0.050 s, p95 0.192 s, longest 190.5 s (57847), other companies at the speed of life p50 0.032 s, p95 0.116 s, longest 0.682 s (12642), beside the flood p50 0.035 s, p95 0.120 s, longest 0.888 s (12491); one change p50 0.047 s, p95 0.199 s, longest 1.3 s (63088); automation jobs beside the folding p50 0.359 s, p95 0.790 s, longest 1.2 s (1200), in the storm p50 0.418 s, p95 0.942 s, longest 1.3 s (3449), while jobs were killed p50 2.8 s, p95 181.5 s, longest 240.7 s (1090), without it p50 0.827 s, p95 1.4 s, longest 1.5 s (1196): met, where half a second more is let pass; strangers beside the flood 4050 of 4050 written; 22 ticks, each claimed p50 14.3 s, p95 58.3 s, longest 153.2 s (22) after it was due; for them the workers asked 80 times who has page views, each p50 10.3 s, p95 18.8 s, longest 20.0 s (80), at the speed of life p50 6.5 s, p95 14.8 s, longest 14.8 s (36), alone 4.0 s for 5000 companies, so 24777 can be asked before the rest get a job without a question; the hourly pass p50 0.024 s, p95 0.050 s, longest 0.391 s (5000); 36.9 jobs a second with 95 % of the processors busy; the storm took 894 s, all of it 2208 s on 4 cores, fsync off"
   },
   "TOF3-KOF4": {
     "value": 0.379,

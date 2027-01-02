@@ -71,6 +71,7 @@ describe('definePart', () => {
           image: (id, width) => `https://a.example.com/${id}/${width}`,
           page: (key) => `https://a.example.com/${key}`,
           own: (path) => `https://a.example.com/_s/${path}`,
+          visits: null,
           preview: false,
           footerSlot: null,
         },

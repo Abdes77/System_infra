@@ -6,6 +6,7 @@ import type { PartDef, SiteBase } from '../part.ts';
 import { PARTS } from '../parts/index.ts';
 import { jsonForScript, structuredData } from '../structured.ts';
 import { listOf, member, type ShownSection, sectionsOf, siteOf } from './clean.ts';
+import { ConsentPageBody, type ConsentState } from './consent.tsx';
 import { Frame } from './frame.tsx';
 import { type KitInput, shownText } from './kit.tsx';
 
@@ -105,6 +106,56 @@ export function createRenderer(
       </Frame>,
     )}`;
   };
+}
+
+export interface ConsentPageInput extends ConsentState {
+  doc: SiteDoc;
+  language: string;
+  base: SiteBase;
+}
+
+/**
+ * The page `/_s/c` as HTML: the site's frame around the present answer, what became of the one just
+ * sent, and the form, or the question of the door. It is different for each visitor and is kept by
+ * nobody. As with `renderPage`, `doc` has only the sections that are switched on, and a language the
+ * site does not list is a `RangeError`.
+ */
+export function renderConsentPage(given: ConsentPageInput): string {
+  const { doc, language, base, ...state } = given;
+  if (!listOf(member(doc, 'languages')).includes(language)) {
+    throw new RangeError('the site does not list this language');
+  }
+  const shown = siteOf(doc, new Map(PARTS.map((part) => [part.key, part])));
+  const { site } = shown;
+  const input: KitInput = {
+    language: site.languages.includes(language) ? language : (site.languages[0] ?? language),
+    base,
+    site,
+    // No page of a document has this key.
+    page: { key: '' },
+    heading: 2,
+    firstPicture: false,
+  };
+  return `<!DOCTYPE html>${renderToStaticMarkup(
+    <Frame
+      input={input}
+      shown={shown}
+      addressed={false}
+      consent
+      description=""
+      noindex
+      script={false}
+      title
+      structured={null}
+    >
+      <ConsentPageBody
+        {...state}
+        input={input}
+        privacy={shown.privacy}
+        pageKey={shown.front ?? site.pages[0]?.key ?? ''}
+      />
+    </Frame>,
+  )}`;
 }
 
 /**

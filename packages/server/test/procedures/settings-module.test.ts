@@ -488,7 +488,10 @@ describe('a setting only staff know of', () => {
     const list = () => call<ModuleList>('settings.module.list');
     const before = (await list()).data;
     await putPreset(preset, mixed, { 'unpaid.website': 'keep' });
-    await putPreset(preset, 'sites', { 'unpaid.website': 'keep' });
+    await putPreset(preset, 'sites', {
+      'unpaid.website': 'keep',
+      'visits.own_domains_direct': true,
+    });
     const res = await list();
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual(before);
@@ -525,6 +528,21 @@ describe('a setting only staff know of', () => {
       expect(await auditOf(ws.tenantId, module, 'unpaid.website')).toEqual([]);
     }
     expect((await set('unpaid.website', 'keep', null, mixed)).status).toBe(404);
+
+    // The second setting of the module (TWS3S04).
+    const direct = 'visits.own_domains_direct';
+    await putPreset(preset, 'sites', { [direct]: true });
+    const ask = async (module: string) => [
+      await get(module),
+      await set(direct, true, null, module),
+      await set(direct, 'never', null, module),
+      await reset(direct, 1, module),
+    ];
+    const got = await ask('sites');
+    expect(got).toEqual(await ask(unknown));
+    for (const { status } of got) expect(status).toBe(404);
+    expect(await storedRow(ws.tenantId, 'sites', direct)).toBeUndefined();
+    expect(await auditOf(ws.tenantId, 'sites', direct)).toEqual([]);
   });
 
   it('every other module answers what it did: all its settings, and the hash of all of them', async () => {
