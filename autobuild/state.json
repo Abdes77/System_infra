@@ -4,16 +4,7 @@
   "started_at": "2027-01-02T08:47:53Z",
   "runner": "01LiNex46msF3QAJQthrJi8J",
   "lean": true,
-  "current": {
-    "id": "TWS15S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6894924107045bdf04e66b2c8a12eeba13124c7f",
-    "issued": false,
-    "issued_at": "2027-01-02T15:49:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS15S01": {
       "status": "done",
@@ -125,15 +116,28 @@
       "review": "applied"
     },
     "TWS15S06": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "d9401a04a02f61667b0cdf8a10b8fa0ded30025f",
           "at": "2027-01-02T17:03:04Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-02T17:52:52Z"
         }
-      }
+      },
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/plan-terms packages/server/test/signup packages/server/test/isolation/sites.test.ts"
+      ],
+      "done_at": "2027-01-02T17:52:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

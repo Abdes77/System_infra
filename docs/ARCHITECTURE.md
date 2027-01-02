@@ -12145,7 +12145,10 @@ company's site needs them to be found at all. So all statements of all readings 
 the whole process, each for at most 1 s; who waits there has the deadline of its reading. They are sent with
 `platformApi(undefined, undefined, { strangers: true, limitMs })`: from the share of the pool that the counts of the door have
 (`doorPool` of `packages/db/src/platform-api.ts`), which is all connections but one. A table of the plans that hangs therefore
-holds one connection: other sites are answered as ever, and the door still counts within its 1.5 s
+holds one connection: other sites are answered as ever. After a statement that had no answer in its 1 s nothing is asked for 5 s
+(`PLANS_REST_MS`), and a page then has no cards, only the plain way to signup. Without that rest every count of the door would
+wait behind another statement of the plans, and a form of another company's site needs several within 1.5 s: it would fail for as
+long as the table hangs. With it a form waits for about 1 s at most, once in 6 s
 (`packages/server/test/sites/plans-hang.test.ts`).
 
 What is charged is not decided here. Signup also reads the price at Stripe: a line that was archived

@@ -11530,13 +11530,13 @@ Nothing changes for companies or visitors: the feature key `sites.plans` is off,
 | K2 permissions | 28,434 of 28,434 | 100 % | met |
 
 - The readings are those of step TWS15S06 (2 January 2027), after `main` with TWS3 was merged. KWS2 and KWS26 have rows in `docs/KPI_LOG.md`; K1 and K2 stand in `autobuild/kpi.json`. All ran against the stand-in of Stripe.
-- **Review:** each step was reviewed by an agent that did not see the work, and the prices once as a whole (`autobuild/reports/TWS15prices.review.md`): accept with conditions, nothing that must be repaired. Its condition was that a hanging table of plans no longer makes other companies' websites fail; that is repaired and tested (`packages/server/test/sites/plans-hang.test.ts`). What was left on purpose: `autobuild/FINDINGS.md`, TWS15-F1 and F2.
+- **Review:** each step was reviewed by an agent that did not see the work, and the prices once as a whole (`autobuild/reports/TWS15prices.review.md`): accept with conditions, nothing that must be repaired. Its condition was that a hanging table of plans no longer makes other companies' websites fail; that is repaired and tested (`packages/server/test/sites/plans-hang.test.ts`). The review of the last step found that their forms still failed meanwhile; that is repaired and in the same test. What was left: `autobuild/FINDINGS.md`, TWS15-F1, F2 and F4.
 
 **Not in yet.**
 - Tests of prices, and the token that tells signup which price a visitor saw: track TWS15B (`autobuild/specs/TWS15B/SPEC.md`), after TWS6 and TAB5.
 - What becomes of somebody after the website (signup, first use, payment, renewal, cancelling): nothing calls `recordSiteStep`, so none of it is tracked. Track TWS15B too (Q45.1506).
 - The postal address of Vanyre Group LLC: without it the draft cannot be saved (`docs/HUMAN_TODO.md` 12.TWS15-1).
-- The representative in the EU: the owner decides, and until then the site stays closed for the EU (`docs/HUMAN_TODO.md` 12.4).
+- The representative in the EU: the owner decides, and until then our own site does not go online at all, because the website server cannot shut out single countries (`docs/HUMAN_TODO.md` 12.4 and 12.TWS15-1).
 
 **Not verified:** nothing was run against a real hosting network or the real Stripe. If a price is archived or changed at Stripe, the site still shows our line, and signup sells nothing.
 

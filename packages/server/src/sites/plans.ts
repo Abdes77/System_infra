@@ -11,7 +11,8 @@
 //
 // The other companies' websites ask the platform on the same two connections. So every statement of
 // every reading goes through `inTurn`, one at a time in the whole process, and when the tables of plans
-// hang, the other connection still answers for everybody else.
+// hang, the other connection still answers for everybody else. After a statement that had no answer in
+// its time nothing is asked for a while: the forms of the other websites need the connection, too.
 import { type PlatformApi, PlatformTimeout, platformApi } from '@erp/db';
 import {
   isCleanText,
@@ -40,9 +41,13 @@ export const PLANS_WAIT_MS = 2_500;
 
 /**
  * The longest one statement takes. It has its connection from the share of the door, whose counts
- * wait behind it and have 1.5 s (`TABLE_MS`): so the forms of other websites still pass.
+ * wait behind it, and all those of one form have 1.5 s together (`TABLE_MS`): a form of another
+ * website still passes behind one such statement, but not behind two.
  */
 const STATEMENT_MS = 1_000;
+
+/** How long nothing is asked after a statement that took longer; the page then has no cards. */
+export const PLANS_REST_MS = 5_000;
 
 type Card = PlansCurrent['cards'][0];
 /** A plan, and the code of an offer if the document names one. */
@@ -93,18 +98,33 @@ const AWAY: PriceRead = { choice: null, price: null, away: true };
 /** The statement sent last, whichever reading it is of; fulfilled once it holds no connection. */
 let before: Promise<void> = Promise.resolve();
 
+/** Until when nothing is asked, by `performance.now()`. */
+let restsUntil = 0;
+/** The refusal meanwhile. It is not told to the log: the statement that began the rest was. */
+const RESTS = new Error('the plans are not asked for now');
+
 /**
- * Asks when every statement before this one has ended; nothing more is asked after `end`. Who waits
- * here for longer than that is not answered: the reading has ended without it (`readNow`).
+ * Asks when every statement before this one has ended; nothing more is asked after `end`, nor for
+ * `PLANS_REST_MS` after a statement that had no answer in its time. Who waits here for longer than
+ * `end` is not answered: the reading has ended without it (`readNow`).
  */
-function inTurn<T>(end: AbortSignal, ask: () => Promise<T>): Promise<T> {
-  const mine = before.then(() => {
+async function inTurn<T>(end: AbortSignal, ask: () => Promise<T>): Promise<T> {
+  const check = (): void => {
     end.throwIfAborted();
+    if (performance.now() < restsUntil) throw RESTS;
+  };
+  check();
+  const mine = before.then(() => {
+    check();
     return ask();
   });
   before = mine.then(
     () => {},
-    (error) => (error instanceof PlatformTimeout ? error.released : undefined),
+    (error) => {
+      if (!(error instanceof PlatformTimeout)) return;
+      restsUntil = performance.now() + PLANS_REST_MS;
+      return error.released;
+    },
   );
   return mine;
 }
@@ -146,7 +166,8 @@ async function priceOf(reading: Reading, planKey: string, offerId?: string): Pro
     const price = choice?.by === 'line' ? priceOfLine(choice.line) : null;
     return { choice, price, away: choice?.by === 'lookup', ...of };
   } catch (error) {
-    if (!end.aborted) console.error(`sites: the price of a plan was not read (${kindOf(error)})`);
+    if (!end.aborted && error !== RESTS)
+      console.error(`sites: the price of a plan was not read (${kindOf(error)})`);
     return AWAY;
   }
 }
@@ -258,7 +279,7 @@ async function readNow(items: readonly Item[]): Promise<PlansCurrent> {
     const reading = { api: askedUntil(end), livemode: planPricesMode(), end };
     return { cards: await Promise.race([cardsOf(reading, items), late]) };
   } catch (error) {
-    console.error(`sites: the plans were not read (${kindOf(error)})`);
+    if (error !== RESTS) console.error(`sites: the plans were not read (${kindOf(error)})`);
     return { cards: [] };
   } finally {
     clearTimeout(timer);

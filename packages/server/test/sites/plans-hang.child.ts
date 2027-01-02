@@ -2,16 +2,20 @@
 // connections of the live one (apps/site/server/index.ts). It makes the owner's site, whose page has
 // two sections of different plans, and a site of another company; locks `platform.trial_offers`; and
 // while one visitor after the other loads the page with the plans, asks for the other company's site
-// with an app that has kept nothing, and counts a stranger there through the door. It sends what was
-// answered to the test that started it.
+// with an app that has kept nothing, counts a stranger there through the door, and answers the question
+// on visits there. It sends what was answered to the test that started it.
 import { platformApi, setDbLimits } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { SiteDoc, SiteSection } from '@erp/site';
 import { STAFF_EXAMPLE } from '@erp/site/examples';
 import { createSiteApp } from '../../src/sites/app.ts';
+import { consentRoutes } from '../../src/sites/consent/routes.ts';
 import { countDoor } from '../../src/sites/door/index.ts';
 import { registerSites } from '../../src/sites/index.ts';
+import { PLANS_REST_MS } from '../../src/sites/plans.ts';
+import { siteRoutes } from '../../src/sites/routes.ts';
+import { Browser, newStand, type Stand } from './consent/answers-support.ts';
 import { ask, example, madeAssets, onlineSite } from './serve-support.ts';
 import { platformSql, setFeatures } from './support.ts';
 
@@ -20,8 +24,8 @@ setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2_000 }
 registerSites();
 process.once('disconnect', () => process.exit(1));
 
-/** How long the visitors come while the table is locked. */
-const HANGS_MS = 6_000;
+/** How long the visitors come while the table is locked: longer than the plans rest after a failure. */
+const HANGS_MS = 8_000;
 
 export interface Answered {
   /** The page with the plans: the cards it showed before the lock and after it, and while it held. */
@@ -31,6 +35,8 @@ export interface Answered {
   /** The other company's site, and the strangers counted there. */
   other: { status: number; ms: number }[];
   counted: { how: string; ms: number }[];
+  /** The ticket of its question on visits, and the yes sent with it: statuses, and the whole time. */
+  sent: { ticket: number; status: number; ms: number }[];
 }
 
 /** A plan that an offer for the whole plan lets everybody try: both are read from the locked table. */
@@ -62,6 +68,21 @@ sections.push(second);
 const owner = await onlineSite(doc);
 await setFeatures(owner.t.tenantId, { 'sites.plans': true, staff: true });
 const other = await onlineSite(example('consultancy'));
+await setFeatures(other.t.tenantId, { 'sites.tracking': true });
+const stand: Stand = {
+  ...newStand(),
+  // The addresses of the live app, the question's own beside the ticket's.
+  app: createSiteApp({ routes: [...siteRoutes(), ...consentRoutes()], assets: madeAssets() }),
+};
+/** A new visitor of the other company says yes, as the page's script sends it. */
+const sayYes = () =>
+  timed(async () => {
+    const visitor = new Browser(stand, other);
+    const place = `version=${other.versionId}&page=home&section=consent`;
+    const ticket = await visitor.get(`/_s/ticket?for=consent&${place}`);
+    await ticket.arrayBuffer();
+    return { ticket: ticket.status, status: (await visitor.send({ what: 'all' })).status };
+  });
 await countDoor('plans-hang', { window: 3600, max: 1_000 });
 
 const assets = madeAssets();
@@ -79,7 +100,7 @@ const showPlans = () =>
     return { status: answer.status, cards: (await answer.text()).split('?plan=').length - 1 };
   });
 
-const answered: Answered = { before: 0, after: 0, plans: [], other: [], counted: [] };
+const answered: Answered = { before: 0, after: 0, plans: [], other: [], counted: [], sent: [] };
 answered.before = (await showPlans()).cards;
 await withConn('migrator', 'platform', async (c) => {
   await c.query('begin');
@@ -93,7 +114,7 @@ await withConn('migrator', 'platform', async (c) => {
     }
   };
   await Promise.all([
-    again(async () => answered.plans.push(await showPlans()), 0),
+    again(async () => answered.plans.push(await showPlans()), 20),
     again(async () => {
       const one = await timed(async () => {
         const answer = await ask(fresh(), `https://${other.host}/legal`);
@@ -111,9 +132,12 @@ await withConn('migrator', 'platform', async (c) => {
       );
       answered.counted.push(one);
     }, 50),
+    again(async () => answered.sent.push(await sayYes()), 50),
   ]);
   await c.query('rollback');
 });
+// Nobody is shown a plan before the rest is over.
+await new Promise((resolve) => setTimeout(resolve, PLANS_REST_MS));
 answered.after = (await showPlans()).cards;
 // The pool is whole: nothing that was cancelled kept a connection.
 await Promise.all(Array.from({ length: 4 }, () => platformApi().site_switch()));

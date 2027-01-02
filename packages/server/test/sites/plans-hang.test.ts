@@ -56,7 +56,7 @@ it(
       child.kill('SIGKILL');
     }
     if (!answered) throw new Error(said);
-    const { before, after, plans, other, counted } = answered;
+    const { before, after, plans, other, counted, sent } = answered;
     const told = JSON.stringify(answered);
 
     // The plans were there, went with the table, and came back with it; the page never failed.
@@ -73,6 +73,10 @@ it(
     // The door shares its connection with the plans, and still counts in its 1.5 s.
     expect(counted.length, told).toBeGreaterThan(2);
     expect(new Set(counted.map(({ how }) => how)), told).toEqual(new Set(['counted']));
+    // And a whole sending passes, whose counts stand behind each other in those 1.5 s: every visitor of
+    // the other company gets a ticket and may say yes, also while the plans are tried once more.
+    expect(sent.length, told).toBeGreaterThan(5);
+    for (const { ticket, status } of sent) expect([ticket, status], told).toEqual([200, 200]);
   },
   CASE_MS,
 );

@@ -7,6 +7,7 @@ import { withConn } from '../../../packages/db/src/testing.ts';
 import { findOrCreateUser } from '../../../packages/server/src/auth/index.ts';
 import { createSiteApp } from '../../../packages/server/src/sites/app.ts';
 import { registerSites } from '../../../packages/server/src/sites/index.ts';
+import { PLANS_REST_MS } from '../../../packages/server/src/sites/plans.ts';
 import { siteRoutes } from '../../../packages/server/src/sites/routes.ts';
 import { signInAs, testApp } from '../../../packages/server/src/testing.ts';
 import { billingRig } from '../../../packages/server/test/billing/support.ts';
@@ -427,6 +428,9 @@ try {
     const seen = await without(away, () => Promise.all(coming.map(visit)));
     await Promise.all(seen.map((one, at) => follow(one, coming[at] as Coming, lanes)));
     if (errors.length > 0) throw errors[0];
+    // After a statement that had no answer the site asks for nothing for a while: the turns to come
+    // are those of a platform that is there.
+    if (away === 'late') await new Promise((resolve) => setTimeout(resolve, PLANS_REST_MS));
   }
   result.people = people;
   await rig.close();
