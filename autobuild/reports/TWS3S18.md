@@ -51,6 +51,8 @@ Run **53290934921** on commit `ebfee42bdfcdf7994c80d0a4c71971ddf96e1c5c` (pull r
 | verify | success |
 | deploy, migrate | skipped |
 
+Run **53299502694** on `716689524d` (pull request, 2 January 2027, 12:47 UTC) is green too. Its files outside autobuild/ are exactly those this step was built on, with the last rows of docs/KPI_LOG.md, which 53290934921 did not have yet; the step's own line in docs/DECISIONS.md came after. The gate's script accepts only identical files, so it waited for this run.
+
 The run before it, **53285373695** on `c1847c493c`, was red: `tests (8)` and with it `verify`, in one test, packages/server/test/ai/model-callers.test.ts "are the ones listed". That guard searches all sources for the names of functions that call a model, and the text key `visitors.forget.askText` held one (`askText`). No model was called. The key is now `visitors.forget.askBody`; the test was not touched (TWS3S13.review.md, "Second try").
 
 ## The script's line
@@ -80,4 +82,4 @@ For the chain session:
 - KWS12's time target is missed and grew between two machines; a reading on one machine of the same size, before 12:00 UTC, would tell the machine from the code and would measure midnight.
 - No whole KWS9 covers the merged code.
 
-KPIs: exit 0, code 96c7571ec27843a1, 23 s, 2027-01-02 12:56 UTC, 5 commands of the brief, in more than one run, in more than one run, in more than one run, in more than one run, in more than one run
+KPIs: exit 0, code 96c7571ec27843a1, 26 s, 2027-01-02 13:37 UTC, 5 commands of the brief, in more than one run, in more than one run, in more than one run, in more than one run, in more than one run

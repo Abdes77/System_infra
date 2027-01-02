@@ -4,15 +4,7 @@
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S18",
-    "phase": "build",
-    "attempt": 2,
-    "base": "77d77ccdef49710b8b78fe6bbca77ae7dc457937",
-    "issued": false,
-    "issued_at": "2027-01-02T12:48:11Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -232,8 +224,20 @@
       ]
     },
     "TWS3S18": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "no command ran tests",
+          "at": "2027-01-02T13:40:37Z"
+        }
+      },
+      "done_at": "2027-01-02T13:40:37Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TWS3S19": {
       "status": "todo",
@@ -273,13 +277,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "S18 closes, then S19",
-  "last_failure": {
-    "id": "TWS3S18",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S18\" exited with code 1 (twice in a row). Last output:\nrun 53299502694 on 716689524df4e87cbbf94c30cc6cc737f03f0321: in_progress -\nno green run yet for 77d77ccdef49710b8b78fe6bbca77ae7dc457937, on which TWS3S18 was built",
-    "log": "autobuild/logs/TWS3S18.build.1.log",
-    "at": "2027-01-02T12:56:21Z"
-  }
+  "reason": "S18 closes, then S19"
 }
