@@ -1,30 +1,16 @@
-// Migration platform/4220 (TOF2S02) and those that stand on it (4240, 4245, 4246, 4249, 6190), in both orders: on
-// a new database they run before 59xx, on one that exists after the 59xx that are applied there. Both end with the
+// Migration platform/4220 (TOF2S02) in both orders: on a new database it runs before 59xx, on one that
+// exists it runs after the 59xx that are applied there, and the later files after it. Both end with the
 // same tables and functions.
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
+import { migrate } from '../../src/migrate.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
+import { HIGHER_ON_1_JANUARY, migrationsFolder, platformFiles } from './upgrade-support.ts';
 
 const FILE = '4220_plan_prices.sql';
-/**
- * They name the lines of `FILE`, or a table of one that does (4249 and 6190 that of 4245), so they cannot run
- * before it (TOF3S04, S06, S07, S08, S09), and come late as well.
- */
-const USES_IT = [
-  '4240_offer_price.sql',
-  '4245_price_for_one.sql',
-  '4246_price_for_one_sweep.sql',
-  '4249_next_price.sql',
-  '6190_offer_after_plan.sql',
-  // (It replaces a function of 6190.)
-  '6191_offer_after_end.sql',
-];
 const databases = scratchDatabases('erp_planprices_');
-const without = mkdtempSync(join(tmpdir(), 'erp-planprices-'));
-afterAll(() => rmSync(without, { recursive: true, force: true }));
+const folder = migrationsFolder();
+afterAll(() => folder.remove());
+const isBefore = (f: string) => f < FILE || HIGHER_ON_1_JANUARY.has(f);
 
 /** Columns, constraints, indexes, triggers, rights and functions of what the file makes. */
 const PICTURE = `
@@ -63,20 +49,15 @@ const PICTURE = `
 it(
   'a new database migrates from nothing, and one that already has 59xx takes the file afterwards',
   async () => {
-    symlinkSync(join(defaultMigrationsDir, 'tenant'), join(without, 'tenant'));
-    mkdirSync(join(without, 'platform'));
-    for (const f of readdirSync(join(defaultMigrationsDir, 'platform'))) {
-      if (f.endsWith('.sql') && f !== FILE && !USES_IT.includes(f)) {
-        copyFileSync(join(defaultMigrationsDir, 'platform', f), join(without, 'platform', f));
-      }
-    }
+    for (const f of HIGHER_ON_1_JANUARY) expect(platformFiles).toContain(f);
+    folder.give(platformFiles.filter(isBefore));
     const [fresh, existing] = [databases.create(), databases.create()];
     const there = `select to_regclass('platform.plan_prices') is not null
       || ' ' || (to_regprocedure('platform_api.tenant_own_plan(uuid)') is not null)`;
     await fresh.migrate();
     expect(fresh.psql(there)).toBe('true true');
 
-    await migrate({ env: existing.env, migrationsDir: without, log: () => {} });
+    await migrate({ env: existing.env, migrationsDir: folder.dir, log: () => {} });
     expect(existing.psql(there)).toBe('false true');
     // A signup from before: it stays, without a price.
     existing.psql(
@@ -84,8 +65,19 @@ it(
        insert into platform.signups (id, email, company_name, subdomain, plan_key, seats)
        values (gen_random_uuid(), 'a@example.test', 'A', 'before-4220', 'before', 1)`,
     );
-    const { applied } = await existing.migrate();
-    expect(applied.map((f) => f.name)).toEqual([FILE, ...USES_IT]);
+    folder.give([FILE]);
+    const { applied } = await migrate({
+      env: existing.env,
+      migrationsDir: folder.dir,
+      log: () => {},
+    });
+    expect(applied.map((f) => f.name)).toEqual([FILE]);
+    expect(existing.psql(`select price_id is null from platform.signups`)).toBe('t');
+    // Every later file, in its order: a new one is among them by itself.
+    const later = await existing.migrate();
+    expect(later.applied.map((f) => f.name)).toEqual(
+      platformFiles.filter((f) => !isBefore(f) && f !== FILE),
+    );
     expect(existing.psql(`select price_id is null from platform.signups`)).toBe('t');
     const picture = existing.psql(PICTURE);
     expect(picture).toContain('plan_prices_in_use_key');
