@@ -93,10 +93,15 @@ test('a plan is cancelled, and the company goes on with the offer after it', asy
     let record = {};
     const pays = part(page, 'a company pays for the plan and adds a record', async () => {
       await signIn(page, email, APP);
-      await page.goto(`http://${APP}/signup?plan=${plan}`);
-      await page.getByLabel('Workspace name').fill(company);
-      await page.getByLabel('Subdomain').fill(subdomain);
-      await page.getByRole('button', { name: 'Continue to payment' }).click();
+      // The pages of the signup are walked in `signup.spec.ts`.
+      const begun = await call(page, APP, 'signup.start', {
+        workspaceName: company,
+        subdomain,
+        planKey: plan,
+        seats: 1,
+      });
+      expect(begun.status, JSON.stringify(begun.data)).toBe(200);
+      await page.goto(begun.data.checkoutUrl);
       await page.getByRole('button', { name: 'Pay', exact: true }).click();
       await expectToday(page, host, company, 45_000);
       const { config } = (await call(page, host, 'config.resolved')).data as {
