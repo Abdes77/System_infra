@@ -6876,6 +6876,12 @@ tested by `packages/db/test/security/temp-privilege.test.ts`; tenancy §1.1. No 
 owner creates a temporary object, a second lock behind rules 1 and 2 (`docs/DECISIONS.md`,
 TSEC1S05).
 
+**`jit`.** Off for every session on a database of ours but the migrator's (`6192_no_jit.sql`, platform
+and tenant; `packages/db/test/security/no-jit.test.ts`). A setting of the database, because the migrator
+may change no other role, a function may carry no setting but its search path (CF-1), and a pooler
+passes no setting a connection asks for. The same limits as `TEMP` hold: a hosted database another
+role owns, and a restored copy, get it from their owner (`docs/RUNBOOK.md`, "Statements are not compiled").
+
 **Known limits.**
 
 - A hosted database that `erp_migrator` does not own keeps `TEMP` for `PUBLIC` until its owner

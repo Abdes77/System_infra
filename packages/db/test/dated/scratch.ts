@@ -54,8 +54,8 @@ export interface ScratchDb {
   migrate(options?: ScratchMigrateOptions): Promise<MigrateResult>;
   /** One statement as the local superuser in this database (it sees past row security). */
   psql(sql: string): string;
-  /** A connection of one role to this database, closed in `afterAll`. */
-  connect(role?: ScratchRole): postgres.Sql;
+  /** A connection of one role to this database, closed in `afterAll`; `onnotice` hears what the database says. */
+  connect(role?: ScratchRole, onnotice?: (notice: postgres.Notice) => void): postgres.Sql;
 }
 
 export interface ScratchDatabases {
@@ -160,10 +160,10 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
           retryPauseMs: 50,
         }),
       psql: (sql) => psql(sql, name),
-      connect: (role = 'migrator') => {
+      connect: (role = 'migrator', onnotice = () => {}) => {
         const url = env[`${ROLE_PREFIX[role]}TENANT_DATABASE_URL`];
         if (!url) throw new Error(`no URL of ${role} for ${name}`);
-        const sql = postgres(url, { max: 1, onnotice: () => {} });
+        const sql = postgres(url, { max: 1, onnotice });
         conns.push(sql);
         return sql;
       },

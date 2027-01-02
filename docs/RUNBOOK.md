@@ -1754,6 +1754,18 @@ restore into a new database: the privilege belongs to the database, not to a cop
 content. Migration `0095_revoke_temp_from_public.sql` does it by itself only where `erp_migrator`
 owns the database. `pnpm isolation:probe` does not read it yet (finding F-18).
 
+## Statements are not compiled (`jit`)
+
+PostgreSQL compiles a statement it expects to be expensive before it runs it. Where it expected wrongly, a press took one to three seconds while rows were locked. So `jit` is off on every database of ours, platform and tenant, for every role but `erp_migrator` (migration `6192_no_jit.sql`).
+
+**Check.** On a new connection as `erp_client`, `show jit` answers `off`.
+
+**Repair.** As the role that owns the database (at a hosted provider the project's owner role), run `ALTER DATABASE <database name> SET jit = off;` on each database, platform and tenant. A connection that is open keeps what it had until it closes, so restart the servers, or wait until the pooler has opened new ones.
+
+**When to run it again.** After any restore into a new database: like the right to temporary objects, the setting belongs to the database, not to a copy of its content. Migration `6192` does it by itself only where `erp_migrator` owns the database; elsewhere it warns and the release goes on.
+
+**Back.** `ALTER DATABASE <database name> RESET jit;`, as the same role. One statement that gains from compiling asks for it in its own transaction: `select set_config('jit', 'on', true)`.
+
 ## Create the first staff owner, and recover staff access
 
 Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:
@@ -7027,7 +7039,7 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 ## Trials, an offer's price and a company's price (track TOF3)
 
-**Condition of the release.** The track's migrations are `4240` to `4249`, `6190` and `6191`, run with `pnpm db:migrate` before the new servers (client, staff, worker) and before the new pages. No variable and no online step. `4240` to `4244` go out together with the server that holds places (`packages/server/src/billing/places.ts`), never without it, and no offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server. `6190` comes after `6009`, and the database of the step that built it without the step that names its refusals is never released: they go out only together. Name an offer after a plan only once the servers and the pages of this release are out. Once companies are on such an offer, a step back to a server from before it is not safe without a look: that server does not ask whether a late event is about a subscription the company left behind. Take the offers off the plans first. `6190` to `6199` belong to this track: no other file takes a number of them.
+**Condition of the release.** The track's migrations are `4240` to `4249`, `6190`, `6191` and `6192` (`6192` on the tenant databases too; "Statements are not compiled"), run with `pnpm db:migrate` before the new servers (client, staff, worker) and before the new pages. No variable and no online step. `4240` to `4244` go out together with the server that holds places (`packages/server/src/billing/places.ts`), never without it, and no offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server. `6190` comes after `6009`, and the database of the step that built it without the step that names its refusals is never released: they go out only together. Name an offer after a plan only once the servers and the pages of this release are out. Once companies are on such an offer, a step back to a server from before it is not safe without a look: that server does not ask whether a late event is about a subscription the company left behind. Take the offers off the plans first. `6190` to `6199` belong to this track: no other file takes a number of them.
 
 ### Read the figures
 
