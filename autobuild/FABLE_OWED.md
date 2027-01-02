@@ -452,3 +452,11 @@ Fable stood above 70 % of the account's week (board orders 1420 and 1455), so th
 | TOF3 | TOF3S12 (review) | the one required review of the whole diff of S01 to S12 (money and who may use a workspace), with the alert `billed_before` after a price was ended. `autobuild/archive/TOF3/reports/TOF3S12.review.md` | git log --oneline --grep '^TOF3S12' |
 | TOF3 | TOF3JIT (review) | a setting of every database (`6192`, `jit` off): touches every statement of every server; done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3JIT.review.md` | git log --oneline --grep '^TOF3JIT' |
 | F (keeper) | keeper 80 (review) | isolation, the answer for a company that does not exist: platform migration `6012`, `tenant_present_offer`, and the look through the other definer functions in `language sql` (docs/DECISIONS.md, "Keeper 80"); done on Opus by an agent that did not see the work | git log --oneline --grep '^keeper-80' |
+
+## Track TWS15: plans and offers on the owner's own site, 2 January 2027
+
+Required by COORDINATION section 13 point 2 (prices). The account's use of Fable stood at 72 percent of the week, above the bound of 70, so each was done on Opus at high by an agent that did not see the work, and is owed again on Fable.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TWS15 | TWS15prices (review) | the one required review of the whole early part: can the page show a price, a length or a card rule that `signup.terms` does not answer for the same link (offers ended, paused, used up, changed; the mode of prices; kept pages); can the part appear for a company without `staff`; the rules moved out of signup and billing to `packages/server/src/plan-terms`; the load of a rush of visitors. `autobuild/reports/TWS15prices.review.md` | git log --oneline --grep '^TWS15' |
