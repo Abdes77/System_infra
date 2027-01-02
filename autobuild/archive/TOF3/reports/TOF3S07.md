@@ -49,7 +49,7 @@ Not verified: what only Stripe's test mode shows. That `proration_behavior` `non
 
 Runs (before the review; those on the final tree are in `TOF3S07.review.md`): new are 34 cases in `price-for-one-sweep.test.ts`, 66 in `price-grant.test.ts` and 10 in `price-change.test.ts`; with `price-for-one.test.ts` (32) and `given-price.test.ts` (14) 156 passed. `packages/server/test/billing/` and `email/` 1,669 of 1,670: one case of `advance-notices.test.ts` ended at its limit of 5 seconds. It sweeps over every company of the test database, which held about 6,200 by then (the same case is named in `TOF1S07-join.md`); on a new database the file passes alone, 9 of 9. `tools/stripe-mock/` 230; `packages/db/test/` `platform`, `contract`, `security` and `regions` 2,805; `packages/server-admin/test/` `fleet`, `tenants`, `plans` and `restore` 850; `packages/server/test/isolation` 5,801; `packages/server/test/` `jobs`, `regions`, `auth/emails` and `offers` 271; the KPI tool's `plans*` and `kpi` 53; `plan-prices-migrate.slow.test.ts` (a new database, and one that has 59xx already, end alike) and `advance-notices.slow.test.ts` 4. Typecheck, lint, check and `frozen.mjs` exit 0.
 
-Whole run: GitHub run 53243831312 at `289b6a5557`: every job green but one case of `offer-after-plan.test.ts` that ran over its 5 s (mended since); then the track's closing run (`TOF3S12.md`).
+Whole run: GitHub run 53262022159, every job green at 65d3535fb8e63041c8e2d91a16d2d82142a78066
 
 ## After the second look
 

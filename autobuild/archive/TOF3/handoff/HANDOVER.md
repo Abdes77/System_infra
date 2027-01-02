@@ -1,5 +1,7 @@
 # TOF3: hand-over
 
+**In `main` since 2 January 2027 as `e6064ba9b2` (pull request 384, run 53262022159 green in every job). What follows is how it stood before.**
+
 Chain E builds the whole track on `claude/final-build-tof3-e` (taken over from chain F's plan, `abf9c8081d`).
 In the branch: S01 to S10, all reviewed, and the newest `main` as named below.
 Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuild/state.json`.
