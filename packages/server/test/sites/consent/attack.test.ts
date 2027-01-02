@@ -8,8 +8,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getTenantDb, insertBeacon, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { registeredSchedules } from '@erp/jobs';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  scratchQueue,
+  withConn,
+} from '@erp/db/testing';
+import { defineSchedule, registeredSchedules, runSchedules, syncSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { ANSWER_COOKIE, VISITOR_COOKIE } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -374,6 +380,18 @@ describe('A1: nothing of one website, company or person counts for another', () 
     expect(mine?.basis).toBe('not_asked');
     expect(free.answer).toMatch(/\.all\.unasked$/);
   });
+
+  it('`unasked` beside the cookie of somebody who allowed statistics alone adds no advertising', async () => {
+    const { id, token } = await addVisitor(site.t, site.siteId, { marketing: false });
+    const mine = async () => (await visitorsAt(site)).find((row) => row.id === id);
+    // From a country that asks nothing of the yes by hand changes.
+    expect(await told(await holding(token).send(UNASKED))).toEqual([409, { do: 'ask' }]);
+    expect(await mine()).toMatchObject({ basis: 'yes', marketing: false });
+    const abroad = holding(token, site, { country: 'US' });
+    expect(await told(await abroad.send({ ...UNASKED, ads: '1' }))).toEqual([200, { do: 'track' }]);
+    expect(await mine()).toMatchObject({ marketing: false });
+    expect(abroad.answer).toMatch(/\.stats\.unasked$/);
+  });
 });
 
 describe('A2: the write without an audit row', () => {
@@ -715,6 +733,40 @@ describe('B2: after the no', () => {
     ]);
     expect(await beaconsOf(closing, id)).toHaveLength(1);
     expect(await tenantsWithRows('any')('db', [closing.t.tenantId])).toEqual([closing.t.tenantId]);
+  });
+
+  it('the schedule itself reaches the closed company, with the cleaning and not with the fold', async () => {
+    resetJobs();
+    registerServerJobs();
+    const closing = await newCompany();
+    const { id } = await addVisitor(closing.t, closing.siteId);
+    await insertBeacon(getTenantDb(closing.t.tenantId), [beaconOf(closing, id)]);
+    await setTenantStatus(closing.t.tenantId, 'closed');
+    // The real jobs with their real questions, under names of this case: the rows are everybody's.
+    const prefix = `attack.${newId().replaceAll('-', '').slice(-12)}`;
+    const names = ['sites.visits', 'sites.visits-clean'].map((of) => {
+      const real = registeredSchedules().find((one) => one.name === of);
+      if (real === undefined) throw new Error(`no schedule ${of}`);
+      const name = `${prefix}.${of.slice('sites.'.length)}`;
+      defineSchedule({ ...real, name });
+      return name;
+    });
+    const scratch = await scratchQueue({ retryDelay: 0 });
+    try {
+      const options = { tenantIds: [closing.t.tenantId], scheduleNames: names };
+      await syncSchedules(scratch.queue, options);
+      expect(await runSchedules(scratch.queue, options)).toMatchObject({ claimed: 2, sent: 1 });
+      const sent = await scratch.queue.fetch('bulk', { batchSize: 10 });
+      expect(sent.map(({ data }) => data)).toMatchObject([
+        { job: 'sites.visits-clean', tenantId: closing.t.tenantId },
+      ]);
+    } finally {
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query('delete from jobs.schedules where name like $1', [`${prefix}.%`]),
+      );
+      await scratch.drop();
+      resetJobs();
+    }
   });
 });
 
