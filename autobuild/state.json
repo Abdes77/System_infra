@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": {
-    "id": "TWS8S06n",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9b6795e8e8554f41c59cd2cc04b0c99cce6cd124",
-    "issued": false,
-    "issued_at": "2027-01-02T01:29:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS8S01a": {
       "status": "done",
@@ -130,7 +121,7 @@
       "review": "applied"
     },
     "TWS8S06n": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "merge_settled_protected": [
         "packages/server/src/sites/door/rules.ts",
@@ -142,8 +133,19 @@
           "tests_passed_on": null,
           "no_commit_because": "files changed while the checks ran, or could not be read",
           "at": "2027-01-02T08:02:54Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "no commit is known on which the tests passed: the commit is not what the checks saw (autobuild/kpi.json, docs/KPI_LOG.md)",
+          "at": "2027-01-02T12:19:08Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T12:19:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS8S07n": {
       "status": "todo",
@@ -174,5 +176,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS8S02m.md) says:\nThe step needs two files that its `protect` list in plan.json forbids: packages/server/src/sites/serve.ts and tenant migration packages/db/migrations/tenant/3817_restore_rule_site_entries.sql.\n\nWritten by the track session; no agent ran in attempt 2. The work of attempt 1 is finished and the whole verify passed on it (autobuild/handoff/TWS8/verify-S02m.txt: exit 0, 194,287 tests), but the gate refused it for these two files and put them back. They cannot be left out:\n\n- serve.ts: the limit of a route stands in `aroundSite`, and the ruling of 1 January 2027, 09:18 UTC, asks that its 429 is a page of the site for a person without script.\n- 3817: packages/db/test/restore/rule.test.ts asks since the merge of main that `site_entries` is refused by name in `tenant_fn.rule_of_restore`.\n\nThe step was corrected once already, so `replan` does not correct it again. The chain session allowed both files and a new step TWS8S02n with this brief, these checks and this review (1 January 2027, 17:41 UTC).\n\nRefused: the gate of attempt 1, as above.\n\nFor the chain session: nothing beyond that.",
     "log": null,
     "at": "2027-01-01T17:42:29Z"
-  }
+  },
+  "reason": "plan of S07t, S07n and S08n (order 1574)"
 }

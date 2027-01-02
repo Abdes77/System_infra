@@ -230,6 +230,17 @@ describe('whose lead it is', { timeout: 30_000 }, () => {
     expect(found.size).toBe(1);
   });
 
+  it('writes the number of a new lead in E.164, whichever way it was typed', async () => {
+    for (const typed of [withZeros, spaced, homeZero]) {
+      const { phone } = someone();
+      const entryId = await sendAs(a, { phone: typed(phone) });
+      await work(a);
+      const id = await leadOf(a, entryId);
+      const lead = (await leadsOf(a)).find((one) => one.id === id);
+      expect(lead?.values[a.ids.phone], typed(phone)).toBe(phone);
+    }
+  });
+
   it('knows a number without its country again, and guesses no country', async () => {
     const { phone } = someone();
     const local = `0${phone.slice(3)}`;
