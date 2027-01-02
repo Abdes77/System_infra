@@ -12,10 +12,10 @@ For the chain that goes on as keeper on 5 January 2027. The duties are `autobuil
 
 | When (UTC) | What | What the keeper does |
 |---|---|---|
-| minute 23 of every hour, in practice a few times a day | `generated-migrations` | red: read the job. It is the only one of the two that reaches the hosted database |
+| minute 23 of every hour, in practice a few times a day | `generated-migrations` | red: read the job. It reaches the hosted database |
 | 05:41, in practice up to seven hours later | `slow-tests`, parts `unnamed` and `suites` | red or cancelled: repair the cause |
 | the 24th of a month, 03:17 | `finder-catalogue` | red: repair the cause |
-| each push to main | `ci` | red: repair the cause at once; nothing is merged on a red main |
+| each push to main | `ci` | red: repair the cause at once; nothing is merged on a red main. Its job `migrate` reaches the hosted database too: when that one is red, look first how far the migration came |
 
 The keeper's own hourly check-in of chain F is off. Set one for the new keeper's session if it works alone. Each round: the runs of main, the last `slow-tests`, the orders and findings on the board (`node autobuild/coord.mjs`).
 
@@ -45,13 +45,15 @@ In `autobuild/FINDINGS.md`, whole there:
 
 - **F-KEEPER83-1**: two staff pages read every active company's whole configuration. Due before the platform has 500 active companies. The plan, one grouped read, is in the finding. A new read across companies is tenant isolation: independent review.
 - F-KEEPER65-3: a name can stay at the hosting with no row of ours. By hand today (`docs/RUNBOOK.md`); the job that compares the two lists is not ordered.
+- F-KEEPER49-1 and F-KEEPER49-2: low, a held deletion with an open refund, and prepaid advertising money that arrives late.
 - F-KEEPER59-1 (belongs to KEEPER-PLANS-1), F-KEEPER57-2, F-KEEPER68-3, F-KEEPER79-1: low.
 
 ## Readings owed
 
-`autobuild/FABLE_OWED.md`, the rows of "F (keeper)". keeper-81 to 86 add none; each was read by an Opus agent that did not see the work.
+`autobuild/FABLE_OWED.md`, two rows: "F (keeper)", keeper 80, and "Keeper repairs 2", of which the cuts to K2 and the worker rule are left. keeper-81 to 86 add none; each was read by an Opus agent that did not see the work.
 
 ## For a release
 
+- `autobuild/COORDINATION.md`, section 4, still names chain B, whose cloud environment alone reaches the hosting. A failed deployment that needs the hosting itself goes to a session with that environment.
 - Platform migration 6012 (keeper-80, in main) runs before the servers of that build.
 - On the hosted main database migration 6192 works only after the owner role's statement of `docs/HUMAN_TODO.md`, item 3.1. Whether it has been run was not checked.

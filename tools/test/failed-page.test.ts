@@ -94,6 +94,31 @@ describe('publicPage', () => {
     expect(shown).toMatch(/\(\d+ characters\)/);
   });
 
+  it('finds a value again that has a letter YAML writes by its number', () => {
+    const shown = publicPage(
+      page(
+        String.raw`- textbox "N": "a\x07b: secret word"`,
+        String.raw`- row "a\u0007b: secret word"`,
+        String.raw`- textbox "N": "C:\\x07"`,
+      ),
+    );
+    expect(shown).toEqual([
+      '- textbox "N": (16 characters)',
+      '- row "(hidden)"',
+      '- textbox "N": (6 characters)',
+    ]);
+  });
+
+  it('keeps its own words when a field holds one of them', () => {
+    const fields = ['characters', 'hidden', 'button'].map((value) => `- textbox "N": ${value}`);
+    expect(publicPage(page(...fields, '- button "Press"'))).toEqual([
+      '- textbox "N": (10 characters)',
+      '- textbox "N": (6 characters)',
+      '- textbox "N": (6 characters)',
+      '- button "Press"',
+    ]);
+  });
+
   it('cuts a long line, and is quick with one', () => {
     const [long = '', slashes = ''] = publicPage(
       page(`- text: ${'word '.repeat(200_000)}`, `- text: ${'a/'.repeat(200_000)}`),
@@ -140,7 +165,14 @@ describe('the reporter', () => {
 
   it('prints the page of a test that failed, no line of it as a command, and of no other', () => {
     const path = join(dir, 'error-context.md');
-    writeFileSync(path, page('- main:', '::error::not a command'));
+    writeFileSync(
+      path,
+      page(
+        '- main:',
+        '::error::not a command',
+        String.raw`- /placeholder: "one\n::error::two\r::error::three"`,
+      ),
+    );
     const printed: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((text) => void printed.push(text));
     const reporter = new FailedPage();
@@ -151,7 +183,7 @@ describe('the reporter', () => {
     reporter.onTestEnd(named('no page'), { status: 'failed', attachments: [] });
     reporter.onEnd();
     expect(printed).toEqual([
-      '\nThe page when it failed: red\n  | - main:\n  | ::error::not a command',
+      '\nThe page when it failed: red\n  | - main:\n  | ::error::not a command\n  | - /placeholder: one ::error::two ::error::three',
     ]);
   });
 

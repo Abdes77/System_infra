@@ -40,7 +40,11 @@ function unquoted(text) {
   if (/^'.*'$/.test(text)) return text.slice(1, -1).replaceAll("''", "'");
   if (!/^".*"$/.test(text)) return text;
   try {
-    return String(JSON.parse(text));
+    // YAML may write a letter as `\x07`, which JSON does not know.
+    const json = text.replace(/\\(?:x([0-9a-f]{2})|.)/gi, (all, hex) =>
+      hex ? `\\u00${hex}` : all,
+    );
+    return String(JSON.parse(json));
   } catch {
     return text.slice(1, -1);
   }
@@ -83,15 +87,15 @@ export function publicPage(markdown) {
     const field = FIELD.test(element);
     if (field && !within) inside = depth;
     if ((!within && !field) || OWN.test(element)) {
-      const more = text === '' ? (open ? ':' : '') : `${element && ': '}${text}`;
-      return `${before}${element}${more}`;
+      return { before, element, colon: open || (element && text), text };
     }
     typed.add(text);
     // The name of a field is the page's own; the name of what stands in it is its text.
     const name = field ? undefined : NAME.exec(element)?.[1];
     if (name) typed.add(name).add(name.replace(/\\(.)/g, '$1'));
     const own = name ? element.replace(NAME, () => `"${HIDDEN}"`) : element;
-    return `${before}${own}${text === '' ? (open ? ':' : '') : `: (${text.length} characters)`}`;
+    const count = text && ` (${text.length} characters)`;
+    return { before, element: own, colon: open || text, text: '', count };
   });
 
   // The page says it again elsewhere: a row, a box or a button is named by all that stands in it.
@@ -99,12 +103,18 @@ export function publicPage(markdown) {
     .flatMap((value) => [value, JSON.stringify(value).slice(1, -1)])
     .filter((value) => value.length > 2)
     .sort((a, b) => b.length - a.length);
-  return shown.map((line) => {
-    const first = values.reduce((text, value) => text.replaceAll(value, HIDDEN), line);
+  const without = (text) => values.reduce((rest, value) => rest.replaceAll(value, HIDDEN), text);
+  return shown.map(({ before, element, colon, text, count = '' }) => {
+    // The word of the element and the count are this file's and Playwright's, no text of the page.
+    const [word] = /^\/?[a-z]*/.exec(element);
+    const said = text && `${colon ? ' ' : ''}${without(text)}`;
+    const whole = `${before}${word}${without(element.slice(word.length))}${colon ? ':' : ''}${said}`;
     // A piece of a word at the cut could be a piece of a token that no pattern knows any more.
     const cut =
-      first.length > LENGTH ? `${first.slice(0, LENGTH).replace(/\S*$/, '')}(cut)` : first;
-    return SECRETS.reduce((text, [secret, instead]) => text.replace(secret, instead), cut);
+      whole.length > LENGTH ? `${whole.slice(0, LENGTH).replace(/\S*$/, '')}(cut)` : whole;
+    const safe = SECRETS.reduce((rest, [secret, instead]) => rest.replace(secret, instead), cut);
+    // A line stays one line: what follows a break would stand in the log without its sign.
+    return `${safe}${count}`.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ');
   });
 }
 
