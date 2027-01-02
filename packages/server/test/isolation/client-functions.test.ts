@@ -170,6 +170,7 @@ const SURFACE: Record<string, Surface> = {
   tenant_offer_kinds: at('CF-7'),
   tenant_take_offer: at('CF-7', 'recommended'),
   tenant_next_offer: at('CF-7'),
+  subscription_left_behind: at('CF-7'),
   tenant_offer_change: at('CF-7'),
   tenant_present_offer: at('CF-7'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
@@ -713,7 +714,8 @@ describe('the client role’s function surface (CF-1)', () => {
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
     // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the five of price lines
     // (migration 4220), the two readers of what companies paid (migration 4312), the one that gives
-    // the main domain (4567), and the function the triggers of 0670 run, which nobody may call.
+    // the main domain (4567), and the functions the triggers of 0670 and of 6190 run, which nobody
+    // may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -725,6 +727,8 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_database_id',
       'finder_removal_add',
       'finder_removal_take_back',
+      // Run by the triggers of 6190 alone.
+      'left_subscriptions_over',
       'meter_limits_changed',
       'plan_price_add',
       'plan_price_hold_started',

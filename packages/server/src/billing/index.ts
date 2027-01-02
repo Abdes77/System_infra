@@ -131,6 +131,7 @@ export {
   priceFor,
   type ShownPrice,
   salePrice,
+  shownOrNone,
   shownPrice,
   storedPrice,
 } from './prices.ts';

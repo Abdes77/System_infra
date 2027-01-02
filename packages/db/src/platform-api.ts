@@ -135,6 +135,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_CHANGED',
   'OFFER_NEEDS_CARD',
   'ALREADY_USED',
+  'NOT_ENDED',
+  'HAS_DEBT',
+  'DELETION_STARTED',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'INVALID_METER',
@@ -1516,6 +1519,13 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
     async tenant_next_offer(tenantId) {
       const r = await first('select platform_api.tenant_next_offer($1::uuid) as offer', [tenantId]);
       return ((r as Row).offer as NextOffer | null) ?? null;
+    },
+    async subscription_left_behind(tenantId, stripeSubscriptionId) {
+      const r = await first('select platform_api.subscription_left_behind($1::uuid, $2) as is_so', [
+        tenantId,
+        stripeSubscriptionId,
+      ]);
+      return (r as Row).is_so === true;
     },
     async tenant_offer_change(tenantId) {
       const r = await first('select platform_api.tenant_offer_change($1::uuid) as change', [

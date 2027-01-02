@@ -214,6 +214,14 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Asked by the webhook with the tenant of our row (migration 6190). It only reads, and answers false: nobody here is
+  // on an offer after a plan.
+  subscription_left_behind: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'sub_left_behind' },
+    ],
+  },
   tenant_offer_change: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
