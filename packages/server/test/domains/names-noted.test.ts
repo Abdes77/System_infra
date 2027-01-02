@@ -10,7 +10,7 @@ import {
   type DomainNotesOptions,
   domainNotesJob,
 } from '../../src/domain-notes.ts';
-import { hostnameHash } from '../../src/domain-proof.ts';
+import { holdName, hostnameHash } from '../../src/domain-proof.ts';
 
 const rows = <T extends Record<string, unknown>>(text: string, params: unknown[]) =>
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
@@ -58,10 +58,16 @@ const held = async (hostname: string) =>
     )
   ).map((r) => r.tenant_id);
 
-/** Runs until the walk over this database's workspaces has ended. */
-async function walk(options: DomainNotesOptions = {}): Promise<void> {
+/**
+ * Runs until the walk over this database's workspaces has ended, and notes the names of `own` alone:
+ * the files that run beside this one have workspaces there too, and compare what is written for them.
+ */
+async function walk(own: readonly string[]): Promise<void> {
+  const hold: DomainNotesOptions['hold'] = async (tenantId, hostname, seen) => {
+    if (own.includes(tenantId)) await holdName(tenantId, hostname, seen);
+  };
   for (let i = 0; i < 500; i += 1) {
-    await domainNotesJob({ memory: { quietUntil: null }, cursorName, ...options }).run('', budget);
+    await domainNotesJob({ memory: { quietUntil: null }, cursorName, hold }).run('', budget);
     const cursor = await platformApi().job_cursor_get(cursorName);
     if (cursor?.includes('T')) return;
   }
@@ -76,7 +82,7 @@ describe('the job domain-notes', () => {
 
   it('notes each connected name once after the release, those of closed workspaces included', async () => {
     for (const w of all) expect(await held(w.workspace)).toEqual([]);
-    await walk();
+    await walk(all.map((w) => w.tenantId));
     for (const w of all) {
       expect(await held(w.workspace)).toEqual([w.tenantId]);
       expect(await held(w.portal)).toEqual([w.tenantId]);

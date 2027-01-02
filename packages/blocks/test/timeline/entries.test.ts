@@ -74,6 +74,23 @@ describe('the feeds', () => {
     expect(second?.fields).toEqual([]);
     expect(JSON.stringify(page.entries)).not.toContain('secret');
   });
+
+  it('marks the fields whose value was erased, and no other', () => {
+    const changes = { [STATUS]: [null, null], [NOTES]: [null, 'x'] } as const;
+    const { page } = changeFeed(
+      loaded([
+        change(3, 1, { changes: { ...changes } as never, erased: [STATUS, HIDDEN] }),
+        change(2, 2, { changes: { ...changes } as never }),
+      ]),
+      dealType(),
+    );
+    const [first, second] = page.entries as Extract<Entry, { kind: 'change' }>[];
+    expect(first?.fields.map((f) => [f.field.id, f.erased])).toEqual([
+      [STATUS, true],
+      [NOTES, undefined],
+    ]);
+    for (const f of second?.fields ?? []) expect(f).not.toHaveProperty('erased');
+  });
 });
 
 describe('how much shows, and what is loaded for more', () => {

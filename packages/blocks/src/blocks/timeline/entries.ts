@@ -18,6 +18,8 @@ export interface FieldChange {
   field: ResolvedField;
   old: FieldValue | null;
   now: FieldValue | null;
+  /** The value of then was erased since: `old` and `now` say nothing. */
+  erased?: true;
 }
 
 /** One entry of any feed: what every kind has (`kind`, `id`, `at`) and the kind's own part. */
@@ -81,7 +83,9 @@ export function changeFeed(
     // In the order of the type's fields, so that two versions read alike.
     const fields = type.fields.flatMap((field): FieldChange[] => {
       const change = Object.hasOwn(e.changes, field.id) ? e.changes[field.id] : undefined;
-      return change ? [{ field, old: change[0], now: change[1] }] : [];
+      if (!change) return [];
+      const erased = e.erased?.includes(field.id) ? ({ erased: true } as const) : {};
+      return [{ field, old: change[0], now: change[1], ...erased }];
     });
     return {
       kind: 'change',

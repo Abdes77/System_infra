@@ -556,6 +556,11 @@ export interface HistoryEntry {
   /** `staff`: a staff id made the write (the id is never given); `system`: neither a user nor staff. */
   actor: { userId: string | null; staff: boolean; system: boolean };
   changes: FieldChanges;
+  /**
+   * The fields of `changes` whose value of this version was erased later (records.md §6.18): each is
+   * `[null, null]` there. Absent when there is none the reader may see.
+   */
+  erased?: string[];
   cause?: HistoryCause;
 }
 /** Newest first; `nextCursor` is absent exactly when no further entry follows. */
