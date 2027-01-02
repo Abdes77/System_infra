@@ -12,7 +12,7 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
 | S06n Measured, and once through a browser | closed: whole verify green (197,756 passed), reviewed (no fault), both gates | 115d80bae1 |
 | Main 9b0cbaafe0 with keepers 81 to 83 merged | done; whole GitHub run green on 9ca952ac93 (run 53305916746) | 3db2ddf9cc, 9ca952ac93 |
-| **S07t One waiting run stands for all** | **built, reviewed, joined; its GitHub run is missing**; see "S07t, what is missing" | 9ef034b73c |
+| **S07t One waiting run stands for all** | **built and reviewed; open: the join with TWS3 and a GitHub run**; see "S07t, what is missing" | 7ab58251a0 |
 | S07n The attack and the review over the whole range | next after S07t | |
 | S08n Acceptance and documents | last | |
 
@@ -25,10 +25,14 @@ The account of chain F rests from 2 January, 15:10 UTC, to 5 January. Draft pull
 
 ### S07t, what is missing
 
-Built, reviewed on 2 January (three repairs: the hour of a person who was told nothing yet became five minutes; a waiting run that came before its time; a chance red of joined.test.ts) and joined with 6450c5cce9 (keepers 84, 85). Typecheck, lint, check and 743 near tests are green. Only the GitHub run of the draft on that head and the closing gate are missing:
+Built, reviewed on 2 January (three repairs: the hour of a person who was told nothing yet became five minutes; a waiting run that came before its time; a chance red of joined.test.ts) and joined with 6450c5cce9 (keepers 84, 85): 7ab58251a0. Typecheck, lint, check and 743 near tests are green on it. The newest head with a whole green GitHub run is 9ca952ac93, before S07t.
 
-1. Run green: `run: <number>` into `run-TWS8S07t.txt` here; **`node autobuild/ab.mjs pause "S07n: brief"`**; then `node autobuild/ab.mjs gate --wait 540`. If main has moved since, the run still counts, for its head held the main of the moment it began.
-2. Red: a job known as chance is run again in the same run, once; else repair, push, a new run.
+**It is not closed.** TWS3 landed in main (7f32f7bd38, 15:23 UTC) before the last run could begin, and the draft now has conflicts, so GitHub starts no run for it. The chain session had ordered no join with TWS3 before the rest. Nothing is red and nothing is known to be wrong. So, in this order, all inside the open step (the gate takes a merge of main made in a step):
+
+1. The join with the newest main. 30 files conflict, nearly all of them lists that both sides grew (`git merge-tree --write-tree --name-only HEAD origin/main` names them); not lists: apps/site/server/routes/index.ts, e2e/db.ts, packages/server/src/sites/door/rules.ts, packages/server/test/isolation/world.ts, packages/server/test/sites/door/drivers.ts, packages/site/src/client/modules.ts. 3818 is in main now: see "The join with TWS3 and T12H" for `rule_of_restore` (3817 goes, a new number is asked for on the board) and for keep.ts.
+2. `pnpm install`, typecheck, lint, check, frozen; the tests of sites (server, site, apps/site), packages/db/test, packages/server/test/isolation and every test file the merge changed. Commit, push: the draft's run begins by itself.
+3. Run green: `run: <number>` into `run-TWS8S07t.txt` here, then `node autobuild/ab.mjs gate --wait 540`. The run is paused already, so the gate closes S07t without issuing S07n. If main moves while the run goes, the run still counts.
+4. Red: a job known as chance is run again in the same run, once; else repair, push, a new run.
 
 ### run-check.sh and the plan: what the review found (to be repaired between S07t and S07n, while paused)
 
@@ -49,7 +53,7 @@ The reviewer of S07t also reads this change of the plan, for the track session w
 
 ### S07n: its brief gets these parts before it is issued (run paused, then `replan`, `resume`, `next`)
 
-1. First the join with the newest main, TWS3 inside, as the next two parts say; the attack runs on the joined code.
+1. The attack runs on the code joined with TWS3 (done in S07t, above).
 2. Forgetting a visitor by the record (order 1666, below).
 3. The list of what a form may not ask for, tried with other wordings and ways of spelling in both languages, with harmless sentences beside them; widened at the cause (stands in the brief).
 4. The review over the whole range of the track, from 213ab6694f, on opus at high by somebody who saw nothing of it. The Fable review is owed: the row in autobuild/FABLE_OWED.md.
@@ -61,7 +65,7 @@ TWS2 is built on 9ca952ac93 by chain E. Its step TWS2S01 (dfdc153c4a) took small
 
 ### The join with TWS3 and T12H (order 1657)
 
-**3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 lands first. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that is asked for on the board at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
+**3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 is in main since 2 January. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that is asked for on the board at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
 
 ### Forgetting a visitor by the record (order 1666; a part of S07n, after the join with TWS3)
 

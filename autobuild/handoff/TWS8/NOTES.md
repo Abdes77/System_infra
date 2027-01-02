@@ -70,3 +70,5 @@ How it is built (track session): the row of a notification holds identifiers onl
 - Order 1666 (chain E): see "Forgetting a visitor by the record" in HANDOVER.md. Goes into S07n's brief between S07t's closing gate and S07n (pause first).
 - S07t built (9ef034b73c), review since 14:25 UTC. Run 53309590264 on it: all green but part-15-invoicing.test.ts, a chance red of main (repaired in keeper-84): it asked the change feed once while another file had a transaction open.
 - 15:10 UTC: the account is at 95 percent: S07t is finished if its review and one run allow it, nothing new begins, no join with TWS3.
+- 15:23 UTC: TWS3 landed (7f32f7bd38) while the last local checks of S07t ran. The draft conflicts with main, GitHub starts no run, and no join with TWS3 was to begin before the rest. S07t stays open, paused; HANDOVER.md says how it closes.
+- run-check.sh tried on real runs: takes 53305916746 on its own code, refuses 53309590264 (one job red) and a changed file.
