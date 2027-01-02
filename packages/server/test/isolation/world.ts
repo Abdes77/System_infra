@@ -1059,6 +1059,10 @@ async function buildTenant(
   });
   const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
   const site = await seedSite(seeded.tenantId, siteId, sentinel, user(ownerEmail));
+  await seedSiteVisits(seeded.tenantId, siteId, site.siteVersionId, sentinel, {
+    typeId: shared.sharedTypeId,
+    recordId,
+  });
   const platform = platformApi('client');
   const signup = await platform.signup_create({
     id: newId(),
@@ -3007,6 +3011,47 @@ async function seedSite(
     siteRev: spare.rev,
     siteFileId,
   };
+}
+
+/**
+ * How the website was used (TWS3S12): ten days ago enough visits for its figures to tell of a page
+ * named after the tenant, and a visitor whose visit led to the record.
+ */
+async function seedSiteVisits(
+  tenantId: string,
+  siteId: string,
+  versionId: string,
+  sentinel: string,
+  lead: { typeId: string; recordId: string },
+): Promise<void> {
+  const visitorId = newId();
+  const of = [tenantId, siteId, versionId];
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.site_days (tenant_id, site_id, version_id, day, page_key, kind, n)
+     select $1::uuid, $2::uuid, $3::uuid, (now() at time zone 'UTC')::date - 10, $4, k, 7
+       from unnest(array['visit', 'view', 'click']) as k`,
+    [...of, `${sentinel}-page`],
+  );
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing, landing)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, 'yes', true, true, $5)`,
+    [
+      ...[tenantId, visitorId, siteId, createHash('sha256').update(visitorId).digest('hex')],
+      `/?utm_source=${sentinel}`,
+    ],
+  );
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.site_outcomes
+       (tenant_id, site_id, version_id, id, page_key, section_id, via, source_id, kind, at,
+        type_id, record_id, lead_type_id, lead_record_id, visitor_id, consent)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, 'contact', 'form', $6::uuid, 'lead', now(),
+        $7::uuid, $8::uuid, $7::uuid, $8::uuid, $9::uuid, 'granted')`,
+    [...of, newId(), `${sentinel}-page`, newId(), lead.typeId, lead.recordId, visitorId],
+  );
 }
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */

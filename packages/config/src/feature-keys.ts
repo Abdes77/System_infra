@@ -131,6 +131,7 @@ const KEYS = [
   'sites.core',
   'sites.domains',
   'sites.edit',
+  'sites.tracking',
   'billing.offers',
 ] as const;
 

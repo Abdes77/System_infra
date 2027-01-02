@@ -12,6 +12,7 @@
 // it for this very request or shortly before (`keptSiteHost`), so made-up hosts cost no statement and
 // no memory. Numbers only: no path, no address, no host.
 import { platformApi, type SiteMeasure, type SiteMeasureKind } from '@erp/db';
+import { getPath } from 'hono/utils/url';
 import { hostnameOf } from '../middleware/host.ts';
 import { keptSiteHost, type SiteRef } from './host.ts';
 
@@ -33,6 +34,17 @@ const HOUR_MS = 3_600_000;
 
 /** The refusals of the door that speak of a robot, by the header `x-door`. */
 const ROBOT = new Set(['refused', 'too_many', 'proof_needed']);
+/**
+ * Where the door asks people for a sum too: of the answers to the question on visits each one above
+ * 5,000 an hour of a website (./door/rules.ts), which the page's script solves by itself. One busy
+ * website would else be 1,000 "robots" an hour.
+ */
+const ASKS_PEOPLE = '/_s/c';
+/**
+ * What the page's script sends beside every page: no request here. They are many, cheap and nearly never
+ * fail, so the share of pages that do would look small with them, and staff would be told later.
+ */
+const BESIDE_A_PAGE: ReadonlySet<string> = new Set(['/_s/v', '/_s/where']);
 /** What the function takes; one row it refuses would take the whole write of every website with it. */
 const KINDS: ReadonlySet<string> = new Set<SiteMeasureKind>([
   'requests',
@@ -173,12 +185,18 @@ export const addSiteMeasures = (counts: readonly SiteCount[]): void =>
   processSiteMeasures().add(counts);
 
 /** What one answer counts as. */
-function kindsOf(request: Request, answer: Response | null, ms: number): SiteMeasureKind[] {
+function kindsOf(
+  request: Request,
+  path: string,
+  answer: Response | null,
+  ms: number,
+): SiteMeasureKind[] {
   const kinds: SiteMeasureKind[] = ['requests'];
   if (answer === null || answer.status >= 500) kinds.push('errors');
   // A page alone: how long a sending takes is up to its sender, who may send the body slowly.
   if (ms > SLOW_MS && (request.method === 'GET' || request.method === 'HEAD')) kinds.push('slow');
-  if (ROBOT.has(answer?.headers.get('x-door') ?? '')) kinds.push('refused');
+  const code = answer?.headers.get('x-door') ?? '';
+  if (ROBOT.has(code) && !(code === 'proof_needed' && path === ASKS_PEOPLE)) kinds.push('refused');
   return kinds;
 }
 
@@ -201,11 +219,13 @@ export function measured(
 
   function count(request: Request, answer: Response | null, ms: number): void {
     try {
+      const path = getPath(request);
+      if (BESIDE_A_PAGE.has(path)) return;
       const site = siteOf(hostnameOf(request));
       if (site === null) return;
       const { tenantId, siteId } = site;
       measures.add(
-        kindsOf(request, answer, ms).map((kind) => ({ tenantId, siteId, kind, count: 1 })),
+        kindsOf(request, path, answer, ms).map((kind) => ({ tenantId, siteId, kind, count: 1 })),
       );
     } catch {
       // Counting is nobody's reason to lose an answer.

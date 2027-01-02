@@ -41,7 +41,7 @@ Deploy: `pnpm db:migrate` before the servers. 4245 replaces two functions that t
 
 Runs: `packages/db/test/platform` 894 passed; `packages/db/test/contract` and `test/regions` 1,746; `packages/api-contract-admin` 183; `packages/server/test/isolation` 5,751; `packages/server-admin/test/` `tenants`, `trials`, `prices`, `plans` 439, with one case added afterwards (`price.test.ts` alone: 20); `gate`, `overrides`, `export-delete` and `coverage.test.ts` 158 (before `give` asked for the second right, which three of them then refused; the review mended that and ran them again); `packages/server/test/billing` 1,473 passed and two files not started, because they waited 100 s for a lock of the tests (`advance-notices`, `ended-sweep`; alone 9 and 25 passed); `lifecycle` and `restore` 948 passed and three files not started, because the small database server had no shared memory for their copy (`dry-run`, `kept-again`, `layouts`; alone 13, 9 and 2 passed). `plan-prices-migrate.slow.test.ts`, which now covers 4245 too: a new database from nothing and one that has 59xx already end alike. Typecheck, lint, check and `frozen.mjs` exit 0.
 
-Whole run: GitHub run 53243831312 at `289b6a5557`: every job green but one case of `offer-after-plan.test.ts` that ran over its 5 s (mended since); then the track's closing run (`TOF3S12.md`).
+Whole run: GitHub run 53262022159, every job green at 65d3535fb8e63041c8e2d91a16d2d82142a78066
 
 Not verified: Stripe itself (the stand-in only); two servers on two machines; notes of a price that arrive minutes apart in the wrong order. The page (S08) and the change at the next period (S07) do not exist yet.
 

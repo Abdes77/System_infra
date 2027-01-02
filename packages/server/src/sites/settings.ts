@@ -1,7 +1,9 @@
-// The websites' setting (order 977, docs/OPEN_QUESTIONS.md C45-6): what becomes of the websites of a
-// company that does not pay. Declared on the module settings registry for staff alone: they choose it
+// The websites' settings: what becomes of the websites of a company that does not pay (order 977,
+// docs/OPEN_QUESTIONS.md C45-6), which the gate (`serve.ts`) reads after it asked whether the company
+// is closed; and whether a company's own domains reach us directly (track TWS3, Q45.314), which
+// `consent/here.ts` reads. Declared on the module settings registry for staff alone: they choose them
 // for a plan or for one company with `staff.settingPresets`, and the company neither sees nor changes
-// it. The gate (`serve.ts`) reads it, after it asked whether the company is closed.
+// them.
 // This file imports nothing but `@erp/settings-registry`.
 import { defineModule, defineSetting, f } from '@erp/settings-registry';
 
@@ -26,4 +28,19 @@ export const unpaidWebsite = defineSetting({
 /** Online until access is shut, also after it, or only until access is restricted. */
 export type UnpaidWebsite = (typeof unpaidWebsite)['default'];
 
-export const sitesSettings = defineModule(SITES_MODULE, [unpaidWebsite]);
+/**
+ * Off: an own domain may stand behind a proxy of the company's, the country of a request is then the
+ * proxy's, and everybody is asked. A wrong "on" leaves people unasked whom the law wants asked.
+ */
+export const ownDomainsDirect = defineSetting({
+  module: SITES_MODULE,
+  key: 'visits.own_domains_direct',
+  field: f.boolean(),
+  default: false,
+  scopes: ['preset'],
+  staffOnly: true,
+  labelKey: 'admin:siteVisits.ownDomainsDirect',
+  helpKey: 'admin:siteVisits.ownDomainsDirectHelp',
+});
+
+export const sitesSettings = defineModule(SITES_MODULE, [unpaidWebsite, ownDomainsDirect]);

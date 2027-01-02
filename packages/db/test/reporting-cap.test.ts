@@ -11,6 +11,7 @@ import {
   commitChange,
   failEvent,
   getTenantDb,
+  insertBeacon,
   logTables,
   markEventDone,
   reportingState,
@@ -444,6 +445,16 @@ describe("TS9A: a reporting read and the tenant's cap on database work", () => {
       audit: () => ({ id }),
       events: () => [{ topic: 'test.reporting', payload: { id } }],
     };
+    const beacon = {
+      siteId: id,
+      visitorId: id,
+      versionId: id,
+      pageKey: 'home',
+      at: new Date(),
+      events: ['view'],
+      whole: null,
+      cut: null,
+    };
     for (const role of ['client', 'admin'] as const) {
       const db = getTenantDb(a.tenantId, role, REPORTING);
       const writes: Record<string, () => Promise<unknown>> = {
@@ -458,6 +469,7 @@ describe("TS9A: a reporting read and the tenant's cap on database work", () => {
           markEventDone(db, id, 'x', ['x'], { pointBefore: new Date() }),
         settleEvents: () => settleEvents(db, [id]),
         failEvent: () => failEvent(db, id),
+        insertBeacon: () => insertBeacon(db, [beacon]),
       };
       for (const [name, write] of Object.entries(writes)) {
         await expect(write(), `${name} as ${role}`).rejects.toThrow(refusal);

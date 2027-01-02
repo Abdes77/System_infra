@@ -253,10 +253,11 @@ function fileOf(type, content) {
 
 /**
  * The server on a free port of 127.0.0.1. `add` puts up one site,
- * `{ key, doc, data?, languages? }`, under `/<key>/` and gives its pages in the languages asked for
+ * `{ key, doc, data?, languages?, visits? }`, under `/<key>/` and gives its pages in the languages asked for
  * (all of the document without them), each with its address and its weights:
  * `{ origin, add(site) -> [{ site, page, path, language, url, html, weight }] }`.
- * `baseOf(key, pathOf)` is the `base` of a site under `/<key>/`, for a page that is rendered
+ * `visits` is what its pages say about keeping visits (`SiteBase`); without it nothing.
+ * `baseOf(key, pathOf, visits?)` is the `base` of a site under `/<key>/`, for a page that is rendered
  * elsewhere, and `show({ base, design, images, path, html })` puts such a page up as it is.
  * `browser` draws the pictures the documents show. `script`: the browser script (`builtScript`);
  * without it an empty file stands in.
@@ -279,6 +280,12 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
   };
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://127.0.0.1');
+    if (pathname === '/_s/where') {
+      // What the script of every page with the question asks first: a reading is no visit.
+      response.writeHead(200, { ...HEADERS, 'content-type': 'application/json' });
+      response.end('{"do":"nothing"}');
+      return;
+    }
     const file = request.method === 'GET' ? answer(pathname) : undefined;
     if (file === undefined) {
       // The browser asks for an icon by itself; a site has none, and that is no broken page.
@@ -308,7 +315,7 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
   const origin = `http://127.0.0.1:${server.address().port}`;
 
   /** `pathOf(page, language)` starts with a `/`. */
-  function baseOf(key, pathOf) {
+  function baseOf(key, pathOf, visits = null) {
     const own = (path) => `/${key}/_s/${path}`;
     return {
       style: own('site.css'),
@@ -318,6 +325,7 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
       image: (id, width) => own(`image/${id}/${width}`),
       page: (page, language) => `${origin}/${key}${pathOf(page, language)}`,
       own,
+      visits,
       preview: false,
       footerSlot: null,
     };
@@ -346,11 +354,11 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
     return `${origin}${path}`;
   }
 
-  async function add({ key, doc, data = {}, languages = doc.languages }) {
+  async function add({ key, doc, data = {}, languages = doc.languages, visits = null }) {
     const paths = new Map(doc.pages.map((page) => [page.key, page.path]));
     const pathOf = (page, language) =>
       `${language === doc.languages[0] ? '' : `/${language.toLowerCase()}`}${paths.get(page) ?? '/'}`;
-    const base = baseOf(key, pathOf);
+    const base = baseOf(key, pathOf, visits);
     const { style, ours } = await putBeside(base, doc.design, picturesOf(doc));
 
     return languages.flatMap((language) =>

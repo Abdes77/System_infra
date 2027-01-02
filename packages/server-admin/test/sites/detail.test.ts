@@ -255,6 +255,29 @@ describe('one website', () => {
     });
   });
 
+  it('sums the visits of 30 days, and tells none that was not counted (TWS3S12)', async () => {
+    const siteId = await emptySite(a);
+    const other = await emptySite(a);
+    const count = (of: string, daysAgo: number, n: number, kind = 'visit') =>
+      tenantSql(a, 'client', [
+        [
+          `insert into tenant.site_days (tenant_id, site_id, day, version_id, page_key, kind, n)
+           values ($1::uuid, $2::uuid, (now() at time zone 'UTC')::date - $3::int, $4::uuid, 'home', $5, $6)`,
+          [a.tenantId, of, daysAgo, newId(), kind, n],
+        ],
+      ]);
+    await count(siteId, 30, 500);
+    await count(siteId, 1, 40, 'view');
+    await count(siteId, 1, 0);
+    await count(other, 1, 100);
+    expect((await get(a, siteId)).sums.visits).toBeNull();
+    await count(siteId, 29, 2);
+    await count(siteId, 0, 1);
+    await count(siteId, 0, 4);
+    expect((await get(a, siteId)).sums.visits).toBe(7);
+    expect((await get(a, other)).sums.visits).toBe(100);
+  });
+
   it('a sum too large for a number is told as the largest one: the website can still be seen', async () => {
     const siteId = await liveSite(a);
     const most = Number.MAX_SAFE_INTEGER;

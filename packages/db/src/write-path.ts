@@ -6,7 +6,8 @@
 // reaches the caller as it is. The audit row and the outbox rows go to the tables the database's
 // flag names (`logTables`, logs.ts); the change feed has one table whatever the flag. Beside it,
 // three small transactions that touch only the outbox (both tables) and `tenant.jobs_done`:
-// markEventDone, settleEvents, failEvent.
+// markEventDone, settleEvents, failEvent. And one that adds page views of websites to
+// `tenant.site_beacons` and nothing else: insertBeacon (site-beacons.ts).
 import {
   type Change,
   type DuePointer,
@@ -28,6 +29,7 @@ import {
   settleOutboxRows,
   updateOutboxRow,
 } from './logs.ts';
+import { type BeaconRow, beaconRowsJson, INSERT_BEACONS } from './site-beacons.ts';
 import { runWriteTransaction } from './tenant-db.ts';
 
 const checks = new Set<PreCommitCheck>();
@@ -452,4 +454,19 @@ export async function failEvent(db: TenantDb, outboxId: string): Promise<void> {
   await runOutboxTransaction(db, async (tx) => {
     await updateOutboxRow(tx, id, { attempts: 10 });
   });
+}
+
+/**
+ * Adds 1 to 500 page views to `tenant.site_beacons`, without an audit row and without an event
+ * (docs/contracts/tenancy.md 5.1), and changes nothing else. A row whose visitor is gone, or is of
+ * another site, is not written. The visitor's row is read under a lock, so a consent taken back a
+ * moment ago holds whatever the caller believed: without advertising the `cut` source is stored, with
+ * it the `whole` one, or `cut` when no whole one was given. Answers how many rows were written.
+ */
+export async function insertBeacon(db: TenantDb, rows: readonly BeaconRow[]): Promise<number> {
+  const json = beaconRowsJson(rows);
+  const written = await runWriteTransaction(db, (tx) =>
+    tx.query(INSERT_BEACONS, [tx.tenantId, json]),
+  );
+  return written.length;
 }

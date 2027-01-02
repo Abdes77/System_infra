@@ -110,6 +110,15 @@ function siteWithVersion(tenantId: string): {
   return { site, version };
 }
 
+/** A row of a table whose rows belong to a website, with its new website as the parent. */
+function ofSite(tenantId: string, row: JsonObject): TenantRows {
+  const site = siteRow(tenantId);
+  return {
+    parents: [{ table: 'sites', row: site }],
+    row: { tenant_id: tenantId, site_id: site.id, ...row },
+  };
+}
+
 /** A draft invoice of `tenantId`; its legal entity is an id, checked only when it is posted. */
 function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id: newId(), type_id: newId(), legal_entity_id: newId() };
@@ -1623,4 +1632,56 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Consent and visits of websites (TWS3, migrations 4520 to 4525). Only the site is a foreign key.
+  site_visitors: (tenantId) =>
+    ofSite(tenantId, {
+      id: newId(),
+      token_hash: createHash('sha256').update(newId()).digest('hex'),
+      basis: 'yes',
+      scripted: true,
+      marketing: false,
+    }),
+  site_consents: (tenantId) =>
+    ofSite(tenantId, {
+      id: newId(),
+      visitor_id: newId(),
+      basis: 'yes',
+      statistics: true,
+      marketing: false,
+      wording: 1,
+      language: 'en',
+    }),
+  site_beacons: (tenantId) =>
+    ofSite(tenantId, {
+      id: newId(),
+      visitor_id: newId(),
+      version_id: newId(),
+      page_key: 'home',
+      events: ['view'],
+    }),
+  site_visits: (tenantId) =>
+    ofSite(tenantId, {
+      id: newId(),
+      visitor_id: newId(),
+      started_at: '2026-12-01T10:00:00Z',
+      ended_at: '2026-12-01T10:05:00Z',
+      first_page: 'home',
+      version_id: newId(),
+    }),
+  site_days: (tenantId) =>
+    ofSite(tenantId, {
+      day: '2026-12-01',
+      version_id: newId(),
+      page_key: 'home',
+      kind: 'view',
+      ref: '',
+      n: 1,
+    }),
+  site_steps: (tenantId) =>
+    ofSite(tenantId, {
+      id: newId(),
+      kind: 'signup',
+      source_id: newId(),
+      subject_id: newId(),
+    }),
 };

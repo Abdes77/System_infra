@@ -32,6 +32,10 @@ it('may-wait: exactly the schedules whose handler was read for it, and none that
     'records.index.fill',
     'schedule.holds.sweep',
     'sites.states',
+    // Folds page views, which are rows written to the tenant's own data (TWS3S09).
+    'sites.visits',
+    // Deletes by age, and reckons with a pass that comes two hours after the last (TWS3S11).
+    'sites.visits-clean',
   ]);
   const waking = all.filter((s) => !s.mayWait).map((s) => s.name);
   for (const name of ['inbox.email.poll', 'connections.oauth.refresh', 'notifications.digest']) {

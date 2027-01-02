@@ -75,6 +75,8 @@ import {
 export const DRAIN_LIVE_SECONDS = 30;
 /** A job starts only while at least this much of the budget is left (milliseconds). */
 export const DRAIN_MIN_START_MS = 3_000;
+/** The part of what is left of the budget that the questions of `among` may take in a pass. */
+const ASK_PART = 1 / 4;
 /** The time of a worker's note may be this far ahead of this machine's clock (milliseconds). */
 const NOTE_AHEAD_MS = 60_000;
 /** After this long the platform's answer about a note is not waited for. */
@@ -519,7 +521,10 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
       try {
         await syncSchedules(queue, scheduleOptions);
         const claimable = rest?.schedules() ?? scheduleOptions;
-        const { sent } = await runSchedules(queue, claimable);
+        // The events and the jobs of everybody come after it, in the same budget: the questions of
+        // `among` have a part of it, where a worker gives them a loop of their own.
+        const askMs = left() * ASK_PART;
+        const { sent } = await runSchedules(queue, { ...claimable, askMs });
         if (sent > 0) rest?.stir();
       } catch (error) {
         rest?.stir();

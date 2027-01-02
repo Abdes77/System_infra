@@ -51,3 +51,4 @@ applies.
 | Key | Label | Accepts | Default | Layers | Tenant-editable |
 | --- | --- | --- | --- | --- | --- |
 | `unpaid.website` | Website of a company that does not pay | one of: `until_shut`, `keep`, `until_restricted` | `"until_shut"` | preset | no |
+| `visits.own_domains_direct` | The company's own domains reach us directly | yes / no | `false` | preset | no |

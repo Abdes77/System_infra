@@ -357,6 +357,49 @@ describe('drainOnce', () => {
     }
   }, 30_000);
 
+  it('a question of `among` nobody answers takes a part of the budget: the events and jobs still run', async () => {
+    const tenants: string[] = [];
+    const chosen = defineJob({
+      name: `draintest.chosen${suffix}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        tenants.push(ctx.tenantId);
+      },
+    });
+    const name = `draintest.among${suffix}`;
+    const given: (number | undefined)[] = [];
+    defineSchedule({
+      name,
+      job: chosen,
+      everySeconds: 60,
+      // As `tenantsWithRows` does when a tenant hangs: the time it has, then it names them.
+      among: async (_databaseId, ids, withinMs) => {
+        given.push(withinMs);
+        await new Promise((resolve) => setTimeout(resolve, withinMs ?? 60_000));
+        return ids;
+      },
+    });
+    const mark = await enqueue(ok);
+    try {
+      expect(await drain({ budgetMs: 8_000, scheduleNames: [name] })).toMatchObject({
+        ran: true,
+        dispatched: 1,
+        jobs: 2,
+        failed: 0,
+      });
+      expect(given).toHaveLength(1);
+      expect(given[0]).toBeGreaterThan(0);
+      expect(given[0]).toBeLessThanOrEqual(2_000);
+      expect(count(mark)).toBe(1);
+      expect(tenants).toEqual([t.tenantId]);
+    } finally {
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query('delete from jobs.schedules where name = $1', [name]),
+      );
+    }
+  }, 30_000);
+
   it('a schedule that cannot be synced is logged and the pass still delivers the events', async () => {
     // The registry takes 60.5 seconds; the queue takes whole seconds only, so the sync throws.
     const name = `draintest.broken${suffix}`;

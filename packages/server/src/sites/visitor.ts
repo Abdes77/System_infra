@@ -1,6 +1,7 @@
 // Who a website's visitor is, and what of a visit may be written down (track TWS1,
-// docs/design/part-45.md 7; autobuild/SPEC.md "Where the track starts"). Until TWS3 sets a reader
-// everybody is `null`. The two setters and the list are called in register.ts only.
+// docs/design/part-45.md 7; autobuild/SPEC.md "Where the track starts"). The two setters and the list
+// are called in register.ts only, with what `consent/` knows of a visitor (track TWS3); in a process
+// that did not register the websites nobody is a visitor.
 import type { TenantWriteTx } from '@erp/db';
 import type { SiteRef } from './host.ts';
 import { keyedList } from './keyed.ts';
@@ -60,12 +61,14 @@ const wholeLanding = (address: string | null): string | null =>
     : address;
 
 /**
- * What holds whoever gave the answer: without a visitor nothing is `granted`, and only a trace
- * that is granted keeps the whole landing address.
+ * What holds whoever gave the answer: without a visitor nothing is `granted`, and only a trace that
+ * has a visitor and is not `denied` keeps the whole landing address. `unknown` beside a visitor is
+ * somebody who was not asked, because the law there does not want it: nobody refused, so the address
+ * stays whole, but nobody said yes either, so it is never told as `granted`.
  */
 function sealed(trace: VisitorTrace): VisitorTrace {
   const { visitorId, landingUrl, consent } = trace;
-  if (visitorId !== null && consent === 'granted') {
+  if (visitorId !== null && (consent === 'granted' || consent === 'unknown')) {
     return { visitorId, landingUrl: wholeLanding(landingUrl), consent };
   }
   return {
@@ -76,7 +79,7 @@ function sealed(trace: VisitorTrace): VisitorTrace {
 }
 
 const nobody: typeof visitorOf = async () => null;
-/** Nobody has a visitor id yet: one that comes all the same is a visitor who is gone. */
+/** Before anything is set nobody has a visitor id: one that comes all the same is of one who is gone. */
 const noVisitors: typeof visitorNow = async (_tx, _siteId, trace) =>
   trace.visitorId === null
     ? trace
@@ -90,7 +93,7 @@ export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor 
   return reader(request, site);
 }
 
-/** Sets who reads the visitor of a request (TWS3). */
+/** Sets who reads the visitor of a request. */
 export function setVisitorReader(read: typeof visitorOf): void {
   reader = read;
 }
@@ -100,7 +103,8 @@ export function setVisitorReader(read: typeof visitorOf): void {
  * passes them through this first, in its own transaction: it locks the visitor's row, so a consent
  * taken back meanwhile either finds what was written or is found here. No visitor: as given, the
  * landing cut, never `granted`. A visitor who is gone: `{ null, null, 'denied' }`. One without
- * advertising: the visitor, the landing cut, `denied`.
+ * advertising: the visitor, the landing cut, `denied`. One who was not asked, because the law there
+ * does not want it: as given, but told as `unknown`, never as `granted`.
  */
 export async function visitorNow(
   tx: TenantWriteTx,
@@ -110,7 +114,7 @@ export async function visitorNow(
   return sealed(await check(tx, siteId, trace));
 }
 
-/** Sets who looks at the visitor's row, under its lock (TWS3). */
+/** Sets who looks at the visitor's row, under its lock. */
 export function setVisitorNow(now: typeof visitorNow): void {
   check = now;
 }
