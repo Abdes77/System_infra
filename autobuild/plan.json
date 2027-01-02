@@ -75,7 +75,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/plan-terms/choose.test.ts && pnpm test packages/server/test/plan-terms",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/plan-terms/choose.test.ts && test -f packages/server/test/plan-terms/terms.test.ts && pnpm test packages/server/test/plan-terms",
           "timeout_s": 600
         },
         {
@@ -133,6 +133,10 @@
         },
         {
           "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites",
           "timeout_s": 1800
         },
         {

@@ -1,8 +1,8 @@
 # TWS15, early part: hand-over
 
-Branch `claude/final-build-tws15`, base `main` at `1d94f40546`. True at 2 January 2027, 09:10 UTC.
+Branch `claude/final-build-tws15`, base `main` at `1d94f40546`. True at 2 January 2027.
 
-- **State:** the plan is written and valid, its review is under way. No product code yet.
+- **State:** the plan is written and reviewed (11 findings, all written in). Step S01 is being built. `node autobuild/ab.mjs status` says where it stands.
 - **Read, in this order:** `autobuild/SPEC.md` (one page: what, decisions, known limit), `autobuild/plan.json`, the brief of the next step in `autobuild/steps/`. Nothing else is needed to go on.
 - **Go on with:** `node autobuild/ab.mjs status`, then `node autobuild/ab.mjs takeover --lean` in the new session (change `commit_trailer` in `plan.json` to that session's lines), then `autobuild/ORCHESTRATOR.md` from "Start".
 - **Runs on GitHub:** one draft pull request, "TWS15: ... (draft, not for landing)", not opened yet. Each step owes a whole green run on its closing commit (order 1574); runs of the lane go first.
