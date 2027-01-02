@@ -520,7 +520,9 @@ describe('KWS8: what a run answers', () => {
   it('passes with no fault, and fails with one of any kind', () => {
     const { pass, value, reading, detail } = verdict(found(), of);
     expect(pass).toBe(true);
-    expect(reading).toEqual(value);
+    expect(reading).toBe(
+      'in 1000 histories 0 entries lost and 0 stored twice, 0 leads doubled, 0 changed, 0 traces',
+    );
     expect(value).toEqual({
       histories: HISTORIES,
       lost: 0,

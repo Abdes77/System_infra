@@ -108,7 +108,10 @@ export function verdict(found, { histories, seed, seconds, small }) {
     `acts: ${words(found.acts)}`,
     `two queues at once: ${words(found.together)}`,
   ].join('; ');
-  return { value, pass: faults === 0, detail, reading: value };
+  const reading =
+    `in ${histories} histories ${lost} entries lost and ${twice} stored twice, ` +
+    `${doubled} leads doubled, ${changed} changed, ${trace} traces`;
+  return { value, pass: faults === 0, detail, reading };
 }
 
 /** Bundles the two processes: they are started again some hundred times, and so in a moment. */
