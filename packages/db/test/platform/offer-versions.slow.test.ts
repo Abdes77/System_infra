@@ -1,7 +1,9 @@
-// Migration platform/4201 on a database that exists (TOF1S06a): every other platform file is there, those
-// of 59xx too, with offers, uses and a company on an offer. Each offer becomes a family of one version and
-// keeps its numbers, the company keeps its offer and its end, and `pnpm db:repair-5984` still repairs. The
-// database is this file's own. Left out of `pnpm verify` (`*.slow.test.ts`); `ERP_SLOW_TESTS=1` collects it.
+// Migration platform/4201 on a database that exists (TOF1S06a): every platform file before it is there, and
+// those with a higher number that databases had when it came (59xx too), with offers, uses and a company on
+// an offer. Each offer becomes a family of one version and keeps its numbers, the company keeps its offer
+// and its end, and `pnpm db:repair-5984` still repairs. Then every other file is applied, as on a database
+// that goes on: a new migration is among those by itself, so nothing here changes for it. The database is
+// this file's own. Left out of `pnpm verify` (`*.slow.test.ts`); `ERP_SLOW_TESTS=1` collects it.
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +16,43 @@ import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/s
 
 const dbs = scratchDatabases('erp_offers4201_');
 const NEW = /^4201_offers.*\.sql$/;
+/**
+ * The files with a higher number that were in the repository when 4201 came (1 January 2027). History:
+ * no file is ever added here. One that came later may build on 4201, and is applied after it.
+ */
+const THERE_BEFORE = new Set([
+  '4300_experiments.sql',
+  '4302_experiments_staff_permissions.sql',
+  '4303_experiments_functions.sql',
+  '4304_experiments_repairs.sql',
+  '4310_experiment_totals.sql',
+  '4312_revenue_entries.sql',
+  '4313_experiment_units_count_idx.sql',
+  '4314_deleted_signups.sql',
+  '4400_automations.sql',
+  '4401_automation_api.sql',
+  '4530_payment_accounts.sql',
+  '4534_tenant_settles.sql',
+  '4578_door_marks.sql',
+  '4579_door_count_all.sql',
+  '4601_assistant_switch.sql',
+  '4701_personal_switch.sql',
+  '5980_billing_checkout_once.sql',
+  '5981_billing_signup_once.sql',
+  '5982_billing_alert_settled.sql',
+  '5983_billing_event_order.sql',
+  '5984_trial_limits_repair.sql',
+  '5985_billing_fixed_dates_settled.sql',
+  '5986_billing_plan_by_offer.sql',
+  '5987_billing_unmatched.sql',
+  '5988_billing_own_plan.sql',
+  '5989_closed_workspace.sql',
+]);
+const platformDir = join(defaultMigrationsDir, 'platform');
+const all = readdirSync(platformDir)
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+const isBefore = (f: string) => f < '4201_' || THERE_BEFORE.has(f);
 const PLAN = 'standard';
 let db: ScratchDb;
 let before = '';
@@ -38,11 +77,10 @@ beforeAll(async () => {
   before = mkdtempSync(join(tmpdir(), 'erp-offers-'));
   symlinkSync(join(defaultMigrationsDir, 'tenant'), join(before, 'tenant'));
   mkdirSync(join(before, 'platform'));
-  for (const f of readdirSync(join(defaultMigrationsDir, 'platform'))) {
-    if (f.endsWith('.sql') && !NEW.test(f)) {
-      copyFileSync(join(defaultMigrationsDir, 'platform', f), join(before, 'platform', f));
-    }
-  }
+  const give = (files: string[]) => {
+    for (const f of files) copyFileSync(join(platformDir, f), join(before, 'platform', f));
+  };
+  give(all.filter(isBefore));
   db = dbs.create();
   await migrate({ env: db.env, migrationsDir: before, log: () => {} });
   await run(`insert into platform.plans (key, name) values ($1, 'S') on conflict do nothing`, [
@@ -75,17 +113,15 @@ beforeAll(async () => {
     [uuid(), ids.campaign, tenantId],
   );
   was = await stateOf();
-  ({ applied } = await migrate({ env: db.env, log: () => {} }));
+  give(all.filter((f) => NEW.test(f)));
+  ({ applied } = await migrate({ env: db.env, migrationsDir: before, log: () => {} }));
 }, SCRATCH_TIMEOUT_MS);
 afterAll(() => rmSync(before, { recursive: true, force: true }));
 
 describe('4201 on a database with offers and the files of 59xx', () => {
   it('applies its files alone, in their order', () => {
-    expect(applied.map((a) => a.name)).toEqual(
-      readdirSync(join(defaultMigrationsDir, 'platform'))
-        .filter((f) => NEW.test(f))
-        .sort(),
-    );
+    for (const f of THERE_BEFORE) expect(all).toContain(f);
+    expect(applied.map((a) => a.name)).toEqual(all.filter((f) => NEW.test(f)));
     expect(applied[0]?.name).toBe('4201_offers.sql');
   });
 
@@ -141,4 +177,21 @@ describe('4201 on a database with offers and the files of 59xx', () => {
     ]);
     expect(row?.limits).toMatchObject({ seats: 5, 'rate.key': 60 });
   });
+
+  it(
+    'every later file goes on from there, in order, and the company keeps its offer and its end',
+    async () => {
+      const rest = await migrate({ env: db.env, log: () => {} });
+      expect(rest.applied.map((a) => a.name)).toEqual(
+        all.filter((f) => !isBefore(f) && !NEW.test(f)),
+      );
+      expect(await stateOf()).toMatchObject({
+        offer: ids.campaign,
+        state: 'trialing',
+        limits: { seats: 3 },
+        trial_ends_at: (was as { trial_ends_at: unknown }).trial_ends_at,
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
 });
