@@ -350,6 +350,24 @@ export const tenantsPriceGet = impl.tenants.price.get.handler(async ({ input, er
 
 // ---- giving ----
 
+/**
+ * Staff decided by a page that shows this price on the subscription. A row of it that is over and was told has
+ * come all the same, and nobody noted it: the sweep is not to put back what was there before, and there is
+ * nothing to tell (`back_told_at`, migration 4246). Without a subscription the price held is the row itself.
+ */
+async function settleHeld(
+  api: PlatformApi,
+  tenantId: string,
+  given: GivenStored[],
+  { choice }: Held,
+): Promise<void> {
+  const held = choice?.by === 'subscription' ? choice.line?.id : undefined;
+  for (const g of given) {
+    if (g.line.id !== held || g.toldAt === null || g.appliedAt !== null) continue;
+    await api.tenant_price_back_told(tenantId, g.id);
+  }
+}
+
 /** Ends the open row of the company, if there is one. */
 const endOpen = (tx: SqlRunner, tenantId: string, why: string): Promise<unknown> =>
   tx.query(
@@ -410,6 +428,7 @@ export const tenantsPriceGive = impl.tenants.price.give.handler(
       if (isHeld(held, line)) {
         if (!open) return refusePrice(['same_price']);
         await endOpen(tx, tenantId, 'taken_back');
+        await settleHeld(api, tenantId, now.given, held);
         const after = await heldNow(tx, api, tenantId, now.planKey, paying);
         return context.audit.record(tx, {
           target: `tenant:${tenantId}`,
@@ -432,6 +451,7 @@ export const tenantsPriceGive = impl.tenants.price.give.handler(
         [tenantId],
       );
       await endOpen(tx, tenantId, 'replaced');
+      await settleHeld(api, tenantId, now.given, held);
       // Without a subscription it counts at once: nobody is charged before they buy at the price shown.
       const [given] = await tx.query<{ id: string; not_before: Date | null }>(
         `insert into platform.tenant_prices

@@ -592,6 +592,7 @@ describe('a row as the sweep reads it', () => {
       endedWhy: null,
       backDue: false,
       replacesToldAt: null,
+      onItsWay: false,
     });
     expect(await api().tenant_price_get(await company(), id)).toBeNull();
     await sub(s, `status = 'canceled'`);
@@ -599,6 +600,30 @@ describe('a row as the sweep reads it', () => {
       runsSubscriptionId: null,
       endedWhy: 'subscription_over',
     });
+  });
+
+  it('a change was on its way when it ended: only within 5 minutes of the last "yes", and not once it is settled', async () => {
+    const tenantId = await company();
+    const s = await subscribe(tenantId);
+    const id = await give(tenantId, lines.low, s);
+    const onItsWay = async () => (await api().tenant_price_get(tenantId, id))?.onItsWay;
+    const may = () => api().tenant_price_may_change(tenantId, id, s, eur(900), fromNow(DAY));
+    expect(await may()).toBe('untold');
+    await api().tenant_price_told(tenantId, id, s);
+    await end(id);
+    expect(await onItsWay(), 'it was never let go').toBe(false);
+    await force(id, 'ended_at = null, ended_why = null');
+    expect(await may()).toBe('yes');
+    expect(await onItsWay(), 'it is open').toBe(false);
+    await end(id);
+    expect(await onItsWay()).toBe(true);
+    // It was let go long ago: had it arrived, staff would have seen it as the price held.
+    await force(id, `ended_at = ended_at + interval '6 minutes'`);
+    expect(await onItsWay()).toBe(false);
+    await force(id, `ended_at = ended_at - interval '2 minutes'`);
+    expect(await onItsWay()).toBe(true);
+    expect(await api().tenant_price_back_told(tenantId, id)).toBe(true);
+    expect(await onItsWay()).toBe(false);
   });
 
   it('the line held before is not higher only when it is one of ours and is not', async () => {
@@ -692,6 +717,32 @@ describe('what staff hear', () => {
     expect(await api().tenant_price_missed(tenantId, id, 'none')).toBe(false);
     expect(await api().tenant_price_missed(tenantId, id, 'other_terms')).toBe(true);
     expect((await alertsOf(id)).map((a) => a.code)).toEqual(['none', 'other_terms']);
+  });
+
+  it('a bill at the price of before is an alert of its own, which a person closes once and for all', async () => {
+    const { tenantId, s, id } = await open();
+    await api().tenant_price_told(tenantId, id, s);
+    const missed = (code: string) => api().tenant_price_missed(tenantId, id, code);
+    for (const code of ['resource_missing', 'billed_before', 'resource_missing', 'billed_before']) {
+      expect(await missed(code)).toBe(true);
+    }
+    const said = async () => (await alertsOf(id)).map((a) => [a.code, a.resolved]);
+    expect(await said()).toEqual([
+      ['resource_missing', false],
+      ['billed_before', false],
+    ]);
+    await sql(
+      `update platform.alerts set resolved_at = now(), params = params || '{"resolvedBy":"staff"}'
+        where key like '%:' || $1 and params ->> 'code' = 'billed_before'`,
+      [id],
+    );
+    expect(await missed('other_terms')).toBe(true);
+    expect(await missed('billed_before')).toBe(false);
+    await api().tenant_price_applied(tenantId, id, s);
+    expect(await said()).toEqual([
+      ['other_terms', true],
+      ['billed_before', true],
+    ]);
   });
 
   it('of a price that was taken back: until the company was told that; that it stayed all the same is for a person to close', async () => {

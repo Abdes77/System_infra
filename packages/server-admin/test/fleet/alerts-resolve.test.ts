@@ -222,7 +222,9 @@ async function priceMissed(code: string) {
   const fire = (again = code) => api().tenant_price_missed(t, id, again);
   expect(await fire()).toBe(true);
   const untold = code === 'nobody' || code === 'mail_failed';
-  const key = `billing_price_${untold ? 'untold' : 'refused'}:${id}`;
+  // (That a bill came at the price of before has a key of its own.)
+  const own = code === 'billed_before' ? `${code}:` : '';
+  const key = `billing_price_${untold ? 'untold' : 'refused'}:${own}${id}`;
   return { t, row: id, key, id: await newest(key), fire };
 }
 

@@ -68,3 +68,46 @@ On the final tree, after the test databases were made anew from the changed migr
 Stripe itself, the stand-in only. By its documents, read on 2 January 2027: the change from a price of 0, an answer 500 that is kept for its key. Only its test mode shows what the report names, and also: that a change with `none` in the last hours of a period does not touch an invoice that is being made; what Stripe answers for a subscription with a schedule or with a discount, of which the mail says nothing. Two servers on two machines, the mail in a mail program, a real restore and a standby (read), the whole `pnpm verify`.
 
 **A second look is needed,** because of finding 1: at `costsNothing` and its place in `look`, and beside it at `failedThere`, `saveAfter` and `billedBefore` in `price-grant.ts` and at the trigger function `tenant_prices_settled` of 4246.
+
+## Second look
+
+By a reviewer who saw neither the work nor the first review, on the joined head with `main` merged (2 January 2027).
+
+**Accepted, with five repairs made in place, each with a test that was red before. No must is left.**
+
+### Looked at
+
+- **A price of 0.** Stripe's documents say it as the first review has it ("changing the price to a non-zero amount generates an invoice and resets the billing period", change-price; "if all prices are zero-amount, adding one or more paid prices immediately resets the billing period", billing-cycle; `none` "doesn't prevent Stripe from creating non-proration items", prorations). The rule goes by the price: a number of users of 0 is named as no case of it, a discount is not mentioned. So a subscription in an ordinary trial, or with a discount of 100 %, is rightly told and changed. One with a second item that costs something would not reset and is left alone all the same: the safe side. A change to 0 cannot be given (`plan_prices` holds 1 or more), and one made at Stripe is seen at the next reading, also after the mail. Finding 1.
+- **After a 500, a used key, a refusal.** What is saved is what was read with its token, over nothing newer; a plan set by staff stays; users and a cancellation are those Stripe has. A second change with another key puts the same price on with `none`, so nothing is charged by it. A timeout keeps the key, and the same answer comes again. One row takes at most 9 or 10 of the 20 questions and is handed out once an hour, behind those that waited longer.
+- **`billed_before`** goes by the period of the very subscription the row is for, which began after the mail, and by what is paid at that moment: no old bill, no proration, no bill of another subscription. In every case in which it is said the company pays more than it was told. A discount is not looked at; the person who gives the difference back sees it on the bill. Finding 2.
+- **`tenant_prices_settled`**: rows of the same company, older ones by the time they were given, `platform.alerts` last and under the lock on the company, rights of the caller, executable by nobody by name. Right.
+- **The mails**: once each, with the id of the workspace and a code, no address, no secret, no text of Stripe's.
+
+### Findings
+
+| # | Weight | Problem | Change |
+| --- | --- | --- | --- |
+| 1 | should | A price in steps (`tiers`) has no amount in Stripe's answer and passed for one that is not 0, though a step can be 0. It was told as a higher one and changed in the last 48 hours, where Stripe can charge at once. | Left alone as a price of 0 is (`free_now`), and the words for staff say so. |
+| 2 | should | `billed_before` shared its alert with Stripe's "no". When Stripe says no until the bill, the one this alert is for, each took the other's place every hour, staff were mailed of the "no" alone, and it closed unseen when the price was taken back. | An alert of its own beside the other, with its own mail. |
+| 3 | should | A price was told and taken back before it was put on, and the company then got that very price another way. The sweep took it for its own late change and put the earlier one back, or told staff that it had stayed. | Put back only when the row ended within 5 minutes of the last "yes" (`sent_at`, written by `tenant_price_may_change`). Else it stays and nobody is written to. |
+| 4 | should | The server died between putting a price on and noting it. Staff then saw that price as the one held, and took the open row back or gave another one. The sweep put the earlier price back. | `tenants.price.give` notes on such rows that nothing is to be put back or told (`back_told_at`), in its own transaction; also on a row that was replaced before. The sweep that is still at it looks at the same. |
+| 5 | small | The RUNBOOK said "end that subscription" of `free_now` also where the period was paid for. | With its period, and the price given again once it is over. |
+
+### Files changed
+
+`packages/db/migrations/platform/4246_price_for_one_sweep.sql` (in place: one column, one column of the answer of `tenant_price_get`, the key of one alert), `packages/db/src/{contract,platform-api}.ts`, `packages/db/src/schema/platform.ts`, `packages/server/src/billing/price-grant.ts`, `packages/server-admin/src/procedures/tenant-price.ts`, `packages/server-admin/src/fleet/locales/en.json`; tests `price-for-one-sweep`, `price-grant`, `tenants/price`, `fleet/alerts-resolve` (its helper names the new key); `docs/{ARCHITECTURE,RUNBOOK,DECISIONS,KPI_LOG}.md`, `TOF3S07.md`.
+
+### Runs
+
+On databases made anew from the changed migration.
+
+- Red first: 10 of the 11 new cases, for the faults above; the eleventh holds a limit of finding 4. The case of finding 2 in `price-grant.test.ts` named a wrong code of the stand-in at first; once mended it was seen red with the old key.
+- `packages/db/test/` `platform` and `contract`: 56 files, 2,566. `packages/server/test/` `billing` and `email`: 84 files, 1,845; `isolation`: 96 files, 5,881.
+- `packages/server-admin/test/` `fleet`, `tenants` and `gate`: 36 files, 471 of 472; the one red was the helper that spelled the alert's key, and `fleet` whole after it was mended: 21 files, 276.
+- `plan-prices-migrate.slow.test.ts`: 1. KOF6: 200 of 200, 0 charges, credits or prorations in between, stopped at 15 places.
+- Mutations: 13 of 13 red, each alone and put back: when the period began, both uses of `onItsWay`, both limits of finding 4, and in 4246 the alert's own key, the 5 minutes, `back_told_at`, `sent_at`, and four of the trigger (its company, the older rows, "told" ends only "not told", the code it leaves open).
+- Typecheck, lint, `pnpm check` and `frozen.mjs`: exit 0 (the first check of the merged `main`).
+
+### Not verified
+
+Stripe itself, as above, and now too: what it does when a price in steps is changed (its documents do not say, so nothing is done). The whole `pnpm verify`.

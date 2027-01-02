@@ -435,6 +435,8 @@ export interface TenantPriceRow {
   backDue: boolean;
   /** When the company was told of an earlier one that did not come and that nothing was said of since. */
   replacesToldAt: Date | null;
+  /** It ended while a change to it was on its way to Stripe, which can have arrived after that. */
+  onItsWay: boolean;
 }
 /** What is paid per user on a subscription, as Stripe says it; `amountMinor` null: it cannot be said. */
 export interface PaidPrice {

@@ -6,7 +6,7 @@ A price staff gave one company is told by mail, and then put on its subscription
 
 ## What was built
 
-- `4246_price_for_one_sweep.sql`: eight functions for the sweep and its mail, three columns on `platform.tenant_prices` (`claimed_at`, `noted_at`, `back_told_at`), the trigger that closes the two alerts, and `tenant_price_note` of 4245 replaced. 4245 itself is untouched.
+- `4246_price_for_one_sweep.sql`: eight functions for the sweep and its mail, four columns on `platform.tenant_prices` (`claimed_at`, `noted_at`, `sent_at`, `back_told_at`), the trigger that closes the two alerts, and `tenant_price_note` of 4245 replaced. 4245 itself is untouched.
 - `billing/price-grant.ts`, the last part of `billing-advance`: reads what is paid at Stripe, has the company told, changes the subscription, notes it.
 - `jobs/billing-price-notice.ts` and `emails/price-change.tsx`: the mail, for a price from the next bill, from a later period, for a company that buys later, and for a price that does not come.
 - The alerts `billing_price_untold` and `billing_price_refused`, with their words, their part in the RUNBOOK and their lines in its daily query.
@@ -33,7 +33,7 @@ Red first: packages/server/test/email/price-change.test.ts: the template was mis
 - **Since the review** (`TOF3S07.review.md`): a price of 0 on the subscription is never changed (`free_now`), because Stripe charges at once then; a company that was told of a lower price and was still billed at the one of before is an alert for a person (`billed_before`); after an answer 500 of Stripe the next try has another key; a change that was refused leaves the plan of the company alone; both alerts are mailed to staff; an alert about a price that was replaced ends with the newer one.
 - **Repeated tries write no second row in the company's log:** the first is done by the job, the later ones by the sweep itself.
 - **Feature key:** none of its own. The sweep is guarded as the notices are, the job has `core` as `billing.notice`; nothing is done until staff gave a price.
-- **Files beyond "Owns":** `billing/ask-end.ts` (`inTime` and `NoAnswer` exported, nothing else), `billing/stripe.ts` (`updateSubscription` takes how long it waits), `emails/layout.tsx` (the direction reaches the body), `packages/db/src/schema/platform.ts` (the three columns), `docs/{ARCHITECTURE,THREAT_MODEL,RUNBOOK}.md`, and in tests `advance-support.ts` (the narrowed sweep of the other files leaves prices alone), `grant-support.ts`, `email/union.test.ts` (the new caller), `isolation-jobs/billing.ts`, `plan-prices-migrate.slow.test.ts`.
+- **Files beyond "Owns":** `billing/ask-end.ts` (`inTime` and `NoAnswer` exported, nothing else), `billing/stripe.ts` (`updateSubscription` takes how long it waits), `emails/layout.tsx` (the direction reaches the body), `packages/db/src/schema/platform.ts` (the four columns), `docs/{ARCHITECTURE,THREAT_MODEL,RUNBOOK}.md`, and in tests `advance-support.ts` (the narrowed sweep of the other files leaves prices alone), `grant-support.ts`, `email/union.test.ts` (the new caller), `isolation-jobs/billing.ts`, `plan-prices-migrate.slow.test.ts`.
 
 NOT FROM BLOCKS: none. No screen.
 
@@ -67,6 +67,7 @@ platform_api (erp_client, erp_admin)
     -> yes | wait | untold | unannounced | gone
   tenant_price_applied(tenant, row, subscription), tenant_price_missed(tenant, row, code)
 alerts: billing_price_untold (nobody, mail_failed), billing_price_refused (other_terms, other_plan, price_moved,
-  other_mode, free_now, billed_before, taken_back_late, or Stripe's code); key <alert>:<row>, params { tenantId, code }
+  other_mode, free_now, billed_before, taken_back_late, or Stripe's code); key <alert>:<row>, of billed_before
+  <alert>:billed_before:<row>; params { tenantId, code }
 S08 reads toldAt, notBefore and appliedAt of tenants.price.get as before
 ```
