@@ -197,6 +197,9 @@ function logStray(
   return { code, message };
 }
 
+/** How long a stray error waits for its report. */
+const STRAY_REPORT_MS = 2_000;
+
 /**
  * Writes the `worker.error` line of a stray error, then hands it to the configured reporter
  * (TOBS02): the report holds the scrubbed message of that line, never the error's own, and the
@@ -218,7 +221,7 @@ export async function reportStray(
   } catch {
     // Reporting never changes what the worker does next.
   }
-  await settleReports(2000);
+  await settleReports(STRAY_REPORT_MS);
 }
 
 /**
@@ -628,17 +631,36 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 }
 
 /**
+ * An output that takes nothing any more: nobody reads it (`EPIPE`), or its disk is full. What is written
+ * is lost, and there is nowhere to say so; the worker goes on with its jobs.
+ */
+const outputLost = (): void => {};
+
+/**
  * Process wiring of a worker entry: `SIGTERM` or `SIGINT` stops the worker and exits 0 (1 when
  * the stop failed). An unhandled rejection is logged (and reported) instead of ending the process.
  * An uncaught exception ends it with exit code 1, as Node does, but with the worker's own line in
  * place of Node's print of the error: both lines hold the error's code and no text of it
  * (`logStray`). It stops claiming first; with a reporter it waits up to 2 s for the report.
+ *
+ * An error of the process's own output is nobody's exception. Node's console takes most of them, not
+ * all: one that came through would be written to the same output, fail again and so on, and the timers
+ * that end the wait would never have their turn.
  */
 export function stopOnSignal(worker: WorkerHandle): void {
+  for (const output of [process.stdout, process.stderr]) {
+    if (!output.listeners('error').includes(outputLost)) output.on('error', outputLost);
+  }
+  /** When the first uncaught exception came. */
+  let endingSince: number | null = null;
   process.on('unhandledRejection', (error) => {
     void reportStray('unhandled', error, worker.id).catch(() => {});
   });
   process.on('uncaughtException', (error) => {
+    endingSince ??= performance.now();
+    // Exceptions that follow one another without a pause leave no turn to the timer of the wait. This
+    // one gets no line: those before it have theirs, and the end comes first.
+    if (performance.now() - endingSince > STRAY_REPORT_MS) return process.exit(1);
     // Claiming stops first, before anything is awaited.
     try {
       void worker.stop().catch(() => {});

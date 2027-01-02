@@ -311,7 +311,11 @@ describe('the form of a field in the row below it', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('that adds one goes to the key when somebody else took it meanwhile', async () => {
+  // `held`: the answer comes before the browser took the focus from the button that is now disabled.
+  it.each([
+    ['', false],
+    [', also while the disabled button still has the focus', true],
+  ])('that adds one goes to the key when somebody else took it meanwhile%s', async (_, held) => {
     const source = memorySource();
     view = mount();
     const api = { me: { get: async () => ({ features: ['core', 'builder'] }) } };
@@ -341,6 +345,7 @@ describe('the form of a field in the row below it', () => {
       },
     ]);
     (document.activeElement as HTMLElement | null)?.blur();
+    if (held) button(form, 'Add field')?.focus();
     await click(button(form, 'Add field'));
     await settle();
     expect(button(form, 'Add field')?.disabled).toBe(true);
