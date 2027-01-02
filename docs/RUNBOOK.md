@@ -7027,7 +7027,23 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 ## Trials, an offer's price and a company's price (track TOF3)
 
-**Condition of the release.** The track's migrations are `4240` to `4249`, `6190` and `6191`, run with `pnpm db:migrate` before the new servers (client, staff, worker) and before the new pages. No variable and no online step. `4240` to `4244` go out together with the server that holds places (`packages/server/src/billing/places.ts`), never without it, and no offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server. `6190` comes after `6009`, and the database of the step that built it without the step that names its refusals is never released: they go out only together. Name an offer after a plan only once the servers and the pages of this release are out. Once companies are on such an offer, a step back to a server from before it is not safe without a look: that server does not ask whether a late event is about a subscription the company left behind. Take the offers off the plans first. `6190` to `6199` belong to this track: no other file takes a number of them.
+**Condition of the release.** The track's migrations are `4240` to `4249`, `6190` and `6191`, run with `pnpm db:migrate` before the new servers (client, staff, worker) and before the new pages. No variable and no online step. `4240` to `4244` go out together with the server that holds places (`packages/server/src/billing/places.ts`), never without it, and no offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server. `6190` comes after `6009`, and the database of the step that built it without the step that names its refusals is never released: they go out only together. Name an offer after a plan only once the servers and the pages of this release are out. `6190` to `6199` belong to this track: no other file takes a number of them.
+
+**A step back to servers from before this release.** The database stays as it is. Before the step:
+
+- **Prices that were told and are still to come.** An older server puts none of them on a subscription and raises no alert about them. List them (reading only, platform database), and change each by hand at Stripe or write to the company:
+
+  ```sql
+  select p.tenant_id, t.name, l.amount_minor, l.currency, l."interval", p.told_at, p.not_before
+    from platform.tenant_prices p
+    join platform.tenants t on t.id = p.tenant_id
+    join platform.plan_prices l on l.id = p.price_id
+   where p.told_at is not null and p.applied_at is null and p.ended_at is null
+   order by p.told_at;
+  ```
+- **Offers after a plan.** An older server does not ask whether a late event is about a subscription the company left behind. Take the offers off the plans first ("What follows a cancellation", below), and look at the companies that are on one.
+- **Offers with a price of their own.** Save no offer on the older staff pages: the new version they make has no price of its own and sells at the plan's price, which is what the customer is shown.
+- **Deleting a workspace** that was given a price waits until the new staff server runs again.
 
 ### Read the figures
 

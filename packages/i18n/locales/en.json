@@ -15329,6 +15329,7 @@
         "payments_tell": "Payment reported",
         "billing_change": "Plan changed",
         "billing_offer": "Next offer taken",
+        "billing_price": "Change of the price per user",
         "settings_module_set": "Settings changed",
         "settings_module_reset": "Settings reset",
         "design_settings_set": "Design settings changed",

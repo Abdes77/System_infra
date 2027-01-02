@@ -394,6 +394,27 @@ describe('a price that is not higher', () => {
     expect((await nextBill(rig, p.c)).paid).toBe(1400);
   });
 
+  it('the period ends between our reading and our change: its bill came first, and staff hear of it though the price is on by then', async () => {
+    const billed = [{ rule: 'billing_price_refused', code: 'billed_before', resolved: false }];
+    for (const [to, alerts] of [
+      [700, billed],
+      [900, []],
+    ] as const) {
+      const p = await payer({ to });
+      await sweep(p.c);
+      expect(await stateOfGrant(p.id)).toBe('told');
+      const change = onItsWay(true, async () => {
+        expect((await nextBill(rig, p.c)).paid).toBe(1800);
+        await beganLater(p.c);
+      });
+      await again(p.c);
+      change.mockRestore();
+      expect(await stateOfGrant(p.id)).toBe('applied');
+      expect(paysAt(rig, p.c.id)).toEqual([to, 2]);
+      expect(await alertsOfGrant(p.id)).toEqual(alerts);
+    }
+  });
+
   it('Stripe says no until a bill came: that is an alert of its own beside the one with Stripe’s code, and it stays when the price is taken back', async () => {
     quiet();
     const p = await payer({ to: 700 });
@@ -1196,6 +1217,21 @@ describe('what happens between the mail and the change', () => {
     );
     expect(await grantOf(p.id)).toMatchObject({ why: 'taken_back', backTold: true });
     expect((await nextBill(rig, p.c)).paid).toBe(1800);
+  });
+
+  it('another price is given while the mail that the first does not come waits to be sent: only the newer one is told', async () => {
+    const p = await inTheWindow();
+    await takeBack(p.id, 10);
+    await again(p.c, { jobs: false });
+    const second = await p.plan.ready({ amountMinor: 1000 });
+    await giveLine(p.c.tenantId, second, { subscription: p.c.id, was: p.mid });
+    // Only the job that waited.
+    await sweep(p.c, { budget: { remainingMs: () => 0, expired: () => true } });
+    expect(await p.mails()).toHaveLength(1);
+    await sweep(p.c);
+    const mails = await p.mails();
+    expect(mails).toHaveLength(2);
+    expect(mails[1]?.text).toContain('New: €10.00 per user and month.');
   });
 
   it('taken back before the mail: nobody is written to', async () => {

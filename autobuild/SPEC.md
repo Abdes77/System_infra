@@ -30,7 +30,7 @@ Looked up on 31 December 2026 on this branch, on the two branches above and on e
 | `4247_plan_next_offer.sql` | S09 | two columns |
 | `6190_offer_after_plan.sql` | S09 | `billing_state`, `workspace_end`, `tenant_take_offer`, `tenant_held_price` |
 
-- **`4240` to `4259` is the block of TOF3** (design 3.6) and is free on every branch: the only 42xx file anywhere is `4200_offer_get.sql` of TOF1. `4243` and `4244` went to S03b, so S06 and S09 moved to `4245` and `4247`; `4248` to `4259` stay free.
+- **`4240` to `4259` is the block of TOF3** (design 3.6) and is free on every branch: the only 42xx file anywhere is `4200_offer_get.sql` of TOF1. `4243` and `4244` went to S03b, so S06 and S09 moved to `4245` and `4247`; `4248` is the join with TOF1S09b, `4249` is S08's; `4250` to `4259` stay free.
 - **There is no free number in the block for S09's functions.** The first two replace bodies of 5990, 5996 and 5998, so they must run after them on a new database. TUI26 keeps 5996, 5997 and 5999 for itself, 5998 is TOF1's, and 6000 to 6099 is reserved by part 60. **Proposed: `6190` to `6199`**, which no track file, no design and no branch names. The chain session confirms it on the board before S09; whoever makes a part 61 leaves these ten out.
 - 42xx runs before 59xx on a new database: no 42xx file here uses a table or replaces a function of 59xx. The order among 4240 to 4247 does not matter, except that `tenant_held_price` is replaced by 4240, then 4245, then 6190, each with the body before it and one case more; so is `tenant_take_offer` by 4242 and 6190.
 
