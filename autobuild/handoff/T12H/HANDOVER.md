@@ -1,4 +1,4 @@
-# Hand-over of track T12H (2 January 2027, 10:10 UTC)
+# Hand-over of track T12H (2 January 2027, 12:25 UTC)
 
 Chain E's session 01LiNex2PjHXpvggELkkWZx1 builds on (woken again at 06:34 UTC); nobody else takes the run over while the board says so. Branch `claude/final-build-t12h-e`, draft pull request 390 (only for whole
 runs; base `claude/final-build-bundle-18-a`, contained here).
@@ -7,9 +7,11 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 
 - **21 of 34 steps are closed by the run**, T12HS01 to T12HS10 (closing commit of T12HS10: 3a4d24723b). Built and reviewed beside it and **joined**: T12HS13 (a39d39838c), T12HS15b (2e0b79ec46), T12HS15c, T12HS16a; `ab.mjs` still shows
   these four open, and the run confirms them when it reaches them (T12HS15c and T12HS16a have the text for it in their briefs; for 13 and 15b the same holds).
-- **The whole GitHub run** for T12HS10, 13 and 15b goes on the commit that brings this hand-over; green: three lines in `autobuild/GITHUB_VERIFY.md`.
-- **Main 5a021f0f7d** is merged and reviewed (`autobuild/reports/T12HmergeMain10.md`, `.review.md`). Not merged: everything since, 9b0cbaafe0 at the time of writing. **The join with main is the next piece of work.**
-- The plan and the briefs are right for this head. The run is paused, nothing is issued.
+- **Main is merged** up to 9751f78ce8, the head of track TWS3 that holds main 9b0cbaafe0 and lands next: e3a96c6884, repairs up to e7b56290bb (`autobuild/reports/T12HmergeMain11.md`). Its review (`.review.md`) and the whole GitHub run are
+  **under way** on the commit that brings this hand-over. Green and approved: lines in `autobuild/GITHUB_VERIFY.md` for T12HS10, T12HS13 and T12HS15b.
+- The whole run before it (53282571297 on c0e4caab9f) was red in one test, `packages/server/test/isolation/audit-log.test.ts`, because of T12HS13's new row; repaired in the join.
+- **The plan lacks one step:** seven calls `staff.sites.*` still open a tenant in the request (brief of T12HS12, last section). Before T12HS11 is issued: one agent brings the open briefs up to date after this merge (as `autobuild/reports/T12HmergeMain11.md` lists it)
+  and adds the step (T12HS11c, opus high, before T12HS12), then `validate`, `replan`. The run is paused, nothing is issued.
 
 ## Next commands
 
@@ -20,7 +22,7 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 
 ## The open steps, in the order proposed
 
-1. **The join with main** (below), then 11, 11b, 12, 13 (confirm only), 14, 15, then 15b, 15c, 16a (confirm only), 16b, 17, 18, 19 and the closing.
+1. The briefs and the new step T12HS11c (see State), then 11, 11b, 11c, 12, 13 (confirm only), 14, 15, then 15b, 15c, 16a (confirm only), 16b, 17, 18, 19 and the closing with the last, small join of main.
 2. All of them stand on each other: a second machine does not help any more.
 3. Time, measured: a build 25 to 170 minutes, the reading review 2 to 6, a short gate 5 to 12, a whole GitHub run about 40.
 
@@ -29,15 +31,12 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 Runs that the gate of a build starts are cancelled (`gh api -X POST repos/abdes77/system_infra/actions/runs/<id>/cancel`); pull requests of the lane go first; a known chance red gets one `rerun-failed-jobs`.
 The `--reviewed` checks (`tools/checks/frozen.mjs`, `tools/checks/e2e-gate.mjs`) run here, GitHub runs them for base `main` only.
 
-## The join with main (next; 9b0cbaafe0 or newer, one review)
+## The last join with main (at the closing)
 
-- Write the task after `MERGE.md`, the review after `MERGE-REVIEW.md` (this folder; commits, numbers and what main changed to be brought up to date). The last joins took about 3 hours each with the review.
-- **The restore rule.** Our tenant 4583 runs behind main's 3817 (TWS8, `site_entries`) and 3818 (TWS3, `tenant.site_consents`) and would take their tables out again. The join that brings one of them makes `tenant_fn.rule_of_restore` once more from the
-  newest body, with `staff_reach.staff_role()` in place of `erp_admin`, as tenant **4588** (4589 for a later one), and adds it to the lists of T12HS17. Used so far: tenant 4580 to 4587 and 4699.
-- `packages/db/src/role-safety.ts` changed on both sides (TWS1's repairs, T12HS15b): keep both. `lookAt` and `withoutIdle` take `CheckedKind`; for kind `admin`, `databaseUsedAt` does not count a database in state B that only `erp_ops` used.
-- Main repairs on the way in: the stand-in for Stripe in `lifecycle/stack.slow.test.ts` (its 8 reds here: `closingEnds` leaves its hour when the process cannot ask Stripe, a decision of this track and no fault), `ended-cost.test.ts` (platform 6004),
-  the locks of `pg_restore` (965e70c05d).
-- New tenant tables and new openings as `erp_admin` come with every join (websites, offers, layouts so far): merge 10's report shows what to look for.
+- Task after `MERGE.md`, review after `MERGE-REVIEW.md` (this folder), brought up to date; `autobuild/reports/T12HmergeMain11.md` shows the newest form.
+- **Functions that both sides make anew** are the trap of every join: `tenant_fn.rule_of_restore` (ours now 4588; track TWS8 brings 3817 and then it has to be made once more behind ours, with `staff_reach.staff_role()`), `tenant_fn.sites_guard` (ours 4589).
+  On a new database the higher number wins, on a migrated one the later file: a migration behind ours holds both, with cases in both orders. Used: tenant 4580 to 4589 and 4699.
+- New tenant tables, and new openings as `erp_admin`, come with every join: search for them first.
 
 ## Traps
 
