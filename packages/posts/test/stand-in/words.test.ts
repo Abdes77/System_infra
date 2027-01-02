@@ -34,17 +34,41 @@ describe('a text that shows nothing', () => {
 
   const texts = textsOf(BOM, ' ', '\n', '\u2028', '\u200B', '\u2060', '\u00AD', '\u200D', '\uD834');
 
+  /** So many U+FEFF the old pattern reads in about 1 ms; each one more doubles that, 30 take over 10 s. */
+  const MOST_BOMS = 14;
+  /**
+   * What the old pattern says. Of a text with more U+FEFF it is asked for each unit alone, which is the same
+   * answer, and for the text with only the first ones of them left in it.
+   */
+  const wasEmpty = (text: string): boolean => {
+    const all = text.split('');
+    const byUnit = all.every((unit) => NAMED_TWICE.test(unit));
+    let boms = 0;
+    const few = all.filter((unit) => unit !== BOM || ++boms <= MOST_BOMS).join('');
+    expect(NAMED_TWICE.test(few)).toBe(byUnit);
+    return byUnit;
+  };
+
+  const isAsBefore = (text: string) => expect(isEmpty(text)).toBe(wasEmpty(text));
+
   it('is the same as before in generated texts', async () => {
     let empty = 0;
     await fc.assert(
       fc.property(texts, (text) => {
-        if (NAMED_TWICE.test(text)) empty += 1;
-        expect(isEmpty(text)).toBe(NAMED_TWICE.test(text));
+        if (wasEmpty(text)) empty += 1;
+        isAsBefore(text);
       }),
       { numRuns: 1000 },
     );
     expect(empty).toBeGreaterThan(100);
     expect(empty).toBeLessThan(900);
+  });
+
+  it('is the same as before in the longest texts that are generated', () => {
+    for (const last of ['', 'a', '\u200D', '\uD834', ' ']) {
+      isAsBefore(BOM.repeat(12 * 7) + last);
+      isAsBefore(`${BOM.repeat(7)} `.repeat(12) + last);
+    }
   });
 
   it.each([
