@@ -247,3 +247,49 @@ it(
   },
   SCRATCH_TIMEOUT_MS,
 );
+
+it(
+  'without usage of erp_admin on tenant or tenant_fn a run stops before its first file, so nothing is left wider',
+  async () => {
+    const env = await wasSafe('unmeasured');
+    const extraFiles = files({
+      '9620_insert_only.sql': `create table tenant.only_in (tenant_id uuid primary key);
+        select tenant_fn.protect('tenant.only_in');
+        do $do$ begin
+          execute format('revoke update, delete on tenant.only_in from %I', staff_reach.staff_role());
+        end $do$;`,
+    });
+    for (const schema of ['tenant', 'tenant_fn']) {
+      await on(tenantUrl(env), (sql) =>
+        sql.unsafe(`revoke usage on schema ${schema} from erp_admin`),
+      );
+      await expect(run(env, { extraFiles })).rejects.toThrow(
+        `erp_admin has no usage on schema ${schema} of a database in state A; its rights are the ` +
+          'truth there, so no file was applied: give it back first, ' +
+          `grant usage on schema ${schema} to erp_admin`,
+      );
+      await on(tenantUrl(env), async (sql) => {
+        const [row] = await sql.unsafe(
+          `select to_regclass('tenant.only_in') is null as gone,
+                  not exists (select from meta.schema_migrations where name like '9620%') as unnoted`,
+        );
+        expect(row).toEqual({ gone: true, unnoted: true });
+        await sql.unsafe(`grant usage on schema ${schema} to erp_admin`);
+      });
+    }
+    const ran = await run(env, { extraFiles });
+    expect(ran.applied.map((f) => f.name)).toEqual(['9620_insert_only.sql']);
+    expect(await differences(env)).toEqual([]);
+    await on(tenantUrl(env), async (sql) => {
+      for (const role of ['erp_admin', 'erp_ops']) {
+        const held = await tenantRights(sql, role);
+        expect([role, held.filter((r) => r.endsWith(' on tenant.only_in'))]).toEqual([
+          role,
+          ['INSERT on tenant.only_in', 'SELECT on tenant.only_in'],
+        ]);
+      }
+    });
+    await own().sql('drop database unmeasured');
+  },
+  SCRATCH_TIMEOUT_MS,
+);
