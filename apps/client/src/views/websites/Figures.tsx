@@ -177,7 +177,7 @@ function PageTable({ pages, more }: { pages: readonly Page[]; more: boolean }) {
         rows={pages.map((page, i) => ({
           key: `${page.pageKey} ${page.versionId}`,
           head: (
-            <span className="block wrap-break-word sm:min-w-40">
+            <span className="block wrap-break-word sm:min-w-32">
               {nameOf(page, titles[i] ?? '')}
             </span>
           ),
