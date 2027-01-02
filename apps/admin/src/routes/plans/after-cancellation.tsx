@@ -34,20 +34,24 @@ export function useAfterCancellation(enabled: boolean) {
   const listed = rowsOf(offers.data?.offers ?? []).map((row) => row.offer);
   const find = (family: string) => listed.find((offer) => familyOf(offer) === family);
   const known = offers.data !== undefined;
+  // Nor of one that an older list lacks, while the last reading failed: it may have been made since.
+  const unread = (family: string) => !known || (offers.isError && !find(family));
   return {
     /** The list is here; without it nothing is said of the offer that is named. */
     known,
+    listed: (family: string) => find(family) !== undefined,
     failed: !known && offers.isError,
     choices: listed
       .filter((offer) => problemOf(offer, plans) !== 'gone')
       .map((offer) => ({ family: familyOf(offer), name: nameOf(offer, plans) })),
     /** Without the list nothing is known of it, and nothing is said against it. */
     nameOf: (family: string): string => {
-      if (!known) return t('plansPage.after.chosen');
+      if (unread(family)) return t('plansPage.after.chosen');
       const offer = find(family);
       return offer ? nameOf(offer, plans) : t('trialsPage.unknownOffer');
     },
-    problem: (family: string) => (known ? problemOf(find(family), plans) : null),
+    problem: (family: string) => (unread(family) ? null : problemOf(find(family), plans)),
+    unread,
   };
 }
 
@@ -59,10 +63,18 @@ export function AfterCancellation({ plan }: { plan: Plan }) {
   if (family === undefined) return null;
   const said = () => {
     if (family === null) return [t('plansPage.after.saysNone')];
-    if (!after.known) return after.failed ? [t('plansPage.after.saysUnread')] : [];
+    if (after.unread(family)) {
+      return after.known || after.failed ? [t('plansPage.after.saysUnread')] : [];
+    }
     const problem = after.problem(family);
     const offer = after.nameOf(family);
-    if (problem === 'gone') return [t('plansPage.after.saysGone', { offer })];
+    if (problem === 'gone') {
+      return [
+        after.listed(family)
+          ? t('plansPage.after.saysGone', { offer })
+          : t('plansPage.after.saysGonePlain'),
+      ];
+    }
     return [
       t('plansPage.after.says', { offer }),
       ...(problem ? [t(`plansPage.after.${problem}`)] : []),

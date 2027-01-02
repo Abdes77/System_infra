@@ -260,7 +260,7 @@ describe('a named offer that cannot be taken now', () => {
     plan.nextFamily = 'x';
     await open();
     expect(select().value).toBe('x');
-    expect(line()).toBe(label('after.saysGone', { offer: tx('trialsPage.unknownOffer') }));
+    expect(line()).toBe(label('after.saysGonePlain'));
     await page.unmount();
     plan.nextFamily = 'a';
     fake.offers.mockRejectedValue(refusal('INTERNAL_SERVER_ERROR'));
@@ -324,6 +324,20 @@ describe('what the server answers', () => {
     expect(select().selectedOptions[0]?.textContent).toBe(named('new'));
     expect(help()).toBe(label('after.help'));
     expect(line()).toBe(label('after.says', { offer: named('new') }));
+  });
+
+  it('the same when the offers cannot be read again: it is not called one that is gone', async () => {
+    plan.nextFamily = 'a';
+    await open();
+    await choose('b');
+    plan = { ...plan, nextFamily: 'new', version: 'v2' };
+    fake.offers.mockRejectedValue(refusal('INTERNAL_SERVER_ERROR'));
+    await save();
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    expect(select().value).toBe('new');
+    expect(select().selectedOptions[0]?.textContent).toBe(label('after.chosen'));
+    expect(help()).toBe(label('after.help'));
+    expect(line()).toBe(label('after.saysUnread'));
   });
 
   it('who may not write plans reads it and changes nothing', async () => {

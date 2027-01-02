@@ -264,7 +264,7 @@ type Outcome =
 
 /** `billing.takeOffer`: one call at a time, and whatever came of it the page is read anew. */
 function useTakeOffer(plansKey: readonly string[]) {
-  const { t } = useWords();
+  const { t, of } = useWords();
   // Of the person who opened the page: nothing is sent or kept once somebody else is signed in.
   const [work] = useState(ownWork);
   const [busy, setBusy] = useState(false);
@@ -339,7 +339,9 @@ function useTakeOffer(plansKey: readonly string[]) {
       // does it once.
       await (refused ? readStatus() : readAll());
       const now = statusNow();
-      if (!refused && now?.locked === false && now.offer) sayDone();
+      // Only of that offer: something else may have been bought meanwhile.
+      const on = now && !now.locked ? endlessOf(now) : null;
+      if (!refused && on && of(on.title) === title) sayDone();
       holdTo(told);
     } finally {
       sending.current = false;

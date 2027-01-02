@@ -172,7 +172,7 @@ describe('before the subscription is ended', () => {
     const said = point('next') ?? '';
     for (const part of [
       // By itself, for the line before it names the day the data is kept until.
-      `As things stand now, you can choose here to go on with ${TITLE}, without paying: once access has ended, and before the data is deleted. It does not happen by itself.`,
+      `As things stand now, you can go on with ${TITLE} without paying. You have to choose that here yourself, once access has ended and before the data is deleted.`,
       'At most 2 users.',
       'At most 50 records.',
       'Kinds of record you can add and change: Contacts.',
@@ -318,6 +318,22 @@ describe('after the last day', () => {
         taken ? en.billing.end.lostRead : en.billing.next.lostAgain,
       );
     }
+  });
+
+  it('a lost answer while something else was bought: nothing is claimed of this offer', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue(1);
+    stub.takeOffer.mockImplementation(async () => {
+      stub.status.mockResolvedValue({
+        ...onOffer,
+        offer: { ...onOffer.offer, title: { en: 'Another one' } },
+      });
+      throw new TypeError('Failed to fetch');
+    });
+    await show(shut);
+    await click(goOn());
+    await click(buttonIn(dialog(), GO_ON));
+    expect(said).not.toHaveBeenCalled();
+    expect(slot('next-offer-said')?.textContent).toBe(en.billing.end.lostRead);
   });
 
   it('too many people: both numbers, and the people to make room', async () => {

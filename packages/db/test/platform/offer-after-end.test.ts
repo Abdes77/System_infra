@@ -98,28 +98,29 @@ const SUBS: (() => Sub[])[] = [
   () => [ended(), sub('paused')],
   () => [ended(), runs()],
 ];
-const MORE: Partial<World>[] = [
-  {},
-  { since: days(-3) },
-  { since: days(-40) },
-  { closedAt: days(-1) },
-  { trialEnds: days(5) },
-  { trialEnds: days(-3) },
-  { hold: { for: days(-20), at: days(-20), until: Infinity } },
-  { shut: days(60) },
-  { deletion: { started: days(-1), finished: null } },
+/** Each in a transaction of its own, so that none is long on a slow machine. */
+const MORE: [string, Partial<World>][] = [
+  ['nothing else', {}],
+  ['a debt of 3 days', { since: days(-3) }],
+  ['a debt of 40 days', { since: days(-40) }],
+  ['closed', { closedAt: days(-1) }],
+  ['a trial that runs', { trialEnds: days(5) }],
+  ['a trial that is over', { trialEnds: days(-3) }],
+  ['held open', { hold: { for: days(-20), at: days(-20), until: Infinity } }],
+  ['a date to shut', { shut: days(60) }],
+  ['a deletion that has begun', { deletion: { started: days(-1), finished: null } }],
 ];
 
-describe('tenant_next_offer', () => {
-  it('answers every company what the body of 6190 answers', async () => {
-    const seen = { nothing: 0, now: 0, later: 0 };
+describe('tenant_next_offer answers every company what the body of 6190 answers', () => {
+  const seen = { compared: 0, nothing: 0, now: 0, later: 0 };
+  it.each(MORE)('%s', async (_, more) => {
     await rolledBack(async (c) => {
       await bodyOf6190(c);
       await ground(c);
       const version = await named(c);
       const present = await offer(c, { days: 14, nextFamily: version });
       for (const valid of [null, days(7)]) {
-        const worlds = SUBS.flatMap((subs) => MORE.map((more) => world(subs(), more)));
+        const worlds = SUBS.map((subs) => world(subs(), more));
         await companies(c, worlds);
         await c.query(
           `update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = any($1::uuid[])`,
@@ -137,46 +138,51 @@ describe('tenant_next_offer', () => {
         for (const w of worlds) {
           const told = await next(c, w);
           expect(told, JSON.stringify(w)).toEqual(await before(c, w));
+          seen.compared += 1;
           if (!told) seen.nothing += 1;
           else if ('from' in told) seen.later += 1;
           else seen.now += 1;
         }
       }
     });
+  });
+  it('and each answer was among them', () => {
+    expect(seen.compared).toBe(2 * SUBS.length * MORE.length);
     expect(seen.nothing).toBeGreaterThan(100);
     expect(seen.now).toBeGreaterThan(30);
     expect(seen.later).toBeGreaterThan(8);
   });
 });
 
-describe('tenant_offer_after_end', () => {
-  it('is what is told once the subscription is cancelled, and nothing where none runs on', async () => {
-    let told = 0;
+describe('tenant_offer_after_end is what is told once the subscription is cancelled, else nothing', () => {
+  let told = 0;
+  it.each(MORE)('%s', async (_, more) => {
     await rolledBack(async (c) => {
       await ground(c);
       await named(c);
-      for (const subs of SUBS) {
-        for (const more of MORE) {
-          const w = await company(c, subs(), more);
-          const said = await afterEnd(c, w);
-          const on = w.subs.find(
-            (s) => ['active', 'trialing'].includes(s.status) && !s.atPeriodEnd,
-          );
-          if (!on) {
-            expect(said, JSON.stringify(w)).toBeNull();
-            continue;
-          }
-          // One it is told at once is none of these.
-          expect(await next(c, w)).toBeNull();
-          await save(c, [[w, { ...on, atPeriodEnd: true }]]);
-          expect(said, JSON.stringify(w)).toEqual(await next(c, w));
-          if (said) told += 1;
+      const worlds = SUBS.map((subs) => world(subs(), more));
+      await companies(c, worlds);
+      for (const w of worlds) {
+        const said = await afterEnd(c, w);
+        const on = w.subs.find((s) => ['active', 'trialing'].includes(s.status) && !s.atPeriodEnd);
+        if (!on) {
+          expect(said, JSON.stringify(w)).toBeNull();
+          continue;
         }
+        // One it is told at once is none of these.
+        expect(await next(c, w)).toBeNull();
+        await save(c, [[w, { ...on, atPeriodEnd: true }]]);
+        expect(said, JSON.stringify(w)).toEqual(await next(c, w));
+        if (said) told += 1;
       }
     });
+  });
+  it('and an offer was among them', () => {
     expect(told).toBeGreaterThan(8);
   });
+});
 
+describe('tenant_offer_after_end', () => {
   it('names the last paid day, and no offer that runs out before it', async () => {
     await rolledBack(async (c) => {
       await ground(c);
