@@ -106,7 +106,7 @@ K6: (to come)
 KPIs: TOF3-KOF4 0.379 of the target, TOF3-KOF5 20 of 20, TOF3-KOF6 200 of 200 (`autobuild/kpi.json`); K4, K5, K6 (to come); KOF4, KOF5, KOF6, K1, K2: by the gate
 Browser suite: GitHub's run on the pull request
 Browser time: 37.5 s (S05 18.3 s, S11 16.7 s, S02 2.5 s; at most 50 s)
-Deploy: the migrations `4240` to `4249`, `6190` and `6191`, in the order of their numbers, before the new servers and pages; no variable, no online step. S09 and S10 go out only together. No plan names an offer that follows until the servers and pages of S11 are out; once companies are on one, a step back to a server from before TOF3S09 needs the offers taken off the plans first.
+Deploy: `pnpm db:migrate` before the new servers and pages: the migrations `4240` to `4249`, `6190`, `6191` and `6192` of the platform and `6192` of each tenant database; no variable, no online step. On a hosted database that `erp_migrator` does not own `6192` changes nothing and the log does not say so: its owner runs one statement (`docs/HUMAN_TODO.md` 3.1). S09 and S10 go out only together. No plan names an offer that follows until the servers and pages of S11 are out; once companies are on one, a step back to a server from before TOF3S09 needs the offers taken off the plans first.
 Deleted files: none by a step of this track; the diff against main also has `autobuild/failed/TOF1S06a.patch` removed, by a commit of TOF1S10 that came with a join.
 
 Not verified: Stripe itself (the stand-in only); a screen reader; right to left in this walk (the steps' own browser runs did it); the mail in a mail program; two servers of different age side by side; a step back (read, not run).
