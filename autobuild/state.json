@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "finished",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
@@ -297,5 +297,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "S19 closes, then S20 and S21 leave the plan"
+  "finished_at": "2027-01-02T14:28:03Z"
 }
