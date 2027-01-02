@@ -385,18 +385,26 @@ describe.each([
   it('tenant_present_offer answers every company as it did', async () => {
     const title = { en: 'Here' };
     const running = await version(PLAN, { more: { title, record_types: ['task'] } });
-    const [on, over, without] = [
+    const [on, over, without, bare, closed] = [
       await company(running),
       await company(running, { ends: -1 }),
       await company(null, { ends: null }),
+      await company(null, { ends: null }),
+      await company(running),
     ];
+    await sql('delete from platform.tenant_billing where tenant_id = $1::uuid', [bare]);
+    await sql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [closed],
+    );
     await inOrder(async (c) => {
       const told = async (id: string) =>
         c.query('select platform_api.tenant_present_offer($1::uuid) as offer', [id]);
       const offer = { title, description: null, days: 20, recordTypes: ['task'] };
       expect(await told(on)).toEqual([{ offer }]);
-      expect(await told(over)).toEqual([{ offer: null }]);
-      expect(await told(without)).toEqual([{ offer: null }]);
+      for (const id of [over, without, bare, closed]) {
+        expect(await told(id)).toEqual([{ offer: null }]);
+      }
     });
   });
 });
