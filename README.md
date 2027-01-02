@@ -1612,6 +1612,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 393, T12I, first part: taking a person's values out of a record (only tests call it), with keeper-74, chain f. Deploy: nothing (no migration, no variable)
 
 ## Who builds what
 
@@ -1663,7 +1664,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1585; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1585; 14 places
 - e: last heard from 2027-01-02T00:23Z, orders read 1584 of 1585; 5 places
-- f: last heard from 2027-01-02T00:25Z, orders read 1585 of 1585; 27 places
+- f: last heard from 2027-01-02T00:34Z, orders read 1585 of 1585; 27 places
 
 ## Held by the owner
 
