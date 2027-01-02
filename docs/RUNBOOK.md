@@ -1760,9 +1760,9 @@ PostgreSQL compiles a statement it expects to be expensive before it runs it. Wh
 
 **Check.** On a new connection as `erp_client`, `show jit` answers `off`.
 
-**Repair.** As the role that owns the database (at a hosted provider the project's owner role), run `ALTER DATABASE <database name> SET jit = off;` on each database, platform and tenant. A connection that is open keeps what it had until it closes, so restart the servers, or wait until the pooler has opened new ones.
+**Repair.** As the role that owns the database (at a hosted provider the project's owner role), run `ALTER DATABASE <database name> SET jit = off;` on each database, platform and tenant. A connection that is open keeps what it had until it closes: behind the pooler a restart of the servers is not enough, its own connections must have closed too. Set by hand, it reaches `erp_migrator` as well, which is harmless.
 
-**When to run it again.** After any restore into a new database: like the right to temporary objects, the setting belongs to the database, not to a copy of its content. Migration `6192` does it by itself only where `erp_migrator` owns the database; elsewhere it warns and the release goes on.
+**When to run it.** Once where `erp_migrator` does not own the database: there migration `6192` changes nothing, the release goes on, and its log does not say so; only the check tells. And again after any restore into a new database, whoever owns it: the setting belongs to the database, not to a copy of its content, and the copy counts the migration as done.
 
 **Back.** `ALTER DATABASE <database name> RESET jit;`, as the same role. One statement that gains from compiling asks for it in its own transaction: `select set_config('jit', 'on', true)`.
 
