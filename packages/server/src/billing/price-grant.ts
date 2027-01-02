@@ -386,6 +386,10 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
   const now = await putOn(run, grant, seen, line);
   if (!now || !hasPrice(now.item, line)) return;
   run.swept.changed += 1;
+  // (A period that began since we read it was billed at what was paid until this change.)
+  const { current_period_start } = now.item;
+  const billed = { sub: now.sub, item: { ...item, current_period_start } };
+  if (billedBefore(grant, billed, of, paid)) await missed(run, grant, 'billed_before');
   await applied(run, grant, now, paid);
   // Taken back in the same second: it is not to stay, unless staff saw it there and named it as the price held.
   const after = await api.tenant_price_get(tenantId, id);

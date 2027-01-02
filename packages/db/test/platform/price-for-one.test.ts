@@ -461,8 +461,32 @@ describe('the price a company without a subscription holds', () => {
     await give(tenantId, lines.low);
     expect(await held(tenantId)).toBe(lines.low);
     // While one runs the price is the subscription's.
-    await statusOf(subscription, 'active');
-    expect(await held(tenantId)).toBeNull();
+    for (const status of ['active', 'trialing', 'past_due']) {
+      await statusOf(subscription, status);
+      expect(await held(tenantId), status).toBeNull();
+    }
+  });
+
+  it('a former customer that had gone on with an offer before it bought holds the price of that offer no more', async () => {
+    const offer = uuid();
+    await sql(
+      `insert into platform.trial_offers
+         (id, scope, code, plan_key, days, card_required, price_id, created_by)
+       values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid, $1::uuid)`,
+      [offer, `pfo-${offer.slice(-12)}`, PLAN, lines.low],
+    );
+    const tenantId = await company({ signup: lines.mid });
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, trial_offer_id, offer_taken_at)
+       values ($1::uuid, $2::uuid, now())`,
+      [tenantId, offer],
+    );
+    expect(await held(tenantId)).toBe(lines.low);
+    const subscription = await subscribe(tenantId);
+    for (const status of ['active', 'unpaid', 'canceled']) {
+      await statusOf(subscription, status);
+      expect(await held(tenantId), status).toBeNull();
+    }
   });
 
   it('a row given for a subscription is never answered: not while that runs, nor when it is over, before and after the note', async () => {
