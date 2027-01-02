@@ -4,6 +4,7 @@
 // ended.test.ts, each on a plan of this file, so that no other file's company is offered anything.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Overrides } from '@erp/api-contract-admin';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import { endOf } from '../../src/auth/subscription-end.ts';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { subscriptionAfterOpening } from '../../src/lifecycle/closing.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
+import { signInStaff, staffApp } from '../../src/testing.ts';
 import {
   giveBillingUser,
   newTenant,
@@ -24,7 +26,7 @@ import {
   unique,
   useFakeInbox,
 } from './delete-support.ts';
-import { deletionToldOf, endedSince, sql, standing } from './ended-support.ts';
+import { deletionToldOf, endedSince, saveSubscription, sql, standing } from './ended-support.ts';
 
 useFakeInbox();
 
@@ -161,6 +163,25 @@ describe('what staff are told', () => {
     expect(await said()).toEqual({});
     await owes('3 days');
     expect(await said()).toEqual({});
+  });
+
+  it('on which offer it is since when; nothing before it took one, and nothing once it pays again', async () => {
+    const id = await workspace(40);
+    const staff = staffApp();
+    const { cookie } = await signInStaff('support');
+    const said = async () => {
+      const res = await staff.call('overrides.get', { tenantId: id }, cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as Overrides).billing.offerAfterPlan;
+    };
+    expect(await said()).toBeUndefined();
+    const from = Date.now();
+    await take(id);
+    const on = await said();
+    expect(on).toEqual({ family: OFFER, code: PLAN, title: null, since: expect.any(String) });
+    expect(Math.abs(Date.parse(on?.since ?? '') - from)).toBeLessThan(60_000);
+    await saveSubscription(id, unique('sub_'), 'active');
+    expect(await said()).toBeUndefined();
   });
 
   it('closed and opened again: nothing says that it has to buy a plan', async () => {

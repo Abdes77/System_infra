@@ -103,7 +103,13 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
-export { mayGoOn, nextOfferOf, presentOfferOf, type ShownNextOffer } from './next-offer.ts';
+export {
+  mayGoOn,
+  nextOfferOf,
+  offerAfterEndOf,
+  presentOfferOf,
+  type ShownNextOffer,
+} from './next-offer.ts';
 export {
   type EndedCheckout,
   endStoredCheckout,

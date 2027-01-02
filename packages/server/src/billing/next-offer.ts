@@ -58,6 +58,16 @@ export async function nextOfferOf(
   return offer && shownOffer(offer, people);
 }
 
+/** What the company could go on with if it cancelled now, in the same shape, or null (migration 6191). */
+export async function offerAfterEndOf(
+  tenantId: string,
+  people: number,
+  api: Pick<PlatformApi, 'tenant_offer_after_end'> = platformApi(),
+): Promise<ShownNextOffer | null> {
+  const offer = await api.tenant_offer_after_end(tenantId);
+  return offer && shownOffer(offer, people);
+}
+
 /** The offer in force as the company is told of it, or null; `limits`: the numbers in force. */
 export async function presentOfferOf(
   tenantId: string,

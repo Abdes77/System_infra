@@ -36,6 +36,7 @@ import {
   judgeSale,
   mayGoOn,
   nextOfferOf,
+  offerAfterEndOf,
   openedAsOwn,
   openOwnPlan,
   PlanChangeError,
@@ -292,9 +293,10 @@ const OFFER_ROW_MS = 30 * 86_400_000;
 
 /**
  * The offer in force, for everybody, and the one the billing user can go on with, for `billing.status`. When
- * one cannot be read, the page shows the rest without it.
+ * one cannot be read, the page shows the rest without it. `endable`: a subscription runs on and could be cancelled,
+ * which is read about before it is done.
  */
-async function offersOf(t: TenantContext, people: number) {
+async function offersOf(t: TenantContext, people: number, endable: boolean) {
   const { billing } = t.runtime;
   const quietly = async <T>(what: string, read: () => Promise<T>): Promise<T | null> => {
     try {
@@ -305,12 +307,18 @@ async function offersOf(t: TenantContext, people: number) {
     }
   };
   const mayTake = isBillingUser(t);
-  const [offer, next] = await Promise.all([
+  const told = mayTake && mayGoOn(heldBy(t), billing);
+  const [offer, next, afterEnd] = await Promise.all([
     quietly('the present offer could not be read', () =>
       presentOfferOf(t.tenant.id, { held: heldBy(t), limits: t.limits, billing }),
     ),
-    mayTake && mayGoOn(heldBy(t), billing)
+    told
       ? quietly('the next offer could not be read', () => nextOfferOf(t.tenant.id, people))
+      : null,
+    told && endable
+      ? quietly('the offer after an end could not be read', () =>
+          offerAfterEndOf(t.tenant.id, people),
+        )
       : null,
   ]);
   // The offer was taken and its audit row could not be written: whoever took it looks at this page next.
@@ -319,7 +327,11 @@ async function offersOf(t: TenantContext, people: number) {
       recordOffer(t.db, t.actor, null, new Date(Date.now() - OFFER_ROW_MS)),
     );
   }
-  return { ...(offer ? { offer } : {}), ...(next ? { nextOffer: next } : {}) };
+  return {
+    ...(offer ? { offer } : {}),
+    ...(next ? { nextOffer: next } : {}),
+    ...(afterEnd ? { offerAfterEnd: afterEnd } : {}),
+  };
 }
 
 export const billing = {
@@ -336,6 +348,7 @@ export const billing = {
     const used = await countSeats(t.tenant.id, t.auth);
     // Not for a support session, for which `billing.checkout` sells nothing either.
     const offered = !subscribed && isBillingUser(t) ? await toPay(t, used) : null;
+    const end = await endStatus(t.tenant.id, billingUser);
     return {
       // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
       plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
@@ -350,7 +363,7 @@ export const billing = {
       state,
       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
-      ...(await endStatus(t.tenant.id, billingUser)),
+      ...end,
       // A member hears of a subscription only that it is over, so that the page does not call the
       // workspace paid up. Without a payment customer there never was one.
       ...(billingUser
@@ -358,7 +371,7 @@ export const billing = {
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
       ...offered,
       ...(billingUser ? await nextPriceOf(t.tenant.id) : {}),
-      ...(await offersOf(t, used)),
+      ...(await offersOf(t, used, 'cancelEndsAt' in end)),
     };
   }),
 

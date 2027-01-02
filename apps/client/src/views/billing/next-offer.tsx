@@ -44,7 +44,13 @@ const stateSaid = (status: BillingStatus | undefined) =>
     status?.seats.used,
     status?.nextOffer?.id,
     status?.nextOffer?.fits,
+    status?.nextOffer?.from,
   ]);
+
+/** What going on does at once, as a catalog key: it ends the offer that runs, or opens a shut workspace. */
+type StartsNow = 'next.startsNow' | 'next.opens' | null;
+const startsNowOf = (status: BillingStatus): StartsNow =>
+  status.locked ? 'next.opens' : status.state === 'trialing' ? 'next.startsNow' : null;
 
 const useWords = () => {
   const { t, i18n } = useTranslation('billing');
@@ -62,8 +68,10 @@ const useWords = () => {
 function useKindNames(kinds: readonly string[] | undefined): { names: string; all: boolean } {
   const { lang } = useWords();
   const wanted = kinds ?? [];
-  // A locked workspace has no app to ask for, and no next offer either.
-  const config = useQuery({ ...configQuery(), enabled: wanted.length > 0 }, queryClient).data;
+  // A locked workspace has no app to ask for: then it is only said that there are some.
+  const me = useQuery(meQuery(), queryClient).data;
+  const enabled = wanted.length > 0 && me !== undefined && !me.locked;
+  const config = useQuery({ ...configQuery(), enabled }, queryClient).data;
   const types = config?.config.recordTypes ?? [];
   const names = wanted.flatMap((key) => {
     const type = types.find((one) => one.key === key);
@@ -113,6 +121,32 @@ export function OfferHolds({
   );
 }
 
+/**
+ * Before a subscription is ended (`offerAfterEnd`): that the company could go on with an offer afterwards, as things
+ * stand now, with what it holds. It promises nothing and leads nowhere.
+ */
+export function AfterEnd({ offer, used }: { offer: NextOffer; used: number }) {
+  const { t, of } = useWords();
+  const me = useQuery(meQuery(), queryClient).data;
+  const title = of(offer.title);
+  const { seats } = offer.limits;
+  return (
+    <>
+      {title ? t('end.next', { title }) : t('end.nextPlain')}
+      <OfferHolds offer={offer} lacks={lacksOf(me?.features, offer, t)} />
+      {!offer.fits && seats !== null ? t('next.tooMany', { used, limit: seats }) : null}
+    </>
+  );
+}
+
+/** What is there now and not in the offer, and what staff left out of it: a read-only workspace may have less now. */
+const lacksOf = (
+  features: readonly string[] | undefined,
+  offer: NextOffer | undefined,
+  t: Parameters<typeof missingLines>[2],
+): string[] =>
+  missingLines([...(features ?? []), ...(offer?.featuresOff ?? [])], offer?.features ?? [], t);
+
 /** What is said of the numbers in the question: at most one line. */
 function limitsLine(
   limits: NextOffer['limits'],
@@ -127,7 +161,7 @@ function limitsLine(
 /** The question, held as it was when it opened: that version is the one that is asked for. */
 function TakeDialog({
   offer: asked,
-  endsNow,
+  startsNow,
   loses,
   busy,
   onConfirm,
@@ -135,8 +169,8 @@ function TakeDialog({
   onClosed,
 }: {
   offer: NextOffer | undefined;
-  /** The present offer still runs: it ends with this. */
-  endsNow: boolean;
+  /** What the press does at once (`startsNowOf`). */
+  startsNow: StartsNow;
   /** The page names something that is there now and not in this offer. */
   loses: boolean;
   busy: boolean;
@@ -146,8 +180,8 @@ function TakeDialog({
 }) {
   const { t, of } = useWords();
   // It says what it said when it opened, while the page moves on and while it fades out.
-  const last = useRef({ open: false, offer: asked, endsNow, loses });
-  if (asked && !last.current.open) last.current = { open: true, offer: asked, endsNow, loses };
+  const last = useRef({ open: false, offer: asked, startsNow, loses });
+  if (asked && !last.current.open) last.current = { open: true, offer: asked, startsNow, loses };
   if (!asked) last.current.open = false;
   const { offer } = last.current;
   const { names: kinds, all } = useKindNames(offer?.kinds);
@@ -169,7 +203,9 @@ function TakeDialog({
           </DialogTitle>
           <DialogDescription>
             {t('next.free')}
-            {last.current.endsNow ? <span className="block">{t('next.startsNow')}</span> : null}
+            {last.current.startsNow ? (
+              <span className="block">{t(last.current.startsNow)}</span>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
         <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
@@ -179,7 +215,7 @@ function TakeDialog({
             <li data-point="kinds">
               {kinds
                 ? t(all ? 'next.stopKinds' : 'next.stopKindsSeen', { kinds })
-                : t('signup.limitKinds')}
+                : t('next.stopSomeKinds')}
             </li>
           ) : null}
           <li data-point="plan">
@@ -307,7 +343,7 @@ export function NextOfferPart({
   /** Where the page keeps the plans: they are read anew with everything else. */
   plansKey: readonly string[];
 }) {
-  const { t, of } = useWords();
+  const { t, of, lang } = useWords();
   const me = useQuery(meQuery()).data;
   const call = useTakeOffer(plansKey);
   const [asked, setAsked] = useState<NextOffer>();
@@ -348,13 +384,12 @@ export function NextOfferPart({
 
   const title = of(offer?.title);
   const about = of(offer?.description);
-  // Compared with now, and what staff left out of it: while it is read-only a workspace may have less.
-  const loses = missingLines(
-    [...(me?.features ?? []), ...(offer?.featuresOff ?? [])],
-    offer?.features ?? [],
-    t,
-  );
-  const endsNow = status.state === 'trialing';
+  const loses = lacksOf(me?.features, offer, t);
+  // Cancelled and still open: the day is told and nothing can be pressed before it.
+  const from = offer?.from
+    ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(offer.from))
+    : null;
+  const startsNow = from ? null : startsNowOf(status);
   const refused = outcome?.state === 'refused' ? outcome.problem : undefined;
   // The part that makes room says the same two numbers, as they are now.
   const makesRoom = offer !== undefined && !offer.fits && offer.limits.seats !== null;
@@ -402,10 +437,20 @@ export function NextOfferPart({
           <p className="m-0">
             {offer.days === undefined ? t('next.noEnd') : t('next.days', { count: offer.days })}{' '}
             {t('next.free')}
-            {endsNow ? ` ${t('next.startsNow')}` : ''}
+            {startsNow ? ` ${t(startsNow)}` : ''}
           </p>
           <OfferHolds offer={offer} lacks={loses} />
-          {!makesRoom || offer.limits.seats === null ? (
+          {from ? (
+            <>
+              <p className="m-0 font-medium">{t('next.from', { date: from })}</p>
+              {makesRoom ? (
+                <p className="m-0">
+                  {t('next.tooMany', { used: status.seats.used, limit: offer.limits.seats })}{' '}
+                  {t('next.roomBefore')}
+                </p>
+              ) : null}
+            </>
+          ) : !makesRoom || offer.limits.seats === null ? (
             <Button
               ref={button}
               type="button"
@@ -432,7 +477,7 @@ export function NextOfferPart({
       ) : null}
       <TakeDialog
         offer={asked}
-        endsNow={endsNow}
+        startsNow={startsNow}
         loses={loses.length > 0}
         busy={call.busy}
         onClose={() => setAsked(undefined)}

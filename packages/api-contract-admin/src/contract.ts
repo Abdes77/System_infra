@@ -933,6 +933,19 @@ export const overridesSchema = z.object({
     trialEndsAt: z.string().nullable(),
     subscription: subscriptionEndSchema.optional(),
     keep: keptDataSchema.optional(),
+    /**
+     * Its plan had ended, and it went on by itself with the offer staff named for that plan: it is open by that offer,
+     * without an end, and pays nothing. Absent: it is on no such offer, or is closed.
+     */
+    offerAfterPlan: z
+      .object({
+        /** The family of the offer. */
+        family: z.string(),
+        code: z.string().nullable(),
+        title: z.record(z.string(), z.string()).nullable(),
+        since: z.string(),
+      })
+      .optional(),
     /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
     policy: z.string().nullable(),
     /** The policy the tenant follows: its override, else its plan's, else `default`. */

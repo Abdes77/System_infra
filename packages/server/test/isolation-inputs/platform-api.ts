@@ -214,6 +214,12 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The same of a cancellation made now (migration 6191): the tenant id is the one the server passes; it only reads.
+  tenant_offer_after_end: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // Asked by the webhook with the tenant of our row (migration 6190). It only reads, and answers false: nobody here is
   // on an offer after a plan.
   subscription_left_behind: {

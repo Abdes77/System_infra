@@ -540,6 +540,35 @@ describe('what the page and the mails say', () => {
     TIMEOUT,
   );
 
+  it(
+    'while it runs on: what would follow a cancellation made now, told to who pays and nobody else',
+    async () => {
+      await back({ ends: null });
+      const before = await statusOf();
+      expect(before.nextOffer).toBeUndefined();
+      expect(before.offerAfterEnd).toMatchObject({
+        id: next,
+        title: { en: TITLE },
+        limits: { seats: 5, records: 500 },
+        kinds: ['contact'],
+      });
+      const { from } = before.offerAfterEnd as { from: string };
+      expect(Date.parse(from)).toBe(Date.parse(String(before.cancelEndsAt)));
+      expect(await statusOf(as(ws, 'sales'))).not.toHaveProperty('offerAfterEnd');
+      await staffSay(ws.tenantId, false);
+      expect(await statusOf()).not.toHaveProperty('offerAfterEnd');
+      // Nor once it is cancelled, over, or owes, or while the plan names none.
+      for (const life of [{ ends: 9 }, {}, { ends: null, owes: 3 }] satisfies Life[]) {
+        await back(life);
+        expect(await statusOf(), JSON.stringify(life)).not.toHaveProperty('offerAfterEnd');
+      }
+      await back({ ends: null });
+      await names(null);
+      expect(await statusOf()).not.toHaveProperty('offerAfterEnd');
+    },
+    TIMEOUT,
+  );
+
   const day = (d: Date) => d.toISOString().slice(0, 10);
   async function mailed(kind: 'ending' | 'ended', ends: number, more = ''): Promise<string> {
     sent.length = 0;

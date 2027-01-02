@@ -139,6 +139,12 @@ export const billingStatusSchema = z.object({
   offer: presentOfferSchema.optional(),
   nextOffer: nextOfferSchema.optional(),
   /**
+   * What the company could go on with if `billing.cancel` were called now, with `from`, the last paid day it would
+   * then have (`cancelEndsAt`): as things stand, for the offer can be ended, used up or changed before that day.
+   * Given as `nextOffer` is, and only while the subscription runs on, uncancelled and with nothing owed.
+   */
+  offerAfterEnd: nextOfferSchema.optional(),
+  /**
    * What `billing.checkout` would sell now for the plan of the workspace: the price it holds since its
    * signup, else the one of now. Given to the billing user, signed in by themselves, of a workspace
    * without a current subscription; absent when nothing would be sold, or when the price cannot be said

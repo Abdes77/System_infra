@@ -786,6 +786,11 @@ export interface PlatformApi {
    */
   tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
   /**
+   * What the tenant could go on with if its subscription were cancelled now, as things stand, with `from`, the last
+   * paid day it would then have; null unless one runs on (migration 6191). `TENANT_NOT_FOUND`.
+   */
+  tenant_offer_after_end(tenantId: string): Promise<NextOffer | null>;
+  /**
    * Whether that subscription of the tenant was over by our row when it went on with the offer after its plan that it is
    * on now (migration 6190). False for another tenant's.
    */

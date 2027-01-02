@@ -1141,7 +1141,12 @@ describe('the platform functions, as erp_client', () => {
     it("platform functions of 4203: with B's ids learn nothing, for B pays and never went on with an offer, and write nothing", async () => {
       await rolledBack('client', async (c) => {
         const was = await writesOf(c);
-        for (const fn of ['tenant_next_offer', 'tenant_offer_change', 'tenant_present_offer']) {
+        for (const fn of [
+          'tenant_next_offer',
+          'tenant_offer_after_end',
+          'tenant_offer_change',
+          'tenant_present_offer',
+        ]) {
           const ask = `select platform_api.${fn}($1::uuid) as r`;
           expect(await c.query(ask, [w.b.ids.tenantId]), fn).toEqual([{ r: null }]);
         }

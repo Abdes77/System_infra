@@ -170,6 +170,7 @@ const SURFACE: Record<string, Surface> = {
   tenant_offer_kinds: at('CF-7'),
   tenant_take_offer: at('CF-7', 'recommended'),
   tenant_next_offer: at('CF-7'),
+  tenant_offer_after_end: at('CF-7'),
   subscription_left_behind: at('CF-7'),
   tenant_offer_change: at('CF-7'),
   tenant_present_offer: at('CF-7'),

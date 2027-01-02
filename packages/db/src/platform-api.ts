@@ -1535,6 +1535,12 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       const r = await first('select platform_api.tenant_next_offer($1::uuid) as offer', [tenantId]);
       return ((r as Row).offer as NextOffer | null) ?? null;
     },
+    async tenant_offer_after_end(tenantId) {
+      const r = await first('select platform_api.tenant_offer_after_end($1::uuid) as offer', [
+        tenantId,
+      ]);
+      return ((r as Row).offer as NextOffer | null) ?? null;
+    },
     async subscription_left_behind(tenantId, stripeSubscriptionId) {
       const r = await first('select platform_api.subscription_left_behind($1::uuid, $2) as is_so', [
         tenantId,

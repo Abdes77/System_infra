@@ -2,7 +2,7 @@
 // can tell it from a paying one (review E3 of 24 December 2026): the state and the stage of both are
 // `active` and `ok` until access ends. Every day comes from `platform_api.workspace_end` (migration 5990), the
 // one place that decides who is gone and since when; nothing is counted here and Stripe is not asked.
-import type { KeptData, SubscriptionEnd } from '@erp/api-contract-admin';
+import type { KeptData, Overrides, SubscriptionEnd } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner, type WorkspaceEnd } from '@erp/db';
 import { takingBackOwed } from '../lifecycle/closing.ts';
 import { NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
@@ -102,6 +102,25 @@ export async function onOfferAfterPlan(conn: SqlRunner, tenantId: string): Promi
     [tenantId],
   );
   return row?.on_offer === true;
+}
+
+/** That offer and since when it is on it, for staff; undefined while it is on none (migration 6190). */
+export async function offerAfterPlanOf(
+  tenantId: string,
+): Promise<Overrides['billing']['offerAfterPlan']> {
+  const [row] = await authDb('admin').query<{
+    family: string;
+    code: string | null;
+    title: Record<string, string> | null;
+    since: Date;
+  }>(
+    `select o.family::text as family, o.code, o.title, b.offer_taken_at as since
+       from platform.tenant_billing b join platform.trial_offers o on o.id = b.trial_offer_id
+      where b.tenant_id = $1::uuid and b.offer_taken_at is not null
+        and platform.offer_after_plan(b.tenant_id)`,
+    [tenantId],
+  );
+  return row && { ...row, since: row.since.toISOString() };
 }
 
 /** Both parts of the billing answer of `tenants.get` and `overrides.get`; a part that says nothing is absent. */

@@ -210,6 +210,7 @@
   "EXECUTE on platform_api.tenant_offer_kinds",
   "EXECUTE on platform_api.tenant_take_offer",
   "EXECUTE on platform_api.tenant_next_offer",
+  "EXECUTE on platform_api.tenant_offer_after_end",
   "EXECUTE on platform_api.subscription_left_behind",
   "EXECUTE on platform_api.tenant_offer_change",
   "EXECUTE on platform_api.tenant_present_offer",
