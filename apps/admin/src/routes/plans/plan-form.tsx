@@ -26,6 +26,7 @@ import {
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { policiesQuery } from '../billing-policies/queries';
+import { lacksFeature, useAfterCancellation } from './after-cancellation';
 import { LiveQuestion, type QuestionKind } from './live-question';
 import {
   languagesOf,
@@ -79,6 +80,7 @@ export function PlanForm({
   /** Kept while the question fades out. */
   const [kind, setKind] = useState<QuestionKind>('change');
   const policies = useQuery({ ...policiesQuery(), enabled: open });
+  const after = useAfterCancellation(open);
   /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
   const unsure = useRef(false);
   const sameStaff = useSameStaff(open);
@@ -166,7 +168,11 @@ export function PlanForm({
           ? t(`plansPage.statusValue.${value}`)
           : field === 'billingPolicy'
             ? policyName(value)
-            : value;
+            : field === 'nextFamily'
+              ? value === ''
+                ? t('plansPage.after.none')
+                : after.nameOf(value)
+              : value;
     return t('pageParts.newest', { value: shown || t('pageParts.nothing') });
   };
   const errorOf = (field: Name) => {
@@ -208,6 +214,22 @@ export function PlanForm({
     ));
   // The chosen policy stays chosen while the list is loading or could not be loaded.
   const gone = values.billingPolicy !== '' && !offered.some((p) => p.key === values.billingPolicy);
+  // The same for the offer after a cancellation; one that cannot be taken any more stays too, and is marked.
+  const named = values.nextFamily;
+  const namedProblem = named === '' ? null : after.problem(named);
+  const namedApart = named !== '' && !after.choices.some(({ family }) => family === named);
+  const afterHelp = [
+    t('plansPage.after.help'),
+    after.failed
+      ? t('plansPage.after.failed')
+      : after.known && after.choices.length === 0
+        ? t('plansPage.after.noFit')
+        : '',
+    namedProblem ? t(`plansPage.after.${namedProblem}`) : '',
+    named !== '' && lacksFeature(plan) ? t('plansPage.after.noFeature') : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
@@ -323,6 +345,28 @@ export function PlanForm({
             </select>
           ),
         )}
+        {row('nextFamily', t('plansPage.after.label'), afterHelp, false, (control) => (
+          <select
+            {...control}
+            className={SELECT}
+            value={named}
+            onChange={(event) => set('nextFamily', event.target.value)}
+          >
+            <option value="">{t('plansPage.after.none')}</option>
+            {namedApart ? (
+              <option value={named}>
+                {namedProblem
+                  ? t('plansPage.after.marked', { offer: after.nameOf(named) })
+                  : after.nameOf(named)}
+              </option>
+            ) : null}
+            {after.choices.map(({ family, name }) => (
+              <option key={family} value={family}>
+                {name}
+              </option>
+            ))}
+          </select>
+        ))}
         {row('status', t('plansPage.status'), t('plansPage.statusHelp'), false, (control) => (
           <select
             {...control}

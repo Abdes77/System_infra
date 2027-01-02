@@ -1,0 +1,74 @@
+// "After a cancellation" of a plan (TOF3S11, Q42.306): the offer a company can go on with once its last paid day is
+// over. The offers that can be named, how the named one is called, and what is wrong with it now; for the form of
+// a plan and for the line on its page. Which offer may be named is the server's answer (`plans.save`); this only
+// leaves out of the choice what it would refuse.
+import type { Plan, TrialOffer } from '@erp/api-contract-admin';
+import { useTranslation } from '@erp/i18n';
+import { useQuery } from '@tanstack/react-query';
+import { useOfferName } from '../trials/offer-fields';
+import { offerState, offersQuery } from '../trials/queries';
+import { familyOf, rowsOf } from '../trials/versions';
+import { plansListQuery } from './queries';
+
+/** The feature without which no company is told of an offer, nor can take one. */
+const FEATURE = 'billing.offers';
+
+/** `gone`: nobody can take it. `full`: nobody new can. Null: it can be taken. */
+function problemOf(offer: TrialOffer | undefined): 'gone' | 'full' | null {
+  if (!offer || offer.offered === false || offer.cardRequired || offer.days !== undefined) {
+    return 'gone';
+  }
+  const state = offerState(offer, Date.now());
+  return state === 'usedUp' ? 'full' : state === 'active' ? null : 'gone';
+}
+
+/** The offers a plan can name, and the words for one; read while `enabled`. */
+export function useAfterCancellation(enabled: boolean) {
+  const { t } = useTranslation('admin');
+  const nameOf = useOfferName();
+  const offers = useQuery({ ...offersQuery({}), enabled, refetchOnMount: 'always' });
+  // Only for the name of an offer that has neither a title nor a code.
+  const plans = useQuery({ ...plansListQuery(), enabled, refetchOnMount: false }).data?.plans ?? [];
+  const listed = rowsOf(offers.data?.offers ?? []).map((row) => row.offer);
+  const find = (family: string) => listed.find((offer) => familyOf(offer) === family);
+  const known = offers.data !== undefined;
+  return {
+    /** The list is here; without it nothing is said of the offer that is named. */
+    known,
+    failed: !known && offers.isError,
+    choices: listed
+      .filter((offer) => problemOf(offer) !== 'gone')
+      .map((offer) => ({ family: familyOf(offer), name: nameOf(offer, plans) })),
+    nameOf: (family: string): string => {
+      const offer = find(family);
+      return offer ? nameOf(offer, plans) : t('trialsPage.unknownOffer');
+    },
+    problem: (family: string) => (known ? problemOf(find(family)) : null),
+  };
+}
+
+/** What the page of a plan says of it. An older server does not say what follows, and nothing is claimed. */
+export function AfterCancellation({ plan }: { plan: Plan }) {
+  const { t } = useTranslation('admin');
+  const family = plan.nextFamily;
+  const after = useAfterCancellation(typeof family === 'string');
+  if (family === undefined) return null;
+  const said = () => {
+    if (family === null) return [t('plansPage.after.saysNone')];
+    if (!after.known) return after.failed ? [t('plansPage.after.saysUnread')] : [];
+    const problem = after.problem(family);
+    return [
+      t('plansPage.after.says', { offer: after.nameOf(family) }),
+      ...(problem ? [t(`plansPage.after.${problem}`)] : []),
+      ...(lacksFeature(plan) ? [t('plansPage.after.noFeature')] : []),
+    ];
+  };
+  return (
+    <p className="m-0 break-words text-sm" data-slot="plan-after">
+      {said().join(' ')}
+    </p>
+  );
+}
+
+/** Of a new plan too: it has no feature yet. */
+export const lacksFeature = (plan: Plan | null): boolean => !plan?.features.includes(FEATURE);
