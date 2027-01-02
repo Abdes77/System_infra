@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T09:22:15.222Z",
+   "beat": "2027-01-02T09:22:42.053Z",
    "slots": 27,
-   "read": 1642
+   "read": 1643
   }
  },
  "homes": {
@@ -466,14 +466,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 398,
-   "what": "Chain F's bundle 30: keeper 80, migration 6012",
-   "branch": "claude/chain-f-bundle-30",
-   "chain": "f",
-   "deploy": "platform migration 6012 before the servers",
-   "at": "2027-01-02T08:51:20.262Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -13613,6 +13605,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 94 percent (last reading 08:03 UTC on 2 January, nothing higher shown by 09:09), Fable 48. 398 (keeper-80) runs, nothing red."
+  },
+  {
+   "n": 1643,
+   "at": "2027-01-02T09:22:42.053Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: BUNDLE 30 (398, keeper-80, platform 6012) IS IN MAIN: 9b0cbaafe0, content exactly a869f9f8b6, every job green at the first try (run 53274625303). DEPLOY: platform migration 6012 before the servers; no variable. THE LANE IS TWS3's from now; keeper-81 (1b0df99c2d, tests only) rides with it. Chain F lands nothing more before TWS3."
   }
  ],
  "parts": {
