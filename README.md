@@ -1721,7 +1721,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 - a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1646; marked away until 2027-01-05T16:00Z; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1646; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-02T10:16Z, orders read 1607 of 1646; 12 places
+- c: last heard from 2027-01-02T10:16Z, orders read 1646 of 1646; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1646; 14 places
 - e: last heard from 2027-01-02T09:34Z, orders read 1644 of 1646; 3 places
 - f: last heard from 2027-01-02T10:10Z, orders read 1646 of 1646; 27 places
