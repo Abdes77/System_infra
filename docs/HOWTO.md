@@ -5612,3 +5612,16 @@ The look at suspicious websites judges with `packages/server/src/sites/risk-list
 4. **Release.** The hash of the lists changes, so no kept result counts any more. The next nightly look (`sites.look`) judges what is online and what can come online with the new lists, and flags only what is new to a version. Expect `sites_flagged_live` and `sites_flagged` the morning after; read them before you stop anything.
 
 Taking an entry off releases no version that already waits: its flag stays until staff clear it.
+
+## Make a version of our own website from its draft
+
+`templates/sites/owner.json` is a draft in English and Swedish (track TWS15). It lacks the company's address and e-mail, so `checkSite` refuses it (`legal_missing` at `legal.address` and `legal.email`) and nobody can save it. Nothing in the code loads it: a person makes a version from it.
+
+1. **Before:** the company is the owner's own, with the override `staff` (no other company may show the part `plans`), and it has `sites.core`, `sites.edit` and `sites.plans`. The person has the grant `customize`. Without a mode of the prices (`PLAN_PRICES_MODE`) the plans stand there without a price.
+2. **A copy, outside the repository.** Fill in `legal.address` and `legal.email`, and check `legal.companyName`. The register and the VAT number go in when they are known. The file in `templates/sites/` keeps both empty; its test holds that.
+3. **Read both languages** and correct what is no longer true: a feature that was taken out of the plans, or the app in another language than English. Prices, plan names, numbers and free periods are never written into the document: the part `plans` shows what holds at that moment.
+4. **Save.** There is no screen for it: in that person's session call `sites.create` (`name`, and `address` for the free address if wanted), then `sites.saveVersion` with `siteId`, the copy as `doc` and `basedOn: null`. A refusal names the path under `doc`. The answer has `versionId`, `sha256` and `notes`; each `translation_missing` is a text to write.
+5. **Look and correct.** `sites.previewLink` gives a private address for seven days. A correction is a new version: `sites.saveVersion` again, with the `versionId` before it as `basedOn`. From here on the versions are the site, and the file is only where it began.
+6. **The yes.** A person calls `sites.approve` with the `versionId`, its `sha256`, `purpose: 'go_live'` and the site's `rev` as `expectedRev`. That puts exactly this version online. The main domain comes after it (`docs/HUMAN_TODO.md` 12.TWS12-2).
+
+Changing the draft: `pnpm test packages/site/test/owner-site.test.ts` refuses a digit, a number in words, a currency, a per cent sign, a free time and a plan's name in either language.
