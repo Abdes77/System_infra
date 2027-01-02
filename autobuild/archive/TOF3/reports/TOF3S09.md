@@ -48,7 +48,7 @@ The gate of the step (`autobuild/steps/tof3-gate.mjs` and the short commands of 
 
 **The one that failed is of TOF3S06 and not of this step:** `staff-roles/matrix.test.ts`, `tenants.price.give as support`. The procedure asks for a second permission that the matrix does not know. This step changes neither file; the track's session was told.
 
-Whole run: GitHub run 53243831312 at `289b6a5557`: every job green but one case of `offer-after-plan.test.ts` that ran over its 5 s (mended since); then the track's closing run (`TOF3S12.md`).
+Whole run: GitHub run 53262022159, every job green at 65d3535fb8e63041c8e2d91a16d2d82142a78066
 
 Deploy: **`6009` (chain F) before `6190` on every database.** `pnpm db:migrate` before the servers: `4247` and `6190`. The new servers need `6190`: the webhook asks a function of it. Nothing changes for anybody until staff name an offer for a plan, which S10 makes possible. A server of before works on it: it gets the same columns.
 
