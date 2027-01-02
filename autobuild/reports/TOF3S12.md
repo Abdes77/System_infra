@@ -8,7 +8,7 @@ tree. `pnpm verify`, K4, K5 and K6 run on the final tree.
 
 ## The clauses and the tests that prove them
 
-Every file named here was opened for this table and the tests were read; of four large page tests (`offer-price.test.tsx`, `tenant-price.test.tsx`, `billing-price.test.tsx`, parts of `trials-running.test.tsx`) the titles and a sample of the cases. Short names of the folders: `db/` is
+Every file named here was opened for this table and the tests were read; of four large page tests (`offer-price.test.tsx`, `tenant-price.test.tsx`, `billing-price.test.tsx`, parts of `trials-running.test.tsx`) the titles and a sample of the cases; of S11's page tests the titles. Short names of the folders: `db/` is
 `packages/db/test/platform/`, `server/` is `packages/server/test/`, `staff/` is `packages/server-admin/test/`.
 
 | Clause | Proven by (file: title) |
@@ -41,9 +41,9 @@ Every file named here was opened for this table and the tests were read; of four
 | A choice, never by itself; cancelled later, no falling back by itself | `server/billing/offer-after-plan.test.ts`: "it buys again: what is paid holds, by the price it was told; cancelled again, it is on no offer until it takes one"; `db/offer-after-plan.test.ts`: "buys again: the plan alone; cancels again: ..."; "a payment for an invoice of the old one opens nothing by itself" |
 | The last place of an offer | `db/offer-places.test.ts`: "20 at once, with a card: exactly one holds it"; "two versions share their places: ..."; `server/signup/last-place.test.ts`: "one gets the page with the trial, the other is told before any page; ..."; "a plan that is not public, every place held: ..."; "%i places: the page before is ended, one place is held"; "a page that could not be made leaves no place held, ..."; "a place is held for as long as a page can be paid, and 30 minutes more"; reading `TOF3-KOF5` |
 | An offer ended or a plan retired while a page is open: it can still be paid as shown | `server/signup/last-place.test.ts`: "%s while a page is open: it can still be paid, with what was shown" (two cases added in this step; the behaviour was there, so they were not red first) |
-| Admin `/plans/$planKey`: "After a cancellation" | `apps/admin/test/plan-next-offer.test.tsx`: "nothing at first; those without an end and without a card, by title and code"; "chosen and saved, without a question, since nobody is moved; then the page says it"; "%s: marked, with what happens now"; "refused %s: said at the field, and what was chosen stays" |
-| Who cancels reads before confirming that they can go on afterwards | `apps/client/test/billing-after-plan.test.tsx`: "the question names the offer after all it says today, as things stand, with what it holds"; "without such an offer the question is the one of before, word for word"; `server/billing/offer-after-plan.test.ts`: "while it runs on: what would follow a cancellation made now, told to who pays and nobody else"; `db/offer-after-end.test.ts`: "a later day that staff gave is the day access would end: ..." |
-| The pages and the browser journey of the offer after a plan; `/billing` while cancelled shows the day | `apps/client/test/billing-after-plan.test.tsx`: "the offer and the day it can be taken from, and no button"; "beside buying again: what it holds, that it opens the workspace, and the day of the data"; `e2e/offer-after-plan.spec.ts`: "a plan is cancelled, and the company goes on with the offer after it" |
+| Admin `/plans/$planKey`: "After a cancellation" | `apps/admin/test/plan-next-offer.test.tsx`: "nothing at first; those without an end and without a card, by title and code"; "chosen and saved, without a question, since nobody is moved; then the page says it"; "a named offer that cannot be taken now" (its cases); `apps/admin/test/tenant-billing.test.tsx`: "on an offer after its plan: which one and since when; ..." |
+| Who cancels reads before confirming that they can go on afterwards | `apps/client/test/billing-after-plan.test.tsx`: "the question names the offer after all it says today, as things stand, with what it holds"; "without such an offer the question is the one of before, word for word"; `db/offer-after-end.test.ts`: "tenant_offer_after_end is what is told once the subscription is cancelled, else nothing" |
+| The pages and the browser journey of the offer after a plan; `/billing` while cancelled shows the day | `e2e/offer-after-plan.spec.ts`: "a plan is cancelled, and the company goes on with the offer after it"; `apps/client/test/billing-after-plan.test.tsx`: "the offer and the day it can be taken from, and no button"; "beside buying again: what it holds, that it opens the workspace, and the day of the data" |
 | Acceptance | this report |
 
 **Gaps besides S11:** none that a small test did not close. That a payment Stripe tells of more than 30 minutes after
@@ -95,7 +95,7 @@ test. Screenshots in `.tmp/walk/`, at 360 px; nothing was wider than the window 
 an offer's price and a company's price"), `docs/HUMAN_TODO.md` (1.TOF3-1, 5.TOF3-1), `docs/THREAT_MODEL.md` (the
 row of TOF3S09), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`. The SQL of the new runbook parts was run on a local
 database; procedure names were used in the walk or read in the contract. The commands of 5.TOF3-1 are for Stripe's
-test mode. `(S11: to come)` marks the places for S11.
+test mode. The places of S11 were filled when it was joined (`97dc2ff80b`).
 
 ## What a release needs, and what is owed
 
@@ -106,8 +106,8 @@ K5: (to come)
 K6: (to come)
 KPIs: TOF3-KOF4 0.379 of the target, TOF3-KOF5 20 of 20, TOF3-KOF6 200 of 200 (`autobuild/kpi.json`); K4, K5, K6 (to come); KOF4, KOF5, KOF6, K1, K2: by the gate
 Browser suite: GitHub's run on the pull request
-Browser time: (to come) (S05 18.3 s and S02 2.5 s; S11 to come)
-Deploy: the migrations `4240` to `4249` and `6190`, in the order of their numbers, before the new servers and pages; no variable, no online step. S09 and S10 go out only together. No plan names an offer that follows until S11's pages are out.
+Browser time: 37.5 s (S05 18.3 s, S11 16.7 s, S02 2.5 s; at most 50 s)
+Deploy: the migrations `4240` to `4249`, `6190` and `6191`, in the order of their numbers, before the new servers and pages; no variable, no online step. S09 and S10 go out only together. No plan names an offer that follows until the servers and pages of S11 are out; once companies are on one, a step back to a server from before TOF3S09 needs the offers taken off the plans first.
 Deleted files: none by a step of this track; the diff against main also has `autobuild/failed/TOF1S06a.patch` removed, by a commit of TOF1S10 that came with a join.
 
 Not verified: `pnpm verify`, K4, K5 and K6; `--reviewed` of the frozen and browser-suite checks; S11; Stripe itself (the stand-in only); a screen reader; right to left in this walk (the steps' own browser runs did it); the mail in a mail program.
@@ -119,5 +119,5 @@ For the chain session: pull request text: "Staff see running trials and the figu
 - Changed in this step: `packages/server/src/emails/locales/en.json`; tests `server/email/price-change.test.ts`,
   `server/billing/price-grant.test.ts`, `server/signup/last-place.test.ts`, `staff/trials/running.test.ts`; the
   documents above; this report. No migration, no procedure, no frozen file.
-- Open for the second part: S11's rows in the table, the documents' `(S11: to come)` places, `Verify:` or
+- Open for the second part: `Verify:` or
   `Whole run:`, K4, K5, K6, `Browser time:`, the two `--reviewed` checks, the required review of the whole.

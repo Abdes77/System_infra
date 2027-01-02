@@ -11461,7 +11461,7 @@ place of an offer, and an offer after a cancelled plan (third part of part 42). 
 | TOF3S04a, S04b, S04c, S05 | A price of its own for an offer: database (`4240`), signup, staff's save, page and browser |
 | TOF3S06, S07, S08 | Another price for one company: given and held, mail and change at the next period, the two pages (`4245`, `4246`, `4249`) |
 | TOF3S09, S10 | An offer after a plan that has ended: database, procedure, mails (`4247`, `6190`) |
-| TOF3S11 | Its pages for staff and customers, what is read before a cancellation (`6191`), and the whole way in a browser |
+| TOF3S11 | Its pages, what is read before a cancellation (`6191`), and the browser journey |
 | TOF3S12 | Acceptance, documents |
 
 Reports and reviews: `autobuild/reports/TOF3S*.md`.
@@ -11475,9 +11475,9 @@ Reports and reviews: `autobuild/reports/TOF3S*.md`.
 | TOF3-KOF6, a price for one company | 200 of 200 billed right, 0 charges in between |
 | `pnpm verify`, K4, K5, K6 | (to come) |
 
-**Release.** Migrations `4240` to `4249` and `6190` before the new servers, no variable, no online step; `6190` to
-`6199` are taken. The steps S09 and S10 go out only together. No plan names an offer that follows until the pages of
-S11 are out. No price was changed anywhere, and nothing is switched on by the release itself.
+**Release.** Migrations `4240` to `4249`, `6190` and `6191` before the new servers, no variable, no online step; `6190` to
+`6199` are taken. The steps S09 and S10 go out only together. No plan names an offer that follows until the
+servers and pages of S11 are out. No price was changed anywhere, and nothing is switched on by the release itself.
 
 **Open.** Nothing was asked of Stripe itself (`docs/HUMAN_TODO.md` 5.TOF3-1). GitHub's run of the whole suite on the
 head after the review is the proof before the merge.
