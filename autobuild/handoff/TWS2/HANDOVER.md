@@ -4,12 +4,12 @@ True with every push. Times are UTC.
 
 ## Where it stands (2 January 2027)
 
-Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 to S06n reviewed, main 9b0cbaafe0 in it). The plan is written (`autobuild/plan.json`, `autobuild/steps/TWS2*.md`) and is reviewed (`autobuild/PLAN_REVIEW.md`, 15 findings, all taken in). No code yet, no pull request, no migration.
+Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 to S06n reviewed, main 9b0cbaafe0 in it). The plan (`autobuild/plan.json`, `autobuild/steps/TWS2*.md`) is reviewed (`autobuild/PLAN_REVIEW.md`, 15 findings, all taken in). S01 is built, reviewed and through both gates; its whole GitHub run is owed. No pull request yet, no migration. Chain A goes on from 5 January, 16:00.
 
 | Step | State |
 | --- | --- |
-| S01 Times, cancelling and the token | being built |
-| S02 A booking, stored first | |
+| S01 Times, cancelling and the token | built, reviewed, both gates green (98669f4722); the GitHub run is owed with S03 |
+| S02 A booking, stored first | being built; its brief has a second part, `S02-MORE.md` here |
 | S03 What was left half done, what was cancelled | with the GitHub run for S01 to S03 |
 | S04 The part, with and without script | |
 | S05 The company can always cancel (permissions) | |
@@ -40,7 +40,25 @@ Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 t
 - A booking without a lead is never left: if its entry has ended meanwhile, the booking is cancelled and the visitor asked to try again.
 - No migration so far. 4515 to 4519 are ours; `rule_of_restore` is T12H's: ask the chain session before touching it.
 
+## Before the first GitHub run: the join with main (found 2 January, 15:50)
+
+Main has TWS3 now, and **main cannot simply be merged in**. TWS8's 3817 puts `tenant.site_entries` into `rule_of_restore`; main's 3818 runs after it and writes the rule again without that table, so a restore would leave the entries out. About 40 files conflict, most of them TWS8's against TWS3's. It is TWS8's join (order 1657): the rule once more from the newest body, in a number the chain session gives. Ours comes after it, and only then can a run count (order 1662). Take TWS8's 9ca952ac93 (whole green run 53305916746) or its later joined head first; against 3db2ddf9cc it differs by one test and one line.
+
+### Conflicts to expect with TWS8
+
+- `packages/server/src/sites/entries/place.ts`: `sectionPlace` taken out of `formPlace`
+- `packages/server/src/sites/entries/answer-page.ts`: `sectionOf` out of `formOf`, `drawPart` out of `drawAnswer`
+- `packages/server/src/sites/entries/form.ts`: what it says when a database gives no answer moved to `entries/no-answer.ts`
+- `packages/site/src/parts/form/index.tsx`: head, notice, ways, way back and the door's fields moved to `packages/site/src/parts/sending.tsx`
+- Lists with a line each: `door/rules.ts`, `door/drivers.ts`, `register.ts`, feature keys, parts, locales, examples
+
+With TWS18: `packages/server/src/sites/door/index.ts` (`nextTicket`, the type `Opened`). With everybody: `packages/server/src/limits/record-room.ts` reads the limits without the seats; the review proved that no company's limit changes (`test/limits/record-room.test.ts`).
+
 ## Traps
+
+- An issued brief cannot be changed (`ab.mjs replan` refuses): what comes up goes into a file here and is named to the agent.
+- The sites tests beside `static.sh` ran the machine out of memory; the gate runs them one after the other.
+- `test/sites/entries/joined.test.ts`, "after the same work", is red now and then by one statement of the test harness's queue (cause shown in `autobuild/reports/TWS2S01.review.md`).
 
 - `node autobuild/coord.mjs orders` fetches every branch and can take minutes; the board is `state.json` on the branch `claude/coord` and can be read through the GitHub API in a second.
 - The run files at the root of autobuild/ are this track's. At the closing main's come back exactly; main's other reports and steps were not touched.
@@ -50,6 +68,6 @@ Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 t
 
 ## Owed at the join (once, after TWS8 is in main)
 
-- TWS3: the trace from a visit to the booking's record (order 1666), its part in packages/server/src/sites/visits/keep.ts if a table of ours ever names a visitor (none does today).
+- TWS3 is in main (7f32f7bd38): a booking that makes or finds a lead writes the trace from the visit to the record (order 1666), its part in packages/server/src/sites/visits/keep.ts if a table of ours ever names a visitor (none does today).
 - T12H, T12I: a booking's entry goes with `eraseSitePerson`; the booking's record is an ordinary record.
 - The Fable review of S08: a row in autobuild/FABLE_OWED.md before the review starts.
