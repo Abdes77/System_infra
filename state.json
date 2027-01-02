@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T06:34:48.230Z",
+   "beat": "2027-01-02T06:47:00.812Z",
    "slots": 2,
    "read": 1615
   },
@@ -464,6 +464,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 384,
+   "what": "TOF3: changing a plan, what follows after it ends, prices staff may give",
+   "branch": "claude/final-build-tof3-e",
+   "chain": "e",
+   "deploy": "named with the landing",
+   "at": "2027-01-02T06:47:00.812Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
