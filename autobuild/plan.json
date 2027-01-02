@@ -1082,76 +1082,8 @@
       ]
     },
     {
-      "id": "TWS3S13",
-      "title": "The screen *Website visitors*, and words for the refusals",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One screen from existing parts over one finished procedure, with its states listed, and texts for a closed list of codes; opus reads it with rule 17.",
-      "depends_on": [
-        "TWS3S12"
-      ],
-      "covers": [
-        "Q45.316",
-        "Q45.317"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS3S13.md | grep -qx 'STATUS: DONE'",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S12",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "packages/server/src/middleware/stage.ts",
-        "packages/server/src/knowledge",
-        "packages/server/src/auth",
-        "tools/kpi/sites.mjs",
-        "tools/build/site-script.mjs",
-        "packages/server/src/sites/door/clean-job.ts",
-        "packages/server/src/sites/door/counters.ts",
-        "packages/server/src/sites/door/index.ts",
-        "packages/server/src/sites/door/proof.ts",
-        "packages/server/src/sites/door/request.ts",
-        "packages/server/src/sites/door/sender.ts",
-        "packages/server/src/sites/door/table.ts",
-        "packages/server/src/sites/door/ticket.ts",
-        "packages/server/src/sites/door/keys.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "docs/contracts"
-      ]
-    },
-    {
       "id": "TWS3S16",
-      "title": "Measuring visits at scale (KWS12)",
+      "title": "Measuring visits at scale (KWS12), taken in; and words for the refusals",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -1163,7 +1095,8 @@
       ],
       "covers": [
         "Q45.306",
-        "Q45.310"
+        "Q45.310",
+        "Q45.317"
       ],
       "checks": [
         {
@@ -1171,12 +1104,16 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S16.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S16.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S16.review.md\"; tail -n 60 .tmp/after-TWS3S16.out 2>/dev/null; exit 1; }",
+          "cmd": "[ ! -e autobuild/reports/TWS3S16.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S12 TWS3S16",
           "timeout_s": 120
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/sites-visits.test.ts packages/server/test/sites/visits",
           "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/reasons.test.ts packages/i18n",
+          "timeout_s": 900
         },
         {
           "cmd": "node tools/checks/kpi-log.mjs KWS12",
@@ -1252,11 +1189,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "[ ! -e autobuild/reports/TWS3S17.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S16",
+          "cmd": "[ ! -e autobuild/reports/TWS3S17.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S16 TWS3S17",
           "timeout_s": 120
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S17.review.md ] || grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S17.review.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S17.review.md\"; tail -n 60 .tmp/after-TWS3S17.out 2>/dev/null; exit 1; }",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S17.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S17.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S17.review.md\"; tail -n 60 .tmp/after-TWS3S17.out 2>/dev/null; exit 1; }",
           "timeout_s": 120
         },
         {
@@ -1302,6 +1239,78 @@
       ]
     },
     {
+      "id": "TWS3S13",
+      "title": "The screen *Website visitors*, and words for the refusals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One screen from existing parts over one finished procedure, with its states listed, and texts for a closed list of codes; opus reads it with rule 17.",
+      "depends_on": [
+        "TWS3S12"
+      ],
+      "covers": [
+        "Q45.316",
+        "Q45.317"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS3S13.md | grep -qx 'STATUS: DONE'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S13",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S13.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S13.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S13.review.md\"; tail -n 60 .tmp/after-TWS3S13.out 2>/dev/null; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/images",
+        "packages/server/test/images",
+        "packages/server/src/middleware/stage.ts",
+        "packages/server/src/knowledge",
+        "packages/server/src/auth",
+        "tools/kpi/sites.mjs",
+        "tools/build/site-script.mjs",
+        "packages/server/src/sites/door/clean-job.ts",
+        "packages/server/src/sites/door/counters.ts",
+        "packages/server/src/sites/door/index.ts",
+        "packages/server/src/sites/door/proof.ts",
+        "packages/server/src/sites/door/request.ts",
+        "packages/server/src/sites/door/sender.ts",
+        "packages/server/src/sites/door/table.ts",
+        "packages/server/src/sites/door/ticket.ts",
+        "packages/server/src/sites/door/keys.ts",
+        "packages/site/src",
+        "packages/site/test",
+        "docs/contracts"
+      ]
+    },
+    {
       "id": "TWS3S18",
       "title": "The suites, once",
       "milestone": "M3",
@@ -1337,11 +1346,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S18.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S18.md\"; tail -n 60 .tmp/after-TWS3S18.out 2>/dev/null; exit 1; }",
+          "cmd": "bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S18",
           "timeout_s": 120
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); grep -q \"^Browser suite: .*code $C\" autobuild/reports/TWS3S18.md || { echo \"no line 'Browser suite: ... code $C' in autobuild/reports/TWS3S18.md\"; exit 1; }",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S18.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S18.md\"; tail -n 60 .tmp/after-TWS3S18.out 2>/dev/null; exit 1; }",
           "timeout_s": 120
         },
         {

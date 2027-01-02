@@ -23,6 +23,8 @@ S01 and S02 had a run each. From S03 on, steps that stand on each other share on
 
 **From 2 January 2027 (order 1574; a whole verify takes about 100 minutes on this machine, a run of GitHub about 40):** for the stacks S14 S15 S12 and S13 S16 a whole green run of GitHub on the pushed commit that closes the stack stands in place of the local `pnpm verify`. The gate of the NEXT step asks GitHub for it by autobuild/handoff/TWS3/github-green.sh; that step may be built meanwhile, not closed. The KPI commands of the briefs, each step's own checks, typecheck, lint and check stay local. No line written by hand counts. Runs of the lane go first: when one waits for a machine, ours is cancelled and started later. A red is looked at, never waved through.
 
+**From S16 on (2 January 2027):** the order is S16, S17, S13, S18, S19. GitHub's run proves the state each of them was built on, merges included (`github-green.sh <closed step> <next step>`), S18's own gate asks for the run on the last code; the KPI commands run here. S13 is built only if S17 is closed by about 10:00 UTC that day, else it goes to the follow-up TWS3B, and the closing says what is missing then.
+
 ## Where the track starts
 
 - The law: ePrivacy Directive art. 5(3), in Sweden lag (2022:482) 9 kap. 28 §: storing on or reading from a device needs information and consent, except what is strictly necessary for what the visitor asked for. The EDPB's guidelines 2/2023 count identifiers in links and scripts that send data back.

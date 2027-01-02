@@ -1,18 +1,25 @@
 #!/bin/bash
-# Order 1574: a whole green run of GitHub stands for the local `pnpm verify` of a stack. Asks GitHub itself:
-# is there a successful run of ci.yml on the commit that closed step $1 ("<step>: review", or "<step>: " where
-# a step has no review), or on a later commit of this branch that differs from it under autobuild/ alone?
-# Prints run and commit; anything else, no answer of GitHub too, is exit 1. Use: github-green.sh <step id>
+# Order 1574: a whole green run of GitHub stands for the local `pnpm verify` of a stack.
+# Use: github-green.sh <step that closes the stack> <the step after it>
+# The code that has to be proven is the one the next step was built on: the parent of the first commit
+# "<next step>: " (before that commit exists: HEAD). The closing commit of the stack, the merges of main and
+# their reviews after it are all in there. Asked is GitHub itself: a successful run of ci.yml on a commit of
+# this branch whose files outside autobuild/ are exactly the same. Prints run and commit; anything else, no
+# answer of GitHub too, is exit 1.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 R=repos/Abdes77/System_infra B=claude/final-build-tws3
-P=$(git log --format=%H --grep="^$1: review" -1); [ -n "$P" ] || P=$(git log --format=%H --grep="^$1: " -1)
-[ -n "$P" ] || { echo "no commit that closes $1"; exit 1; }
+[ -n "$1" ] && [ -n "$2" ] || { echo 'two steps are needed'; exit 1; }
+CLOSED=$(git log --first-parent --format=%H --grep="^$1: " -1)
+[ -n "$CLOSED" ] || { echo "no commit that closes $1"; exit 1; }
+NEXT=$(git log --first-parent --format=%H --grep="^$2: " | tail -1)
+if [ -n "$NEXT" ]; then P=$(git rev-parse "$NEXT^1"); else P=$(git rev-parse HEAD); fi
+git merge-base --is-ancestor "$CLOSED" "$P" || { echo "$1 was not closed before $2 was built"; exit 1; }
 RUNS=$(gh api "$R/actions/workflows/ci.yml/runs?branch=$B&event=pull_request&per_page=50" \
   --jq '.workflow_runs[]|[.head_sha,(.id|tostring),.status,(.conclusion//"-")]|join(" ")') || { echo 'GitHub gives no answer'; exit 1; }
 while read -r H ID STATUS END; do
-  git merge-base --is-ancestor "$P" "$H" 2>/dev/null || continue
+  git cat-file -e "$H^{commit}" 2>/dev/null || continue
   git diff --quiet "$P" "$H" -- ':!autobuild' || continue
   echo "run $ID on $H: $STATUS $END"
-  [ "$END" = success ] && { echo "GREEN: $1 closed by $P, GitHub run $ID"; exit 0; }
+  [ "$END" = success ] && { echo "GREEN: $2 was built on $P ($1 closed by $CLOSED), GitHub run $ID"; exit 0; }
 done <<< "$RUNS"
-echo "no green run yet for $P ($1)"; exit 1
+echo "no green run yet for $P, on which $2 was built"; exit 1

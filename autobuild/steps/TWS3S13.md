@@ -22,12 +22,14 @@ An admin of a company with `sites.tracking` opens *Website visitors* in the menu
 
 ## Interfaces
 
+From the steps before: from S12: `siteVisitors.figures` has one member more, `told`: the first and the last day the details cover, or null; the screen shows it in plain words. `tooFew` can be true with 5 visits or more, because details cover only fixed groups of finished days with at least 5 visits each, so that nobody can find one visitor by subtracting two answers. The screen never works out or hints at what was left out.
+
 From the steps before: from TWS12: write the ONE text for the refusal `rate_limited` of the websites, true for a wait of a minute and for one of an hour ("You did this too often. Please wait a little and try again."), among the reasons of Q45.317. Look whether main has texts for some `site_*` codes by now; those stay as they are.
 
 1. **The entry**: key `website-visitors`, place `menu`, group `admin`, icon `globe`, route `/websites/visitors`, feature `sites.tracking`, right `customize`.
 2. **What it shows**, from one call of `siteVisitors.figures`: a choice of website (hidden with one) and of the last 7, 28 or 90 days; one sentence with whom the figures leave out (`answers`); the totals; **one table by page and version**. With `tooFew` the totals and a sentence why there is no more. Nothing opens further: what more is wanted comes with TWS13.
 3. **Forget a visitor**: a drawer that says what will happen, a choice of record type and record, a question before it is done, and the answer with the number; 0 says that no visit belongs to this person.
-4. **The words**: `sites:reasons.<code>` for every code of Q45.317, one or two plain sentences that say what to do next. `siteReason(error)` gives the key, or the general one for a code it does not know. reasons.test.ts takes the codes from the types and from every reason `siteAnswer` can raise, so that a new code without a text turns it red; `site_not_a_person` is left out with its reason.
+4. **The words** are built by S16 already (`siteReason`, reasons.test.ts); use them. What it was: `sites:reasons.<code>` for every code of Q45.317, one or two plain sentences that say what to do next. `siteReason(error)` gives the key, or the general one for a code it does not know. reasons.test.ts takes the codes from the types and from every reason `siteAnswer` can raise, so that a new code without a text turns it red; `site_not_a_person` is left out with its reason.
 5. **Blocks first.** Part 60's module views are not in this branch (`packages/module-registry` is missing), and no block of today reads a procedure of a module. So this is a hand-coded page made of the parts of `@erp/ui`, and the report has `NOT FROM BLOCKS: Website visitors: no block reads a module's view before TBLK2, TBLK5 and TBLK6`. If `packages/module-registry` is there when you begin (main was merged), build it as a standard page of blocks instead.
 6. States: loading, no website, no visit yet (says what must be on), error with `siteReason`, no permission. Phone width, keyboard, screen reader; numbers and days by the language of the person; logical directions; colours from tokens.
 
@@ -62,6 +64,8 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 - The reviewer runs the step's tests, follows each new function to all its callers, and lists what was run and what was only read. If anything outside autobuild/ and docs/ was changed, the first line of the review report says so.
 
 ## After the review
+
+**This paragraph wins over what follows (2 January 2027, order 1574 and the order of steps S16, S17, S13).** Here only `KPIS=1 bash autobuild/handoff/TWS3/after-review.sh TWS3S13` (the accessibility suite); everything else by GitHub's whole run on the commit that closes this step. This step is built only if S17 is closed by about 10:00 UTC on 2 January 2027; else it goes to TWS3B. 
 
 Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): **From 2 January 2027, order 1574:** a whole green run of GitHub on the commit that closes TWS3S16 stands for `pnpm verify` and the package tests; the gate of TWS3S17 asks GitHub for it (autobuild/handoff/TWS3/github-green.sh) and does not close before. Here runs only `KPIS=1 bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, the KPI commands of these steps. Instead of: `bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 

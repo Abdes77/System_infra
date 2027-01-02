@@ -75,6 +75,8 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
+**This paragraph wins over what follows (2 January 2027, order 1574 and the order of steps S16, S17, S13).** Here only `KPIS=1 bash autobuild/handoff/TWS3/after-review.sh TWS3S17` (KWS11, K1, K2); `pnpm verify` and the browser suite by GitHub's whole run on the commit that closes this step, asked for by the gate of the next. 
+
 Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S17`. **Neither builder nor reviewer runs these or writes their line `Verify: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm verify`

@@ -26,7 +26,7 @@ From the steps before: the browser suite stands at about 2,397 of 2,400 s by the
 
 - `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` exit 0.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass.
-- The report holds, for the present code, the line of the suites and the line of the browser suite.
+- The report names the run of GitHub (id, commit, its jobs) that stands for the suites and the browser suite, and holds the line `KPIs:` of the script for the present code.
 
 ## Out of scope
 
@@ -45,6 +45,8 @@ packages/**, apps/**, e2e/**, tools/** (but what a command writes), docs/contrac
 - docs/DECISIONS.md: only new lines at its end, each beginning `- TWS3S18: ` (a `CONTRACT` line as the command prints it). The report has `Used:`, `Deviations:`, `Skipped:` and `For the chain session:`.
 
 ## After the review
+
+**This paragraph wins over what follows (2 January 2027, order 1574 and the order of steps S16, S17, S13).** Here only `KPIS=1 bash autobuild/handoff/TWS3/after-review.sh TWS3S18` (KWS11, K1, K2, K4; a command that was green on the very same code is not run twice). `pnpm verify` and the browser suite: GitHub's whole run, asked for by the gate; the lines `Verify:` and `Browser suite:` are not written by hand any more. 
 
 Run once by the orchestrator after the builder ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S18`. **Neither builder nor reviewer runs these or writes their line `Verify: …`**; of the tests of other packages they run what their change can reach.
 

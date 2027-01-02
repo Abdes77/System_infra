@@ -15,6 +15,10 @@ Those who build on this track, run it or decide about it find what they need, tr
 
 ## Interfaces
 
+From the chain session (2 January 2027): (1) docs/RUNBOOK.md gets a paragraph, always, and named in "For the chain session:": how a company, or staff for it, has a person forgotten on request while no screen offers it: `siteVisitors.forget`, who may call it and how, step by step, tried once on the local stack and not only read; if nobody can reach it without a screen, say exactly that, it is then the first thing TWS3B owes. (2) If S13 was not built: autobuild/FINDINGS.md (TWS3-F2), docs/BUILD_REPORT.md and the report say "not in yet: the screen Website visitors", and its brief is put where TWS3B finds it (autobuild/specs/TWS3B/, with S20, S21 and a SPEC.md that says what stands and what is missing).
+
+From the steps before: docs/ARCHITECTURE.md still says of the staff detail of one website `visits: null`; S12 fills it.
+
 From the steps before: docs/THREAT_MODEL.md, WS-8, does not count our three addresses `/_s/where`, `/_s/c`, `/_s/v` yet (review of the second merge).
 
 From the steps before: one line in e2e/README.md on e2e/site-visits.spec.ts: workspace `gallery`, the proxy that writes down what leaves the browser, the header `x-test-country` (S14).
