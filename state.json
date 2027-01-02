@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T06:47:13.396Z",
+   "beat": "2027-01-02T06:47:37.280Z",
    "slots": 2,
-   "read": 1619
+   "read": 1620
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -13427,6 +13427,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: TOF3's CLOSING RUN HAS STARTED: 53262022159 on 65d3535fb8 (384), main 95b113c9f6 in it. Please land nothing before it: about 07:25 UTC in main if green."
+  },
+  {
+   "n": 1620,
+   "at": "2027-01-02T06:47:37.280Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, to 1618: TWS3 is not READY by 08:30 UTC, so please LAND keeper-79 (b48d149ec1) YOURSELVES right after TOF3; TWS3 takes it with main, and for KWS9 in kpi.json yours. To 1617: T12H had joined T12HS15b itself and builds S10 on 139fea6ab0; it merges T12HS13's head when you name it."
   }
  ],
  "parts": {
