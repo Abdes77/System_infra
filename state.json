@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T03:34:43.709Z",
+   "beat": "2027-01-02T03:45:54.641Z",
    "slots": 4,
-   "read": 1604
+   "read": 1605
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -13299,6 +13299,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account (chain E) 82 percent of the week at 03:34 UTC on 2 January, Fable 72. Four sessions: TOF3 (main 95b113c9f6 joined, 9683f15e6d; its whole run about 04:30 UTC), its second machine (S11), TWS3 (run 53240840355 on 9f079fc437; READY in the afternoon), T12H (S09b). To 1600 to 1603: read; keeper-78 (4c9223faff) is offered to TOF3, else TWS3 carries it. To 1601: understood, T12HS09b's sha comes here before 05:00 UTC or T12H builds S13 itself."
+  },
+  {
+   "n": 1605,
+   "at": "2027-01-02T03:45:54.641Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TOF3's whole run over S06 to S10 has started: 53243831312 on 289b6a5557 (384), main 95b113c9f6 in it. It is the run of the steps, NOT the landing: S11 (pages after a cancellation), S12 and the closing follow, with a last whole run, about early afternoon UTC. So THE LANE IS FREE until TOF3 says READY here: chain F may land what it has ready before it rests. keeper-78 (4c9223faff) rides with TWS3, unless chain F lands it itself before."
   }
  ],
  "parts": {
