@@ -490,14 +490,24 @@ describe('a price that is still to come', () => {
 
   it.each([
     ['from the next bill', { from: null }, 'nextPriceBillMonth'],
-    ['from the day it buys', { from: null, atPurchase: true }, 'nextPriceBuyMonth'],
     ['a year, from a day', { interval: 'year' }, 'nextPriceDayYear'],
     ['a year, from the next bill', { interval: 'year', from: null }, 'nextPriceBillYear'],
-    ['a year, on buying', { interval: 'year', from: null, atPurchase: true }, 'nextPriceBuyYear'],
   ])('%s', async (_, over, key) => {
     stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next(over) });
     await open();
     expect(line()).toBe(`${said(key, { date: day })} ${page8.nextPriceTaxAdded}`);
+  });
+
+  it('west of UTC it is the same day as in the mail', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    try {
+      expect(new Date(DAY_NAMED).getDate()).toBe(8);
+      stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next() });
+      await open();
+      expect(line()).toContain('Mar 9, 2027');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('says tax is included, and nothing of tax that is not known', async () => {

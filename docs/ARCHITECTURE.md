@@ -4070,17 +4070,24 @@ row at a time: `tenant_prices_due(region, limit)` hands each out at most once in
 - **Applied** (`tenant_price_applied`, step `changed` in the company's log) only after the subscription was
   read and has the price.
 - **Left alone:** a subscription that ends with its period, or is unpaid. Another currency or interval, a price
-  of 0 on the subscription (Stripe charges at once when that is changed), a plan that does not fit, a price below
-  the one the company was told of, a key of the other mode: alert `billing_price_refused` with a code, as when
-  Stripe says no.
+  of 0 on the subscription (Stripe charges at once when that is changed) or one in steps, which can be 0, a plan
+  that does not fit, a price below the one the company was told of, a key of the other mode: alert
+  `billing_price_refused` with a code, as when Stripe says no.
 - **Not as told:** a company that was told of a lower price "from your next bill" and was still billed at the one of
-  before: the price is put on, and the same alert (`billed_before`) stays until a person gave back the difference.
-  Both alerts are mailed to staff, once each.
+  before: the price is put on, and a `billing_price_refused` of its own (`billed_before`), beside one with Stripe's
+  code, stays until a person gave back the difference. Every alert is mailed to staff, once each.
 - **The plan stays.** What is saved after a change that was refused, or failed at Stripe, writes no plan while the
   price on the subscription is the one that was read: staff can have put the company on another one.
 - **Taken back or replaced after it was told:** one more mail says what holds, or the mail of the newer price
   says that it takes its place. What a change on its way had put on is put back, unless that is higher again: then
-  it stays, as the company was told, and nobody writes to it.
+  it stays, as the company was told, and nobody writes to it. Only such a change is put back: the row ended within
+  5 minutes of the last "yes" (`sent_at`). The same price that came another way stays, and so does one that staff
+  saw as the price held when they gave another one or took it back (`tenants.price.give` notes `back_told_at`).
+- **Shown** (TOF3S08, `4249`): `billing.status` has `nextPrice` (`tenant_price_next`) for the billing user of a
+  company with a subscription, from the mail until the price is on the subscription, and not for one that
+  `billing_price_refused` was raised for. Staff see and give it on the billing tab of a customer
+  (`apps/admin/src/views/tenants/price.tsx`); the day their question names is `higherFrom` of
+  `tenants.price.get`, from the same two functions as the day of the mail.
 - No feature key of its own: nothing is done until staff gave a price, which needs `billing.override` and
   `plans.write`. The job has `core`, as `billing.notice`.
 
@@ -4951,11 +4958,14 @@ the parts are the whole suite, each file and test once. Job `e2e`, the name pull
 `deploy` wait for, needs `browser`, always runs and is red unless every part ended in `success`.
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
-every workflow file (`ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml`) to its reviewed copy
+every workflow file (`ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml`, `slow-tests.yml`) to its reviewed copy
 in `tools/checks/ci-workflow/`, byte for byte, and refuses any other; its tests hold the copies to a
 literal of every key (steps, actions and versions,
 conditions, environments) and to the rules that say why, the `push` trigger limited to `main`
 alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
+The slow tests (`*.slow.test.ts`), which `pnpm verify` leaves out, run in `slow-tests.yml` every night and
+by hand, in two parts found by file name (`tools/test/slow-night.mjs`): read-only, no secret, no gate
+(docs/HOWTO.md, "Keep pnpm verify under its limit").
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
 `testIgnore`, no retry, filter or `--shard` flag in a script, no axe scan that leaves something out. An

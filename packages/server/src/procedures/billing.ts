@@ -260,7 +260,8 @@ async function endStatus(tenantId: string, billingUser: boolean) {
 
 /**
  * `nextPrice` of `billing.status`: the price the company was told of by mail that is still to come (Q42.304),
- * for the billing user alone. When it cannot be read the page shows the rest without it.
+ * for the billing user alone, as every other amount here. When it cannot be read the page shows the rest
+ * without it.
  */
 async function nextPriceOf(tenantId: string) {
   const mode = billingMode();
@@ -268,7 +269,7 @@ async function nextPriceOf(tenantId: string) {
   try {
     const next = await platformApi().tenant_price_next(tenantId, mode.livemode);
     if (!next) return {};
-    const { amountMinor, currency, interval, tax, forSubscription, notBefore } = next;
+    const { amountMinor, currency, interval, tax, notBefore } = next;
     return {
       nextPrice: {
         unitAmount: amountMinor,
@@ -276,7 +277,6 @@ async function nextPriceOf(tenantId: string) {
         interval,
         tax,
         from: notBefore ? iso(notBefore) : null,
-        ...(forSubscription ? {} : { atPurchase: true as const }),
       },
     };
   } catch (error) {
@@ -370,7 +370,8 @@ export const billing = {
         ? { portal, subscribed }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
       ...offered,
-      ...(billingUser ? await nextPriceOf(t.tenant.id) : {}),
+      // Nobody is asked without a subscription: what is to pay (`offered`) has the price given already.
+      ...(subscribed && isBillingUser(t) ? await nextPriceOf(t.tenant.id) : {}),
       ...(await offersOf(t, used, 'cancelEndsAt' in end)),
     };
   }),

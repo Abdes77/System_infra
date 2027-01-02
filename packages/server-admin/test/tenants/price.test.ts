@@ -341,6 +341,24 @@ describe('another price given', () => {
     });
   });
 
+  it('says the day a higher one given now could count from: the one a mail sent now would name', async () => {
+    const { p, now, high } = await priced();
+    const { tenantId, subscription } = await payer(p, now);
+    const { higherFrom } = await read(tenantId);
+    expect(higherFrom).toMatch(/T00:00:00\.000Z$/);
+    const open = (await give(tenantId, high)).open;
+    const told = await platformApi().tenant_price_telling(
+      tenantId,
+      String(open?.id),
+      subscription,
+      now,
+    );
+    // (Asked again, so that a midnight between the two calls is no difference.)
+    expect([higherFrom, (await read(tenantId)).higherFrom]).toContain(
+      told?.notBefore?.toISOString(),
+    );
+  });
+
   it('the one before ends as replaced; the price it holds already takes the open one back; without one it is refused', async () => {
     const { p, now, low, high } = await priced();
     const { tenantId } = await payer(p, now);
@@ -361,6 +379,71 @@ describe('another price given', () => {
     });
     expect(issuesOf(await ask(tenantId, now.id))).toEqual(PRICE('same_price'));
     expect(await rows(tenantId)).toHaveLength(2);
+  });
+
+  describe('a price that was told and is on the subscription by now, which nobody noted', () => {
+    /** Pays 9.00, was told of another price, and that one is on its subscription. */
+    async function unnoted() {
+      const { p, now, low, high } = await priced();
+      const { tenantId, subscription } = await payer(p, now);
+      const id = (await give(tenantId, high)).open?.id as string;
+      await platformApi().tenant_price_told(tenantId, id, subscription);
+      const put = async (line: PlanPrice) => {
+        const stripe = stripeClient();
+        const [item] = (await stripe.subscriptions.retrieve(subscription)).items.data;
+        await stripe.subscriptions.update(subscription, {
+          items: [{ id: item?.id as string, price: String(line.stripePriceId), quantity: 2 }],
+          proration_behavior: 'none',
+        });
+      };
+      await put(high);
+      return { tenantId, id, now, low, high, put };
+    }
+    const settled = async (id: string) =>
+      (
+        await sql<{ settled: boolean }>(
+          'select back_told_at is not null as settled from platform.tenant_prices where id = $1::uuid',
+          [id],
+        )
+      )[0]?.settled;
+
+    it('named as the price held: it stays, so nothing is to be put back and nobody to be told', async () => {
+      const { tenantId, id, high } = await unnoted();
+      const back = await give(tenantId, high);
+      expect(back).toMatchObject({ held: { id: high.id }, open: null });
+      expect(back.past.map((g) => g.endedWhy)).toEqual(['taken_back']);
+      expect(await settled(id)).toBe(true);
+    });
+
+    it('another one is given in its place, and taken back: the same', async () => {
+      const { tenantId, id, low, high } = await unnoted();
+      await give(tenantId, low);
+      expect(await settled(id)).toBe(true);
+      expect(await give(tenantId, high)).toMatchObject({ held: { id: high.id }, open: null });
+    });
+
+    it('it came after another one had taken its place: the same once staff see it as the price held', async () => {
+      const { tenantId, id, now, low, high, put } = await unnoted();
+      await put(now);
+      await give(tenantId, low);
+      expect(await settled(id)).toBe(false);
+      await put(high);
+      await give(tenantId, high);
+      expect(await settled(id)).toBe(true);
+    });
+
+    it('not when the price held is another one, nor of a company without a subscription: it is still to be told', async () => {
+      const { tenantId, id, now, put } = await unnoted();
+      await put(now);
+      await give(tenantId, now);
+      expect(await settled(id)).toBe(false);
+      const { p, low } = await priced();
+      const trial = await p.trial();
+      const given = (await give(trial, low)).open?.id as string;
+      await platformApi().tenant_price_told(trial, given, null);
+      await give(trial, low);
+      expect(await settled(given)).toBe(false);
+    });
   });
 
   it('without a subscription the price given is the one it holds: to give it again takes it back', async () => {

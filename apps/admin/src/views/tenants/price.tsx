@@ -24,15 +24,10 @@ import {
   useMay,
 } from '../page-parts';
 import { useSameStaff } from '../same-staff';
-import { DAY_MS, Fact, useMoment } from './billing-facts';
+import { Fact, useMoment } from './billing-facts';
 
 const NS = 'tenantPrice';
 const NO_ISSUES: IssueText = { fields: {}, problem: null };
-/**
- * How long before a higher price a company is told: `platform.tenant_price_notice` (migration 4245), for the
- * question only. The day that counts is the one the database sets when the mail goes.
- */
-const NOTICE_DAYS = 14;
 
 const priceQuery = (tenantId: string) =>
   queryOptions({
@@ -40,11 +35,8 @@ const priceQuery = (tenantId: string) =>
     queryFn: () => api.tenants.price.get({ tenantId }),
   });
 
-/** The first midnight in UTC at or after that time, as the mail names a day. */
-const dayFrom = (ms: number): number => Math.ceil(ms / DAY_MS) * DAY_MS;
-
 /** A day in UTC, in the reader's language. */
-function useDay(): (at: string | number) => string {
+function useDay(): (at: string) => string {
   const { i18n } = useTranslation('admin');
   const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
   return (at) => format.format(new Date(at));
@@ -226,6 +218,15 @@ function OpenPrice({
   const day = useDay();
   const byWho = useByWho();
   const there = inPlace(data);
+  /** Nothing is told or changed for now: its subscription ends, or does not run (it is unpaid, say). */
+  const waits =
+    !open.forSubscription || there
+      ? null
+      : data.heldBy !== 'subscription'
+        ? 'notRunning'
+        : setToEnd
+          ? 'setToEnd'
+          : null;
   const from = !open.forSubscription
     ? t('tenantPrice.whenBuy')
     : there
@@ -234,7 +235,7 @@ function OpenPrice({
         ? t('tenantPrice.whenNextBill')
         : open.toldAt
           ? t('tenantPrice.whenDay', { date: day(open.notBefore) })
-          : t('tenantPrice.whenEarliest', { date: day(dayFrom(Date.parse(open.notBefore))) });
+          : t('tenantPrice.whenEarliest', { date: day(data.higherFrom) });
   return (
     <div data-slot="price-open" className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
       <h3 className="m-0 text-base font-semibold">{t('tenantPrice.open')}</h3>
@@ -249,7 +250,7 @@ function OpenPrice({
           <Fact label={t('tenantPrice.mail')} slot="price-open-mail">
             {open.toldAt
               ? t('tenantPrice.toldAt', { when: when(open.toldAt) })
-              : t('tenantPrice.notTold')}
+              : t(waits ? 'tenantPrice.notToldWaits' : 'tenantPrice.notTold')}
           </Fact>
         )}
         <Fact label={t('tenantPrice.givenBy')} slot="price-open-by">
@@ -257,9 +258,7 @@ function OpenPrice({
           <span className="block">{t('tenantPrice.reasonGiven', { reason: open.reason })}</span>
         </Fact>
       </dl>
-      {setToEnd && open.forSubscription && !there ? (
-        <p className="m-0 text-sm">{t('tenantPrice.setToEnd')}</p>
-      ) : null}
+      {waits ? <p className="m-0 text-sm">{t(`tenantPrice.${waits}`)}</p> : null}
     </div>
   );
 }
@@ -403,7 +402,7 @@ function GivePrice({
     if (option.back) {
       return [
         ...count,
-        given?.forSubscription
+        opened.heldBy === 'subscription'
           ? t('tenantPrice.backStays', { old: words(option.line) })
           : t('tenantPrice.backBuy'),
         ...(given?.toldAt ? [t('tenantPrice.backTold')] : []),
@@ -415,20 +414,28 @@ function GivePrice({
     return [
       ...count,
       isHigher(opened.held, option.line)
-        ? t('tenantPrice.askDay', { date: day(dayFrom(Date.now() + NOTICE_DAYS * DAY_MS)) })
+        ? t('tenantPrice.askDay', { date: day(opened.higherFrom) })
         : t('tenantPrice.askNextBill'),
-      t('tenantPrice.askMail'),
-      ...(setToEnd ? [t('tenantPrice.setToEnd')] : []),
+      ...(setToEnd
+        ? [t('tenantPrice.setToEnd'), t('tenantPrice.askMailWaits')]
+        : [t('tenantPrice.askMail')]),
     ];
   };
 
   const askedTitle = question?.option.back ? 'tenantPrice.backTitle' : 'tenantPrice.askTitle';
-  /** What it holds now and what it would: for a price that is taken back, the one given goes. */
-  const amounts = (asked: Question): string => {
-    const now = opened.held ? words(opened.held) : t('tenantPrice.none');
-    return asked.option.back && given
-      ? t('tenantPrice.askAmounts', { old: words(given.line), new: words(asked.option.line) })
-      : t('tenantPrice.askAmounts', { old: now, new: words(asked.option.line) });
+  /**
+   * What it holds now and what it would. Of a price that is taken back: that it does not come, what it pays stands
+   * in `lines`; one that is held without a subscription is the one of now itself, and only the server knows which
+   * comes after it.
+   */
+  const amounts = ({ option }: Question): string => {
+    const old = opened.held ? words(opened.held) : t('tenantPrice.none');
+    if (!option.back || !given) {
+      return t('tenantPrice.askAmounts', { old, new: words(option.line) });
+    }
+    return opened.heldBy === 'given'
+      ? t('tenantPrice.askNow', { old })
+      : t('tenantPrice.askDropped', { old: words(given.line) });
   };
 
   return (

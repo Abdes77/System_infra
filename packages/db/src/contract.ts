@@ -435,6 +435,8 @@ export interface TenantPriceRow {
   backDue: boolean;
   /** When the company was told of an earlier one that did not come and that nothing was said of since. */
   replacesToldAt: Date | null;
+  /** It ended while a change to it was on its way to Stripe, which can have arrived after that. */
+  onItsWay: boolean;
 }
 /** What is paid per user on a subscription, as Stripe says it; `amountMinor` null: it cannot be said. */
 export interface PaidPrice {
@@ -453,9 +455,7 @@ export interface TenantPriceNext {
   currency: string;
   interval: 'month' | 'year';
   tax: 'exclusive' | 'inclusive';
-  /** False: it counts from the day the company buys. */
-  forSubscription: boolean;
-  /** The day the mail named; null: from the next bill, or from the day of buying. */
+  /** The day the mail named; null: from the next bill. */
   notBefore: Date | null;
 }
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
@@ -839,8 +839,8 @@ export interface PlatformApi {
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
   /**
-   * The price of that mode the company was told of by mail and does not pay yet (migration 4249), for its own
-   * billing page; null without one. Never why it was given or by whom.
+   * The price of that mode the company was told of by mail and does not pay yet on its subscription (migration
+   * 4249), for its own billing page; null without one. Never why it was given or by whom. Only for the client API.
    */
   tenant_price_next(tenantId: string, livemode: boolean): Promise<TenantPriceNext | null>;
   /**

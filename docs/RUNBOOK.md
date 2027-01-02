@@ -3102,10 +3102,12 @@ not hear of the same code again, and the price stays open all the same (`tenants
   before a higher price count from the mail that goes out, not from the day you gave it.
 - **`billing_price_refused billed_before`: the company paid more than its mail said.** It was told of a lower price "from your
   next bill", and a bill came before the price was on the subscription (the server or Stripe was away for hours, or Stripe
-  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself.
-- **`free_now`:** the price on the subscription is 0. Stripe begins a new period and charges at once when such a price is
-  changed, whatever was told, so it is not done. End that subscription at Stripe, then give the price again: the company
-  holds it and pays it from the day it buys.
+  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself. This
+  one stands beside another alert of the same kind, such as the one with Stripe's code, and has a mail of its own.
+- **`free_now`:** the price on the subscription is 0, or is in steps, of which one can be 0. Stripe begins a new period and
+  charges at once when a price of 0 is changed, whatever was told, so it is not done. End that subscription at Stripe (one
+  that was paid for: with its period), and once it is over give the price again: the company holds it and pays it from the
+  day it buys.
 - **`billing_price_refused other_terms`:** the company bought in another currency, or by the month in place of the year or the
   other way round. That subscription cannot be changed to this price: give a price that fits, or take it back.
 - **`other_plan`:** the subscription has the price of another plan than the one the workspace is on. Put the plan right first.
@@ -3153,7 +3155,7 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_price_untold nobody' then 'the company cannot be told of its new price: have it name a person responsible for payment; it goes on by itself'
          when 'billing_price_untold mail_failed' then 'the mail of a new price did not go out: see the log of the server and the mail service; it goes on by itself'
          when 'billing_price_refused billed_before' then 'the company was told of a lower price and a bill still came at the one of before: give back the difference at Stripe and write to it; close'
-         when 'billing_price_refused free_now' then 'the price on the subscription is 0 and cannot be changed without a charge at once: end that subscription at Stripe, then give the price again'
+         when 'billing_price_refused free_now' then 'the price on the subscription is 0, or in steps of which one can be, and cannot be changed without a charge at once: end that subscription at Stripe, then give the price again'
          when 'billing_price_refused other_terms' then 'the subscription has another currency or interval than the price given: give a price that fits, or take it back'
          when 'billing_price_refused other_plan' then 'the subscription has the price of another plan than the workspace: put the plan right'
          when 'billing_price_refused price_moved' then 'something cheaper was put on the subscription at Stripe: give the price again, so that it is told as a higher one'
@@ -7049,7 +7051,7 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 
 **The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. `/trials` says it under the offer's price and in its form. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.
 
-**Another price for one company.** On the billing tab of the customer, section "Price": what it pays and where that comes from, the open price with who gave it and why, and "Give another price" (also "Take back") with a reason and a question that says both amounts and from when. Once the mail is out, the company's billing user reads the new price and its day on `/billing`. The same through the API: `tenants.price.get` with `tenantId` says which price of its plan the company holds and where it comes from (`heldBy`), the one given that is still open, the earlier ones, and the prices that can be given (`choices`). `tenants.price.give` with `tenantId`, `priceId`, `reason` and `expectedVersion` (the `version` just read) gives another one; every call is in the staff's log with the reason and both prices. Giving needs `billing.override` and `plans.write`, so `support` reads and may not give.
+**Another price for one company.** On the billing tab of the customer, section "Price": what it pays and where that comes from, the open price with who gave it and why, and "Give another price" (also "Take back") with a reason and a question that says both amounts and from when. Once the mail is out, the billing user of a company with a subscription reads the new price and its day on `/billing`; not while the subscription is set to end, and not when `billing_price_refused` was raised for that price, also after that alert was closed by hand. A company without a subscription reads the price there as what it would pay. The same through the API: `tenants.price.get` with `tenantId` says which price of its plan the company holds and where it comes from (`heldBy`), the one given that is still open, the earlier ones, the prices that can be given (`choices`), and the day a mail sent now would name for a higher one (`higherFrom`). `tenants.price.give` with `tenantId`, `priceId`, `reason` and `expectedVersion` (the `version` just read) gives another one; every call is in the staff's log with the reason and both prices. Giving needs `billing.override` and `plans.write`, so `support` reads and may not give.
 
 - A company **without a subscription** is shown the new price at once and pays it when it buys.
 - A company **with a subscription** is charged nothing else for the period that runs. The sweep tells it by mail first, mostly within 10 minutes, and then changes its subscription: a price that is not higher right after that, for the next bill; a higher one for the first period that begins on or after `notBefore`, which is at least 14 days after the mail. The day in the mail is the one that counts: **tell no customer an earlier one.** `toldAt` says when the mail went out, `appliedAt` that the price is on the subscription. The person responsible for payment gets the mail, else the administrators; it names no reason.

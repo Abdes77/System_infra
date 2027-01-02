@@ -394,6 +394,31 @@ describe('a price that is not higher', () => {
     expect((await nextBill(rig, p.c)).paid).toBe(1400);
   });
 
+  it('Stripe says no until a bill came: that is an alert of its own beside the one with Stripe’s code, and it stays when the price is taken back', async () => {
+    quiet();
+    const p = await payer({ to: 700 });
+    await sweep(p.c);
+    const { subscriptions } = rig.stripe;
+    const real = subscriptions.update.bind(subscriptions) as (...a: unknown[]) => Promise<unknown>;
+    vi.spyOn(subscriptions, 'update').mockImplementation((async (...args: unknown[]) => {
+      const [id, params, options] = args as [string, { items: object[] }, unknown];
+      const items = params.items.map((i) => ({ ...i, price: 'price_gone' }));
+      return real(id, { ...params, items }, options);
+    }) as never);
+    await sweep(p.c);
+    // (The stand-in names no code of its own.)
+    const refused = { rule: 'billing_price_refused', code: 'error' };
+    expect(await alertsOfGrant(p.id)).toEqual([{ ...refused, resolved: false }]);
+    expect((await nextBill(rig, p.c)).paid).toBe(1800);
+    await beganLater(p.c);
+    await again(p.c);
+    await again(p.c);
+    const billed = { rule: 'billing_price_refused', code: 'billed_before', resolved: false };
+    expect(await alertsOfGrant(p.id)).toEqual([{ ...refused, resolved: false }, billed]);
+    await takeBack(p.id);
+    expect(await alertsOfGrant(p.id)).toEqual([{ ...refused, resolved: true }, billed]);
+  });
+
   it('the same amount billed before it was on the subscription: nothing was wrong, staff hear nothing', async () => {
     const p = await payer({ to: 900 });
     await sweep(p.c);
@@ -603,6 +628,33 @@ describe('a price that cannot be compared or sold here', () => {
       ]);
       update.mockRestore();
     }
+  });
+
+  it('a price in steps is on the subscription, which can be 0 for its users: nothing is told or changed, and staff hear of it', async () => {
+    const plan = await linedPlan(rig, 'pf');
+    const [steps, given] = [
+      await plan.ready({ amountMinor: 900 }),
+      await plan.ready({ amountMinor: 1200 }),
+    ];
+    const free = await freeCompany(rig, plan, null);
+    all.push(free.tenantId);
+    const c = await buys(rig, free, steps);
+    // As Stripe answers one: the amounts are in `tiers`, which it sends only when asked.
+    for (const item of atStripe(rig, c.id).items.data) {
+      const inSteps = { unit_amount: null, unit_amount_decimal: null, billing_scheme: 'tiered' };
+      item.price = { ...item.price, ...inSteps } as never;
+    }
+    const since = Date.now();
+    const id = await giveLine(c.tenantId, given, { subscription: c.id });
+    const update = vi.spyOn(rig.stripe.subscriptions, 'update');
+    await sweep(c);
+    await untilEndIn(rig, c, 20 * HOUR);
+    await again(c);
+    expect(update).not.toHaveBeenCalled();
+    expect(await mailsSince(c.email, since)).toEqual([]);
+    expect(await alertsOfGrant(id)).toEqual([
+      { rule: 'billing_price_refused', code: 'free_now', resolved: false },
+    ]);
   });
 
   it('made with a key of the other mode: nobody is told, staff hear of it', async () => {
@@ -1012,6 +1064,52 @@ describe('what happens between the mail and the change', () => {
     expect(await alertsOfGrant(p.id)).toEqual([
       { rule: 'billing_price_refused', code: 'taken_back_late', resolved: false },
     ]);
+  });
+
+  it.each([1200, 700])(
+    'taken back before the sweep put it on, and then the company gets that price (%i) another way: it stays, and nobody hears of it',
+    async (to) => {
+      const p = await payer({ to, ends: 20 });
+      await sweep(p.c);
+      expect(await stateOfGrant(p.id)).toBe('told');
+      await takeBack(p.id, 10);
+      await updateSubscription(
+        {
+          subscriptionId: p.c.id,
+          itemId: atStripe(rig, p.c.id).items.data[0]?.id as string,
+          priceId: String(p.given.stripePriceId),
+          quantity: 2,
+          prorationBehavior: 'none',
+        },
+        deps(),
+      );
+      await again(p.c);
+      await again(p.c);
+      expect(paysAt(rig, p.c.id)).toEqual([to, 2]);
+      expect(await p.mails()).toHaveLength(1);
+      expect(await alertsOfGrant(p.id)).toEqual([]);
+      expect(await grantOf(p.id)).toMatchObject({ why: 'taken_back', backTold: true });
+    },
+  );
+
+  it('staff saw it as the price held and took it back in the same second: it stays', async () => {
+    const p = await inTheWindow();
+    const { subscriptions } = rig.stripe;
+    const real = subscriptions.update.bind(subscriptions) as (...a: unknown[]) => Promise<unknown>;
+    const update = vi.spyOn(subscriptions, 'update').mockImplementation((async (
+      ...args: unknown[]
+    ) => {
+      const answer = await real(...args);
+      // What `tenants.price.give` of staff writes when the price named is the one on the subscription.
+      await takeBack(p.id);
+      await platformApi().tenant_price_back_told(p.c.tenantId, p.id);
+      return answer;
+    }) as never);
+    await sweep(p.c);
+    await again(p.c);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(paysAt(rig, p.c.id)).toEqual([1200, 2]);
+    expect(await p.mails()).toHaveLength(1);
   });
 
   it('taken back from a company without a subscription: told what it would pay', async () => {

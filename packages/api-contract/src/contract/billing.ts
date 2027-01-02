@@ -172,9 +172,10 @@ export const billingStatusSchema = z.object({
    */
   noPrice: z.literal(true).optional(),
   /**
-   * The price per user the company was told of by mail and does not pay yet; only for the billing user.
+   * The price per user the company was told of by mail and does not pay yet on its subscription; only for the
+   * billing user, signed in by themselves. Without a subscription the price stands in `toPay`.
    * `from` (ISO, midnight UTC): it counts from the first billing period that begins on or after that day.
-   * Null: from the next bill, or with `atPurchase` from the day the company buys.
+   * Null: from the next bill.
    */
   nextPrice: z
     .object({
@@ -185,7 +186,6 @@ export const billingStatusSchema = z.object({
       interval: z.enum(['month', 'year']),
       tax: priceTaxSchema,
       from: z.string().nullable(),
-      atPurchase: z.literal(true).optional(),
     })
     .optional(),
 });

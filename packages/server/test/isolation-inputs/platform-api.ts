@@ -412,8 +412,9 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => null },
     ],
   },
-  // The price the company was told of and does not pay yet (migration 4249): B's own id answers at most an
-  // amount, its tax and a day, never why or by whom; B's ids of another kind name no tenant: no row.
+  // The price the company was told of and does not pay yet on its subscription (migration 4249): B's own id
+  // answers at most an amount, its tax and a day, never why or by whom; B's ids of another kind name no tenant:
+  // no row.
   tenant_price_next: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },

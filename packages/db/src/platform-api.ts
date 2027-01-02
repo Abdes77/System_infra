@@ -1071,7 +1071,6 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         currency: r.currency as string,
         interval: r.interval as PlanPrice['interval'],
         tax: r.tax as PlanPrice['tax'],
-        forSubscription: r.for_subscription as boolean,
         notBefore: r.not_before as Date | null,
       };
     },
@@ -1110,6 +1109,7 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         endedWhy: r.ended_why as TenantPriceRow['endedWhy'],
         backDue: r.back_due as boolean,
         replacesToldAt: r.replaces_told_at as Date | null,
+        onItsWay: r.on_its_way as boolean,
       };
     },
     async tenant_price_telling(tenantId, id, subscriptionId, paid) {

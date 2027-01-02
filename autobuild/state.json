@@ -82,6 +82,20 @@
       "done_at": "2027-01-02T02:33:00Z",
       "effort": "high",
       "review": "applied"
+    },
+    "TOF3S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T03:30:00Z",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF3S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T03:35:00Z",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

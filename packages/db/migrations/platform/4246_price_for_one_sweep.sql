@@ -28,6 +28,9 @@ alter table platform.tenant_prices
   add column claimed_at timestamptz,
   -- When this price was seen to be paid, by a note that names no subscription: it is looked at.
   add column noted_at timestamptz,
+  -- When `tenant_price_may_change` last said yes: Stripe is asked right after it. What arrives of a change that
+  -- was on its way while staff ended the row is put back; a price that came another way is not.
+  add column sent_at timestamptz,
   -- When the company was told that the price it was told of does not come, or it turned out that it stays on
   -- the subscription all the same, so that there is nothing to tell.
   add column back_told_at timestamptz;
@@ -151,8 +154,9 @@ $fn$;
 -- The alerts of a row end with what they say: that the company was not told, once it was; that Stripe did not
 -- take the price, once it is applied or over, or what holds instead is there and was told. Those of the rows
 -- before it end with it too: a newer price that was told speaks for them, and one that is applied takes the
--- place of whatever was left on the subscription. Two codes are for a person to close: that a price stayed
--- which was taken back (`taken_back_late`), and that a bill came at the price of before (`billed_before`).
+-- place of whatever was left on the subscription. Two things are for a person to close: that a price stayed
+-- which was taken back (`taken_back_late`), and that a bill came at the price of before (`billed_before`, an
+-- alert with a key of its own, which is none of these).
 create function platform.tenant_prices_settled()
 returns pg_catalog.trigger
 language plpgsql
@@ -172,8 +176,7 @@ begin
           and case when p.id = new.id then kind.rule = 'billing_price_untold' or not v_told
                    else (p.given_at, p.id) < (new.given_at, new.id)
                         and (v_applied or (v_told and kind.rule = 'billing_price_untold')) end)
-     and not (a.rule = 'billing_price_refused'
-              and a.params ->> 'code' in ('taken_back_late', 'billed_before'));
+     and not (a.rule = 'billing_price_refused' and a.params ->> 'code' = 'taken_back_late');
   return null;
 end
 $fn$;
@@ -261,6 +264,9 @@ $fn$;
 --   was_not_higher         the line held before is one of ours and not higher than this one
 --   replaces_told_at       when the company was told of an earlier price that did not come, if it was not told
 --                          of another one since
+--   on_its_way             it ended within 5 minutes of the last yes of `tenant_price_may_change`: a change to it
+--                          can have arrived after that. Later it cannot, and what had arrived before staff saw
+--                          as the price held. Not once the company was told, or needs not be (`back_told_at`)
 create function platform_api.tenant_price_get(p_tenant_id pg_catalog.uuid, p_id pg_catalog.uuid)
 returns table (
   stripe_subscription_id pg_catalog.text,
@@ -273,7 +279,8 @@ returns table (
   applied pg_catalog.bool,
   ended_why pg_catalog.text,
   back_due pg_catalog.bool,
-  replaces_told_at pg_catalog.timestamptz
+  replaces_told_at pg_catalog.timestamptz,
+  on_its_way pg_catalog.bool
 )
 language sql
 stable
@@ -301,7 +308,9 @@ as $fn$
              and (e.given_at, e.id) < (p.given_at, p.id)
              and (e.told_at is not null or e.applied_at is not null)
            order by e.given_at desc, e.id desc
-           limit 1)
+           limit 1),
+         coalesce(p.back_told_at is null
+                  and p.ended_at <= p.sent_at + '5 minutes'::pg_catalog.interval, false)
     from platform.tenant_prices p
     join platform.plan_prices l on l.id = p.price_id
    where p.id = p_id and p.tenant_id = p_tenant_id
@@ -407,6 +416,7 @@ $fn$;
 --   `untold`       the company was not told
 --   `unannounced`  it is higher than what is paid now, and was told as one that is not
 --   `gone`         the row is over, or meant for another subscription
+-- A yes is noted (`sent_at`): the change is on its way from now on.
 create function platform_api.tenant_price_may_change(
   p_tenant_id pg_catalog.uuid,
   p_id pg_catalog.uuid,
@@ -433,16 +443,19 @@ begin
   if v_row.told_at is null then
     return 'untold';
   end if;
-  if platform.tenant_price_not_before(v_row.price_id, p_amount, p_currency, p_interval, p_tax) is null then
-    return 'yes';
+  if platform.tenant_price_not_before(
+       v_row.price_id, p_amount, p_currency, p_interval, p_tax) is not null then
+    if v_row.not_before is null then
+      return 'unannounced';
+    end if;
+    if (p_period_end >= v_row.not_before
+        and p_period_end > now() + '5 minutes'::pg_catalog.interval
+        and p_period_end <= now() + platform.tenant_price_window()) is not true then
+      return 'wait';
+    end if;
   end if;
-  if v_row.not_before is null then
-    return 'unannounced';
-  end if;
-  return case when p_period_end >= v_row.not_before
-                   and p_period_end > now() + '5 minutes'::pg_catalog.interval
-                   and p_period_end <= now() + platform.tenant_price_window()
-              then 'yes' else 'wait' end;
+  update platform.tenant_prices p set sent_at = now() where p.id = p_id;
+  return 'yes';
 end
 $fn$;
 
@@ -475,7 +488,9 @@ $fn$;
 -- a row and kind, brought up to date while it is open. `p_code`:
 --   `nobody`, `mail_failed`   the company was not told: `billing_price_untold`
 --   anything else             the price is not on the subscription, or one that was taken back is: the alert
---                             `billing_price_refused`, with Stripe's code or one of ours; never a text
+--                             `billing_price_refused`, with Stripe's code or one of ours; never a text.
+--                             `billed_before` is an alert of its own beside it: what Stripe says next does not
+--                             take its place, and staff are mailed of both
 -- One that a person closed is not opened again for the same code. True when an open alert says it.
 create function platform_api.tenant_price_missed(
   p_tenant_id pg_catalog.uuid,
@@ -491,7 +506,8 @@ declare
   v_code pg_catalog.text := case when p_code ~ '^[A-Za-z0-9_.-]{1,64}$' then p_code else 'none' end;
   v_untold pg_catalog.bool := v_code in ('nobody', 'mail_failed');
   v_rule pg_catalog.text := case when v_untold then 'billing_price_untold' else 'billing_price_refused' end;
-  v_key pg_catalog.text := v_rule || ':' || p_id::pg_catalog.text;
+  v_key pg_catalog.text := v_rule
+    || case when v_code = 'billed_before' then ':billed_before:' else ':' end || p_id::pg_catalog.text;
 begin
   v_row := platform.tenant_price_locked(p_tenant_id, p_id);
   if v_row.id is null or v_row.applied_at is not null
