@@ -4021,7 +4021,38 @@ the line with `signup_set_price` before anything that lasts; `billing/checkout.t
 `billing/events.ts`; `billing.plans`, `billing.status` (`toPay`) and `shell.module`; and `plans.prices`
 (`checkLine`). The price a company holds is also told as `held`.
 
-**Another price for one company** (track TOF3, Q42.304; migration `platform/4245_price_for_one.sql`).
+### Offers with a price, a price for one company, an offer after a plan (track TOF3)
+
+Requirements Q42.301 to Q42.306 of `autobuild/SPEC.md`; design `docs/design/part-42.md` 8 and 9; decisions:
+`docs/DECISIONS.md`, lines `TOF3S01` to `TOF3S12`. No new feature key and no new table for a tenant. The
+migrations are `platform/4240` to `4249` and `6190`.
+
+**Running trials and the figures of offers** (Q42.301, Q42.302). `trials.running` and `trials.offers.figures`
+(`tenants.read`, `packages/server-admin/src/procedures/trial-figures.ts`, statements in
+`src/auth/trial-figures.ts`, indexes `4241`) write no row of staff's log. The list holds the companies
+`billing_state` calls `trialing`, by last day, then company, 50 in a page by a cursor. The figures are per
+version and per family: signups, companies that began on it or took it later, and those that pay now, and
+the places held and waiting. The page `/trials` shows both (`apps/admin/src/routes/trials/running.tsx`,
+`figures.tsx`).
+
+**The last place of an offer** (Q42.305; `4242` to `4244`, `4248`). A signup on a version that needs a card
+holds a place from before its payment page is made (`signups.offer_held_until`, 100 minutes:
+`platform.offer_hold_time()`), counted with `uses` under a lock on the family's first row. An offer without a
+limit takes no lock and holds nothing. `packages/server/src/billing/places.ts` takes the place, and over
+their own earlier one by closing it and ending its page at Stripe first; no page is made for a signup whose
+place is gone (`signup_place_lost`). `4243` bounds how many unpaid places one person and one client address
+hold. The offer a company is shown as the next one counts the places too (`4248`).
+
+**An offer's own price** (Q42.303; `4240`). A version may name a finished price line of its plan
+(`trial_offers.price_id`), which never changes on a published version. `offerPrice` (`billing/prices.ts`,
+through `billing/sale-price.ts`) gives it to `signup.terms`, to the comparison with `seen` and to
+`signup.start`, which stores it with `signup_set_offer_price`; `tenant_held_price` answers it for a company
+that came by the offer or went on with it. A price that cannot be sold is never replaced by the plan's. After
+a refused trial of such an offer the page asks with `withoutOffer`. Staff name it in `trials.offers.save`
+(`priceId`; `prices/offer-price.ts` says why one cannot be named) on `/trials`
+(`apps/admin/src/routes/trials/offer-price.tsx`).
+
+**Another price for one company** (Q42.304; migration `platform/4245_price_for_one.sql`).
 `platform.tenant_prices` has one row per price staff gave: the line, the line held before, reason, by whom,
 when. A company has at most one open row (neither applied nor ended). The database refuses a change of what
 was given, a line of another plan or an unfinished one, another company's subscription, and a delete in a
@@ -4095,7 +4126,11 @@ row at a time: `tenant_prices_due(region, limit)` hands each out at most once in
 - No feature key of its own: nothing is done until staff gave a price, which needs `billing.override` and
   `plans.write`. The job has `core`, as `billing.notice`.
 
-KPI: `node tools/kpi/plans.mjs --only KOF6`.
+**An offer after a plan that has ended** (TOF3S09 and TOF3S10, Q42.306). Staff name it for a plan (`plans.next_family`, `plans.save`): the family of an offer without an end that needs no card. The billing user of a company whose plan is over takes it with the same call as in a trial (`billing.takeOffer`, below under "Going on with the next offer"), also from a shut workspace; nobody comes onto it by themselves. `platform.offer_after_plan` (migration 6190) says whether a company is on one: the subscriptions it had then are stored (`tenant_billing.left_subscriptions`), and each it has is among them and over; the first that runs again takes the list away. `billing_state`, `workspace_end`, the token meter and the price held ask it. The rule of the end that stood before goes on as `platform.workspace_end_by_plan`, and whoever changes that rule later changes that function. `billing.status.nextOffer` has `from`, the day access ends, while the company is cancelled and still open, and the mails `ending` and `ended` name the offer by the same answer.
+
+(S11: to come) The field on `/plans/<key>`, and what `/billing` and the cancel dialog say of the offer.
+
+KPIs: `node tools/kpi/plans.mjs --only KOF4`, `--only KOF5`, `--only KOF6`.
 
 ## 13. Admin boundary
 
@@ -10391,8 +10426,6 @@ With many invoices it takes several calls: each begins nothing new after 14 seco
 **One number of users** (`seatsInForce`, `packages/server/src/billing/index.ts`): a running trial's own number where its offer names one, else the number of the plan, the overrides and the bought seats. `members.invite` and the membership limit of the sign-in library ask it, read at that moment, so every way of joining holds the same number. A joining that fails on the tenant's side after the membership was written is taken back and the invitation opens again.
 
 **Going on with the next offer** (TOF1S09b, `packages/server/src/billing/take-offer.ts`, feature key `billing.offers`, off until staff give it). `billing.takeOffer` is the billing user's choice, while the present offer runs and in the read-only time after it. One transaction on one connection takes the lock of the seats, counts members and open invitations, calls `tenant_take_offer` (migration 4201), which takes the other locks in the order of that file's header and decides whether the version may be taken, and reads the number of users that holds afterwards; when more people are here, nothing stands (`SEAT_LIMIT`). Because the number changes under that lock, whoever invites or joins reads it again while holding it (`packages/server/src/auth/seats.ts`). The audit row `billing.offer` is written after it in the tenant's database; when it cannot be written the offer stands and is answered as taken, and the row is written by the next call, or when the billing user's page next asks for the status (`tenant_offer_change`, migration 4203). The feature is asked in the handler (`mayGoOn`) and not by the door: the plan of the offer that was taken may lack it, and whoever asks again is still answered as done. `billing.status.nextOffer` and the two mails before and at the read-only date name what `tenant_next_offer` (4203) answers, by the same rules; `billing.status.offer` says to every member what the offer in force is called and holds (`tenant_present_offer`, 4203). `members.remove` and `members.revokeInvitation` are lock-exempt, so that a company can make room first.
-
-**An offer after a plan that has ended** (TOF3S09 and TOF3S10, Q42.306). Staff name it for a plan (`plans.next_family`, `plans.save`): the family of an offer without an end that needs no card. The billing user of a company whose plan is over takes it with the same call, also from a shut workspace; nobody comes onto it by themselves. `platform.offer_after_plan` (migration 6190) says whether a company is on one: the subscriptions it had then are stored (`tenant_billing.left_subscriptions`), and each it has is among them and over; the first that runs again takes the list away. `billing_state`, `workspace_end`, the token meter and the price held ask it. The rule of the end that stood before goes on as `platform.workspace_end_by_plan`, and whoever changes that rule later changes that function. `billing.status.nextOffer` has `from`, the day access ends, while the company is cancelled and still open, and the mails `ending` and `ended` name the offer by the same answer.
 
 **The same on `/billing`** (TOF1S09c, `apps/client/src/views/billing/next-offer.tsx`, `make-room.tsx`). Drawn only when `billing.status` names a `nextOffer`; names, numbers and kinds of record are the server's. The question holds the version it was opened with, and that one is asked for. After every answer, a lost one too, the page reads the status anew; after one that took the offer also `me.get`, the plans, the configuration and the limits. An offer in force without an end is `endlessOf`: state `active`, an `offer` without `days`, no debt.
 

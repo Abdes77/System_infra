@@ -59,6 +59,9 @@ describe('which companies are in the list', () => {
       overdue: await data.company({ trialEnds: 48, pastDue: 2 }),
       none: await data.company(),
       noRow: await data.company({ noBilling: true }),
+      'on an offer without an end': await data.company({
+        offer: await data.offer({ days: null }),
+      }),
     };
     for (const status of [
       'incomplete',
@@ -170,6 +173,8 @@ describe('which companies are in the list', () => {
     );
     expect(trialing).not.toContain('two at once, the trial has the smaller id');
     expect(trialing).not.toContain('two, the trial is older');
+    // An offer without an end has no last day and is not a running trial (Q42.301).
+    expect(ids(all)).not.toContain(made['on an offer without an end']);
     for (const [name, id] of listed) {
       expect(all.find((t) => t.tenantId === id)?.lastDay, name).toBe(ends[name]);
     }

@@ -67,7 +67,9 @@ describe('the mail about another price', () => {
   it('a company without a subscription: nothing is charged now, it counts from the day it buys', async () => {
     const { text } = await mail({ kind: 'buy', users: null, from: null });
     expect(text).toContain(BUY);
-    expect(text).toContain('You pay nothing now.');
+    // Also true of a company that still owes an old bill: only this change costs nothing.
+    expect(text).toContain('This change charges you nothing.');
+    expect(text).not.toContain('You pay nothing now.');
     expect(text).toContain('Now: €9.00 per user and month.');
     for (const not of [FROM_NEXT_BILL, LATER, 'users that is']) expect(text).not.toContain(not);
     // Without a price it held before.
