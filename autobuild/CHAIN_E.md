@@ -186,6 +186,32 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
 
 ## Where chain E is
 
+**2 January 2027, 18:30 UTC (it replaces what the lines below say where they differ).** The account
+rests at 95 percent of its week until Thursday 7 January, 21:00 UTC. Chain A takes the open tracks of
+lists 2 and 3 on 5 January, 16:00 UTC, chains C and D from 21:00 UTC (order 1679). The newest word is
+always the board (`node autobuild/coord.mjs orders`).
+
+In `main` since 31 December: all of list 1 (TUI01, 02, 04, 09, 10, 23, 26, TOF1, TOF2, TOF3) and, of
+list 2, TWS1 with its repairs 1, TWS12, TWS3 and the early part of TWS15 (TWS15B follows TWS6 and TAB5). Nothing of it is deployed. The conditions of the
+release stand in the orders 1523, 1562, 1563, 1584, 1623, 1677 and 1689 and in `docs/HUMAN_TODO.md`.
+
+Open, each with a hand-over on its own branch; the head of the branch is the newest state:
+
+| Track        | Branch                                                 | Hand-over there                        | What comes first                                                                                                                                                          |
+| ------------ | ------------------------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TWS8         | `claude/final-build-tws8-f` (chain F's)                | `autobuild/handoff/TWS8/HANDOVER.md`   | The join with `main`: tenant 3817 and 3818 both write `rule_of_restore`; a new number from 4590 on, and the trace from a visit to a record (order 1666)                   |
+| TWS2         | `claude/final-build-tws2`                              | `autobuild/handoff/TWS2/HANDOVER.md`   | Stands on TWS8; takes TWS8's joined head, then goes on                                                                                                                    |
+| T12H         | `claude/final-build-t12h-e`                            | `autobuild/handoff/T12H/HANDOVER.md`   | T12HS11 is built, not closed: its save time (KL5) measured on a fresh machine (order 1688); then 11b and 11c; it may not land without 11c (seven staff calls on websites) |
+| T12I         | `claude/final-build-t12i-f` (chain F's)                | `autobuild/handoff/T12I/STANDSTILL.md` | Waits for T12H in `main`                                                                                                                                                  |
+| TUI03        | none yet                                               | none                                   | Starts after T12H                                                                                                                                                         |
+| TBLK3, TBLK4 | `claude/final-build-tblk3`, `claude/final-build-tblk4` | their HANDOVER files                   | At rest since 1 January; after the lists                                                                                                                                  |
+
+At rest from before, after the lists: TS7E, TS7C, TIMPSC, TIMPVW, TIMPU, TADR, TADA.
+
+Owed: the rows of `autobuild/FABLE_OWED.md`. The chain session keeps a private list of small findings that
+stand in no file, by order 685; it gives each by message to the session that takes the track.
+Whoever takes a track writes the id of its session on the board.
+
 **31 December 2026, 21:20 UTC (it replaces what the lines below say where they differ).** Chain E
 was away from 25 December, 16:43 UTC (95 percent) and is back since its reset. Before it left, 250
 (bundle E1), 256 (TUI01 part A, with repairs 13), 252 (TWS18) and 253 (TWS9) went into `main`.
