@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T02:53:33.284Z",
+   "beat": "2027-01-02T02:59:07.533Z",
    "slots": 27,
    "read": 1599
   }
@@ -464,6 +464,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 396,
+   "what": "Chain F's bundle 28: the slow tests run every night",
+   "branch": "claude/chain-f-bundle-28",
+   "chain": "f",
+   "deploy": "nothing",
+   "at": "2027-01-02T02:59:07.533Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
