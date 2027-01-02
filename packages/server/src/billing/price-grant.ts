@@ -26,7 +26,10 @@
 // there is; when the 48 hours pass meanwhile, the price comes one period later. Stripe says no: staff get the
 // alert `billing_price_refused`, and the row is handed out again. Stripe failed (500): it gives that answer again
 // for the key, so what it has now is read and saved, and the next try has another key. A bill that came at the
-// price of before, though the company was told of a lower one "from your next bill": staff get the alert too.
+// price of before, though the company was told of a lower one "from your next bill": staff get the alert too
+// (`billedBefore`), once, whatever became of the row after that bill: also when the company cancelled, when
+// staff took the price back or gave another one (`noteBilledBefore`, called by `tenants.price.give`), and when
+// the row ended by a change of the plan or with its subscription (`lookBack`).
 import {
   AUDIT_LOG_SOURCE,
   appRegion,
@@ -168,7 +171,9 @@ async function dealWith(run: Run, due: TenantPriceDue): Promise<void> {
   if (!row || !line) return;
   const grant: Grant = { tenantId, id, row, line };
   // The key of this process can say nothing of a price of the other mode.
-  if (line.livemode !== billingMode()?.livemode) return missed(run, grant, 'other_mode');
+  const readable = line.livemode === billingMode()?.livemode;
+  if (todo === 'billed') return readable ? lookBack(run, grant) : undefined;
+  if (!readable) return missed(run, grant, 'other_mode');
   if (todo === 'back') return takenBack(run, grant);
   if (row.endedWhy || row.applied) return;
   if (subscriptionId === null) {
@@ -239,12 +244,68 @@ const sameTerms = ({ price }: Stripe.SubscriptionItem, line: PlanPrice): boolean
 const canCostNothing = ({ price }: Stripe.SubscriptionItem): boolean =>
   !(Number(price.unit_amount_decimal ?? price.unit_amount ?? Number.NaN) > 0);
 
-/** A bill came at what was paid before, though the company was told that it pays this from its next one on. */
-const billedBefore = ({ row, line }: Grant, item: Stripe.SubscriptionItem, paid: PaidPrice) =>
-  row.toldAt !== null &&
-  row.notBefore === null &&
-  item.current_period_start * 1000 > row.toldAt.getTime() &&
-  (paid.amountMinor !== line.amountMinor || paid.tax !== line.tax);
+type PriceOf = Awaited<ReturnType<typeof planOfPrice>>;
+type Given = Pick<Grant, 'row' | 'line'>;
+
+/** It is on the price of another plan than the line's, which is not the one it had when staff gave the line. */
+const onOtherPlan = ({ row, line }: Given, of: PriceOf): boolean =>
+  of.planKey !== null &&
+  of.planKey !== line.planKey &&
+  (of.line === null || of.line.id !== row.wasPriceId);
+
+/** More is paid than the line says. False where the two cannot be compared (`tenant_price_not_before`). */
+const moreThanLine = (item: Stripe.SubscriptionItem, paid: PaidPrice, line: PlanPrice): boolean =>
+  sameTerms(item, line) &&
+  paid.amountMinor !== null &&
+  (line.tax === 'inclusive' || paid.tax === 'exclusive') &&
+  (paid.amountMinor > line.amountMinor ||
+    (paid.amountMinor === line.amountMinor && paid.tax !== line.tax));
+
+/**
+ * A bill came at what was paid before, though the company was told that it pays the line from its next one on:
+ * the present period began after the mail and before the row was over, is none of a trial, and costs more.
+ */
+function billedBefore(
+  given: Given,
+  { sub, item }: Pick<Seen, 'sub' | 'item'>,
+  of: PriceOf,
+  paid: PaidPrice,
+): boolean {
+  const { row, line } = given;
+  const began = item.current_period_start;
+  return (
+    row.toldAt !== null &&
+    row.notBefore === null &&
+    began * 1000 > row.toldAt.getTime() &&
+    (row.endedAt === null || began * 1000 <= row.endedAt.getTime()) &&
+    !(sub.trial_end !== null && sub.trial_end > began) &&
+    !onOtherPlan(given, of) &&
+    moreThanLine(item, paid, line)
+  );
+}
+
+/**
+ * Tells staff that the company was billed at the price of before against its mail (`billed_before`, one alert for
+ * a row), by its subscription as Stripe has it now. For a row that is over or about to be: afterwards nobody
+ * looks at it any more. Asks Stripe nothing. Also called by `tenants.price.give` of staff, in its transaction.
+ */
+export async function noteBilledBefore(
+  api: PlatformApi,
+  deps: BillingDeps,
+  tenantId: string,
+  id: string,
+  sub: Stripe.Subscription,
+): Promise<void> {
+  const row = await api.tenant_price_get(tenantId, id);
+  const line = row && (await api.plan_price_get(row.priceId));
+  const item = seatItem(sub);
+  if (!row || !line || !item || row.subscriptionId !== sub.id) return;
+  const of = await planOfPrice(item.price, { ...deps, platform: api });
+  const paid = await paidOn(item, of.line, deps);
+  if (billedBefore({ row, line }, { sub, item }, of, paid)) {
+    await api.tenant_price_missed(tenantId, id, 'billed_before');
+  }
+}
 
 const hasPrice = (item: Stripe.SubscriptionItem, line: PlanPrice): boolean =>
   item.price.id === line.stripePriceId;
@@ -255,17 +316,21 @@ const endsNow = ({ sub, item }: Seen): boolean =>
 
 // ---- a subscription ----
 
+const atStripe = ({ deps, ask }: Run, subscriptionId: string) => {
+  const customerOf = async () =>
+    (await storedSubscription(subscriptionId, deps.db))?.stripeCustomerId ?? null;
+  return ask(() => readSubscription(subscriptionId, customerOf, deps, SWEEP_READ));
+};
+
 /**
  * The subscription as Stripe has it now; null: there is nothing to do on it (it is over or unpaid, or has no
  * item for users). One that Stripe has no more is ended here as the sweep ends one (./ask-end.ts).
  */
 async function read(run: Run, subscriptionId: string): Promise<Seen | null> {
-  const { api, deps, ask } = run;
+  const { api, deps } = run;
   // Before Stripe is asked: of a change made after this the key is used, or the token is another one.
   const token = await tokenOf(api, subscriptionId);
-  const customerOf = async () =>
-    (await storedSubscription(subscriptionId, deps.db))?.stripeCustomerId ?? null;
-  const sub = await ask(() => readSubscription(subscriptionId, customerOf, deps, SWEEP_READ));
+  const sub = await atStripe(run, subscriptionId);
   if (sub === 'missing') {
     await askAboutSubscription(api, deps, subscriptionId, { read: async () => sub });
     return null;
@@ -293,10 +358,11 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
   const { row, line } = grant;
   const paid = await paidOn(item, of.line, deps);
   if (hasPrice(item, line)) return applied(run, grant, seen);
+  // (Before anything that leaves the row as it is: also of a subscription that ends now.)
+  if (billedBefore(grant, seen, of, paid)) await missed(run, grant, 'billed_before');
   if (endsNow(seen)) return;
 
-  const otherPlan = of.planKey !== null && of.planKey !== line.planKey;
-  if (otherPlan && (here === null || here !== row.wasPriceId)) {
+  if (onOtherPlan(grant, of)) {
     // It is on another plan by now, and we have not heard of it. Of a price that was there before, staff know.
     if (here !== null || row.wasPriceId !== null) {
       await keepSubscription(api, deps, tenantId, seen.sub, token);
@@ -317,7 +383,6 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
   const may = await api.tenant_price_may_change(tenantId, id, subscriptionId, paid, periodEnd);
   if (may === 'unannounced') return missed(run, grant, 'price_moved');
   if (may !== 'yes') return;
-  if (billedBefore(grant, item, paid)) await missed(run, grant, 'billed_before');
   const now = await putOn(run, grant, seen, line);
   if (!now || !hasPrice(now.item, line)) return;
   run.swept.changed += 1;
@@ -481,6 +546,8 @@ async function takenBack(run: Run, grant: Grant): Promise<void> {
     return tell(run, grant, 'back', holds, null, null);
   }
   let seen = await read(run, row.subscriptionId);
+  // Staff looked when they took it back; a period can have begun between their reading and their writing.
+  if (seen) await noteBilledBefore(run.api, deps, tenantId, grant.id, seen.sub);
   if (seen && row.onItsWay && hasPrice(seen.item, line)) seen = await putBack(run, grant, seen);
   if (!seen) return;
   if (hasPrice(seen.item, line)) {
@@ -492,6 +559,20 @@ async function takenBack(run: Run, grant: Grant): Promise<void> {
   const of = await planOfPrice(seen.item.price, deps);
   const paid = await paidOn(seen.item, of.line, deps);
   return tell(run, grant, 'back', paid, seen.item.quantity ?? 1, null);
+}
+
+/**
+ * The row ended by a change of the plan or with its subscription. Nobody is told anything of it, but the company
+ * may have been billed against its mail before that. Seen once, also on a subscription that is over. One that is
+ * on the price of another plan by now was changed by the company: Stripe gave it back what it had paid for the
+ * rest of the period, at the price it was billed at.
+ */
+async function lookBack(run: Run, { tenantId, id, row }: Grant): Promise<void> {
+  const { api, deps } = run;
+  if (row.subscriptionId === null) return;
+  const sub = await atStripe(run, row.subscriptionId);
+  if (sub !== 'missing') await noteBilledBefore(api, deps, tenantId, id, sub);
+  await api.tenant_price_back_told(tenantId, id);
 }
 
 // ---- telling, and the company's log ----

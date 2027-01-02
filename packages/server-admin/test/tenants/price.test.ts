@@ -446,6 +446,112 @@ describe('another price given', () => {
     });
   });
 
+  describe('a lower price that was told "from your next bill", and the bill came at the one of before', () => {
+    /** Pays 9.00, was told of another price, and that one is not on its subscription. */
+    async function told(to: 'low' | 'high' | 'mid' = 'low') {
+      const { p, now, low, high } = await priced();
+      const mid = await p.ready({ amountMinor: 700 });
+      const { tenantId, subscription } = await payer(p, now);
+      const id = (await give(tenantId, { low, high, mid }[to])).open?.id as string;
+      await platformApi().tenant_price_told(tenantId, id, subscription);
+      return { tenantId, subscription, id, now, low, high, mid };
+    }
+    /** The next period begins and is paid, later than all that was before (the stand-in counts in seconds). */
+    async function bill(subscription: string) {
+      await new Promise((done) => setTimeout(done, 1_100));
+      expect(await mock.renew(subscription, 'paid')).toMatchObject({ amount_paid: 1800 });
+    }
+    const alerts = (id: string) =>
+      sql<{ key: string; code: string; open: boolean; mailed: boolean }>(
+        `select key, params ->> 'code' as code, resolved_at is null as open, notified_at is not null as mailed
+           from platform.alerts where key like 'billing_price_%:' || $1 order by first_seen_at`,
+        [id],
+      );
+    const billed = (id: string) => [
+      {
+        key: `billing_price_refused:billed_before:${id}`,
+        code: 'billed_before',
+        open: true,
+        mailed: false,
+      },
+    ];
+
+    it.each(['taken back', 'replaced'])(
+      '%s before the sweep saw it: staff hear of it, once, in the transaction of the change',
+      async (how) => {
+        const { tenantId, subscription, id, now, mid } = await told();
+        await bill(subscription);
+        const before = structuredClone(mock.state.subscriptions.get(subscription));
+        const { version } = await read(tenantId);
+        expect(issuesOf(await ask(tenantId, newId(), { version }))).toEqual(PRICE('unknown_price'));
+        expect(await alerts(id)).toEqual([]);
+        const given = await give(tenantId, how === 'replaced' ? mid : now, { version });
+        expect(given.past.map((g) => g.endedWhy)).toEqual([
+          how === 'replaced' ? 'replaced' : 'taken_back',
+        ]);
+        expect(await alerts(id)).toEqual(billed(id));
+        if (given.open) {
+          // The newer one was not told before that bill.
+          const next = given.open.id;
+          await platformApi().tenant_price_told(tenantId, next, subscription);
+          await give(tenantId, now);
+          expect(await alerts(next)).toEqual([]);
+        }
+        expect(await alerts(id)).toEqual(billed(id));
+        expect(mock.state.subscriptions.get(subscription)).toEqual(before);
+      },
+    );
+
+    it('the sweep said it and a person closed it: it is not said again', async () => {
+      const { tenantId, subscription, id, now } = await told();
+      await bill(subscription);
+      await platformApi().tenant_price_missed(tenantId, id, 'billed_before');
+      await sql(
+        `update platform.alerts set resolved_at = now(), params = params || '{"resolvedBy":"staff"}'
+          where key = 'billing_price_refused:billed_before:' || $1`,
+        [id],
+      );
+      await give(tenantId, now);
+      expect((await alerts(id)).map((a) => a.open)).toEqual([false]);
+    });
+
+    it('nothing was billed since the mail, also when a user was paid for in between', async () => {
+      const { tenantId, subscription, id, now } = await told();
+      await new Promise((done) => setTimeout(done, 1_100));
+      const stripe = stripeClient();
+      const [item] = (await stripe.subscriptions.retrieve(subscription)).items.data;
+      await stripe.subscriptions.update(subscription, {
+        items: [{ id: item?.id as string, quantity: 3 }],
+        proration_behavior: 'always_invoice',
+      });
+      await give(tenantId, now);
+      expect(await alerts(id)).toEqual([]);
+    });
+
+    it('nobody had told it yet, or it was told of a higher price: nothing was billed against the mail', async () => {
+      const higher = await told('high');
+      await bill(higher.subscription);
+      await give(higher.tenantId, higher.now);
+      expect(await alerts(higher.id)).toEqual([]);
+      const { p, now, low } = await priced();
+      const { tenantId, subscription } = await payer(p, now);
+      const id = (await give(tenantId, low)).open?.id as string;
+      await bill(subscription);
+      await give(tenantId, now);
+      expect(await alerts(id)).toEqual([]);
+    });
+
+    it('it was over before that bill: of the one that was replaced nobody hears', async () => {
+      const { tenantId, subscription, id, now, mid } = await told();
+      const next = (await give(tenantId, mid)).open?.id as string;
+      await platformApi().tenant_price_told(tenantId, next, subscription);
+      await bill(subscription);
+      await give(tenantId, now);
+      expect(await alerts(id)).toEqual([]);
+      expect(await alerts(next)).toEqual(billed(next));
+    });
+  });
+
   it('without a subscription the price given is the one it holds: to give it again takes it back', async () => {
     const { p, now, low } = await priced();
     const tenantId = await p.trial(now);

@@ -29,9 +29,7 @@ Red first: e2e/offer-after-plan.spec.ts: "You are now on ..." was never seen: a 
 
 ## Tests of before that changed, and why
 
-- `apps/admin/test/plans.test.tsx`, `plans-link.test.tsx`: what a save sends has one field more, `nextFamily`.
-- `packages/db/test/platform/offer-state.test.ts`: `platform.meter_note` has one setting more, `jit=off`.
-- `packages/db/test/platform/plan-prices-migrate.slow.test.ts`: `6191` in its list, and the functions of the next offer in its comparison.
+- `apps/admin/test/plans.test.tsx`, `plans-link.test.tsx`: what a save sends has one field more, `nextFamily`.- `packages/db/test/platform/plan-prices-migrate.slow.test.ts`: `6191` in its list, and the functions of the next offer in its comparison.
 
 ## Done when
 
@@ -47,7 +45,7 @@ At `313f45e8ca`, one after another:
 
 After it the track's head `f0b240f36e` was joined and `6191` put into the list of `plan-prices-migrate.slow.test.ts`, whose comparison now also holds the functions of the next offer: red without the entry, green with it, as are `offer-versions` and `owner-lists` of the slow tests.
 
-**A press that took seconds, now and then.** One small case ran over 5 s here, as one of TOF3S09 had on GitHub. The cause is not the test: the database sometimes expects a hundred thousand rows of the statement that notes the token meter (`platform.meter_note`) where there is one, and compiles it first, 1 to 3 s, while the rows of the company are locked. `6191` switches that off for this function; its answers are the same. Before: a slow call in about one of eight runs of the same tests; after: none in 18 runs. `offer-state.test.ts` holds the function's settings and has one more. This came after the reviews, and no reviewer has read it.
+**A press that took seconds, now and then.** One small case ran over 5 s here, as one of TOF3S09 had on GitHub. The cause is not the test: the database sometimes expects a hundred thousand rows of the statement that notes the token meter (`platform.meter_note`) where there is one, and compiles it first, 1 to 3 s, while the rows of the company are locked. That is older than this step. With the compiling (`jit`) switched off for that function no call was slow in 18 runs, where before about one run in eight had one. It is not switched off here: a function of these schemas may carry no setting but its search path (`client-functions.test.ts`, CF-1), and that rule is not loosened for it. The chain decides whether the database's roles get the setting. **Until then a case that takes an offer can, seldom, run over its 5 s.**
 
 In the long run before the repairs two cases of `packages/server/test/billing/ended-notices.test.ts` ran over 5 s, with other work on the machine; they passed in every run since.
 
@@ -55,7 +53,7 @@ The whole run on GitHub is the track's closing run.
 
 First load: 328.39 kB to 328.39 kB (limit 350).
 Browser time: 16.6 s
-Floor: 69 tests added, 1 of them in a browser.
+Floor: 68 tests added, 1 of them in a browser.
 
 No name or number of an offer is in the code or a text: `grep -rnE "free version|Small and steady|zz-after" apps/*/src packages/*/src packages/i18n/locales` finds nothing of this step.
 

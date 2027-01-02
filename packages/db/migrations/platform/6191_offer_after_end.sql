@@ -184,8 +184,3 @@ as $fn$
 $fn$;
 revoke all on function platform_api.tenant_offer_after_end(pg_catalog.uuid) from public;
 grant execute on function platform_api.tenant_offer_after_end(pg_catalog.uuid) to erp_client, erp_admin;
-
--- The token meter is noted when a company goes on with an offer, while its rows are locked. The database sometimes
--- expects a hundred thousand rows of that statement where there is one, and then compiles it first (`jit`), which
--- took 1 to 3 seconds. It answers the same without. WHOEVER REPLACES THE FUNCTION keeps this setting.
-alter function platform.meter_note(pg_catalog.uuid[]) set jit = off;

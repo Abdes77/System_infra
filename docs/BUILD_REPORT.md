@@ -11447,3 +11447,37 @@ TOF2-KOF3, K1 and K2 are read by the step's gate.
 show). By the year or in a second currency a plan is not sold yet. Moving one company to another price is TOF3's, a test
 that gives out a price not in use needs `signup_set_price` to take such a line (TOF3 and TAB5). GitHub's run of the
 whole suite on the head after the review is the proof before the merge.
+
+## Final build, track TOF3
+
+Running trials and the figures of offers, an offer with a price of its own, another price for one company, the last
+place of an offer, and an offer after a cancelled plan (third part of part 42). Requirements Q42.301 to Q42.306 of
+`autobuild/SPEC.md`.
+
+| Step | What it built |
+| --- | --- |
+| TOF3S01, S02 | Running trials and the figures, on the server and on `/trials` |
+| TOF3S03a, S03b | The last place of an offer goes to one person (`4242` to `4244`) |
+| TOF3S04a, S04b, S04c, S05 | A price of its own for an offer: database (`4240`), signup, staff's save, page and browser |
+| TOF3S06, S07, S08 | Another price for one company: given and held, mail and change at the next period, the two pages (`4245`, `4246`, `4249`) |
+| TOF3S09, S10 | An offer after a plan that has ended: database, procedure, mails (`4247`, `6190`) |
+| TOF3S11 | Its pages and the browser journey (S11: to come) |
+| TOF3S12 | Acceptance, documents |
+
+Reports and reviews: `autobuild/reports/TOF3S*.md`.
+
+**Measurements** (the readings of the steps; the final runs are to come, in `autobuild/reports/TOF3S12.md`):
+
+| What | Reading |
+| --- | --- |
+| TOF3-KOF4, 5,000 running trials | p95 of the first page 19 ms, of the last 15.4 ms; figures of 50 offers 45.8 ms |
+| TOF3-KOF5, the last place | 20 of 20 rounds with exactly one of 50 people |
+| TOF3-KOF6, a price for one company | 200 of 200 billed right, 0 charges in between |
+| `pnpm verify`, K4, K5, K6 | (to come) |
+
+**Release.** Migrations `4240` to `4249` and `6190` before the new servers, no variable, no online step; `6190` to
+`6199` are taken. The steps S09 and S10 go out only together. No plan names an offer that follows until the pages of
+S11 are out. No price was changed anywhere, and nothing is switched on by the release itself.
+
+**Open.** Nothing was asked of Stripe itself (`docs/HUMAN_TODO.md` 5.TOF3-1). GitHub's run of the whole suite on the
+head after the review is the proof before the merge.

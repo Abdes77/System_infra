@@ -3102,8 +3102,11 @@ not hear of the same code again, and the price stays open all the same (`tenants
   before a higher price count from the mail that goes out, not from the day you gave it.
 - **`billing_price_refused billed_before`: the company paid more than its mail said.** It was told of a lower price "from your
   next bill", and a bill came before the price was on the subscription (the server or Stripe was away for hours, or Stripe
-  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself. This
-  one stands beside another alert of the same kind, such as the one with Stripe's code, and has a mail of its own.
+  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself, unless
+  it is over by now: the alert also comes when, after that bill, you took the price back or gave another one, the company
+  cancelled, or its plan was changed by you. Not when the company itself changed its plan: Stripe then gives back what was
+  paid for the rest of the period. This one stands beside another alert of the same kind, such as the one with Stripe's
+  code, and has a mail of its own.
 - **`free_now`:** the price on the subscription is 0, or is in steps, of which one can be 0. Stripe begins a new period and
   charges at once when a price of 0 is changed, whatever was told, so it is not done. End that subscription at Stripe (one
   that was paid for: with its period), and once it is over give the price again: the company holds it and pays it from the
@@ -7022,9 +7025,20 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 **A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.
 
-## Places and prices of an offer (track TOF3)
+## Trials, an offer's price and a company's price (track TOF3)
 
-**Condition of the release:** migrations `4240`, `4242`, `4243` and `4244` go out together with the server part of TOF3S03 (`packages/server/src/billing/places.ts`), never without it. No offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server.
+**Condition of the release.** The track's migrations are `4240` to `4249` and `6190`, run with `pnpm db:migrate` before the new servers (client, staff, worker) and before the new pages. No variable and no online step. `4240` to `4244` go out together with the server that holds places (`packages/server/src/billing/places.ts`), never without it, and no offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server. `6190` comes after `6009`, and the database of the step that built it without the step that names its refusals is never released: they go out only together. Until the pages that show the day an offer can be taken from are out (S11: to come), name no offer after a plan. `6190` to `6199` belong to this track: no other file takes a number of them.
+
+### Read the figures
+
+On `/trials` in the staff app: beside each offer who signed up, which companies there are and which pay, and "Used" with the places held; on the view "Running trials" every running trial with its last day, the nearest first, 50 a page, with a filter by offer and by card. Both need `tenants.read`. Through the API: `trials.running` (`offerFamily`, `cardRequired`, `cursor`) and `trials.offers.figures` (`families`, or nothing for all).
+
+- **Signed up:** every signup begun with the offer, also one whose trial was refused.
+- **Companies:** those that began on the offer or took it later. A company that went from one offer to another counts at both; a deleted one counts nowhere.
+- **Paying:** those companies whose subscription is `active` or `past_due` now.
+- An offer without an end has no running trials.
+
+### How often an offer can be used
 
 Set how often an offer may be used before you publish it: a payment page that is open already is counted only when it is paid, for at most 70 minutes.
 
@@ -7039,6 +7053,8 @@ select v.family, s.id, s.status, s.offer_held_until
 
 A row that is `paid` for more than a few minutes is a payment whose company could not be made: it keeps its place, and it needs the steps of "A customer paid and is still read-only" above. **"There are too many unfinished signups":** one person holds 3 unpaid places at most and one client address 10, and in 24 hours one person takes at most 6 places of one offer and one address 60 over all offers; who pays is not counted, nor is a try for which no payment page could be made. Who is refused keeps the payment page they have. All free themselves with time. The four numbers are functions of `4243`; another number is a new migration.
 
+### Give an offer a price
+
 **An offer with a price of its own.** On `/trials`, in the form of an offer, "Price": the plan's price in use, or one of the plan's finished prices; the sentence below says what whoever comes by the offer pays. The plan's page says how many offers name each price. Through the API: `trials.offers.save` with `priceId`, the id of a finished price of the plan (`plans.prices`), in use or not. Another price makes a new version: whoever was shown the earlier one keeps it. To change the price give another `priceId`, to go back to the plan's price give `null`; left out it stays. A refusal stands at `priceId`:
 
 | Code | What to do |
@@ -7051,6 +7067,8 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 
 **The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. `/trials` says it under the offer's price and in its form. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.
 
+### Give one company another price, and take it back
+
 **Another price for one company.** On the billing tab of the customer, section "Price": what it pays and where that comes from, the open price with who gave it and why, and "Give another price" (also "Take back") with a reason and a question that says both amounts and from when. Once the mail is out, the billing user of a company with a subscription reads the new price and its day on `/billing`; not while the subscription is set to end, and not when `billing_price_refused` was raised for that price, also after that alert was closed by hand. A company without a subscription reads the price there as what it would pay. The same through the API: `tenants.price.get` with `tenantId` says which price of its plan the company holds and where it comes from (`heldBy`), the one given that is still open, the earlier ones, the prices that can be given (`choices`), and the day a mail sent now would name for a higher one (`higherFrom`). `tenants.price.give` with `tenantId`, `priceId`, `reason` and `expectedVersion` (the `version` just read) gives another one; every call is in the staff's log with the reason and both prices. Giving needs `billing.override` and `plans.write`, so `support` reads and may not give.
 
 - A company **without a subscription** is shown the new price at once and pays it when it buys.
@@ -7060,6 +7078,32 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 - **Take it back:** give the price the company holds (`priceId` is `held.id`, and null when that is null: a price at Stripe that is not on our list). The open one ends as `taken_back`, also when the price held is archived at Stripe. A company that was told of it gets one more mail that says what holds.
 - **When the company changes its plan,** the open one ends by itself (`plan_changed`), also when staff change the plan, and does not come back with the old plan. Give one of the new plan if it was promised.
 - A refusal stands at `priceId` with the codes of the table above, and `other_currency`, `other_interval` (the subscription has another one; the company changes that itself by changing its plan), `same_price` (it holds this price and none is open). `stale`: somebody changed something since; read again.
+
+### The two alerts about a price you gave
+
+`billing_price_untold` (the company could not be told: `nobody`, `mail_failed`) and `billing_price_refused` (the price is not on the subscription: `billed_before`, `free_now`, `other_terms`, `other_plan`, `price_moved`, `other_mode`, `taken_back_late`, or Stripe's own code). What a person does for each stands under "`billing_price_untold` and `billing_price_refused`" above; the query of the open payment alerts there lists them with it.
+
+### What follows a cancellation
+
+**Set it.** It belongs to a plan and is empty for every plan. It names an offer without an end that needs no card (make and publish it on `/trials`). Through the staff API, `plans.save` with the plan as `plans.get` answers it and `nextFamily`, the `family` of that offer (`trials.offers.list`); it needs `plans.write`. Refused at `nextFamily`: `unknown_offer`, `offer_not_offered` (a draft, ended or run out), `offer_has_end`, `offer_needs_card`. The plan also needs the feature `billing.offers` (`/plans/<key>`), else no company sees the offer. The field "After a cancellation" on the page of a plan: (S11: to come).
+
+**What a company sees.** Once its last paid day is over, and until the deletion of its data has begun, its billing user can go on with the offer (`billing.takeOffer`); nobody is moved onto it. The mails before and at the end name it. Buying a plan again ends it for good.
+
+**Switch it off.** `plans.save` with `nextFamily: null` for one plan; ending the offer stops all plans that name it; taking `billing.offers` away stops one company. A company that went on with the offer before keeps it. A plan goes on naming an offer that staff ended, and nothing is offered then.
+
+### A company on the offer writes "we were deleted"
+
+The automatic deletion never takes a company that is on the offer after its plan, with a debt neither. Look first whether the workspace is there (reading only, platform database):
+
+```sql
+select t.id, t.status, t.plan_key, platform.offer_after_plan(t.id) as on_the_offer, b.offer_taken_at
+  from platform.tenants t left join platform.tenant_billing b on b.tenant_id = t.id
+ where t.subdomain = 'the-subdomain';
+```
+
+- **A row with `on_the_offer` true:** nothing was deleted. Records of kinds the offer does not include can be read, exported and deleted, not added or changed. Ask what is missing and look whether they are signed in at the right address.
+- **A row with `on_the_offer` false:** they are not on the offer: they never took it, or a subscription that ran again ended it. The rules of the end count for them ("A workspace whose subscription ended").
+- **No row:** the workspace is gone, and this cannot be undone. Who asked for it: `select at, action, target from platform.staff_audit where action = 'tenants.delete' and detail -> 'input' ->> 'confirmSubdomain' = 'the-subdomain';`, and "Automatic deletion of closed tenants, and how to hold it". A company whose deletion had begun could not take the offer any more (`deletion_started`). Do not promise data back: tell the owner.
 
 ## The key `intake.core` (imports)
 

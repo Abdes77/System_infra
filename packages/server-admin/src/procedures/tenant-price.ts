@@ -13,7 +13,8 @@
 // lock on the company (`../tenant-lock.ts`), everything is read again and compared with the `version` the
 // decision was made on, which holds the plan, the subscription, the price held and every row given: of two
 // at once the second is `stale`, and so is a price given beside a purchase or a change of plan. The log:
-// one row per price given or taken back, in the transaction of the change.
+// one row per price given or taken back, in the transaction of the change. In it also the alert that the
+// company was billed more than it was told, where that is so of the price that ends (`noteBilledBefore`).
 import type { TenantPrice, TenantPriceGiven, TenantPriceLine } from '@erp/api-contract-admin';
 import {
   authDb,
@@ -27,6 +28,7 @@ import { newId } from '@erp/db/id';
 import {
   billingMode,
   currentSubscription,
+  noteBilledBefore,
   type PriceChoice,
   priceFor,
   shownPrice,
@@ -158,6 +160,8 @@ type Subscribed = NonNullable<Awaited<ReturnType<typeof currentSubscription>>>;
 interface Paying {
   subscription: string | null;
   price: Subscribed['item']['price'] | null;
+  /** All of it, where it was read. */
+  read?: Subscribed['subscription'];
   /** One runs, and Stripe does not say at what price, or says that another one does. */
   unread: boolean;
 }
@@ -174,7 +178,7 @@ async function payingOf(tenantId: string, subscription: string | null): Promise<
       stripe,
     });
     if (found?.subscription.id !== subscription) return unread;
-    return { subscription, price: found.item.price, unread: false };
+    return { subscription, price: found.item.price, read: found.subscription, unread: false };
   } catch (error) {
     if (!(error instanceof stripe.errors.StripeError)) throw error;
     console.error('tenants: the price on a subscription could not be read', scrubError(error));
@@ -431,6 +435,9 @@ export const tenantsPriceGive = impl.tenants.price.give.handler(
 
       const open = now.given.find(isOpen);
       const from = await lineKnown(held);
+      // A bill can have come against what the company was told of the open one. Seen now, by what was paid until
+      // now: the newer price can be on the subscription before anybody looks again.
+      if (open && paying.read) await noteBilledBefore(api, {}, tenantId, open.id, paying.read);
       if (isHeld(held, line)) {
         if (!open) return refusePrice(['same_price']);
         await endOpen(tx, tenantId, 'taken_back');

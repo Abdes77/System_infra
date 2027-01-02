@@ -527,7 +527,12 @@ describe('what was told and does not come', () => {
 
   it('not of one nobody told it of, nor when its plan or its subscription is another one', async () => {
     expect(await todo((await ended('taken_back', { told: false })).id)).toBeNull();
-    expect(await todo((await ended('plan_changed')).id)).toBeNull();
+    // (Of a change of the plan the company is told nothing; what it was billed is looked at once, below.)
+    const changed = await ended('taken_back');
+    await force(changed.id, `ended_why = 'plan_changed'`);
+    expect(await todo(changed.id)).toBe('billed');
+    await force(changed.id, 'not_before = now()');
+    expect(await todo(changed.id)).toBeNull();
     const moved = await ended('taken_back');
     await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
       moved.tenantId,
@@ -575,6 +580,87 @@ describe('what was told and does not come', () => {
   });
 });
 
+describe('what was billed against the mail, where nothing else has the subscription looked at', () => {
+  /** A company that was told of a price, and whose row then ended for that reason. */
+  async function over(why: string, set: string | null = null, free = false) {
+    const tenantId = await company();
+    const s = free ? null : await subscribe(tenantId);
+    const id = await give(tenantId, lines.low, s);
+    await api().tenant_price_told(tenantId, id, s);
+    if (set) await force(id, set);
+    await end(id, why);
+    return { tenantId, s, id };
+  }
+
+  it.each(['plan_changed', 'subscription_over'])(
+    'of a row that ended as %s: handed out until it was looked at, then never again',
+    async (why) => {
+      const { tenantId, s, id } = await over(why);
+      // Its plan and its subscription are others by now.
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [tenantId, OTHER]);
+      await sub(s as string, `status = 'canceled'`);
+      const handed = [`${id} billed ${s}`];
+      expect(await due([tenantId])).toEqual(handed);
+      expect(await due([tenantId])).toEqual([]);
+      await force(id, `claimed_at = now() - interval '61 minutes'`);
+      expect(await due([tenantId])).toEqual(handed);
+      expect(await api().tenant_price_back_told(tenantId, id)).toBe(true);
+      expect(await todo(id)).toBeNull();
+      await force(id, 'claimed_at = null');
+      expect(await due([tenantId])).toEqual([]);
+    },
+  );
+
+  it('not of a higher price, of one nobody told it of, nor of one it was to pay from the day it buys', async () => {
+    for (const row of [
+      await over('plan_changed', 'not_before = now()'),
+      await over('subscription_over', 'told_at = null'),
+      await over('plan_changed', null, true),
+    ]) {
+      expect(await todo(row.id)).toBeNull();
+    }
+  });
+
+  it('a subscription over that nobody noted: the row ends, and is then looked at once', async () => {
+    const tenantId = await company();
+    const s = await subscribe(tenantId);
+    const id = await give(tenantId, lines.low, s);
+    await api().tenant_price_told(tenantId, id, s);
+    await sub(s, `status = 'canceled'`);
+    expect(await due([tenantId])).toEqual([]);
+    expect(await due([tenantId])).toEqual([`${id} billed ${s}`]);
+    expect(await due([tenantId])).toEqual([]);
+  });
+
+  it('a subscription cancelled to the end of a period that began after the mail: looked at in its first two days, until staff have the alert', async () => {
+    const tenantId = await company();
+    const s = await subscribe(tenantId, { cancelled: true });
+    const id = await give(tenantId, lines.low, s);
+    expect(await todo(id), 'not told').toBeNull();
+    await api().tenant_price_told(tenantId, id, s);
+    expect(await todo(id), 'the period began before the mail').toBeNull();
+    await force(id, `told_at = now() - interval '30 days'`);
+    expect(await todo(id)).toBe('look');
+    await force(id, 'not_before = now()');
+    expect(await todo(id), 'a higher price').toBeNull();
+    await force(id, 'not_before = null');
+    for (const [hours, expected] of [
+      [47, 'look'],
+      [49, null],
+    ] as const) {
+      await sub(s, 'period_start = now() - make_interval(hours => $2::int)', [hours]);
+      expect(await todo(id), `${hours} h`).toBe(expected);
+    }
+    await sub(s, 'period_start = now()');
+    await api().tenant_price_missed(tenantId, id, 'other_terms');
+    expect(await todo(id), 'another alert').toBe('look');
+    await api().tenant_price_missed(tenantId, id, 'billed_before');
+    expect(await todo(id)).toBeNull();
+    await sql('update platform.alerts set resolved_at = now() where subject_id = $1', [tenantId]);
+    expect(await todo(id), 'closed by a person').toBeNull();
+  });
+});
+
 describe('a row as the sweep reads it', () => {
   it('says what it is for and how far it is, never why it was given or by whom, and only to its company', async () => {
     const tenantId = await company();
@@ -589,6 +675,7 @@ describe('a row as the sweep reads it', () => {
       notBefore: null,
       toldAt: null,
       applied: false,
+      endedAt: null,
       endedWhy: null,
       backDue: false,
       replacesToldAt: null,
@@ -598,8 +685,12 @@ describe('a row as the sweep reads it', () => {
     await sub(s, `status = 'canceled'`);
     expect(await api().tenant_price_get(tenantId, id)).toMatchObject({
       runsSubscriptionId: null,
+      endedAt: null,
       endedWhy: 'subscription_over',
     });
+    await end(id);
+    const row = await api().tenant_price_get(tenantId, id);
+    expect(Math.abs((row?.endedAt?.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
   });
 
   it('a change was on its way when it ended: only within 5 minutes of the last "yes", and not once it is settled', async () => {

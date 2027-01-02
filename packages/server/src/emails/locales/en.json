@@ -347,7 +347,7 @@
     "taxIncluded": "The price includes tax.",
     "fromNextBill": "It is charged from your next bill. Nothing is charged or credited for the period that runs now.",
     "fromDay": "It is charged from the first billing period that begins on or after {{date}} (UTC). Every period that begins before that day stays at the price of now.",
-    "fromBuying": "You pay nothing now. The new price counts from the day you buy.",
+    "fromBuying": "This change charges you nothing. The new price counts from the day you buy.",
     "replaces": "This replaces what we wrote to you on {{date}} (UTC).",
     "toldBefore": "On {{date}} (UTC) we wrote to you about another price.",
     "notComing": "That price does not come.",

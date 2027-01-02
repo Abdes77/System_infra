@@ -261,15 +261,6 @@ describe('tenant_offer_after_end', () => {
   });
 });
 
-it('the meter is never compiled first, which took seconds while the rows of a company were locked', async () => {
-  const [row] = await onDatabase((c) =>
-    c.query(
-      `select proconfig as set from pg_proc where oid = 'platform.meter_note(uuid[])'::regprocedure`,
-    ),
-  );
-  expect(row?.set).toContain('jit=off');
-});
-
 it('the two are asked by the servers, what they share by nobody', async () => {
   await onDatabase(async (c) => {
     const rows = await c.query(
