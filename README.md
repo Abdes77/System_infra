@@ -1665,6 +1665,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 398, Chain F's bundle 30: keeper 80, migration 6012, chain f. Deploy: platform migration 6012 before the servers
 
 ## Who builds what
 
@@ -1716,7 +1717,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-02T04:16Z, orders read 1607 of 1638; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1638; 14 places
 - e: last heard from 2027-01-02T08:35Z, orders read 1638 of 1638; 3 places
-- f: last heard from 2027-01-02T08:31Z, orders read 1636 of 1638; 27 places
+- f: last heard from 2027-01-02T08:51Z, orders read 1636 of 1638; 27 places
 
 ## Held by the owner
 
