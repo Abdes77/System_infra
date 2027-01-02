@@ -35,8 +35,15 @@ import {
 import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import { crashOnce } from './kws9-crash.ts';
 
-/** Each lane has a site of its own and one case at a time, so the rows of a case are told apart. */
+/**
+ * Each lane has one case at a time, so the rows of a case are told apart, and for each way a site of
+ * its own: all of a lane's cases at one site are more than an endpoint does for a site in an hour
+ * (`perHour` of its driver), and what that limit refuses says nothing about a ticket sent twice.
+ */
 const LANES = 10;
+/** A case counts at most so often at its site: each of two sendings, and a third for the repeat. */
+const DONE_A_CASE = 2;
+const PASSED_A_CASE = 3;
 const WAYS = ['after', 'at once', 'press', 'other', 'crash'] as const;
 type Way = (typeof WAYS)[number];
 /** What was counted of one endpoint and way. */
@@ -191,15 +198,34 @@ const run: Record<Exclude<Way, 'other'>, (one: Case) => Promise<void>> = {
   },
 };
 
+/** Throws when the cases of one way are more than a site may have: no such run measures the door. */
+function checkLimits(
+  { rule, perHour = Number.POSITIVE_INFINITY }: DoorDriver,
+  cases: number,
+): void {
+  const most = Math.min(
+    Math.floor(perHour / DONE_A_CASE),
+    Math.floor(rule.perSite.max / PASSED_A_CASE),
+  );
+  if (cases > most)
+    throw new Error(`"${rule.name}": ${cases} cases at a site, its limits hold ${most}`);
+}
+
 async function lane(driver: DoorDriver, cases: number, first: number) {
-  const to = await driver.open();
+  const opened: OpenDriver[] = [];
+  let effects = 0;
+  const newSite = async (): Promise<OpenDriver> => {
+    const to = await driver.open();
+    opened.push(to);
+    effects = await to.effects();
+    return to;
+  };
   const counts = new Map<Way, Count>(
     WAYS.map((way) => [way, { cases: 0, twice: 0, lost: 0, repeats: 0 }]),
   );
-  let effects = await to.effects();
   /** Counts what the rows have more than before the case. */
   const count = async (way: Way, one: Case): Promise<void> => {
-    const now = await to.effects();
+    const now = await one.to.effects();
     const tally = counts.get(way) as Count;
     tally.cases += 1;
     tally.repeats += one.repeats;
@@ -209,6 +235,7 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
   };
   try {
     for (const way of ['after', 'at once', 'press', 'crash'] as const) {
+      const to = await newSite();
       for (let i = 0; i < cases; i += 1) {
         const one = new Case(driver, to);
         await run[way](one);
@@ -217,6 +244,7 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
     }
     // The tickets of the others, each for this very site and place. First none may do anything;
     // the ones the door gives in answer wait their two seconds together.
+    const to = await newSite();
     const others = DRIVERS.filter((other) => other !== driver);
     const asked: { one: Case; ticket: string }[] = [];
     for (let i = 0; i < cases; i += 1) {
@@ -235,11 +263,13 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
       await count('other', one);
     }
   } finally {
-    await to.close();
+    for (const site of opened) await site.close();
   }
   return counts;
 }
 
+// Before the first case: a wrong number ends the run at once.
+for (const driver of DRIVERS) checkLimits(driver, Math.ceil(times / LANES));
 const endpoints: { name: string; usedBy: string; ways: Record<string, Count> }[] = [];
 for (const driver of DRIVERS) {
   const shares = Array.from({ length: LANES }, (_, i) => ({
