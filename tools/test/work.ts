@@ -512,7 +512,7 @@ const EXPRESSION_METHODS = ['match', 'matchAll', 'replace', 'replaceAll', 'searc
 
 export interface Counted<T> {
   result: T;
-  /** Characters of the packages' own source that ran, each as often as it ran. */
+  /** Characters of the packages' own source (and of `also`) that ran, each as often as it ran. */
   code: number;
   /** Steps of the matcher. */
   matching: number;
@@ -555,6 +555,16 @@ export function overTwice(counted: Room, today: Room): Partial<Room> {
 
 export class WorkCounter {
   readonly #session = new Session();
+  readonly #also: RegExp | null;
+
+  /**
+   * `also`: the address of scripts to count beside the packages' own, such as a parser that does most
+   * of the work. A module of `node_modules` is not loaded anew by `vi.resetModules()`, so nothing of
+   * the test file may have loaded it before `start()`; the count says so if something has.
+   */
+  constructor(also: RegExp | null = null) {
+    this.#also = also;
+  }
 
   /**
    * Call it before `vi.resetModules()` and the import of the code to count: V8 counts the blocks of
@@ -598,8 +608,11 @@ export class WorkCounter {
   #codeRun(): number {
     const { result } = this.#post('Profiler.takePreciseCoverage') as { result: Script[] };
     let run = 0;
+    let others = 0;
     for (const { url, functions } of result) {
-      if (!COUNTED.test(url)) continue;
+      const other = this.#also?.test(url) === true;
+      if (!other && !COUNTED.test(url)) continue;
+      if (other) others += 1;
       for (const { functionName, isBlockCoverage, ranges } of functions) {
         if (!isBlockCoverage && ranges.some(({ count }) => count > 0) && functionName !== '') {
           throw new Error(`work: ${functionName} was compiled before the counter started`);
@@ -616,6 +629,7 @@ export class WorkCounter {
       }
     }
     if (run === 0) throw new Error('work: nothing under packages/<name>/src ran');
+    if (this.#also && others === 0) throw new Error(`work: no script is ${this.#also}`);
     return run;
   }
 

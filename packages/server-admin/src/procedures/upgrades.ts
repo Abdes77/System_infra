@@ -22,6 +22,7 @@ import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@
 import {
   applyUpgrade,
   planTenantUpgrade,
+  readEach,
   rollbackUpgrade,
   type TenantOpener,
   UPGRADE_TENANTS_MAX,
@@ -199,25 +200,23 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
 
 type CandidateRow = { id: string; name: string; subdomain: string };
 
-/** Active tenants that run an older version of the template than `version`, oldest pin first. */
+/**
+ * Active tenants that run an older version of the template than `version`, by name, and those that could
+ * not be read.
+ */
 export const upgradesCandidates = impl.upgrades.candidates.handler(async ({ input, errors }) => {
   if (!ID_PATTERN.test(input.templateId)) invalid(errors, 'templateId', 'invalid_id');
   const rows = await authDb('admin').query<CandidateRow>(
     `select id::text as id, name, subdomain from platform.tenants
       where status = 'active' order by name, id`,
   );
-  const found: { id: string; name: string; subdomain: string; version: number }[] = [];
-  const BATCH = 8;
-  for (let i = 0; i < rows.length; i += BATCH) {
-    const batch = rows.slice(i, i + BATCH);
-    const published = await Promise.all(
-      // A tenant without a configuration pins nothing.
-      batch.map((t) => getPublished(getTenantDb(t.id, 'admin')).catch(() => null)),
-    );
-    batch.forEach((tenant, n) => {
-      const pin = published[n]?.pins.find((p) => p.templateId === input.templateId);
-      if (pin && pin.version < input.version) found.push({ ...tenant, version: pin.version });
-    });
-  }
-  return { tenants: found };
+  const { read, unread } = await readEach('upgrades.candidates', rows, (t) =>
+    getPublished(getTenantDb(t.id, 'admin')),
+  );
+  const tenants = read.flatMap(({ tenant, value }) => {
+    // A tenant without a configuration pins nothing.
+    const pin = value?.pins.find((p) => p.templateId === input.templateId);
+    return pin && pin.version < input.version ? [{ ...tenant, version: pin.version }] : [];
+  });
+  return { tenants, unread };
 });

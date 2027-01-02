@@ -26,6 +26,9 @@ import { UpgradeNotices } from './upgrade-notices';
 const SELECT =
   'h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
+/** So many of the tenants that could not be read are named; of the rest only the number is said. */
+const UNREAD_SHOWN = 20;
+
 type Names = Record<string, { name: string; subdomain: string }>;
 
 export function UpgradesPage() {
@@ -53,6 +56,7 @@ export function UpgradesPage() {
     enabled: templateId !== '' && version > 0,
   });
   const offered = candidates.data?.tenants ?? [];
+  const unread = candidates.data?.unread ?? [];
 
   function reset(): void {
     setSelected([]);
@@ -191,6 +195,12 @@ export function UpgradesPage() {
         </label>
       </div>
 
+      {versions.isError || candidates.isError ? (
+        <p role="alert" data-slot="upgrade-failed" className="m-0 text-sm text-destructive">
+          {t(versions.isError ? 'templatesPage.versionsFailed' : 'upgradesPage.tenantsFailed')}
+        </p>
+      ) : null}
+
       {templateId !== '' && version > 0 ? (
         <>
           <h2 className="m-0 text-lg font-semibold">{t('upgradesPage.tenants')}</h2>
@@ -232,12 +242,32 @@ export function UpgradesPage() {
               {candidates.data && offered.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center text-muted-foreground">
-                    {t('upgradesPage.noTenants')}
+                    {t(unread.length > 0 ? 'upgradesPage.noneRead' : 'upgradesPage.noTenants')}
                   </TableCell>
                 </TableRow>
               ) : null}
             </TableBody>
           </Table>
+          {unread.length > 0 ? (
+            <div role="alert" data-slot="upgrade-unread" className="text-sm text-destructive">
+              <p className="m-0">{t('upgradesPage.unread', { count: unread.length })}</p>
+              <ul className="m-0 ps-5">
+                {unread.slice(0, UNREAD_SHOWN).map((tenant) => (
+                  <li key={tenant.id}>
+                    {t('upgradesPage.unreadTenant', {
+                      name: tenant.name,
+                      subdomain: tenant.subdomain,
+                    })}
+                  </li>
+                ))}
+              </ul>
+              {unread.length > UNREAD_SHOWN ? (
+                <p className="m-0">
+                  {t('upgradesPage.unreadMore', { count: unread.length - UNREAD_SHOWN })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"

@@ -75,7 +75,7 @@ test('staff use a block of their own in their own workspace', async ({ page }) =
     await test.step('sign in by code', async () => {
       const before = messagesTo(own.owner).length;
       await page.getByLabel('Email').fill(own.owner);
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByLabel('Code').fill(await emailedCode(own.owner, before));
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expectToday(page, WORK, own.customer);

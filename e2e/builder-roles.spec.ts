@@ -181,7 +181,7 @@ test('a new role hides a field and allows no delete; a role change and a rollbac
   await guestPage.goto(`http://${ACME}${link}`);
   await guestPage.getByLabel('Email').fill(guest);
   const inboxBefore = messagesTo(guest).length;
-  await guestPage.getByRole('button', { name: 'Send code' }).click();
+  await guestPage.getByRole('button', { name: 'Send code', exact: true }).click();
   await guestPage.getByLabel('Code').fill(await emailedCode(guest, inboxBefore));
   await guestPage.getByRole('button', { name: 'Sign in', exact: true }).click();
   // Today is there for a role the company made too. This one may read no task and no deal: the

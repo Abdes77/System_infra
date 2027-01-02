@@ -191,7 +191,7 @@ test('a shared screen: sent, opened by a colleague after sign-in, taken back', a
     await expect(viewer.getByLabel('Email')).toBeVisible();
     const codesBefore = messagesTo(VIEWER).length;
     await viewer.getByLabel('Email').fill(VIEWER);
-    await viewer.getByRole('button', { name: 'Send code' }).click();
+    await viewer.getByRole('button', { name: 'Send code', exact: true }).click();
     await viewer.getByLabel('Code').fill(await emailedCode(VIEWER, codesBefore));
     const answered = viewer.waitForResponse((r) => r.url().endsWith('/api/rpc/screens/sharedGet'));
     await viewer.getByRole('button', { name: 'Sign in', exact: true }).click();

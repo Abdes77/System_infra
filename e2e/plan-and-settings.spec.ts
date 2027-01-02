@@ -87,7 +87,7 @@ test('a new customer goes from an offer to a changed plan', async ({ page }) => 
       await makePrice(plan);
       await page.goto(`http://${APP}/signup?offer=${offer}&plan=${plan}`);
       await page.getByLabel('Email').fill(email);
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByLabel('Code').fill(await emailedCode(email, 0));
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await page.getByLabel('Workspace name').fill(company);

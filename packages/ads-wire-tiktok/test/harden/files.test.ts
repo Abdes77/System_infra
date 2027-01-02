@@ -15,19 +15,13 @@ import {
   SEED,
   shortest,
 } from './common.ts';
+import { HEAD, lineOf, OWN, rows } from './leads-file.ts';
 
 console.log(`harden/files: seed ${SEED}`);
 
 const MB = 1_048_576;
 const { operation, builds } = member('listLeads');
 const { ctx, input } = builds.find(({ file }) => file === 'build-file.json') as BuildFixture;
-const OWN =
-  'lead id,created_time,ad_id,ad_name,adgroup_id,adgroup_name,campaign_id,campaign_name,form_id,form_name';
-const HEAD = `${OWN},Full name,E-mail,Message\n`;
-const lineOf = (i: number, name = 'Ingrid Berg') =>
-  `${7_580_000_000_000_000_000n + BigInt(i)},2026-12-20 12:18:11(UTC+00:00),1790000000000001,Ad,` +
-  `1790000000000002,Group,1790000000000003,Winter,6856667798307864597,Quote,${name},` +
-  `ingrid${i}@example.com,"Please call, ""soon"""\n`;
 const CSV = HEAD + lineOf(1) + lineOf(2);
 
 type Read = WireAnswer<{ items: WireLead[]; nextCursor: string | null }>;
@@ -139,22 +133,12 @@ describe('a zip', () => {
 
 // A file of 8 MB must not hold up the server for seconds, whatever it holds. How long that takes
 // says as much about the machine as about the code, so nothing here is compared with a clock: two
-// readings are taken one after the other, on the same machine, and compared with each other.
+// readings are taken one after the other, on the same machine, and compared with each other. What
+// slows every file alike shows in none of these: that work is counted, in `files-work.test.ts`.
 
 /** `unit` as often as it fits, after `start`. */
 const fill = (unit: string, size: number, start = '') =>
   start + unit.repeat(Math.floor((size - start.length) / unit.length));
-
-/** A file of leads of `size` characters. */
-function rows(size: number): string {
-  const lines = [HEAD];
-  for (let i = 0, length = HEAD.length; length < size - 300; i++) {
-    const line = lineOf(i);
-    lines.push(line);
-    length += line.length;
-  }
-  return lines.join('');
-}
 
 /** Milliseconds a run takes, over at least 100: a single short one says more about who else ran. */
 function timeOf(run: () => unknown): number {
@@ -198,35 +182,10 @@ function growth(textOf: (size: number) => string): number {
  */
 const AGAINST_LEADS = 3;
 
-/**
- * Leads against work that does not use the parser, on the same bytes: the text is decoded and every
- * character looked at eight times. Read as 1.1 to 2.2, also on a busy machine. A parser three times
- * slower for every file alike, which the other ratios do not see, was red in 3 of 5 runs.
- */
-const AGAINST_FIXED = 3;
-function fixedWork(bytes: Uint8Array): number {
-  const text = new TextDecoder().decode(bytes);
-  let sum = 0;
-  for (let pass = 0; pass < 8; pass++) {
-    for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) | 0;
-  }
-  return sum;
-}
-
 describe('a long file', () => {
   it('of leads is read whole, and takes as long as its parts', () => {
     expect(resultOf(rows(8 * MB))).toBeGreaterThan(35_000);
     expect(growth(rows)).toBeLessThan(GROWTH);
-  });
-
-  it('of leads takes no longer than a fixed work on the same bytes allows', () => {
-    const leads = strToU8(rows(4 * MB));
-    const against = ratio(
-      () => read(leads),
-      () => fixedWork(leads),
-      AGAINST_FIXED,
-    );
-    expect(against).toBeLessThan(AGAINST_FIXED);
   });
 
   const FILES: [string, (size: number) => string, number | string][] = [

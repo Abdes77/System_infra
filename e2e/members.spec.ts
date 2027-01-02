@@ -100,7 +100,7 @@ test('invite, accept, change roles, hit the seat limit, revoke and remove', asyn
   await guestPage.goto(link);
   await guestPage.getByLabel('Email').fill(guest);
   const before = messagesTo(guest).length;
-  await guestPage.getByRole('button', { name: 'Send code' }).click();
+  await guestPage.getByRole('button', { name: 'Send code', exact: true }).click();
   await guestPage.getByLabel('Code').fill(await emailedCode(guest, before));
   await guestPage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expectToday(guestPage, ACME, 'Acme');

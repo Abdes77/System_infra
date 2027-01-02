@@ -116,7 +116,7 @@ export function ageSignIns(email: string, hours: number): void {
 export async function signInHere(page: Page, email: string): Promise<void> {
   const before = messagesTo(email).length;
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, before));
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
