@@ -9,8 +9,8 @@
 //   once in the sums, no page, version and day has more rows than the ceiling, and beside a flood at the
 //   route every message of a stranger is written. Counted a second, simple way by SQL over the saved
 //   input (./kws12-truth.ts). A miss **throws**: exit 1, also without `--gate`.
-// - **Recorded**: how long a company waits from the tick that queued its job until nothing of it is
-//   left, and how long the work itself takes; the target of 5 s is for the 95th percentile of both.
+// - **Recorded**: how long a company waits from the tick that queued its job (the pass of the schedule,
+//   which first asks who has page views and then queues a job for each) until nothing of it is left, and how long the work itself takes; the target of 5 s is for the 95th percentile of both.
 //   And an automation job waits no longer beside the folding than without it, give or take the half
 //   second an idle worker sleeps. A miss is NOT MET in the log and stops nothing.
 //
@@ -106,14 +106,14 @@ export function verdictOf(measured) {
     detail:
       `${judged.visits} visits, ${judged.sums} sums, dropped: ${dropped}; most rows of a page, version and day ` +
       `${judged.most}; ${kills.jobs} running jobs killed (${kills.inside} inside their transaction); ` +
-      `from the tick until nothing is left: all ${times(waited)}, of it until the first job began ` +
-      `${times(turns.all.began)}; at the speed of life ` +
+      `from the tick until nothing is left: all ${times(waited)}, of it until its job was queued ` +
+      `${times(turns.all.queueing)}, then until the job began ${times(turns.all.began)}; at the speed of life ` +
       `${times(turns.steady.waited)}, beside the flood ${times(turns.besideFlood.waited)}; work: all ` +
       `${times(worked)}, other companies at the speed of life ${times(turns.othersSteady)}, beside the flood ` +
       `${times(turns.othersBesideFlood)}; one change ${times(changes)}; automation jobs beside the folding ` +
       `${times(probes.steady)}, in the storm ${times(probes.storm)}, without it ${times(probes.without)}: ` +
       `${word(met.automation)}; strangers beside the flood ${door.strangers.written} of ` +
-      `${door.strangers.sent} written; the question of among ${times(asked.beside)}; the hourly pass ` +
+      `${door.strangers.sent} written; the question of among ${times(asked.beside)}, at the speed of life ${times(asked.steady)}; the hourly pass ` +
       `${times(hourly.runs)}; ${measured.jobsPerSecond.storm.toFixed(1)} jobs a second with ${busy.storm} % of the ` +
       `processors busy; the storm took ${took.storm} s, all of it ${took.all} s on ${cpus().length} cores`,
   };

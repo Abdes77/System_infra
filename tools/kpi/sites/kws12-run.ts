@@ -534,18 +534,23 @@ await running(async (defer: Defer) => {
   say('the hourly pass');
 
   // ---------- what was measured ----------
+  const visitsAsked = told.asked.filter(({ schedule }) => schedule === SITES_VISITS_JOB);
   const flooded = new Set(companies.filter((one) => one.flooded).map(({ id }) => id));
-  const { turns, open } = turnsOf(told.runs.filter(({ job }) => job === SITES_VISITS_JOB));
+  const { turns, open } = turnsOf(
+    told.runs.filter(({ job }) => job === SITES_VISITS_JOB),
+    visitsAsked.map(({ at, ms }) => ({ from: at - ms, to: at })),
+  );
   if (open.length > 0) throw new Error(`${open.length} companies never came to an end`);
-  const waited = (of: typeof turns) => timesOf(of.map(({ queued, end }) => end - queued));
+  const waited = (of: typeof turns) => timesOf(of.map(({ tick, end }) => end - tick));
   const worked = (of: typeof turns) => timesOf(of.map((turn) => turn.worked));
+  /** Where a turn waited before its first run: the question with the queueing, and then the queue. */
+  const queueing = (of: typeof turns) => timesOf(of.map((turn) => turn.queued - turn.tick));
   const began = (of: typeof turns) => timesOf(of.map((turn) => turn.start - turn.queued));
   const perSecond = (from: number, to: number) =>
     told.runs.filter(({ job, start }) => job === SITES_VISITS_JOB && start >= from && start < to)
       .length /
     ((to - from) / 1000);
-  const between = (from: number, to: number) =>
-    turns.filter((t) => t.queued >= from && t.queued < to);
+  const between = (from: number, to: number) => turns.filter((t) => t.tick >= from && t.tick < to);
   const storm = between(0, stormEnd);
   const calm = between(stormEnd, floodAt);
   const beside = between(floodAt, Number.POSITIVE_INFINITY);
@@ -556,7 +561,6 @@ await running(async (defer: Defer) => {
         .filter((p) => p.at - p.waited >= from && p.at - p.waited < to)
         .map((p) => p.waited),
     );
-  const visitsAsked = told.asked.filter(({ schedule }) => schedule === SITES_VISITS_JOB);
   const result = {
     made,
     judged,
@@ -571,10 +575,20 @@ await running(async (defer: Defer) => {
     },
     busy: { storm: stormLoad.percent, steady: steadyLoad.percent },
     turns: {
-      all: { waited: waited(turns), worked: worked(turns), began: began(turns) },
+      all: {
+        waited: waited(turns),
+        worked: worked(turns),
+        queueing: queueing(turns),
+        began: began(turns),
+      },
       storm: { waited: waited(storm), worked: worked(storm) },
       killed: { waited: waited(turns.filter((t) => t.killed)) },
-      steady: { waited: waited(calm), worked: worked(calm), began: began(calm) },
+      steady: {
+        waited: waited(calm),
+        worked: worked(calm),
+        queueing: queueing(calm),
+        began: began(calm),
+      },
       besideFlood: { waited: waited(beside), worked: worked(beside) },
       othersSteady: worked(others(calm)),
       othersBesideFlood: worked(others(beside)),
@@ -592,7 +606,11 @@ await running(async (defer: Defer) => {
       besideFlood: probed(floodAt, steadyEnd),
       without: probed(quietAt, Number.POSITIVE_INFINITY),
     },
-    asked: { beside: timesOf(visitsAsked.map(({ ms }) => ms)), alone: asked },
+    asked: {
+      beside: timesOf(visitsAsked.map(({ ms }) => ms)),
+      steady: timesOf(visitsAsked.filter(({ at }) => at >= stormEnd).map(({ ms }) => ms)),
+      alone: asked,
+    },
     hourly: {
       runs: timesOf(cleaned.map(({ start, end }) => (end ?? start) - start)),
       asked: timesOf(
@@ -608,7 +626,7 @@ await running(async (defer: Defer) => {
   };
   writeFileSync(
     join(repoRoot, '.tmp', `${database}.json`),
-    JSON.stringify({ result, turns }, null, 1),
+    JSON.stringify({ result, turns, asked: told.asked }, null, 1),
   );
   console.log(`KWS12 ${JSON.stringify(result)}`);
 });

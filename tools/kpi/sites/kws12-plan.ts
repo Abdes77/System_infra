@@ -83,7 +83,8 @@ export const SMALL: Plan = {
   night: 0.5,
   quietMs: 2_000,
   probes: 5,
-  route: { line: 12_000, block: 15_000, strangers: 3_000, ms: 6_000 },
+  // More than twice what a network may send in a minute, so that a minute's edge in between hides nothing.
+  route: { line: 16_000, block: 21_000, strangers: 3_000, ms: 6_000 },
   hurried: true,
 };
 
@@ -125,6 +126,8 @@ export interface FoldRun {
 /** A company from the tick that queued its job until nothing is left of what it had. */
 export interface Turn {
   tenant: string;
+  /** When the pass of the schedule began that queued its job: the question of `among` comes first. */
+  tick: number;
   queued: number;
   /** Its first run; until then it waited for the queue. */
   start: number;
@@ -135,17 +138,32 @@ export interface Turn {
   killed: boolean;
 }
 
+/** When a question of `among` began and ended. */
+export interface Asked {
+  from: number;
+  to: number;
+}
+
 /**
- * The turns in a list of runs. A turn begins when the job of a tick is queued and ends with the run
- * that asks for no other one; a run that was killed or that asked for another goes on with the next
+ * The turns in a list of runs. A turn begins with the tick that queued its job, which is the last
+ * question that was answered before, and ends with the run that asks for no other one; a run that was killed or that asked for another goes on with the next
  * of its company. What never ended is in `open`.
  */
-export function turnsOf(runs: readonly FoldRun[]): { turns: Turn[]; open: string[] } {
+export function turnsOf(
+  runs: readonly FoldRun[],
+  asked: readonly Asked[],
+): { turns: Turn[]; open: string[] } {
   const under = new Map<string, Turn>();
   const turns: Turn[] = [];
+  const tickOf = (queued: number): number =>
+    asked.reduce<Asked | null>(
+      (last, one) => (one.to <= queued && one.to > (last?.to ?? 0) ? one : last),
+      null,
+    )?.from ?? queued;
   for (const run of [...runs].sort((a, b) => a.start - b.start)) {
     const turn = under.get(run.tenant) ?? {
       tenant: run.tenant,
+      tick: tickOf(run.queued),
       queued: run.queued,
       start: run.start,
       end: run.start,

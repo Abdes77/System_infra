@@ -52,23 +52,48 @@ describe('a company and tick', () => {
   });
 
   it('lasts from its tick until nothing is left, over more runs and a killed one', () => {
-    const { turns, open } = turnsOf([
-      run({ queued: 250, start: 300, end: 450, again: true }),
-      run({ start: 100, end: null }),
-      run({ tenant: 'b', queued: 50, start: 120, end: 130 }),
-      run({ queued: 500, start: 510, end: 600 }),
-      run({ queued: 1_000, start: 1_100, end: 1_150 }),
-    ]);
+    const { turns, open } = turnsOf(
+      [
+        run({ queued: 250, start: 300, end: 450, again: true }),
+        run({ start: 100, end: null }),
+        run({ tenant: 'b', tick: 20, queued: 50, start: 120, end: 130 }),
+        run({ queued: 500, start: 510, end: 600 }),
+        run({ queued: 1_000, start: 1_100, end: 1_150 }),
+      ],
+      [
+        { from: 900, to: 990 },
+        { from: 20, to: 40 },
+        { from: 980, to: 1_001 },
+      ],
+    );
     expect(open).toEqual([]);
     expect(turns).toEqual([
-      { tenant: 'b', queued: 50, start: 120, end: 130, worked: 10, runs: 1, killed: false },
-      { tenant: 'a', queued: 0, start: 100, end: 600, worked: 240, runs: 3, killed: true },
-      { tenant: 'a', queued: 1_000, start: 1_100, end: 1_150, worked: 50, runs: 1, killed: false },
+      {
+        tenant: 'b',
+        tick: 20,
+        queued: 50,
+        start: 120,
+        end: 130,
+        worked: 10,
+        runs: 1,
+        killed: false,
+      },
+      { tenant: 'a', tick: 0, queued: 0, start: 100, end: 600, worked: 240, runs: 3, killed: true },
+      {
+        tenant: 'a',
+        tick: 900,
+        queued: 1_000,
+        start: 1_100,
+        end: 1_150,
+        worked: 50,
+        runs: 1,
+        killed: false,
+      },
     ]);
   });
 
   it('is open when its last run was killed or asked for another', () => {
-    expect(turnsOf([run({ end: null }), run({ tenant: 'b', again: true })])).toEqual({
+    expect(turnsOf([run({ end: null }), run({ tenant: 'b', again: true })], [])).toEqual({
       turns: [],
       open: ['a', 'b'],
     });
@@ -85,7 +110,7 @@ describe('the verdict', () => {
   const times = (p95: number | null) => ({ n: 1, p50: p95, p95, max: p95 });
   const measured = (waited = 5_000, worked = 5_000, beside: number | null = 900) => ({
     turns: {
-      all: { waited: times(waited), worked: times(worked), began: times(1) },
+      all: { waited: times(waited), worked: times(worked), queueing: times(1), began: times(1) },
       steady: { waited: times(1) },
       besideFlood: { waited: times(1) },
       othersSteady: times(1),
@@ -96,7 +121,7 @@ describe('the verdict', () => {
     kills: { jobs: 200, inside: 90 },
     door: { strangers: { written: 5, sent: 5 } },
     changes: times(1),
-    asked: { beside: times(1) },
+    asked: { beside: times(1), steady: times(1) },
     hourly: { runs: times(1) },
     jobsPerSecond: { storm: 4 },
     busy: { storm: 20 },
