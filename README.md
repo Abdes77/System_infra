@@ -1756,7 +1756,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-02T10:16Z, orders read 1646 of 1678; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1678; 14 places
 - e: last heard from 2027-01-02T15:23Z, orders read 1678 of 1678; 4 places
-- f: last heard from 2027-01-02T15:10Z, orders read 1675 of 1678; 27 places
+- f: last heard from 2027-01-02T15:29Z, orders read 1678 of 1678; 27 places
 
 ## Held by the owner
 
