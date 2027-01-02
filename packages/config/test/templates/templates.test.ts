@@ -73,6 +73,10 @@ describe('templates', () => {
     expect(folders.some((f) => f.endsWith('/crm'))).toBe(true);
   });
 
+  it('has none of the documents of websites, which are no templates', () => {
+    expect(folders.some((f) => f.endsWith('/sites'))).toBe(false);
+  });
+
   for (const folder of folders) {
     const t = readTemplate(folder);
     describe(t.key, () => {

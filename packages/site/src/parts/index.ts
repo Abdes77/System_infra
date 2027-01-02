@@ -8,6 +8,7 @@ import { gallery } from './gallery/index.tsx';
 import { hero } from './hero/index.tsx';
 import { hours } from './hours/index.tsx';
 import { legal } from './legal/index.tsx';
+import { plans } from './plans/index.tsx';
 import { quotes } from './quotes/index.tsx';
 import { services } from './services/index.tsx';
 import { team } from './team/index.tsx';
@@ -22,6 +23,7 @@ export const PARTS: readonly PartDef<unknown>[] = [
   hero,
   hours,
   legal,
+  plans,
   quotes,
   services,
   team,

@@ -1,0 +1,421 @@
+{
+  "format": 1,
+  "name": "Vanyre",
+  "languages": ["en", "sv"],
+  "design": {
+    "colors": {
+      "page": "#f5f7fa",
+      "surface": "#ffffff",
+      "text": "#0e1a2b",
+      "muted": "#55627a",
+      "line": "#7a869b",
+      "main": "#1c3d63",
+      "onMain": "#ffffff",
+      "accent": "#e8eef5",
+      "onAccent": "#0e1a2b",
+      "link": "#1c3d63",
+      "focus": "#3a6ea5"
+    },
+    "radius": "small",
+    "font": "manrope",
+    "density": "airy",
+    "header": "bar"
+  },
+  "legal": {
+    "companyName": "Vanyre Group LLC",
+    "address": "",
+    "email": "support@vanyre.ai",
+    "phone": null,
+    "registerName": null,
+    "registerNumber": null,
+    "vatNumber": null,
+    "supervisor": null
+  },
+  "nav": ["plans", "questions", "contact"],
+  "footer": ["contact", "legal", "privacy"],
+  "pages": [
+    {
+      "key": "home",
+      "path": "/",
+      "title": {
+        "en": "Customers, deals and tasks together",
+        "sv": "Kunder, affärer och uppgifter på samma ställe"
+      },
+      "description": {
+        "en": "Vanyre is a web app for companies. Keep customers, deals and tasks together, and change fields, pages and roles yourself.",
+        "sv": "Vanyre är en webbapp för företag. Samla kunder, affärer och uppgifter, och ändra själv fält, sidor och roller."
+      },
+      "noindex": false,
+      "sections": [
+        {
+          "id": "home-hero",
+          "part": "hero",
+          "variant": "plain",
+          "facts": [],
+          "content": {
+            "title": {
+              "en": "Keep your customers, deals and tasks together",
+              "sv": "Samla dina kunder, affärer och uppgifter på samma ställe"
+            },
+            "intro": {
+              "en": "Vanyre is a web app for companies. Your colleagues work with the same records as you, and you decide which fields, pages and roles the app has.",
+              "sv": "Vanyre är en webbapp för företag. Dina kollegor arbetar med samma information som du, och du bestämmer vilka fält, sidor och roller appen har."
+            },
+            "action": {
+              "label": { "en": "See the plans", "sv": "Se planerna" },
+              "to": "plans"
+            },
+            "secondAction": {
+              "label": { "en": "Questions and answers", "sv": "Frågor och svar" },
+              "to": "questions"
+            },
+            "picture": null
+          }
+        },
+        {
+          "id": "home-what",
+          "part": "services",
+          "variant": "cards",
+          "facts": [],
+          "content": {
+            "title": { "en": "What you can do in Vanyre", "sv": "Det här kan du göra i Vanyre" },
+            "intro": null,
+            "items": [
+              {
+                "name": { "en": "Companies and contacts", "sv": "Företag och kontakter" },
+                "text": {
+                  "en": "Keep track of the companies you deal with and the people who work there. Link notes and deals to them.",
+                  "sv": "Håll reda på företagen du har kontakt med och personerna som arbetar där. Koppla anteckningar och affärer till dem."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              },
+              {
+                "name": { "en": "Deals on a board", "sv": "Affärer på en tavla" },
+                "text": {
+                  "en": "See your deals as cards on a board with a column for each stage, or as a list.",
+                  "sv": "Se dina affärer som kort på en tavla med en kolumn för varje steg, eller som en lista."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              },
+              {
+                "name": { "en": "Tasks", "sv": "Uppgifter" },
+                "text": {
+                  "en": "Give a task a due date, a priority and a person responsible, and link it to the deal or the contact it is about.",
+                  "sv": "Ge en uppgift ett slutdatum, en prioritet och en ansvarig person, och koppla den till affären eller kontakten den gäller."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              },
+              {
+                "name": { "en": "Search", "sv": "Sökning" },
+                "text": {
+                  "en": "Search companies, contacts, deals and tasks from the same search box. You only find what your role lets you read.",
+                  "sv": "Sök bland företag, kontakter, affärer och uppgifter i samma sökruta. Du hittar bara det som din roll får läsa."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              },
+              {
+                "name": { "en": "Your own fields and pages", "sv": "Egna fält och sidor" },
+                "text": {
+                  "en": "Add fields, put pages together from ready-made blocks and arrange the menu. Your changes are a draft until you publish them.",
+                  "sv": "Lägg till fält, bygg sidor av färdiga block och ordna menyn. Ändringarna är ett utkast tills du publicerar dem."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              },
+              {
+                "name": { "en": "Roles", "sv": "Roller" },
+                "text": {
+                  "en": "Decide for each role what its members may read, add, change and delete, and which fields are hidden from them.",
+                  "sv": "Bestäm för varje roll vad de som har den får läsa, lägga till, ändra och ta bort, och vilka fält som är dolda för dem."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              },
+              {
+                "name": { "en": "Import and export", "sv": "Import och export" },
+                "text": {
+                  "en": "Import records from a CSV file, and export a list to a CSV file. Your role decides what you may import and export.",
+                  "sv": "Importera poster från en CSV-fil och exportera en lista till en CSV-fil. Din roll avgör vad du får importera och exportera."
+                },
+                "price": null,
+                "picture": null,
+                "to": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "home-begin",
+          "part": "text",
+          "variant": "plain",
+          "facts": [],
+          "content": {
+            "title": { "en": "How to get started", "sv": "Så kommer du igång" },
+            "body": {
+              "en": "You sign up on the web with your e-mail address. Before you create your workspace or pay anything, you see what applies to the plan.\n\nYour workspace has pages for companies, contacts, deals, tasks and notes from the start. Change them when you know how you want to work.",
+              "sv": "Du registrerar dig på webben med din e-postadress. Innan du skapar din arbetsyta eller betalar något ser du vad som gäller för planen.\n\nArbetsytan har från början sidor för företag, kontakter, affärer, uppgifter och anteckningar. Ändra dem när du vet hur du vill arbeta."
+            },
+            "picture": null
+          }
+        },
+        {
+          "id": "home-next",
+          "part": "cta",
+          "variant": "band",
+          "facts": [],
+          "content": {
+            "title": {
+              "en": "Is Vanyre right for your company?",
+              "sv": "Passar Vanyre ditt företag?"
+            },
+            "text": {
+              "en": "Look at the plans, or write to us and tell us how you work.",
+              "sv": "Titta på planerna, eller skriv till oss och berätta hur ni arbetar."
+            },
+            "action": {
+              "label": { "en": "Go to the plans", "sv": "Till planerna" },
+              "to": "plans"
+            },
+            "secondAction": {
+              "label": { "en": "Write to us", "sv": "Skriv till oss" },
+              "to": "contact"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "plans",
+      "path": "/plans",
+      "title": { "en": "Plans", "sv": "Planer" },
+      "description": {
+        "en": "The plans you can choose when you sign up for Vanyre.",
+        "sv": "Planerna du kan välja när du registrerar dig för Vanyre."
+      },
+      "noindex": false,
+      "sections": [
+        {
+          "id": "plans-all",
+          "part": "plans",
+          "variant": "cards",
+          "facts": [],
+          "content": {
+            "title": { "en": "Choose a plan", "sv": "Välj en plan" },
+            "text": {
+              "en": "At signup you see what applies to the plan before you create your workspace or pay anything.",
+              "sv": "Vid registreringen ser du vad som gäller för planen innan du skapar din arbetsyta eller betalar något."
+            },
+            "items": [],
+            "action": { "en": "Go to signup", "sv": "Till registreringen" },
+            "note": {
+              "en": "Plans can differ in what they include. Write to us if you want to know whether a plan has what your company needs.",
+              "sv": "Det kan skilja mellan planerna vad som ingår. Skriv till oss om du vill veta om en plan har det som ditt företag behöver."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "questions",
+      "path": "/questions",
+      "title": { "en": "Questions and answers", "sv": "Frågor och svar" },
+      "description": {
+        "en": "Who Vanyre is for, how you sign in, who sees what and how you export your records.",
+        "sv": "Vem Vanyre är till för, hur du loggar in, vem som ser vad och hur du exporterar dina poster."
+      },
+      "noindex": false,
+      "sections": [
+        {
+          "id": "questions-all",
+          "part": "faq",
+          "variant": "open",
+          "facts": [],
+          "content": {
+            "title": { "en": "Before you sign up", "sv": "Innan du registrerar dig" },
+            "items": [
+              {
+                "question": { "en": "Who is Vanyre for?", "sv": "Vem är Vanyre till för?" },
+                "answer": {
+                  "en": "Companies that want to keep their customers, deals and tasks together, and to change the app themselves when their work changes.",
+                  "sv": "Företag som vill ha sina kunder, affärer och uppgifter på samma ställe och som själva vill ändra appen när arbetet ändras."
+                }
+              },
+              {
+                "question": {
+                  "en": "Do I have to install anything?",
+                  "sv": "Måste jag installera något?"
+                },
+                "answer": {
+                  "en": "No. You open Vanyre in the browser, on a computer or a phone.",
+                  "sv": "Nej. Du öppnar Vanyre i webbläsaren, på datorn eller telefonen."
+                }
+              },
+              {
+                "question": { "en": "Do I need a password?", "sv": "Behöver jag ett lösenord?" },
+                "answer": {
+                  "en": "No. You can sign in with a code that we send to your e-mail address.",
+                  "sv": "Nej. Du kan logga in med en kod som vi skickar till din e-postadress."
+                }
+              },
+              {
+                "question": {
+                  "en": "Which language is the app in?",
+                  "sv": "Vilket språk är appen på?"
+                },
+                "answer": {
+                  "en": "The built-in texts of the app are in English. You write the names of your own fields and pages yourself, in the language you want.",
+                  "sv": "Appens inbyggda texter är på engelska. Namnen på dina egna fält och sidor skriver du själv, på det språk du vill."
+                }
+              },
+              {
+                "question": {
+                  "en": "How do I decide what my colleagues can do?",
+                  "sv": "Hur bestämmer jag vad mina kollegor kan göra?"
+                },
+                "answer": {
+                  "en": "An administrator invites them and gives each person a role. The role decides which kinds of records the person may read, add, change and delete. It can also hide fields.",
+                  "sv": "En administratör bjuder in dem och ger varje person en roll. Rollen avgör vilka slags poster personen får läsa, lägga till, ändra och ta bort. Den kan också dölja fält."
+                }
+              },
+              {
+                "question": {
+                  "en": "What if I change the app and then change my mind?",
+                  "sv": "Vad händer om jag ändrar appen och ångrar mig?"
+                },
+                "answer": {
+                  "en": "Until you publish, you can discard the draft. After that, you can go back to an earlier version of the app's pages, fields and roles.",
+                  "sv": "Så länge du inte har publicerat kan du slänga utkastet. Därefter kan du gå tillbaka till en tidigare version av appens sidor, fält och roller."
+                }
+              },
+              {
+                "question": {
+                  "en": "Can I take my records with me?",
+                  "sv": "Kan jag ta med mig mina poster?"
+                },
+                "answer": {
+                  "en": "Yes, as long as your workspace is open. You export them as CSV files, each kind of record by itself. Your role decides what you may export.",
+                  "sv": "Ja, så länge din arbetsyta är öppen. Du exporterar dem som CSV-filer, varje slags post för sig. Din roll avgör vad du får exportera."
+                }
+              },
+              {
+                "question": {
+                  "en": "Do all plans include the same things?",
+                  "sv": "Ingår samma saker i alla planer?"
+                },
+                "answer": {
+                  "en": "Not necessarily. A plan may lack something that is described here. Look at [the plans](plans), or [write to us](contact) and ask before you choose.",
+                  "sv": "Det är inte säkert. En plan kan sakna något som beskrivs här. Titta på [planerna](plans), eller [skriv till oss](contact) och fråga innan du väljer."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "questions-next",
+          "part": "cta",
+          "variant": "plain",
+          "facts": [],
+          "content": {
+            "title": {
+              "en": "Do you have another question?",
+              "sv": "Har du en annan fråga?"
+            },
+            "text": null,
+            "action": {
+              "label": { "en": "Ask us", "sv": "Fråga oss" },
+              "to": "contact"
+            },
+            "secondAction": null
+          }
+        }
+      ]
+    },
+    {
+      "key": "contact",
+      "path": "/contact",
+      "title": { "en": "Contact", "sv": "Kontakt" },
+      "description": {
+        "en": "Write to us about Vanyre, the plans or your workspace.",
+        "sv": "Skriv till oss om Vanyre, planerna eller din arbetsyta."
+      },
+      "noindex": false,
+      "sections": [
+        {
+          "id": "contact-write",
+          "part": "contact",
+          "variant": "simple",
+          "facts": [],
+          "content": {
+            "title": { "en": "Write to us", "sv": "Skriv till oss" },
+            "intro": {
+              "en": "Tell us what your company does and what you want to use Vanyre for. Our e-mail address and postal address are below.",
+              "sv": "Berätta vad ditt företag gör och vad du vill använda Vanyre till. Vår e-postadress och postadress finns här nedanför."
+            },
+            "address": null,
+            "phone": null,
+            "email": null,
+            "map": null
+          }
+        },
+        {
+          "id": "contact-company",
+          "part": "legal",
+          "variant": "imprint",
+          "facts": [],
+          "content": {
+            "title": { "en": "How to reach us", "sv": "Så når du oss" },
+            "extra": null
+          }
+        }
+      ]
+    },
+    {
+      "key": "legal",
+      "path": "/legal",
+      "title": { "en": "Company details", "sv": "Företagsuppgifter" },
+      "description": {
+        "en": "The company behind this website.",
+        "sv": "Företaget bakom den här webbplatsen."
+      },
+      "noindex": true,
+      "sections": [
+        {
+          "id": "legal-company",
+          "part": "legal",
+          "variant": "imprint",
+          "facts": [],
+          "content": { "title": null, "extra": null }
+        }
+      ]
+    },
+    {
+      "key": "privacy",
+      "path": "/privacy",
+      "title": { "en": "Privacy", "sv": "Integritet" },
+      "description": {
+        "en": "What happens with your personal data when you visit this website or contact us.",
+        "sv": "Vad som händer med dina personuppgifter när du besöker webbplatsen eller kontaktar oss."
+      },
+      "noindex": true,
+      "sections": [
+        {
+          "id": "privacy-all",
+          "part": "legal",
+          "variant": "privacy",
+          "facts": [],
+          "content": { "title": null, "extra": null }
+        }
+      ]
+    }
+  ]
+}

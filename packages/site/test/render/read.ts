@@ -40,6 +40,8 @@ export function testBase(change: Partial<SiteBase> = {}): SiteBase & { given: Se
     page: (key, language) => give(`${ORIGIN}/${language}/${key}`),
     own: (path) => give(`/_s/${path}`),
     visits: null,
+    signup: (ask) =>
+      give(`${ORIGIN}/signup${ask ? `/${ask.plan}/${ask.offer ?? '-'}/${ask.seats}` : ''}`),
     preview: false,
     footerSlot: null as ReactNode,
     ...change,

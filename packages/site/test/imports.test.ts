@@ -1,5 +1,5 @@
 // @vitest-environment node
-// What the sources of the package may reach. `src` is pure: relative paths, React, zod and four
+// What the sources of the package may reach. `src` is pure: relative paths, React, zod and five
 // workspace entries; no clock, randomness, network, `process` or `node:` module. Browser code has
 // its fixed places; there clocks, randomness and `fetch` are allowed, and a package only by
 // `client-packages.json`. A forbidden sink is forbidden everywhere: the pages are served under
@@ -24,6 +24,7 @@ const ALLOWED = new Set([
   '@erp/blocks/blocks/text/markdown',
   '@erp/config/design/schema',
   '@erp/i18n/text',
+  '@erp/money',
   '@erp/workflow/canonical',
 ]);
 const TYPE_ONLY = new Set(['schema-dts']);

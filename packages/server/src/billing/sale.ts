@@ -1,42 +1,14 @@
-// The one rule on which plan is sold with how many seats: `signup.start` and every payment page and
+// The one rule on which plan is sold with how many seats (`judgeSale`, which stands in
+// ../plan-terms/sale.ts) as billing asks it: `signup.start` and every payment page and
 // trial of a signup, `billing.checkout`, `billing.preview` and `billing.change` all ask here. A plan
 // is sold when it is active and public (`platform_api.plans_public`); or, to a signup, when a valid
 // offer staff made opens it (`plan_by_offer`, migration 5986); or, to a workspace, when it is the plan
 // the workspace is on (`openOwnPlan`); and with a number of seats inside the plan's bounds. Why a plan is
 // not sold is never told apart: unknown, retired and not public are one refusal. Nothing is written here.
-import type { OwnPlan, PlatformApi, PublicPlan, SeatBounds } from '@erp/db';
+import type { OwnPlan, PlatformApi, SeatBounds } from '@erp/db';
+import { judgeSale, type SaleRefusal } from '../plan-terms/index.ts';
 
-/** Why nothing is sold: the plan, or the number of seats and the bound it breaks. */
-export type SaleRefusal =
-  | { path: 'planKey'; code: 'plan_not_available' }
-  | { path: 'seats'; code: 'seats_out_of_range'; bound: 'min' | 'max'; limit: number };
-
-export interface Sale<Opened extends SeatBounds> {
-  planKey: string;
-  seats: number;
-  /** The plan as an offer or the workspace opens it; asked only for a plan that is not public. */
-  opened: (planKey: string) => Promise<Opened | null>;
-}
-
-export async function judgeSale<Opened extends SeatBounds>(
-  api: Pick<PlatformApi, 'plans_public'>,
-  { planKey, seats, opened }: Sale<Opened>,
-): Promise<{ plan: PublicPlan | Opened } | { refused: SaleRefusal }> {
-  const plan = (await api.plans_public()).find((p) => p.key === planKey) ?? (await opened(planKey));
-  if (!plan) return { refused: { path: 'planKey', code: 'plan_not_available' } };
-  const { seatMin, seatMax } = plan;
-  if (seats < seatMin) {
-    return {
-      refused: { path: 'seats', code: 'seats_out_of_range', bound: 'min', limit: seatMin },
-    };
-  }
-  if (seatMax !== null && seats > seatMax) {
-    return {
-      refused: { path: 'seats', code: 'seats_out_of_range', bound: 'max', limit: seatMax },
-    };
-  }
-  return { plan };
-}
+export { judgeSale, type Sale, type SaleRefusal } from '../plan-terms/index.ts';
 
 /**
  * The present plan of a workspace, as far as it is open to that workspace although it is not public:

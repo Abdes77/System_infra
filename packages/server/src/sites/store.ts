@@ -34,6 +34,7 @@ import { NotFoundError } from '@erp/records';
 import { canonicalSite, checkSite, isCleanText, type SiteDoc, type SiteProblem } from '@erp/site';
 import { createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { claimSiteSubdomain, holdSiteSubdomain, releaseSiteSubdomain } from './domains.ts';
+import { entitlementsOf } from './entitlements.ts';
 import { YES_HOLDS } from './holds.ts';
 import { siteImageIds } from './images.ts';
 
@@ -741,7 +742,12 @@ export async function saveVersion(
   if (!saves.hit(`${db.tenantId}:${siteId}`.toLowerCase()).allowed) {
     throw new ValidationError([{ path: '', code: 'rate_limited' }]);
   }
-  const checked = checkSite(input.doc, { features: [...features], entitlements: [], imageIds });
+  const held = [...features];
+  const checked = checkSite(input.doc, {
+    features: held,
+    entitlements: entitlementsOf(held),
+    imageIds,
+  });
   if (!checked.ok) throw new ValidationError(checked.problems);
   const { doc, notes } = checked;
   const sha256 = hashOf(doc);

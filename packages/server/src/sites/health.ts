@@ -51,7 +51,7 @@ export const ROLE_RETRY_MS = 1_000;
  */
 export const ROLE_UNSEEN_MS = 5_000;
 
-/** Every secret this process may hold; the last one comes with TWS15. */
+/** Every secret this process may hold; the last one comes with TWS15B. */
 export const SITE_SECRETS: readonly string[] = secrets.allowed;
 /**
  * Every secret that has no business here, without the addresses of our own roles (`foreignDbUrls`).

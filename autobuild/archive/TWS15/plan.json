@@ -1,0 +1,405 @@
+{
+  "version": 1,
+  "project": "erp-final-TWS15",
+  "branch": "claude/final-build-tws15",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex46msF3QAJQthrJi8J",
+  "requirements": {
+    "Q45.1501": "The part plans, for the company with the entitlement staff only, data of part 42 at every showing",
+    "Q45.1503a": "The link to signup with plan, offer's code and seats",
+    "Q45.1504": "The price shown is the price signup.terms answers with that link; none when it cannot be read; no-store",
+    "Q45.1505": "templates/sites/owner.json, English and Swedish, a draft without unproven claims",
+    "KWS26a": "1,000 generated visits, 0 differences"
+  },
+  "kpis": [
+    {
+      "id": "KWS26",
+      "name": "The price seen",
+      "target": "0 of 1,000 visits differ; 0 unreadable prices shown",
+      "how": "node tools/kpi/sites.mjs --only KWS26 --gate",
+      "step": "TWS15S04"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, with this track's cases",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TWS15S06"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TWS15S06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Plans and offers on the owner's site",
+      "note": "Each step owes a whole green GitHub run on its closing commit (board order 1574) through the draft pull request; the next step may be built meanwhile and not closed."
+    }
+  ],
+  "steps": [
+    {
+      "id": "TWS15S01",
+      "title": "One place for the rules of a plan's terms",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Moves code that decides prices; nothing may change.",
+      "depends_on": [],
+      "covers": [
+        "Q45.1504"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS15S01.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S01.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/signup",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/billing",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/plan-terms/choose.test.ts && test -f packages/server/test/plan-terms/terms.test.ts && pnpm test packages/server/test/plan-terms",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "tools/verify.mjs",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "docs/contracts",
+        "packages/server/test/signup",
+        "packages/server/test/billing"
+      ]
+    },
+    {
+      "id": "TWS15S02",
+      "title": "The part plans in @erp/site",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A part shown to strangers, with money in three languages.",
+      "depends_on": [
+        "TWS15S01"
+      ],
+      "covers": [
+        "Q45.1501"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS15S02.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S02.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test -f packages/site/test/parts/plans.test.tsx && pnpm test packages/site",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "tools/verify.mjs",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TWS15S03",
+      "title": "Who may show it, the loader and the link",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Entitlement, prices and the link to signup.",
+      "depends_on": [
+        "TWS15S02"
+      ],
+      "covers": [
+        "Q45.1501",
+        "Q45.1503a",
+        "Q45.1504"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS15S03.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S03.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/sites/plans.test.ts && pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/checks/deploy-build.mjs",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "tools/verify.mjs",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "docs/contracts",
+        "packages/server/test/signup",
+        "packages/server/test/billing"
+      ]
+    },
+    {
+      "id": "TWS15S04",
+      "title": "The price seen is the price answered (KWS26)",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The measurement has to be able to fail.",
+      "depends_on": [
+        "TWS15S03"
+      ],
+      "covers": [
+        "Q45.1504",
+        "KWS26a"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS15S04.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S04.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/sites.mjs --only KWS26 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "tools/verify.mjs",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TWS15S05",
+      "title": "The owner's first site, a draft",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Words strangers will read, without a claim nobody proved.",
+      "depends_on": [
+        "TWS15S03"
+      ],
+      "covers": [
+        "Q45.1505"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS15S05.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S05.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test -f packages/site/test/owner-site.test.ts && pnpm test packages/site/test/owner-site.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "tools/verify.mjs",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TWS15S06",
+      "title": "Independent review of the prices, acceptance",
+      "milestone": "M1",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Required for prices; documents and brief of TWS15B.",
+      "depends_on": [
+        "TWS15S04",
+        "TWS15S05"
+      ],
+      "covers": [
+        "Q45.1501",
+        "Q45.1503a",
+        "Q45.1504",
+        "Q45.1505",
+        "KWS26a"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS15S06.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S06.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test -f autobuild/reports/TWS15prices.review.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/plan-terms packages/server/test/signup packages/server/test/isolation/sites.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "tools/verify.mjs",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "docs/contracts"
+      ]
+    }
+  ]
+}

@@ -93,7 +93,13 @@ const newApp = (parts?: readonly SitePart[], reported: unknown[] = []) =>
   });
 /** The parts, some with another feature or other loaders. */
 const partsWith = (over: Record<string, Partial<SitePart>>): SitePart[] =>
-  PARTS.map(({ key, feature, data }) => ({ key, feature, data, ...over[key] }));
+  PARTS.map(({ key, feature, entitlement, data }) => ({
+    key,
+    feature,
+    entitlement,
+    data,
+    ...over[key],
+  }));
 
 describe('the three example sites', () => {
   it.each(EXAMPLES)('%s: every page in every language', async (key) => {

@@ -109,7 +109,14 @@ function differences(keys: Record<string, readonly string[]>): string[] {
 }
 
 /** What `registerSites` fills, in the order of `siteSeamKeys`. */
-const KEYS = ['consent:outcomes', 'consent:steps', 'erase:outcomes', 'look', 'visitor'];
+const KEYS = [
+  'consent:outcomes',
+  'consent:steps',
+  'erase:outcomes',
+  'loader:plans.current',
+  'look',
+  'visitor',
+];
 
 describe('the seams of the websites in every process', () => {
   it(
@@ -143,6 +150,7 @@ describe('the seams of the websites in every process', () => {
       expect(differences({ ...keys, 'made up': third })).toEqual([
         'made up lacks consent:outcomes',
         'made up lacks consent:steps',
+        'made up lacks loader:plans.current',
         'made up lacks look',
         'made up lacks visitor',
       ]);
