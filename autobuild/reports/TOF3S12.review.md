@@ -61,4 +61,36 @@ They cover `billedBefore` and every place that calls it, the key and `none` of t
 - Stripe itself: the stand-in only. What only its test mode shows is `5.TOF3-1` of the brief.
 - The packages' tests as a whole, the browser suites and the slow tests: GitHub's run on the last head. No KPI was measured again.
 - Two servers of different age at the same moment, and a step back with companies on an offer after their plan: read, not run.
-- S11 and S12.
+- S11 and S12: they came later, see below.
+
+## S11 and S12
+
+Read on 2 January 2027 at `99239bae6f` by the same reviewer: `aa4f630c73..HEAD` without this review's own commit. That is S11 (migration `6191`, `next-offer.ts`, `billing.status.offerAfterEnd`, the staff side, the pages, the browser file), the last repairs of S11 that nobody had read (`85eb86e8bf..313f45e8ca`, `97dc2ff80b`), and the first half of S12 (the sentence of the mail, the added cases, the documents).
+
+**Accepted, with the repairs below. No must; nothing in the code was wrong.**
+
+| # | Weight | Problem | What was done |
+| --- | --- | --- | --- |
+| 1 | should (documents) | The new runbook part on a step back also listed prices given to companies without a subscription, and said to change each at Stripe. An older server shows and charges those too, and there is nothing at Stripe to change. It did not say how a price is changed by hand without charging at once or too early | The list has only prices for a subscription, with its id and the one of the price; the text says without proration, and a higher one not before its day |
+| 2 | small (test) | A company that is held open without a day is named no offer before it cancels. The code has it, no test did | One state more in `offer-after-end.test.ts`, red without the condition |
+| 3 | small (documents) | "A company on the offer writes: we were deleted" spoke of every such workspace as open; one that staff closed, or that owes, may not be | Both are said, and the query shows the debt |
+| 4 | small (documents) | `offer_not_offered` is also the answer when the offer's own plan is retired; a place is free 30 to 40 minutes after its page ended, not 30 | `docs/RUNBOOK.md`; `docs/HUMAN_TODO.md` 5.TOF3-1 |
+
+**Answers**
+
+- **Is anybody promised what they cannot take, or told of what they may not see?** No. The question before the end asks the rules by which the offer is told after it. It leaves out a debt, an offer that runs out before access would end, one whose places or whose plan are gone, and a company that has it elsewhere. It says "as things stand now", and the numbers where the people do not fit. Only the billing user, signed in by themselves, with the feature `billing.offers`, is told.
+- **Is the question true, above all about the data?** Yes. Until when the data is kept, and that it can be deleted after that, stands there as before and in front. The new point says that the company has to choose by itself, and from when until when it can. Without such an offer the question is the one of before, word for word. After the last day the page still names the day of the data, and buying stays the first and main action.
+- **Does `tenant_next_offer` answer what it did?** Yes. The body of `6190` and the one that goes on as `platform.tenant_offer_told` were compared line by line: new are the early end and the branch for a cancellation made now, and one comment. The test compares the answers, now over 280 companies.
+- **The repairs nobody had read** are right: after a lost answer success is said only when the company is on that very offer, and an offer that an older list lacks is not called gone while the list cannot be read. `97dc2ff80b` takes the setting for the token meter out again; the expectation of `offer-state.test.ts` is then the one of before.
+- **Rights.** `tenant_offer_after_end` takes a company, only reads, and is granted by name to the two servers; what it shares with `tenant_next_offer` nobody may call. It stands in the isolation inputs, in the list of functions and in the case that swaps the company. Staff read `offerAfterPlan` with the right of `overrides.get`.
+- **The documents** are true and plain after findings 1, 3 and 4. The three queries of the runbook that were new or changed were run.
+
+**Mutations:** 10, each alone, made as above: 4 in `platform.tenant_offer_told`, 6 in the code (who is told, and with which feature; success after a lost answer; the list that cannot be read; the offer staff read of a company that pays again; a retired plan). Nine were red at once, the tenth is finding 2.
+
+**Frozen files:** none changed in this part. `docs/contracts/tenancy.md` is as named above.
+
+**Files changed:** `packages/db/test/platform/offer-after-end.test.ts`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, this report. No code, no migration.
+
+**Runs:** `offer-after-end.test.ts`, 26 passed. Typecheck, lint, `pnpm check` and `node tools/checks/frozen.mjs`: exit 0 (the first run of lint was ended by the machine for lack of memory, beside the typecheck; alone it passed).
+
+**Not verified:** the browser files (GitHub's run), Stripe itself, K4 to K6 and the whole run, which the second half of S12 brings.

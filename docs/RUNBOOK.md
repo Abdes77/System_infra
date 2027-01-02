@@ -7031,14 +7031,16 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 **A step back to servers from before this release.** The database stays as it is. Before the step:
 
-- **Prices that were told and are still to come.** An older server puts none of them on a subscription and raises no alert about them. List them (reading only, platform database), and change each by hand at Stripe or write to the company:
+- **Prices that were told and are still to come.** An older server puts none of them on a subscription and raises no alert about them. List them (reading only, platform database), and write to the company, or change the price on its subscription by hand at Stripe: without proration, and one with a day in `not_before` only shortly before the end of the first period that ends on or after that day. A price given to a company without a subscription is not in the list: it is shown and charged by an older server too.
 
   ```sql
-  select p.tenant_id, t.name, l.amount_minor, l.currency, l."interval", p.told_at, p.not_before
+  select p.tenant_id, t.name, p.stripe_subscription_id, l.stripe_price_id, l.amount_minor, l.currency, l."interval",
+         p.told_at, p.not_before
     from platform.tenant_prices p
     join platform.tenants t on t.id = p.tenant_id
     join platform.plan_prices l on l.id = p.price_id
    where p.told_at is not null and p.applied_at is null and p.ended_at is null
+     and p.stripe_subscription_id is not null
    order by p.told_at;
   ```
 - **Offers after a plan.** An older server does not ask whether a late event is about a subscription the company left behind. Take the offers off the plans first ("What follows a cancellation", below), and look at the companies that are on one.
@@ -7101,7 +7103,7 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 
 ### What follows a cancellation
 
-**Set it.** It belongs to a plan and is empty for every plan. It names an offer without an end that needs no card (make and publish it on `/trials`). Through the staff API, `plans.save` with the plan as `plans.get` answers it and `nextFamily`, the `family` of that offer (`trials.offers.list`); it needs `plans.write`. Refused at `nextFamily`: `unknown_offer`, `offer_not_offered` (a draft, ended or run out), `offer_has_end`, `offer_needs_card`. The plan also needs the feature `billing.offers` (`/plans/<key>`), else no company sees the offer. On the page of a plan (`/plans/<key>`) the form has the field "After a cancellation"; the page then says what follows, and when the offer that is named cannot be taken any more or the plan lacks the feature.
+**Set it.** It belongs to a plan and is empty for every plan. It names an offer without an end that needs no card (make and publish it on `/trials`). Through the staff API, `plans.save` with the plan as `plans.get` answers it and `nextFamily`, the `family` of that offer (`trials.offers.list`); it needs `plans.write`. Refused at `nextFamily`: `unknown_offer`, `offer_not_offered` (a draft, ended or run out, or its own plan is retired), `offer_has_end`, `offer_needs_card`. The plan also needs the feature `billing.offers` (`/plans/<key>`), else no company sees the offer. On the page of a plan (`/plans/<key>`) the form has the field "After a cancellation"; the page then says what follows, and when the offer that is named cannot be taken any more or the plan lacks the feature.
 
 **What a company sees.** Once its last paid day is over, and until the deletion of its data has begun, its billing user can go on with the offer (`billing.takeOffer`); nobody is moved onto it. Whoever ends the subscription reads of it before they confirm, as things stand then. While the company is cancelled and still open, `/billing` names the offer and the day it can be taken from, without a button. The mails before and at the end name it. On the customer's billing tab staff read which offer it is on and since when. Buying a plan again ends it for good.
 
@@ -7112,12 +7114,13 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 The automatic deletion never takes a company that is on the offer after its plan, with a debt neither. Look first whether the workspace is there (reading only, platform database):
 
 ```sql
-select t.id, t.status, t.plan_key, platform.offer_after_plan(t.id) as on_the_offer, b.offer_taken_at
+select t.id, t.status, t.plan_key, platform.offer_after_plan(t.id) as on_the_offer, b.offer_taken_at,
+       b.past_due_since
   from platform.tenants t left join platform.tenant_billing b on b.tenant_id = t.id
  where t.subdomain = 'the-subdomain';
 ```
 
-- **A row with `on_the_offer` true:** nothing was deleted. Records of kinds the offer does not include can be read, exported and deleted, not added or changed. Ask what is missing and look whether they are signed in at the right address.
+- **A row with `on_the_offer` true:** nothing was deleted. With the status `closed` staff closed the workspace, and that counts first ("Open a closed tenant again"). With a debt (`past_due_since`) it can be read-only or shut until that is paid. Else it is open: records of kinds the offer does not include can be read, exported and deleted, not added or changed. Ask what is missing and look whether they are signed in at the right address.
 - **A row with `on_the_offer` false:** they are not on the offer: they never took it, or a subscription that ran again ended it. The rules of the end count for them ("A workspace whose subscription ended").
 - **No row:** the workspace is gone, and this cannot be undone. Who asked for it: `select at, action, target from platform.staff_audit where action = 'tenants.delete' and detail -> 'input' ->> 'confirmSubdomain' = 'the-subdomain';`, and "Automatic deletion of closed tenants, and how to hold it". A company whose deletion had begun could not take the offer any more (`deletion_started`). Do not promise data back: tell the owner.
 
