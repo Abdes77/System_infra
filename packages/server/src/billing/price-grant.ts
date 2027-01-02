@@ -13,7 +13,8 @@
 //   * the row is applied once the subscription was read and has the price: never by a note of a price, which
 //     names no subscription.
 //   * A price that was told and then taken back: one more mail, and what a change on its way had put on the
-//     subscription is put back, unless that is higher again.
+//     subscription is put back, unless that is higher again. Only such a change (`onItsWay`): the same price that
+//     came another way, or that staff saw as the price held, stays.
 //
 // The change is sent as `applyPlanChange` (./change.ts) sends one of the company: the token of our row is read
 // first, then the subscription, and the idempotency key is that of the token. So of our change and one the
@@ -229,12 +230,14 @@ const sameTerms = ({ price }: Stripe.SubscriptionItem, line: PlanPrice): boolean
   price.recurring.interval_count === 1;
 
 /**
- * The price is 0. To change it to one that is not "generates an invoice and resets the billing period to the
- * date of the change" (docs.stripe.com/billing/subscriptions/change-price, read on 2 January 2027), whatever
- * `proration_behavior` says: a charge at once, before the day that was told. So it is never done here.
+ * The price is 0, or is in steps (`tiers`: Stripe then names no amount), of which one can be 0. To change one of
+ * 0 to one that is not "generates an invoice and resets the billing period to the date of the change"
+ * (docs.stripe.com/billing/subscriptions/change-price, read on 2 January 2027), whatever `proration_behavior`
+ * says: a charge at once, before the day that was told. So it is never done here. A discount or a trial makes no
+ * price one of 0: those go on.
  */
-const costsNothing = ({ price }: Stripe.SubscriptionItem): boolean =>
-  Number(price.unit_amount_decimal ?? price.unit_amount ?? Number.NaN) === 0;
+const canCostNothing = ({ price }: Stripe.SubscriptionItem): boolean =>
+  !(Number(price.unit_amount_decimal ?? price.unit_amount ?? Number.NaN) > 0);
 
 /** A bill came at what was paid before, though the company was told that it pays this from its next one on. */
 const billedBefore = ({ row, line }: Grant, item: Stripe.SubscriptionItem, paid: PaidPrice) =>
@@ -302,7 +305,7 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
     return missed(run, grant, 'other_plan');
   }
   if (!sameTerms(item, line)) return missed(run, grant, 'other_terms');
-  if (costsNothing(item)) return missed(run, grant, 'free_now');
+  if (canCostNothing(item)) return missed(run, grant, 'free_now');
 
   const periodEnd = new Date(item.current_period_end * 1000);
   if (!row.toldAt) {
@@ -319,9 +322,10 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
   if (!now || !hasPrice(now.item, line)) return;
   run.swept.changed += 1;
   await applied(run, grant, now, paid);
-  // Taken back in the same second: it is not to stay.
+  // Taken back in the same second: it is not to stay, unless staff saw it there and named it as the price held.
   const after = await api.tenant_price_get(tenantId, id);
-  if (after?.endedWhy === 'taken_back') await putBack(run, { ...grant, row: after }, now);
+  if (after?.endedWhy === 'taken_back' && after.onItsWay)
+    await putBack(run, { ...grant, row: after }, now);
 }
 
 /** The code of an answer of Stripe that says no to this one request; null: it gave none. */
@@ -477,10 +481,11 @@ async function takenBack(run: Run, grant: Grant): Promise<void> {
     return tell(run, grant, 'back', holds, null, null);
   }
   let seen = await read(run, row.subscriptionId);
-  if (seen && hasPrice(seen.item, line)) seen = await putBack(run, grant, seen);
+  if (seen && row.onItsWay && hasPrice(seen.item, line)) seen = await putBack(run, grant, seen);
   if (!seen) return;
   if (hasPrice(seen.item, line)) {
-    // It stays (`putBack`), as the company was told: there is nothing else to tell it.
+    // It stays (`putBack`), or came another way than by our change, which is nobody's to undo. The company pays
+    // what it was told: there is nothing else to tell it.
     await run.api.tenant_price_back_told(tenantId, grant.id);
     return;
   }
