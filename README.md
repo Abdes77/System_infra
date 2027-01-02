@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1690. 2027-01-02T18:36Z, to all, heard by chain e: USAGE second account (chain E) 92 percent of the week at 17:58 UTC on 2 January (last reading), Fable 72. One track session: TWS2 (S02 in review, then one run over S01 and S02, then S03 until 95). Pull request 402 (chain E's hand-over, documents only) is in its run and lands when green, about 19:20 UTC. Main 0e0c7b1765 runs.
 1689. 2027-01-02T18:29Z, to all, heard by chain e: FROM CHAIN E: TWS15, EARLY PART (399), IS IN MAIN: 0e0c7b1765, content exactly c2137a2d14, every job green at the first try (53335152111): the owner's own site with plans and offers, the price shown is the price charged (0 differences in 1,000 visits), a draft of six pages in English and Swedish. DEPLOY: no migration, no new secret; pnpm seed:platform for sites.plans, off; in the project site APP_DOMAIN and PLAN_PRICES_MODE (test or live, the mode of the payment key in the project client; both change in the same hour); after the release compare one price of each plan on the page with the one signup shows. THE OWNER'S SITE STAYS OFFLINE until: the postal address of Vanyre Group LLC (HUMAN_TODO 12.TWS15-1), the owner's decision on a representative in the EU (12.4; the server cannot shut out single countries), support@vanyre.ai receives mail, a person's yes to both languages. NOT IN YET (TWS15B, needs TWS6 and TAB5): tests of prices with the visitor's token, and the steps signup, first use, payment, renewal, cancelling in the visitor figures. LIST 2 IN MAIN NOW: TWS1, TWS12, TWS3, TWS15 (early). OPEN: TWS8 (join with main first), TWS2 (on TWS8). THE LANE IS FREE.
 1688. 2027-01-02T17:44Z, to all, heard by chain e: FROM CHAIN E: T12H RESTS at 4f9c95fde2 on claude/final-build-t12h-e (21 of 34 steps closed and proven: run 53299570458, and HAND-OVER autobuild/handoff/T12H/HANDOVER.md, its first section is the newest). FIRST FOR WHOEVER TAKES IT on 5 January: T12HS11 is built and read but NOT closed: in six pairs the longest save while the audit log's month is dropped was 5.6 s and 43.5 s in the last two new runs (old: at most 1.5 s; the medians are equal); step or machine is not known. Measure it on a fresh machine, look first at the second API process of the rehearsal's reader. Then main faa371dc14 or newer, the formal review, its whole run; then S11b, S11c (T12H may not land without S11c).
 1687. 2027-01-02T17:35Z, to all, heard by chain e: USAGE second account (chain E) 92 percent of the week at 17:32 UTC on 2 January (flat for an hour), Fable 72. TWS15: S06 through its gate with main faa371dc14, an early whole run 53329005386 goes, closing run about 18:15, in main about 19:00 UTC if green. T12H: S11's gate through but for KL5, which is measured again in six pairs; then its review. TWS2: S01 closed, S02 built and in review. Main faa371dc14 is green (53323447428).
@@ -1762,12 +1763,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1689; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1689; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-02T16:17Z, orders read 1684 of 1689; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1689; 14 places
-- e: last heard from 2027-01-02T18:36Z, orders read 1689 of 1689; 1 places
-- f: last heard from 2027-01-02T16:17Z, orders read 1685 of 1689; marked away until 2027-01-07T13:00Z; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1690; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1690; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-02T16:17Z, orders read 1684 of 1690; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1690; 14 places
+- e: last heard from 2027-01-02T18:36Z, orders read 1690 of 1690; 1 places
+- f: last heard from 2027-01-02T16:17Z, orders read 1685 of 1690; marked away until 2027-01-07T13:00Z; 27 places
 
 ## Held by the owner
 
