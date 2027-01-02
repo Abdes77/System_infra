@@ -30,4 +30,4 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 - **Numbers:** `4245` S06, `4246` S07, `4247` and `6190` to `6199` S09, `4248` the join with TOF1S09b (goes out with `4242`), `4249` to `4259` free.
 - **Main:** `95b113c9f6` (bundle 28, T12I's first part, keepers 71 to 75) is joined, and TOF1's closing documents (`c9d1d37d39`). `6009` runs before `6190`; `4245`, `4246`, `4249`, `5998` and `6190` were changed in place, so make the local databases anew.
 - **Release:** S09 and S10 go into `main` only together. No plan names an offer that follows until the pages of S11 are out.
-- **Owed:** one whole GitHub run over S06 to S10 and the joins; its number goes into the reports of S06, S07 and S09 (`Whole run:`).
+- **The whole run over S06 to S10:** GitHub run 53243831312 at `289b6a5557`: every job green but one test in `tests (6)`, a case of `offer-after-plan.test.ts` that took 5.003 s of its 5. It is nine cases since `a6f7758181`. **Owed:** a run with every job green over S06 to S12 at the end; its number goes into the reports of S06, S07, S08, S09 and S12 (`Whole run:`).
