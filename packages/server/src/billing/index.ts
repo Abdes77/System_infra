@@ -9,6 +9,7 @@ import {
   type TenantRuntime,
   type WorkspaceEnd,
 } from '@erp/db';
+import { limitsWithSeats } from '../plan-terms/index.ts';
 import { workspaceEndOf } from './end.ts';
 import { allowanceIn } from './state.ts';
 import { seatsAndEnd, subscriptionSeats } from './store.ts';
@@ -20,6 +21,7 @@ export {
   StripeCurrencyError,
   toStripe,
 } from '../adapters/stripe-decimals.ts';
+export { limitsWithSeats } from '../plan-terms/index.ts';
 export { runsAtStripe } from './ask-end.ts';
 export { type BeyondInput, billedBeyondOf } from './beyond.ts';
 export {
@@ -220,20 +222,6 @@ export {
   verifiedEvent,
   WebhookError,
 } from './webhook.ts';
-
-/**
- * The limits with `seats` from the subscription: its quantity, capped by the plan's (and
- * overrides') `seats` when those set one. Without a current subscription the limits stay as
- * they are (a workspace made by staff or seeds).
- */
-export function limitsWithSeats(
-  limits: Readonly<Record<string, number>>,
-  quantity: number | null,
-): Record<string, number> {
-  if (quantity === null) return { ...limits };
-  const cap = limits.seats;
-  return { ...limits, seats: typeof cap === 'number' ? Math.min(cap, quantity) : quantity };
-}
 
 /** The tenant's limits as the request context holds them (`limits.seats` from the subscription). */
 export async function tenantLimits(

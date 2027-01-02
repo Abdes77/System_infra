@@ -14,8 +14,7 @@ import { platformApi } from '@erp/db';
 import { stripeClient, stripeWebhookSecret } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
-/** The plan of a signup that names none; its Stripe price carries the lookup key of the same name. */
-export const PLAN_KEY = 'standard';
+export { PLAN_KEY } from '../plan-terms/index.ts';
 
 /** How long the plan list of the plugin is kept in memory. */
 export const PLAN_LIST_TTL_MS = 5 * 60_000;

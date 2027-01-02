@@ -1,7 +1,7 @@
 // `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `regions` names the regions a new
 // workspace may choose; `terms` says what a signup gives and costs and writes nothing
 // (docs/design/part-42.md 4.1); `start` validates the company name, the subdomain and the region, judges the
-// plan and the seats as `billing.checkout` does (`judgeSale` in ../billing/sale.ts), all before the
+// plan and the seats as `billing.checkout` does (`judgeSale` in ../plan-terms/sale.ts), all before the
 // first write, then creates the signup, stores its region and the price it was shown (before anything
 // can be paid; Q42.206), gives it the trial offer it is entitled to (docs/design/part-06.md 4.3), records
 // the funnel event `signup_started` and returns the Checkout URL, or for a card-less trial mails a six-digit code instead (no
@@ -14,12 +14,9 @@ import {
   CONTROL_PLANE_REGION,
   isRegionalDeployment,
   isReservedSubdomain,
-  type OfferedPlan,
   type PlatformApi,
   PlatformApiError,
-  type PublicPlan,
   platformApi,
-  type ShownOffer,
   type SignupStatus,
   type TrialOfferMatch,
 } from '@erp/db';
@@ -41,21 +38,13 @@ import {
 } from '../auth/index.ts';
 import { afterSpent } from '../auth/unavailable.ts';
 import {
-  applyTrial,
   assertSignupSale,
   BillingError,
   createCheckout,
   finishSignupPayment,
   isPriceAway,
-  judgeSale,
-  limitsWithSeats,
-  PLAN_KEY,
-  priceOfLine,
   type Sale,
   SaleError,
-  type SalePrice,
-  type SaleRefusal,
-  type SaleTax,
   saleOf,
   salePrice,
   saleUnasked,
@@ -65,6 +54,16 @@ import {
 import { deployMode, resolveWorkspace, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
 import type { RequestContext } from '../middleware/context.ts';
+import {
+  type Issue,
+  type PriceRead,
+  priceOfLine,
+  type SalePrice,
+  type SaleTax,
+  saleIssue,
+  soldTo,
+  termsOf,
+} from '../plan-terms/index.ts';
 import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { servedHere } from '../regions/guard.ts';
 import { regionsOffered } from '../regions/offered.ts';
@@ -73,8 +72,6 @@ import { impl } from './base.ts';
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const NAME_MAX = 100;
 const SEATS_MAX = 100_000;
-
-type Issue = { path: string; code: string; message?: string };
 
 /** The issue of a number of seats that no plan is sold with; null: the plan's own bounds decide. */
 function seatsIssue(seats: number): Issue | null {
@@ -120,20 +117,6 @@ const PLATFORM_ISSUES: Record<string, Issue> = {
   INVALID_SEATS: { path: 'seats', code: 'out_of_range' },
   REGION_CLOSED,
 };
-
-/**
- * What is said of a plan or a number of seats that is not sold (`judgeSale`). One answer for a plan
- * that does not exist, is retired or is not public, so nobody learns that a plan exists. `named` false:
- * the visitor named no plan and the standard one is not sold. The seats carry the bound they break as
- * `message`, a number: they are judged only for a plan that is public or that an offer opened.
- */
-export function saleIssue(refusal: SaleRefusal, named = true): Issue {
-  if (refusal.path === 'planKey') {
-    return { path: 'planKey', code: named ? 'unknown' : 'standard_unavailable' };
-  }
-  const code = refusal.bound === 'min' ? 'too_few' : 'too_many';
-  return { path: 'seats', code, message: String(refusal.limit) };
-}
 
 /** Of a payment page or a trial that is refused: its issue; null for any other error. */
 function refusalIssue(error: unknown, named = true): Issue | null {
@@ -182,107 +165,13 @@ async function withinTries(
   return !address || within(`address:${address}`, OFFER_TRIES_PER_ADDRESS);
 }
 
-/** What a visitor may take: the plan they asked for and the offer that applies to it, if any. */
-interface Sold {
-  planKey: string;
-  plan: PublicPlan | OfferedPlan;
-  /** Null: no offer. `days` null: it has no end. */
-  offer: TrialOfferMatch | null;
-  /** What a visitor may see of `offer`; null without one, and when it ended since it was found. */
-  shown: ShownOffer | null;
-  /** The offer that applies without the code that was sent; absent: no code was sent. */
-  withoutCode?: TrialOfferMatch | null;
-}
-
-/**
- * The issue of an offer with a card that allows more users than the seats of this signup, with the
- * smallest number that goes as `message`: such an offer is sold with the seats it allows.
- */
-function offerSeatsIssue(
-  offer: TrialOfferMatch,
-  shown: ShownOffer | null,
-  seats: number,
-): Issue | null {
-  const allowed: unknown = shown?.limits.seats;
-  if (!offer.cardRequired || typeof allowed !== 'number' || allowed <= seats) return null;
-  return { path: 'seats', code: 'offer_seats', message: String(allowed) };
-}
-
-/**
- * A plan that is not public, for whoever gets the offer that opens it, and for nobody else: `plan_by_offer`
- * knows nothing of the places that payment pages hold, and an offer for the whole plan names nobody, so it
- * opens none and is not what such a plan is sold with (`signup_plan_by_offer` refuses it too). One answer
- * whatever the reason is, before the seats are judged.
- */
-async function openedByOffer(
-  platform: PlatformApi,
-  planKey: string,
-  code: string | null,
-  email: string,
-): Promise<OfferedPlan | null> {
-  const plan = await platform.plan_by_offer(planKey, code, email);
-  const offer = plan && (await platform.trial_offer_resolve(planKey, code, email));
-  if (!offer) return null;
-  // No code and no address: the offer for the whole plan, of which there is one at most.
-  const forAll = await platform.trial_offer_resolve(planKey, null, '');
-  return forAll?.id === offer.id ? null : plan;
-}
-
-/**
- * The plan and the seats a visitor asks for, judged as every sale is, and the offer they get with it;
- * or the one issue. It writes nothing.
- */
-async function soldTo(
-  platform: PlatformApi,
-  email: string,
-  asked: { planKey: string | undefined; code: string | null; seats: number; withoutOffer: boolean },
-): Promise<Sold | { refused: Issue }> {
-  const { code, seats, withoutOffer } = asked;
-  const planKey = asked.planKey ?? PLAN_KEY;
-  const named = asked.planKey !== undefined;
-  const judged = await judgeSale<OfferedPlan>(platform, {
-    planKey,
-    seats,
-    // Without an offer none opens a plan either: only a public one is sold.
-    opened: async () => (withoutOffer ? null : openedByOffer(platform, planKey, code, email)),
-  });
-  if ('refused' in judged) return { refused: saleIssue(judged.refused, named) };
-  if (withoutOffer) return { planKey, plan: judged.plan, offer: null, shown: null };
-  // Always asked: a plan offer and a prospect offer apply without a code.
-  const offer = await platform.trial_offer_resolve(planKey, code, email);
-  // It went since `openedByOffer` looked.
-  if (!offer && !('name' in judged.plan)) {
-    return { refused: saleIssue({ path: 'planKey', code: 'plan_not_available' }, named) };
-  }
-  // With any code, whatever became of it: the work is the same for one that gives an offer.
-  const withoutCode = code ? await platform.trial_offer_resolve(planKey, null, email) : undefined;
-  const shown = offer && (await platform.offer_get(offer.id));
-  const tooFew = offer && offerSeatsIssue(offer, shown, seats);
-  if (tooFew) return { refused: tooFew };
-  return {
-    planKey,
-    plan: judged.plan,
-    offer,
-    shown,
-    ...(withoutCode === undefined ? {} : { withoutCode }),
-  };
-}
-
-/**
- * The price of a plan at this moment and where it came from, read once; `away`: it cannot be read, which
- * is not "no price".
- */
-interface PriceNow extends Sale {
-  away: boolean;
-}
-
 /**
  * The price a signup is told of, compared with and given. While the payment service does not answer, a
  * signup that needs neither a card nor a payment goes on: with the price of our line, which needs no
  * request, or without one when the plan is sold by its lookup key. For any other (`pays`) the error stays.
  * With an offer that names a price it is that one (Q42.303).
  */
-async function priceNow(planKey: string, pays: boolean, offerId?: string): Promise<PriceNow> {
+async function priceNow(planKey: string, pays: boolean, offerId?: string): Promise<PriceRead> {
   try {
     return { ...(await saleOf(planKey, offerId)), away: false };
   } catch (error) {
@@ -349,7 +238,11 @@ async function keepPrice(
 }
 
 /** Whether what was seen holds now. `seen` is read here and nowhere else; a price that is away is skipped. */
-function stillHolds(seen: Seen, offer: TrialOfferMatch | null, { price, away }: PriceNow): boolean {
+function stillHolds(
+  seen: Seen,
+  offer: TrialOfferMatch | null,
+  { price, away }: PriceRead,
+): boolean {
   if (seen.offerId !== (offer?.id ?? null) || seen.days !== (offer?.days ?? null)) return false;
   if (away) return true;
   return (
@@ -358,45 +251,6 @@ function stillHolds(seen: Seen, offer: TrialOfferMatch | null, { price, away }: 
     seen.interval === (price?.interval ?? null) &&
     (seen.tax === undefined || seen.tax === (price?.tax ?? null))
   );
-}
-
-/**
- * An offer as `signup.terms` shows it: what it takes away and the limits in force while it runs, by the
- * functions the workspace is run by (`limitsWithSeats`, `applyTrial`). With a card there is a
- * subscription from the first day, and with it the seats bought.
- */
-function offerTerms(offer: TrialOfferMatch, shown: ShownOffer, seats: number) {
-  const inForce = applyTrial(
-    {
-      features: shown.featuresOff,
-      limits: limitsWithSeats(shown.plan.limits, offer.cardRequired ? seats : null),
-    },
-    { trialFeaturesOff: shown.featuresOff, trialLimits: shown.limits },
-  );
-  const limit = (key: string): number | null => {
-    const value: unknown = inForce.limits[key];
-    return typeof value === 'number' ? value : null;
-  };
-  return {
-    id: offer.id,
-    days: offer.days,
-    cardRequired: offer.cardRequired,
-    featuresOff: shown.featuresOff.filter((key) => !inForce.features.includes(key)),
-    limits: { seats: limit('seats'), records: limit('records.count') },
-    ...(shown.title ? { title: shown.title } : {}),
-    ...(shown.description ? { description: shown.description } : {}),
-    ...(shown.recordTypes ? { kinds: shown.recordTypes } : {}),
-  };
-}
-
-/**
- * What follows an offer. With a card there is a subscription, so the price is charged whatever offer is
- * named as the next; without an end nothing follows.
- */
-function whatFollows(offer: TrialOfferMatch, shown: ShownOffer) {
-  if (offer.cardRequired) return { kind: 'charged' };
-  if (offer.days === null) return null;
-  return shown.next ? { kind: 'next_offer', title: shown.next } : { kind: 'read_only' };
 }
 
 const isLocal = (hostname: string): boolean =>
@@ -575,40 +429,10 @@ export const signup = {
     const asked = { planKey: input.planKey, code, seats, withoutOffer };
     const sold = await soldTo(platform, user.email, asked);
     if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
-    const { planKey, plan, shown, withoutCode } = sold;
-    // Null: no offer, or one that ended since it was found; then a plan it had opened is none either.
-    const offer = shown && sold.offer;
-    const said = shown?.plan ?? ('name' in plan ? plan : null);
-    if (!said) {
-      const gone = { path: 'planKey', code: 'plan_not_available' } as const;
-      const issue = saleIssue(gone, input.planKey !== undefined);
-      throw errors.VALIDATION({ data: { issues: [issue] } });
-    }
-    const { choice, price, away, ofOffer } = await priceNow(
-      planKey,
-      !offer || offer.cardRequired,
-      offer?.id,
-    );
-    return {
-      plan: { key: planKey, name: said.name, description: said.description },
-      offer: offer && shown && offerTerms(offer, shown, seats),
-      ...(choice?.by === 'line' ? { seller: choice.line.sellerName } : {}),
-      price: price && {
-        amount: price.amount,
-        currency: price.currency,
-        interval: price.interval,
-        tax: price.tax,
-      },
-      seats,
-      total: price && !price.rounded ? price.amount * seats : null,
-      ...(away ? { priceUnknown: true as const } : {}),
-      // As `start` refuses it: nothing starts on an offer whose own price cannot be sold.
-      ...(ofOffer !== undefined && !price ? { unsold: true as const } : {}),
-      ...(withoutCode !== undefined && (!offer || offer.id === withoutCode?.id)
-        ? { codeUnused: true as const }
-        : {}),
-      after: offer && shown && whatFollows(offer, shown),
-    };
+    const named = input.planKey !== undefined;
+    const terms = await termsOf(sold, { seats, named }, priceNow);
+    if ('refused' in terms) throw errors.VALIDATION({ data: { issues: [terms.refused] } });
+    return terms;
   }),
 
   start: impl.signup.start.handler(async ({ input, context, errors }) => {

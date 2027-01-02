@@ -19426,3 +19426,11 @@ The lists are a file of the repository: `docs/HOWTO.md`, "Change the lists of th
 ### Pages
 
 `/sites` (the list and the switch for all; the part "Reports") and `/sites/$tenantId/$siteId` (one website) in `apps/admin/src/routes/sites/`. They are coded pages of the shared staff parts, each with its line in `tools/checks/blocks-first-allow.json`: the staff console has no blocks over staff views yet. Track TBLK12 converts them.
+
+## The terms of a plan, in one place (track TWS15)
+
+`packages/server/src/plan-terms/` decides which plan is sold (`judgeSale`), which offer applies to it (`soldTo`), which price line is meant (`choiceOf`, `choiceAmong`, `lineOfOffer`) and what the terms are (`termsOf`). `signup.ts` and `billing/` call it; `billing/index.ts` still exports the names it had. Where an older section names `billing/sale.ts` for `judgeSale`, `billing/index.ts` for `limitsWithSeats` or `billing/prices.ts` for the choice among lines, the code stands here now.
+
+- It imports no file of `auth/`, `billing/` or `procedures/` and no payment library, types included, so that the function of the websites can hold it (`packages/server/test/plan-terms/imports.test.ts`).
+- What only a caller knows is handed in: the platform API, the mode of the prices (`livemode`; null: no plan has a price) and, to `termsOf`, how the price is read. Signup hands in the price it checked at Stripe (`priceNow`).
+- Whether a line can be charged at this moment stays in `billing/prices.ts` (`chargedPrice`).
