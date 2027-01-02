@@ -556,7 +556,7 @@ test('after the window to sign in again, somebody else signs in: nothing of the 
   await button(page, 'Send invitation').click();
   const dialog = signInWindow(page);
   const before = messagesTo(email).length;
-  await dialog.getByRole('button', { name: 'Send code' }).click();
+  await dialog.getByRole('button', { name: 'Send code', exact: true }).click();
   await dialog.getByLabel('Code').fill(await emailedCode(email, before));
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByText('You are signed in. Save again.')).toBeVisible();

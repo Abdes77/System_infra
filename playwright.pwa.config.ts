@@ -27,7 +27,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  reporter: [['list']],
+  reporter: [['list'], ['./tools/e2e/failed-page.mjs']],
   use: {
     trace: 'off',
     baseURL: 'http://acme.ws.localhost:3000',

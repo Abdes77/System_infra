@@ -673,7 +673,13 @@ const templates = {
     .output(aiBuilderProposalSchema),
   versions: adminProcedure('templates.read')
     .input(templateRef)
-    .output(z.object({ versions: z.array(templateVersionSchema) })),
+    .output(
+      z.object({
+        versions: z.array(templateVersionSchema),
+        /** How many active tenants could not be read: they are in no `pinnedBy`. */
+        unread: z.number().int(),
+      }),
+    ),
 };
 
 export type TemplateSummary = z.infer<typeof templateSummarySchema>;
@@ -795,7 +801,13 @@ const upgrades = {
   /** The active tenants that run an older version than `version` of the template. */
   candidates: adminProcedure('upgrades.run')
     .input(z.object({ templateId: z.string(), version: z.number().int() }))
-    .output(z.object({ tenants: z.array(upgradeCandidateSchema) })),
+    .output(
+      z.object({
+        tenants: z.array(upgradeCandidateSchema),
+        /** The active tenants that could not be read: nobody knows which version they run. */
+        unread: z.array(upgradeCandidateSchema.omit({ version: true })),
+      }),
+    ),
   plan: adminProcedure('upgrades.run')
     .input(upgradeInput)
     .output(z.object({ results: z.array(upgradePlanResultSchema) })),

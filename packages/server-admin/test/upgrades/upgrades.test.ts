@@ -49,6 +49,12 @@ vi.mock('@erp/db', async (importOriginal) =>
   (await import('../own-tenants.ts')).withOwnTenants(await importOriginal()),
 );
 
+const reported = vi.hoisted(() => vi.fn<(error: Error, info: { requestId: string }) => void>());
+vi.mock('@erp/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@erp/server')>()),
+  reportError: reported,
+}));
+
 const app = staffApp();
 const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
@@ -299,7 +305,8 @@ describe('upgrades', () => {
     expect((await listVersions(db)).map((v) => v.version)).toEqual([4, 3, 2, 1]);
   });
 
-  it('candidates leaves out a tenant whose configuration cannot be read, and still offers the others', async () => {
+  /** Two tenants on version 1 of the template; the configuration of the first cannot be read. */
+  async function brokenBeside() {
     const broken = await provisioned();
     const readable = await provisioned();
     await withConn('migrator', 'tenant', async (c) => {
@@ -312,11 +319,78 @@ describe('upgrades', () => {
       expect(changed).toEqual([{ version: 1 }]);
     });
     await expect(getPublished(broken.db)).rejects.toThrow();
+    return { broken, readable };
+  }
+
+  // Before the next case: a failure of the same code is reported once in ten minutes.
+  it('a tenant whose configuration cannot be read is said, beside those that can: in candidates by name, in the versions of the template by number', async () => {
+    const { broken, readable } = await brokenBeside();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    reported.mockClear();
+    const offered = await call('candidates', { templateId, version: 2 });
+    expect(offered.status, JSON.stringify(offered.data)).toBe(200);
+    const { tenants: listed, unread } = offered.data as {
+      tenants: { id: string }[];
+      unread: { id: string; name: string; subdomain: string }[];
+    };
+    expect(listed.map((t) => t.id)).toContain(readable.tenantId);
+    expect(listed.map((t) => t.id)).not.toContain(broken.tenantId);
+    const [row] = await withConn('migrator', 'platform', (c) =>
+      c.query('select id::text as id, name, subdomain from platform.tenants where id = $1::uuid', [
+        broken.tenantId,
+      ]),
+    );
+    expect(unread).toEqual([row]);
+
+    const answer = await app.call('templates.versions', { templateId }, owner.cookie);
+    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+    const counted = answer.data as {
+      unread: number;
+      versions: { version: number; pinnedBy: number }[];
+    };
+    expect(counted.unread).toBe(1);
+    const onFirst = listed.length; // `candidates` for version 2 lists all that run version 1.
+    expect(counted.versions.find((v) => v.version === 1)?.pinnedBy).toBe(onFirst);
+
+    // Each call is reported once, with the id alone and nothing of what was read.
+    const said = (name: string) =>
+      expect.stringMatching(
+        new RegExp(
+          `^${name}: 1 of \\d+ tenants could not be read \\([\\w.-]+\\), first ${broken.tenantId}$`,
+        ),
+      );
+    expect(reported.mock.calls.map(([error, info]) => [error.message, info.requestId])).toEqual([
+      [said('upgrades.candidates'), 'upgrades.candidates'],
+      [said('templates.versions'), 'templates.versions'],
+    ]);
+    expect(logged.mock.calls).toEqual([
+      [said('upgrades.candidates')],
+      [said('templates.versions')],
+    ]);
+    logged.mockRestore();
+
+    // A tenant without a configuration is read: it has none.
+    owned.ids.delete(broken.tenantId);
+    const bare = await createTestTenant();
+    tenants.push(bare.tenantId);
+    owned.ids.add(bare.tenantId);
+    expect(await getPublished(getTenantDb(bare.tenantId))).toBeNull();
+    expect((await call('candidates', { templateId, version: 2 })).data).toMatchObject({
+      unread: [],
+    });
+    expect((await app.call('templates.versions', { templateId }, owner.cookie)).data).toMatchObject(
+      { unread: 0 },
+    );
+  });
+
+  it('candidates leaves out a tenant whose configuration cannot be read, and still offers the others', async () => {
+    const { broken, readable } = await brokenBeside();
     const offered = await call('candidates', { templateId, version: 2 });
     expect(offered.status, JSON.stringify(offered.data)).toBe(200);
     const listed = (offered.data as { tenants: { id: string }[] }).tenants.map((t) => t.id);
     expect(listed).toContain(readable.tenantId);
     expect(listed).not.toContain(broken.tenantId);
+    owned.ids.delete(broken.tenantId);
   });
 
   /** The layer of one published version of the template, as the tenant's stack has it. */

@@ -81,7 +81,7 @@ test('a trial without a card starts with its terms and nothing at the payment se
       counts = await paymentCounts();
       await page.goto(`http://${APP}/signup?plan=${plan}`);
       await page.getByLabel('Email').fill(email);
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByLabel('Code').fill(await emailedCode(email, 0));
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await page.getByLabel('Workspace name').fill(company);

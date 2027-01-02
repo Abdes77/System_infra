@@ -263,7 +263,7 @@ test('the window to sign in again', async ({ page }) => {
   await expect(again.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
   await shoot(page, '25-again');
   const before = messagesTo(email).length;
-  await again.getByRole('button', { name: 'Send code' }).click();
+  await again.getByRole('button', { name: 'Send code', exact: true }).click();
   await again.getByLabel('Code').fill(await emailedCode(email, before));
   await again.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(again.getByLabel('Code from the app')).toBeVisible();

@@ -66,7 +66,7 @@ async function newWorkspace(page: Page) {
   const subdomain = unique('np');
   await page.goto(`http://${APP}/signup`);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('Workspace name').fill(company);
@@ -202,7 +202,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   // A new workspace, paid in the stand-in; its owner is the billing contact.
   await page.goto(`http://${APP}/signup`);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('Workspace name').fill(company);

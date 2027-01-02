@@ -83,7 +83,7 @@ test('a sign-out the server refuses says that the person is still signed in, and
 test('a wrong code is refused and the page stays', async ({ page }) => {
   await page.goto(`http://${ACME}/login`);
   await page.getByLabel('Email').fill('viewer@acme.test');
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill('000000');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('not accepted');

@@ -3,6 +3,7 @@
 # that breaks one is seen here the next morning; the keeper of main looks at it in the hourly round
 # (docs/HOWTO.md, "Keep pnpm verify under its limit"). It reads the repository and nothing else: no secret, no deploy.
 # It is no gate: `migrate`, `deploy` and pull requests wait for ci.yml only.
+# The database gets 256 MB of shared memory: with Docker's 64 MB a vacuum of a large table (54 MB) can fail beside other work. No more: a query plan that asks for 295 MB (docs/DECISIONS.md, T12C) must stay red.
 name: slow-tests
 
 on:
@@ -38,6 +39,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+          --shm-size 256m
     env:
       PGHOST: localhost
       PGUSER: postgres
