@@ -111,6 +111,15 @@ type LifecycleRun = { by: 'cron' | 'worker'; hour: string; summary: LifecycleTic
 const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
 
+/** What a finished export by staff writes into the tenant's own log and among its events (T12HS13). */
+const TOLD = { audit_log: 'action', outbox: 'topic' } as const;
+const toldIn = async (tenantId: string, table: keyof typeof TOLD): Promise<number> => {
+  const [row] = await inTenant(tenantId, (q) =>
+    q(`select count(*)::int as n from tenant.${table} where ${TOLD[table]} = 'tenant.exported'`),
+  );
+  return Number(row?.n);
+};
+
 const filesUnder = (dir: string): string[] =>
   existsSync(dir)
     ? readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -374,6 +383,11 @@ describe.each([
     await until('the export of A', async () => (await stateOf(operationId)) === 'done');
     // Before the link, which adds its own row to the tenant's audit log.
     const held = await exportedCounts(a.tenantId);
+    // And without the row and the event that the export itself writes once its file is whole.
+    for (const table of ['audit_log', 'outbox'] as const) {
+      expect(await toldIn(a.tenantId, table), table).toBe(1);
+      held[table] = (held[table] ?? 0) - 1;
+    }
     const link = await call<{ url: string; bytes: number; fileName: string }>(
       'lifecycle.exportLink',
       { operationId },
@@ -557,6 +571,15 @@ describe.each([
     await moveTo(new Date(clock().getTime() + HOUR));
     await ticks?.stop();
     ticks = null;
+
+    // What staff asked for as a task is kept for a day by the database's own clock, which no case moves:
+    // the day goes by here, and the clean-up of the next pass takes the rows.
+    await sql(
+      `update platform.staff_tenant_tasks
+          set created_at = created_at - interval '25 hours',
+              finished_at = finished_at - interval '25 hours'`,
+    );
+    await sql('select * from platform_api.staff_tasks_clean()');
 
     // No row of B or C in any tenant table, nor in a platform table but the three that stay.
     const names = (await tenantTables('tenant')).map((t) => t.name);
