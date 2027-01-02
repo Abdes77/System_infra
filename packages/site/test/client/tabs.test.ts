@@ -93,6 +93,47 @@ describe.each([true, false])('two tabs, with locks: %s', (locks) => {
     expect(browser.told.length).toBe(held === YES ? 2 : 1);
   });
 
+  it.each([
+    ['none', 'all', NO],
+    ['all', 'none', YES],
+  ])(
+    '%s is pressed, %s in the other tab, and the first again before its reply: it holds',
+    async (first, second, held) => {
+      const browser = new Browser({ locks });
+      const [one, other] = [await open(browser), await open(browser)];
+      for (const tab of [one, other]) tab.touch();
+      await pass(3_000);
+      browser.instead = async ({ body }) => {
+        // The server has it, and the reply takes its time.
+        if (body.startsWith(`what=${first}`)) await new Promise((done) => setTimeout(done, 3_000));
+        return undefined;
+      };
+      one.press(first);
+      await pass(500);
+      other.press(second);
+      one.press(first);
+      await pass(20_000);
+      expect([browser.answer, browser.visitors.size]).toEqual([held, held === YES ? 1 : 0]);
+      expect([one.visible, other.visible]).toEqual([null, null]);
+    },
+  );
+
+  it('a double press is sent once, and the page then tells as after one', async () => {
+    const browser = new Browser({ locks });
+    const tab = await open(browser);
+    tab.touch();
+    await pass(3_000);
+    const reply = held(browser, ({ body }) => body.startsWith('what=all'));
+    tab.press('all');
+    await settle();
+    tab.press('all');
+    await settle();
+    reply.go();
+    await pass(5_000);
+    expect(wishes(browser)).toEqual(['all']);
+    expect([browser.answer, tab.visible, browser.events]).toEqual([YES, null, ['view']]);
+  });
+
   it('a yes that waits for its ticket when the other tab says no', async () => {
     const browser = new Browser({ cookie: `1.${TODAY}.stats.yes`, locks });
     const [one, other] = [await open(browser), await open(browser)];

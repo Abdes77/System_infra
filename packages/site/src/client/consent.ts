@@ -230,6 +230,8 @@ export function visits(section: HTMLElement): void {
 
   /** An answer without a reply: the same words go out again, so that they are stored once. */
   let tried: { name: string; values: URLSearchParams } | undefined;
+  /** The last answer with a reply, and the cookie set by it: pressed twice it is sent once. */
+  let done: { name: string; cookie: string | null; said: string | undefined } | undefined;
   /** Telling stopped for an answer; after a yes it goes on in the same view. */
   let paused = false;
 
@@ -246,7 +248,9 @@ export function visits(section: HTMLElement): void {
     const some = ads ? 'all' : 'stats';
     const wish: Wish = what === 'all' ? 'all' : stats ? some : 'none';
     const name = [what, stats, ads, over].join();
-    if (saving === name) return;
+    // Still on its way, and another tab may have answered since this was pressed first: then the
+    // second press is the last word, and goes behind that one.
+    const again = saving === name;
     saving = name;
     turn += 1;
     const mine = turn;
@@ -266,10 +270,16 @@ export function visits(section: HTMLElement): void {
     let said: string | undefined;
     try {
       await inTurn(async () => {
-        const text = (): string | null => {
+        const cookie = (): string | null => {
           const given = readAnswer(page.cookie);
-          return given?.what === 'none' ? writeAnswer(given) : null;
+          return given && writeAnswer(given);
         };
+        if (again && done?.name === name && done.cookie === cookie()) {
+          said = done.said;
+          return;
+        }
+        const text = (): string | null =>
+          readAnswer(page.cookie)?.what === 'none' ? cookie() : null;
         const before = text();
         // A newer answer of this page wins; and a refusal given elsewhere meanwhile over this yes.
         holds = () => {
@@ -286,6 +296,7 @@ export function visits(section: HTMLElement): void {
           got = await clientOf(doorNow()).send(values);
         plain = got.state === 'plain' && holds();
         said = await toDo(got);
+        done = { name, cookie: cookie(), said };
       });
     } catch {
       // No answer came: said below.

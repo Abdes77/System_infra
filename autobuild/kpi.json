@@ -937,5 +937,27 @@
     "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
     "pass": true,
     "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
+  },
+  "KWS11": {
+    "value": {
+      "cookies": 0,
+      "unallowed": 0,
+      "notAsked": 0,
+      "left": 0,
+      "traces": 0,
+      "logs": 0,
+      "early": 0,
+      "before": 0,
+      "last": 0,
+      "other": 0,
+      "deadlocks": 0,
+      "lost": 0,
+      "missing": 0,
+      "broken": 0,
+      "unseenFaults": 0
+    },
+    "target": "part consent, 5,000 visits: 0 cookies beyond those named; 0 rows or messages without a yes where the law asks; 0 visitors \"not asked\" from a country that asks; 0 rows left after a withdrawal, site_consents apart; 0 outcomes or steps that still say granted or hold the visitor or landing; 0 visitors, addresses or answers in the audit log and the events; 0 questions too early; 0 ends other than the last answer; 0 deadlocks; every planted fault found",
+    "pass": true,
+    "detail": "seed 20270101; 0 cookies beyond those named, 0 rows or messages without a yes, 0 \"not asked\" where the law asks, 0 rows left after a withdrawal, 0 outcomes or steps left after it, 0 of a visitor in the logs, 0 questions too early, 0 requests before the question was touched, 0 ends other than the last answer, 0 rows at another site or company, 0 deadlocks, 0 of a yes not kept, 0 questions missing, 0 errors; 625 orders of answers, 11494 pages, 7843 answers by hand (101 that were not saved and the page said so), 4587 questions, 3669 visitors, 8946 messages sent and 8655 stored, 1735 withdrawals, 9052 searches through every table, 2079 outcomes, 1972 steps, 2395 forgeries, 108555 rows of the logs, 1141 races in which one waited; told, not counted: 19 visitors of a lost or late yes taken by the hourly pass, 22 of a lost yes without script that stay 400 days, 52 refusals an hour late that took back a newer yes; planted: readable-cookie (unallowed 28), laws-turned-round (notAsked 19), own-domain (notAsked 7), fold-without-lock (lost 7), beacon-from-the-copy (left 16), landing-left (traces 16), address-with-statistics (unallowed 56), gone-and-not-told (last 28), visitor-in-audit (logs 102), visitor-in-command-log (logs 51), landing-in-event (logs 68), token-changed (lost 73), claim-without-words (last 5), yes-before-signal (unallowed 42), second-cookie (cookies 153), outcomes-locked-first (deadlocks 2), signal-turns-refusal (last 28), asked-a-day-early (early 3), ticket-at-once (before 86), tells-before-where (unallowed 16848), step-keeps-visitor (traces 44), page-views-left (left 149), outcome-believes-caller (traces 40), late-yes-makes-visitor (left 78); 427 s"
   }
 }
