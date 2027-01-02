@@ -231,7 +231,7 @@ describe('3. a stopped website does not come back', () => {
           : await supportSession(app, ws.members.admin.userId, ws);
       // Every procedure about websites there is, so that a new one is tried here too.
       const all = procedurePaths(contract).filter((path) =>
-        /^(?:sites|siteDomains|siteImages)\./.test(path),
+        /^(?:sites|siteDomains|siteImages|siteVisitors)\./.test(path),
       );
       expect(all).toContain('sites.resume');
       for (const procedure of all) {

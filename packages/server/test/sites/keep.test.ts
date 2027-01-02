@@ -418,6 +418,47 @@ describe('what a kept page depends on is in its key', () => {
     expect(made()).toBe(2);
   });
 
+  it('the question on visits: before the switch, after it, and with the company shut out', async () => {
+    const { t, host } = await site(doc);
+    await chooseUnpaid(t.tenantId, 'keep');
+    const { app, clock } = appOn();
+    const seen: string[] = [];
+    const now = async (tracking: boolean, days: number | null): Promise<string> => {
+      await setFeatures(t.tenantId, { 'sites.tracking': tracking });
+      await setOverdue(t.tenantId, days);
+      clock.now += SITE_RUNTIME_TTL_MS;
+      const text = await html(app, host);
+      const asks = text.includes('data-module="visits"');
+      seen.push(`${asks ? 'asks' : ''}${text.includes('id="visits-link"') ? ' links' : ''}`);
+      return text;
+    };
+    const before = await now(false, null);
+    const on = await now(true, null);
+    await now(true, 15);
+    await now(true, 31);
+    await now(false, 31);
+    expect(seen).toEqual(['', 'asks links', 'asks links', ' links', '']);
+    expect(made()).toBe(5);
+    // Each is kept beside the others, and is the page of its own state alone.
+    expect(await now(false, null)).toBe(before);
+    expect(await now(true, null)).toBe(on);
+    expect(made()).toBe(0);
+  });
+
+  it('the question on visits: of two sites of one version id, only one has it', async () => {
+    const a = await site(doc);
+    const { siteId, versionId } = a;
+    const b = await site(doc, { siteId, versionId });
+    await setFeatures(a.t.tenantId, { 'sites.tracking': true });
+    const { app } = appOn();
+    const [first, second] = await apart(
+      () => html(app, a.host),
+      () => html(app, b.host),
+    );
+    expect(first).toContain('data-module="visits"');
+    expect(second).not.toContain('visits');
+  });
+
   it('with a loader also every feature, which the loader sees; without one not', async () => {
     const { t, host } = await site(doc);
     await setFeatures(t.tenantId, { [PART]: true });

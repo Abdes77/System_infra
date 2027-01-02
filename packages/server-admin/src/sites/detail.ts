@@ -4,7 +4,13 @@
 // an outcome. Each statement names the columns it takes, so a new column does not show by itself.
 import type { StaffSiteDetail } from '@erp/api-contract-admin';
 import { authDb, type TenantDb, type TenantReadTx } from '@erp/db';
-import { readSite, siteBuilder, WAITS_FOR_STAFF, YES_HOLDS } from '@erp/server/sites';
+import {
+  readSite,
+  siteBuilder,
+  visitsOfSites,
+  WAITS_FOR_STAFF,
+  YES_HOLDS,
+} from '@erp/server/sites';
 import { addressesOf, mainAndFree } from './list.ts';
 
 /** The days the sums go back. */
@@ -147,10 +153,11 @@ export async function readStaffSite(
   const pointed = [site.live, site.previous].flatMap((version) =>
     version === null ? [] : [version.versionId],
   );
-  const { facts, waiting, sums, saved } = await db.read(async (tx) => ({
+  const { facts, waiting, sums, visits, saved } = await db.read(async (tx) => ({
     facts: await factsOf(tx, siteId),
     waiting: await waitingOf(tx, siteId),
     sums: await sumsOf(tx, siteId),
+    visits: await visitsOfSites(tx, [siteId], SUM_DAYS),
     saved: await tx.query<{ id: string; created_at: Date }>(
       `select id::text as id, created_at from tenant.site_versions
         where tenant_id = $1::uuid and id = any($2::uuid[])`,
@@ -200,7 +207,7 @@ export async function readStaffSite(
       flagId: row.flag_id,
       flaggedAt: iso(row.flagged_at),
     })),
-    sums: { days: SUM_DAYS, outcomes: outcomesOf(sums), visits: null },
+    sums: { days: SUM_DAYS, outcomes: outcomesOf(sums), visits: visits.get(siteId) ?? null },
     measures: await measuresOf(tenantId, siteId),
     canBuild: siteBuilder() !== null,
   };

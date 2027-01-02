@@ -1,4 +1,4 @@
-// pnpm seed:templates: for every folder under templates/, creates the template when it is
+// pnpm seed:templates: for every folder under templates/ but `sites`, creates the template when it is
 // missing and publishes a new version when its content differs from the newest published one.
 // Runs as erp_admin on the platform database through the template store (configuration.md §9).
 //
@@ -39,9 +39,13 @@ export function readTemplate(folder) {
   return { ...meta, doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects } };
 }
 
+/** `templates/sites` holds documents of websites (the owner's draft, track TWS15), no template. */
+const NO_TEMPLATES = 'sites';
+
+/** The folders of the templates; one without its `template.json` is an error when it is read. */
 export function templateFolders(root = templatesDir) {
   return readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
+    .filter((e) => e.isDirectory() && e.name !== NO_TEMPLATES)
     .map((e) => join(root, e.name))
     .sort();
 }

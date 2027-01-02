@@ -31,11 +31,22 @@
    "name": "Tracking and consent: which visit from which advertisement became which lead; feeds tests and advertising",
    "needs": [
     "TWS1",
-    "TWS18",
-    "TADI"
+    "TWS18"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tws3",
+   "priority": 5
+  },
+  {
+   "id": "TWS3B",
+   "part": 45,
+   "name": "Where a lead of a website came from: the origin of a lead, its withdrawal, and KWS11 part origins (rest of TWS3)",
+   "needs": [
+    "TWS3",
+    "TADI"
+   ],
+   "steps_estimate": 2,
+   "branch": "claude/final-build-tws3b",
    "priority": 5
   },
   {

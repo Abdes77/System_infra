@@ -13,7 +13,15 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { EXAMPLE_SITES } from '../packages/site/src/examples/index.ts';
 import { emptyPicture } from './camera';
 import { removeSite, seedSite, setFeatureOverride, siteReports } from './db';
-import { type ApiSession, api, apiSignIn, siteHost, tenantHost, unique } from './helpers';
+import {
+  type ApiSession,
+  api,
+  apiSignIn,
+  siteHost,
+  tenantHost,
+  unique,
+  watchSite,
+} from './helpers';
 import { byKeyboard, everyState, startReportServer, stopReportServer } from './site-report';
 
 const TENANT = 'fjord';
@@ -126,36 +134,11 @@ function documentWith(picture: { imageId: string; width: number; height: number 
   return doc;
 }
 
-/** What the browser refused or did not get, and each file a page brought. */
-function watch(page: Page): { wrong: string[]; files: Set<string> } {
-  const wrong: string[] = [];
-  const files = new Set<string>();
-  page.on('console', (line) => {
-    if (line.type() !== 'error' && !/content security policy/i.test(line.text())) return;
-    const at = line.location().url;
-    // No page names an icon, so the browser asks for this one by itself, and no site has one.
-    if (
-      new URL(at, 'http://none.example.test').pathname === '/favicon.ico' &&
-      / 404 /.test(line.text())
-    ) {
-      return;
-    }
-    wrong.push(`${at}: ${line.text()}`);
-  });
-  page.on('pageerror', (error) => wrong.push(String(error)));
-  page.on('requestfailed', (r) => wrong.push(`${r.url()}: ${r.failure()?.errorText}`));
-  page.on('response', (response) => {
-    if (response.status() >= 400) wrong.push(`${response.url()}: ${response.status()}`);
-    else files.add(response.request().resourceType());
-  });
-  return { wrong, files };
-}
-
 /**
  * The front page and the menu, in both languages, from `front` on: the style, the font, the picture
  * and the script are there and do their work, and nothing was refused.
  */
-async function walk(page: Page, front: string, seen: ReturnType<typeof watch>): Promise<void> {
+async function walk(page: Page, front: string, seen: ReturnType<typeof watchSite>): Promise<void> {
   seen.files.clear();
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(front);
@@ -278,7 +261,7 @@ test('a website from its first version to the feature taken away', async ({
     expect.poll(statuses, { message, timeout, intervals: [200] }).toEqual([status, status]);
 
   // The private link, before anybody said yes.
-  const seen = watch(page);
+  const seen = watchSite(page);
   const { url } = await ask(admin, 'sites.previewLink', { siteId, versionId });
   expect(new URL(url).host).toBe(host);
   const opened = await page.goto(url);

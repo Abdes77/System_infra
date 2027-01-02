@@ -109,11 +109,12 @@ export function findPage(
   return page === undefined ? null : { page, language: other ?? main, moved };
 }
 
-/** The addresses a page of the site is rendered with. */
+/** The addresses a page of the site is rendered with, and what it says about keeping visits. */
 export function siteBase(
   site: { mainHost: string; versionId: string },
   doc: SiteDoc,
   hashes: { style: string; script: string },
+  visits: SiteBase['visits'] = null,
 ): SiteBase {
   const origin = siteOrigin(site.mainHost);
   const pages = new Map(doc.pages.map((page) => [page.key, page]));
@@ -128,6 +129,7 @@ export function siteBase(
       `${origin}${pagePath(doc.languages, pages.get(key) ?? { path: '/' }, language)}`,
     own: ownAddress,
     signup: signupAddress,
+    visits,
     preview: false,
     footerSlot: null,
   };

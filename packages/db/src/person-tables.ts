@@ -232,6 +232,12 @@ export const PERSON_TABLES: Readonly<Record<string, PersonEntry>> = {
   totals_rollup_members: { subject: 'follows', member: 'ids', why: 'as totals_rollup_rows' },
   assistant_turns: { subject: 'expires:1', member: 'place:assistant', why: 'TURN_DAYS in server/src/assistant/turns/store.ts; deleteExpired there deletes what is past it' },
   site_previews: { subject: 'none', member: 'ids', why: 'the hash of a link' },
+  site_visitors: { subject: 'module:sites', member: 'none', why: 'the visitors the outcomes of the record lead to; who led to none is known by nobody, and goes after 400 days' },
+  site_consents: { subject: 'ids', member: 'none', why: 'the proof of an answer: codes, a language, a country and the id of a visitor whose row is gone' },
+  site_beacons: { subject: 'module:sites', member: 'none', why: 'goes with its visitor, and by itself within 25 hours' },
+  site_visits: { subject: 'module:sites', member: 'none', why: 'goes with its visitor' },
+  site_days: { subject: 'none', member: 'none', why: 'sums by day, page and section' },
+  site_steps: { subject: 'module:sites', member: 'none', why: 'loses its visitor; subject_id is an id, the rest a code, an amount and a currency' },
 };
 
 /**

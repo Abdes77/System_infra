@@ -20,6 +20,8 @@ export interface DoorKeys {
   readonly proofKey: string;
   /** Hashes the addresses of the UTC day `at` (milliseconds) lies in. */
   address(at: number): Buffer;
+  /** Makes the cookie of a website's visitor (../consent/visitors.ts). */
+  visitor(): Buffer;
 }
 
 /** The variable without the blanks around it, or null when it is missing or too short to sign with. */
@@ -42,6 +44,7 @@ export function doorKeys(env: NodeJS.ProcessEnv = process.env): DoorKeys | null 
     proof: derive('proof').toString('hex'),
     proofKey: derive('proof-key').toString('hex'),
     address: (at) => derive(`address|${new Date(at).toISOString().slice(0, 10)}`),
+    visitor: () => derive('visitor'),
   };
 }
 

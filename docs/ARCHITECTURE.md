@@ -601,13 +601,13 @@ not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the s
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
 What the functions do with a table is decided by one more function, `tenant_fn.rule_of_restore(p_table)`
-(migrations 3811 to 3816; only its owner may run it). `replace`: a table on which `erp_admin` holds
+(migrations 3811 to 3818; only its owner may run it). `replace`: a table on which `erp_admin` holds
 `INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
 `rt_invoice`, `rt_invoice_line`, `rt_invoice_tax`, `document_renders` and `invoicing_payments` are never written, and a swap whose
 staged rows are not the live ones is refused `changed_since:<table>` before anything is deleted. `leave`:
 `record_type_placements`, `record_type_columns`, `record_type_move_dirty`, and `records` and `record_index`
 of a tenant in the layout `split`, are never written. `refuse`: everything else, and by name the websites'
-`sites`, `site_versions`, `site_approvals` and `site_flags`. `packages/db/test/restore/rule.test.ts`
+`sites`, `site_versions`, `site_approvals`, `site_flags`, `site_consents` and `site_beacons`. `packages/db/test/restore/rule.test.ts`
 holds every table against its kind, and says what a new table needs.
 
 Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
@@ -3332,6 +3332,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `siteImages` (feature `sites.edit`, grant `customize`) | `add` (track TWS1, S09: a picture from the caller's own scanned upload that no record holds, any other file is `NOT_FOUND`; made and stored by `safePicture` and `putSitePicture` with no transaction open, after the quota `storage.bytes` was asked for the bytes of all sizes; `CONFLICT` `files_not_configured`, or `site_image_gone` when another call took the same picture away twice in a row; a picture the site has answers its id, writes nothing and needs no room of its own; the codes of a picture are `VALIDATION` at `fileId`; the function that runs it needs 1 GB of memory) |
 | `siteDomains` (feature `core`, grant `customize`) | `list`, `remove` (track TWS1, S12: a workspace without `sites.domains` still sees its names and gives them back) |
 | `siteDomains` (feature `sites.domains`, grant `customize`) | `request`, `verify` (track TWS1, S09: the own names of one website, inputs, outputs and errors as `portalDomains.*` with the site beside; one implementation, the surface `siteDomainsOn(siteId)` of `packages/server/src/sites/domains.ts`; each asks first whether the site is the tenant's; `request` and `verify` answer `NOT_FOUND` while the hosting project `site` is unavailable; `reserved()` of the surface refuses the platform's own domains, the main domain among them, which only staff give, with `staff.sites.giveMainDomain` (section 13): the owner's company then sees the two names here and can `remove` them) |
+| `siteVisitors` (feature `sites.tracking`, grant `customize`) | `figures`, `forget` (track TWS3, S12, `packages/server/src/procedures/site-visitors.ts`: `figures` is the one answer to how a website is used, from `tenant.site_days`, the answers by basis and the titles of the versions' pages, over at most 366 UTC days; `totals.visits` and `totals.views` are of the chosen days, everything else of the days `told`: whole groups of days with at least 5 visits, which are the same for every question and hold only days that are over and wholly counted, so that no two answers differ by fewer than 5 visits; without such a group `tooFew`; `forget` reads the record with the caller's own store, `NOT_FOUND` for every one it does not answer, then forgets the visitors behind its outcomes at every site in one `commitChange` with an audit row of ids and a number; it is `FORBIDDEN` in a support session and in a preview; `visitsOfSites` of `packages/server/src/sites/visits/figures.ts` gives staff the sum of visits that `staff.sites.get` tells, null when none was counted) |
 | `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
 | `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
@@ -3523,6 +3524,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - `packages/server-admin/src/sites/reports.ts` lists the reports and works them off. Their text, e-mail address and note stand in no alert, mail, audit row or log line.
 - The part `sites` of the fleet tick (`sites/part.ts`) empties an e-mail address 90 days after its report and deletes every report after 24 months, open or done, once a day; numbers older than 72 hours once an hour. Batches of 1,000, by the clock of the database; a day or an hour is noted as done only after its last batch.
 - `measured(app)` (`packages/server/src/sites/measures.ts`) stands around the site app in `apps/site/server/index.ts` and hands on the very answer. It counts `requests`, `errors` (status 500 and above), `slow` (over 1 s until the answer begins) and `refused` (the header `x-door` says `refused`, `too_many` or `proof_needed`) in memory, at most 2,000 websites, and starts at most one `platform_api.site_measures_add` in 30 s, at most 500 rows and 1.5 s, which nobody waits for. A failed write is tried once more; what is lost is logged as `sites.measures.lost` with a number. A host is only counted when the gate knows its website (`keptSiteHost`), so made-up hosts cost nothing. `addSiteMeasures` adds from elsewhere (`failed_entries`).
+  Since TWS3S17 the two addresses the script asks beside every page (`/_s/v`, `/_s/where`) are not counted at all, for they would make
+  the share of failing pages look small, and a sum the door asks for at `/_s/c` (`proof_needed`) is no robot: every busy website gets
+  there.
 - `platform.site_measures` (migration `4568`): tenant, website, hour, kind and count; no path, address or host.
 - `slow` is counted for GET and HEAD alone, for how long a sending takes is its sender's (the door waits for a body for seconds). `add` keeps no count with a kind or an id that `site_measures_add` would refuse, since one such row refuses the whole list of every website of the process.
 - `packages/server/src/sites/builder.ts` (`setSiteBuilder`, `siteBuilder`) is the seam of the automation that makes websites. What it makes is a version like any other: only a person's yes puts it online.
@@ -19433,7 +19437,7 @@ The lists are a file of the repository: `docs/HOWTO.md`, "Change the lists of th
 
 ### Reports and numbers
 
-"Report this site" (`/_s/report`), the reports for staff and the numbers of the websites are described in section 10 ("Report this site", "Reports for staff, and the numbers of the websites"). The eight alert rules are in `packages/server-admin/src/sites/alert-rules.ts` and in "The fleet tick, health and alerts". Nothing counts visits yet, so `staff.sites.get` says `visits: null` (track TWS3); nothing counts failed entries (track TWS8, `addSiteMeasures`); `build` answers `automation_missing` until the automation calls `setSiteBuilder` (track TWS4).
+"Report this site" (`/_s/report`), the reports for staff and the numbers of the websites are described in section 10 ("Report this site", "Reports for staff, and the numbers of the websites"). The eight alert rules are in `packages/server-admin/src/sites/alert-rules.ts` and in "The fleet tick, health and alerts". Visits are counted by track TWS3 ("Consent and visits (track TWS3)" below): `staff.sites.get` gives a website's number of visits of the last 30 days, or `visits: null` when none was counted; nothing counts failed entries (track TWS8, `addSiteMeasures`); `build` answers `automation_missing` until the automation calls `setSiteBuilder` (track TWS4).
 
 ### The main domain
 
@@ -19447,6 +19451,69 @@ The lists are a file of the repository: `docs/HOWTO.md`, "Change the lists of th
 ### Pages
 
 `/sites` (the list and the switch for all; the part "Reports") and `/sites/$tenantId/$siteId` (one website) in `apps/admin/src/routes/sites/`. They are coded pages of the shared staff parts, each with its line in `tools/checks/blocks-first-allow.json`: the staff console has no blocks over staff views yet. Track TBLK12 converts them.
+
+## Consent and visits (track TWS3)
+
+A website asks a visitor where the law asks, keeps visits only after a yes (or where nothing is asked), and shows the company sums. Everything is behind the feature `sites.tracking`, which starts off. Code: `packages/server/src/sites/consent/` and `visits/`, `packages/site/src/client/{consent,visit,words}.ts`, `apps/site/server/routes/{consent,visit}.ts`, the screen `apps/client/src/views/websites/`. Recipes: `docs/HOWTO.md`. Operation: `docs/RUNBOOK.md`.
+
+### Who is asked
+
+`consent/laws.ts` is data: only a country in `NOT_ASKED` is free (today the United States); every other, unknown or missing one is asked. The country comes from one header the hosting network writes: `CLIENT_COUNTRY_HEADER`, else `x-vercel-ip-country` when `VERCEL` is `1`, else none. A request with a header of `PROXY_HEADERS` (`consent/country.ts`) counts as unknown, and so does an own domain that staff did not mark (`visits.own_domains_direct`, staff only, off). `consent/here.ts` (`asksHere`) is the one place that puts these together. The browser's signal `Sec-GPC: 1` is a refusal everywhere; only a yes given by hand on the site afterwards wins over it.
+
+### Cookies and addresses
+
+| Cookie | What | Life |
+| --- | --- | --- |
+| `__Host-vs_c` | the answer (wording, day, purposes, basis), readable by our script, names nobody | 365 days; a refusal 400 |
+| `__Host-vs_v` | 32 bytes, `HttpOnly`; the database holds their SHA-256; only with *statistics* | 365 days, not prolonged |
+
+Both are `Secure`, `SameSite=Lax`, `Path=/` and set by the server. The visitor's value is made from the ticket by a keyed HMAC, so the same answer sent twice makes one visitor.
+
+| Address | What |
+| --- | --- |
+| `GET /_s/where` | `ask`, `track` or `nothing`; stores nothing |
+| `GET /_s/c` | the present answer and the form to change it (works without script) |
+| `POST /_s/c`, `?for=unasked` | an answer, through the door with the rule `consent`, `consent-back` or `unasked` (`sites/door/rules.ts`; `unasked` alone has `young: true`). No feature key: a refusal works after the feature was switched off |
+| `POST /_s/v` | page views (`sendBeacon`); not through the door, own limits (`BEACON`) |
+
+A message holds ids and closed words only: `view`, `seen:<section>`, `depth:25|50|75|100`, `click:<section or ->.<n>.<to>`, `form:<section>`, `sent:<section>`. No text of a page, no value or name of a field.
+
+### Tables (tenant migrations 4520 to 4525)
+
+| Table | Holds | Restore | Kept |
+| --- | --- | --- | --- |
+| `site_visitors` | one browser that said yes or was not asked | `keep` | at most 400 days |
+| `site_consents` | every answer, as proof; rows are only added | `keep` | 25 months |
+| `site_beacons` | page views not yet made into visits; no audit row (`insertBeacon`, clause 5.1 of `docs/contracts/tenancy.md`) | `transient` | at most 25 hours |
+| `site_visits` | visits | `keep` | 90 days; 400 with an outcome or step; landing and referrer 90 days |
+| `site_days` | sums by day, version, page, kind and ref; no person | `keep` | as long as the website |
+| `site_steps` | what became of somebody after the website | `keep` | as long as the website |
+
+The times stand once, in `visits/keep.ts` (`KEPT`); the privacy text of every website says the same ones and `keep.test.ts` compares them. Migration 3818 adds `site_consents` and `site_beacons` to the tables the restore functions refuse.
+
+### Jobs
+
+| Job | When | What |
+| --- | --- | --- |
+| `sites.visits` | every 60 s, for companies with page views (`among`) | makes visits and day sums of the page views and deletes them, in one change |
+| `sites.visit-outcome` | on `site.outcome.recorded` | counts the outcome and marks its visit |
+| `sites.visits-clean` | hourly, under `core`, also for closed companies | removes what is older than its time, and a visitor by script who left nothing after an hour |
+
+A visit is the page views of one visitor with at most 30 minutes between them. `fbclid` counts as advertising and Facebook adds it to unpaid links too, so unpaid visits from Facebook show as advertising.
+
+### Locks, and taking back
+
+**One order in every writer:** the visitor's row, then the beacons, the outcome or the step, then the visits, then the day sums in the order of their key. Who finds the visitor through another row reads that row without a lock, locks the visitor (several in the order of their ids), then locks and reads the other row again.
+
+A refusal (`takeBack` in `consent/back.ts`) runs in one change: lock the visitor, run the list `onConsentBack` (outcomes, steps), then `onTakenBack` (empty until TADI), then delete page views, visits and visitor; if only advertising was taken back, cut the whole addresses instead. `siteVisitors.forget` (`consent/forget.ts`) does the same for the visitors behind a record, basis `on_request`; `eraseSitePerson` does it before its list (nobody calls `eraseSitePerson` yet: T12I).
+
+### Figures, and what comes after the website
+
+`siteVisitors.figures` and `siteVisitors.forget` (grant `customize`) serve the screen *Website visitors* (`/websites/visitors`). Numbers of visits and page views are told for any time; everything else only for whole groups of finished days with at least 5 visits (`visits/figures.ts`). `recordSiteStep` (`visits/steps.ts`) writes `signup`, `first_use`, `payment`, `renewal` and `cancelled` into `site_steps` of the company whose website it was. **Nobody calls it yet** (TWS15), so signups and payments are not tracked.
+
+### Seams, and what is not there
+
+`register.ts` sets `setVisitorReader` and `setVisitorNow` and adds `onConsentBack` (`outcomes`, `steps`). The lists `onConsent` and `onVisitsFolded` (TWS6) and `onTakenBack` (TADI) are empty. **In this version nothing calls `recordSiteOutcome`** (the forms, bookings, shop and chat come from other tracks), so no visit leads to a record yet. The origin of a lead and telling it of a withdrawal wait for TADI (`autobuild/specs/TWS3B/SPEC.md`). With 10 million page views of 5,000 companies the visits of a website were counted later than the 5 s asked for (`autobuild/FINDINGS.md`, TWS3-F1).
 
 ## The terms of a plan, in one place (track TWS15)
 

@@ -448,6 +448,10 @@
       "siteImages": {
         "add": "Add a picture to a website"
       },
+      "siteVisitors": {
+        "figures": "Show how a website is used",
+        "forget": "Forget a person's visits to the websites"
+      },
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",

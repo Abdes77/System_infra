@@ -621,6 +621,11 @@ export const FEATURES = [
     description: 'Saving a version of a website by hand; needs sites.core; off unless granted',
   },
   {
+    key: 'sites.tracking',
+    description:
+      'The consent question, visits and their figures on websites; needs sites.core; off unless granted',
+  },
+  {
     key: 'billing.offers',
     description:
       'The billing user goes on with the offer named as the next one, while the present offer runs, in the read-only time after it, and once a plan has ended; off unless granted',

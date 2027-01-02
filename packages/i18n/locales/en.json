@@ -64,7 +64,7 @@
     },
     "websites": {
       "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform.",
-      "rate_limited": "This website was saved or checked very often in a short time, so nothing was saved and nothing went online now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
+      "rate_limited": "This was done very often in a short time, so nothing was changed now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
     }
   },
   "auth": {
@@ -8297,6 +8297,10 @@
       "untilShut": "Online until access is shut",
       "keep": "Stay online, also after access is shut",
       "untilRestricted": "Offline as soon as access is restricted"
+    },
+    "siteVisits": {
+      "ownDomainsDirect": "The company's own domains reach us directly",
+      "ownDomainsDirectHelp": "Turn this on only when no proxy stands in front of any of the company's own domains. Visitors from countries where the law does not want the cookie question are then not asked there. Behind a proxy we see the country of the proxy, and people in the EU would be left unasked. While this is off, everybody is asked on an own domain."
     }
   },
   "emails": {
@@ -11139,6 +11143,10 @@
       },
       "siteImages": {
         "add": "Add a picture to a website"
+      },
+      "siteVisitors": {
+        "figures": "Show how a website is used",
+        "forget": "Forget a person's visits to the websites"
       },
       "sites": {
         "back": "Put the previous version of a website online",
@@ -16030,6 +16038,153 @@
         "key": "Key",
         "portal": "For the customer portal"
       }
+    }
+  },
+  "sites": {
+    "visitors": {
+      "menu": "Website visitors",
+      "title": "Website visitors",
+      "help": "How your website is used, in sums that tell nothing of one person.",
+      "site": "Website",
+      "span": "Time",
+      "lastDays_one": "Last {{count}} day",
+      "lastDays_other": "Last {{count}} days",
+      "noSite": "Your company has no website yet, so there are no visitors to show.",
+      "noVisits": "No visit was counted: {{days}}.",
+      "status": {
+        "live": "The website is online. A visit is counted when the visitor says yes to the question on the website, or comes from where the law asks for no question, and it shows here after a few minutes.",
+        "new": "The website has never been online. Put a version online, and visits are counted from then on.",
+        "paused": "The website is paused, so nobody can visit it. Show it again, and visits are counted again.",
+        "stopped": "The staff of the platform have taken the website off the web, so nobody can visit it."
+      },
+      "forbidden": "You may not see this page any more, because the right “Customize” was taken from your role. Ask an administrator of your company for it.",
+      "clock": "The clock of this device is ahead, so the page asked for a day that has not begun. Set the clock right and load the page again.",
+      "totals": {
+        "visits": "Visits",
+        "views": "Page views"
+      },
+      "leftOut": "These are not all visitors: a visit is left out when the visitor had refused to be counted, or had not answered the question.",
+      "utc": "Today is included; a day begins and ends at midnight UTC.",
+      "tooFew": "There is nothing more to show for this time. Where visitors came from, what they read and what they sent is told only for days that are over, in groups with at least 5 visits, so that nobody can be recognised.",
+      "tryLonger": "Choose a longer time, or look again another day.",
+      "tryLater": "Look again another day.",
+      "told": {
+        "title": "In detail: {{days}}",
+        "help": "Everything from here on is about these days alone, not about the whole time above. Details are told only for days that are over, in groups with at least 5 visits, so that nobody can be recognised."
+      },
+      "noneCounted": "None was counted.",
+      "arrivals": {
+        "title": "Where visits came from",
+        "ads": "Advertisements",
+        "campaign": "Campaigns",
+        "search": "Search engines",
+        "link": "Links on other websites",
+        "direct": "Directly, or not known"
+      },
+      "outcomes": {
+        "title": "What the website led to",
+        "form": "Through a form",
+        "booking": "Through a booking",
+        "shop": "Through the shop",
+        "chat": "Through the chat",
+        "note": "This also counts people who are not counted as visitors."
+      },
+      "forms": {
+        "title": "Forms of counted visitors",
+        "begun": "Begun",
+        "sent": "Sent",
+        "givenUp": "Begun and not sent"
+      },
+      "answers": {
+        "title": "Answers to the question about visits",
+        "yes": "Yes",
+        "no": "No",
+        "notAsked": "Not asked, because the law asks for no question",
+        "note": "An answer is counted each time it is given, so one person can be here more than once. After a no, that person’s visits are not counted, unless they say yes later."
+      },
+      "pages": {
+        "title": "By page and version",
+        "help": "Each line is one page in one version of the website; the same page in another version has a line of its own. “Visits” are those that began on the page. “Read to” says how many visits came at least so far down it. “Parts seen” counts each part of the page once for each visit.",
+        "page": "Page",
+        "version": "Version",
+        "visits": "Visits",
+        "views": "Views",
+        "read": "Read to",
+        "partsSeen": "Parts seen",
+        "clicks": "Clicks",
+        "formsBegun": "Forms begun",
+        "formsSent": "Forms sent",
+        "depth": "{{part}}: {{n}}",
+        "gone": "A page that is gone ({{key}})",
+        "versionGone": "Gone",
+        "more_one": "Only the line with the most views is shown.",
+        "more_other": "Only the {{count}} lines with the most views are shown."
+      },
+      "forget": {
+        "title": "Forget a visitor",
+        "help": "For a person who asks your company to forget their visits.",
+        "what": "Choose the record that came of the visit, for example the lead from a form. The visits behind it, and everything else that is kept about that visitor, are then deleted on all websites of your company, as if the person had refused there.",
+        "stays": "The record itself stays. So do the sums on this page and the proof of the answers to the question about visits, which name nobody. What was deleted cannot be brought back.",
+        "type": "Kind of record",
+        "record": "Record",
+        "noChoice": "Choose…",
+        "choose": "Choose a record first.",
+        "noType": "You may see no kind of record whose records have a name, so nobody can be chosen here. Ask an administrator of your company.",
+        "save": "Forget visitor",
+        "ask": "Forget the visits of {{name}}?",
+        "askNameless": "Forget the visits behind this record?",
+        "askBody": "The visits are deleted for good. This cannot be undone.",
+        "reading": "The record is being read, to show its e-mail address and phone number…",
+        "unread": "The record could not be read, so nothing can be forgotten now. Try again, or cancel and choose the record once more.",
+        "noContact": "No e-mail address and no phone number can be shown for this record.",
+        "lookFirst": "Open the record and look at it first.",
+        "open": "Open the record in a new tab",
+        "noPage": "There is no page with this record that could be linked here. Make sure in another way that it is the right one.",
+        "confirm": "Yes, forget",
+        "none": "No visit belongs to this record, so there was nothing to delete. If the person has another record, for example a lead from a form, choose that one as well.",
+        "done_one": "{{count}} visitor was forgotten, with all visits.",
+        "done_other": "{{count}} visitors were forgotten, with all visits. One person counts as several when they used several browsers or websites.",
+        "support": "Forgetting a visitor is not possible in a support session: somebody of the company does it.",
+        "forbidden": "You may not do this, so nothing was deleted. It needs the right “Customize”, and it cannot be done in a support session or while trying out another role.",
+        "gone": "This record is not there any more, or you may not see it, so nothing was deleted. Choose another one."
+      }
+    },
+    "reasons": {
+      "site_changed": "Somebody else changed this website meanwhile, so nothing of yours was changed. Look at how it is now, and do it again if you still want to.",
+      "site_other_content": "The version you said yes to is not the same as the one you were shown, so nothing went online. Open the version again, look at it, and then say yes.",
+      "site_stopped": "The staff of the platform have taken this website off the web, so this cannot be done now. Write to the support of the platform to have it looked at again.",
+      "site_waits_for_staff": "The staff of the platform look at this version before anybody else can see it. You do not have to do anything: try again later, or write to the support of the platform if it is urgent.",
+      "site_check_missing": "Every website is checked before it is saved or shown, and this check does not run at the moment, so nothing was done. Try again in a few minutes; if it happens again, write to the support of the platform.",
+      "site_version_live": "Visitors see this version, or see it again after a pause, so its approval cannot be taken back. Pause the website to take it off the web, or put another version online first.",
+      "site_no_previous": "There is no earlier version to go back to. Approve the version you want online instead.",
+      "site_no_version": "This website has no version that may be online, so there is nothing to pause or to show again. Approve a version first.",
+      "site_limit": "Your company has as many websites as it may have, so no new one was made. Change one you have, or write to the support of the platform if you need more.",
+      "site_image_gone": "The picture was removed while it was being added. Add it again.",
+      "picture": {
+        "empty": "This file is empty. Choose another picture.",
+        "bytes": "This picture is larger than 10 MB. Save it smaller and add it again.",
+        "kind": "This file is not a picture that can be used here. Choose a JPEG, PNG or WebP picture.",
+        "animated": "Moving pictures cannot be used here. Choose a picture that stands still.",
+        "sides": "This picture is too wide or too high. Make it smaller and add it again.",
+        "broken": "This picture cannot be read; the file may be damaged. Save it again or choose another one.",
+        "time": "It took too long to get this picture ready. Make it smaller and add it again.",
+        "busy": "Too many pictures are being made ready at the moment. Try again in a minute.",
+        "unavailable": "Pictures cannot be made ready on this server at the moment. Write to the support of the platform."
+      },
+      "text": {
+        "required": "Nothing was typed. Type a text and try again.",
+        "too_long": "This text is too long. Make it shorter and try again.",
+        "invalid_format": "This text has characters that cannot be stored. Type it again instead of pasting it."
+      },
+      "days": {
+        "in_future": "The last day has not begun yet. Choose an earlier one.",
+        "invalid_range": "The last day is before the first one. Change one of the two.",
+        "too_long": "A year at most can be shown at once. Choose a shorter time."
+      },
+      "too_many_links": "This website has as many private links as it may have at a time. End those of a version you no longer show to anybody, then make the new one.",
+      "too_many_domains": "This website has as many domains of its own as it may have. Remove one, then add the new one.",
+      "content": "Something in the content of the website cannot be used as it is, so nothing was saved. Correct the parts that are marked and save again.",
+      "generic": "This did not work. Load the page again and look at how things are before you try once more. If it happens again, write to the support of the platform."
     }
   }
 }

@@ -68,6 +68,11 @@ export interface DoorRule {
    * the table), and a second sending gets the first answer.
    */
   usedBy: 'door' | 'caller';
+  /**
+   * Takes a first ticket younger than two seconds, for an answer nobody types and the page's script
+   * sends at once. Absent, as everywhere a person fills something in, such a ticket is asked again.
+   */
+  young?: true;
 }
 
 const RULE_NAME = /^[a-z0-9-]{1,40}$/;

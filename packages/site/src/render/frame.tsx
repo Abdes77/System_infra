@@ -4,6 +4,7 @@ import { dirOf } from '@erp/i18n/text';
 import type { ReactElement, ReactNode } from 'react';
 import { languageName, siteText } from '../text.ts';
 import type { ShownSite } from './clean.ts';
+import { consentAddress, Question } from './consent.tsx';
 import { CatalogText, type KitInput, PageTitle, shownText, T, titleOf } from './kit.tsx';
 
 export interface FrameProps {
@@ -17,18 +18,20 @@ export interface FrameProps {
   script: boolean;
   /** Whether the frame writes the `h1`. */
   title: boolean;
+  /** Whether this is the page `/_s/c`, which is ours and no page of the document. */
+  consent?: boolean;
   /** The structured data of the page as `jsonForScript` wrote it, or null. */
   structured: string | null;
   children: ReactNode;
 }
 
 export function Frame(props: FrameProps): ReactElement {
-  const { input, shown, addressed } = props;
+  const { input, shown, addressed, consent = false } = props;
   const { base, language } = input;
   const nav = shown.nav.filter((key) => hasTitle(input, key));
   return (
     <html lang={language} dir={dirOf(language)}>
-      <Head {...props} script={props.script || nav.length > 0} />
+      <Head {...props} script={props.script || nav.length > 0 || base.visits === 'on'} />
       <body
         {...(addressed ? { 'data-page': input.page.key } : {})}
         {...(base.version === null ? {} : { 'data-version': base.version })}
@@ -40,19 +43,24 @@ export function Frame(props: FrameProps): ReactElement {
           <div className="site-bar">
             <SiteName {...props} />
             {nav.length > 0 && <Menu input={input} pages={nav} />}
-            {addressed && input.site.languages.length > 1 && <Languages input={input} />}
+            {(addressed || consent) && input.site.languages.length > 1 && <Languages {...props} />}
           </div>
         </header>
         <main id="main">
           {props.title && (
             <div className="part page-title">
               <h1>
-                <PageTitle input={input} />
+                {consent ? (
+                  <CatalogText input={input} name="frame.visits" />
+                ) : (
+                  <PageTitle input={input} />
+                )}
               </h1>
             </div>
           )}
           {props.children}
         </main>
+        {base.visits === 'on' && !consent && <Question input={input} privacy={shown.privacy} />}
         <Footer {...props} />
       </body>
     </html>
@@ -65,7 +73,9 @@ const hasTitle = (input: KitInput, key: string): boolean =>
 function Head(props: FrameProps): ReactElement {
   const { input, addressed, description, noindex, script, structured } = props;
   const { base, language, page, site } = input;
-  const own = shownText(input, titleOf(input, page.key))?.text ?? site.name;
+  const own = props.consent
+    ? siteText('frame.visits', language).text
+    : (shownText(input, titleOf(input, page.key))?.text ?? site.name);
   const [main = language] = site.languages;
   return (
     <head>
@@ -127,8 +137,10 @@ function PageLinks(props: {
   input: KitInput;
   links: readonly { key: string; label: ReactNode }[];
   className: string;
+  /** One more entry, the last. */
+  children?: ReactNode;
 }): ReactElement {
-  const { input, links, className } = props;
+  const { input, links, className, children } = props;
   return (
     <ul className={className}>
       {links.map((link) => (
@@ -141,11 +153,12 @@ function PageLinks(props: {
           </a>
         </li>
       ))}
+      {children}
     </ul>
   );
 }
 
-function Languages({ input }: { input: KitInput }): ReactElement {
+function Languages({ input, consent }: FrameProps): ReactElement {
   const { base, language, page, site } = input;
   return (
     <nav className="site-languages" aria-label={label(input, 'frame.languages')}>
@@ -153,7 +166,7 @@ function Languages({ input }: { input: KitInput }): ReactElement {
         {site.languages.map((other) => (
           <li key={other}>
             <a
-              href={base.page(page.key, other)}
+              href={consent ? consentAddress(input, other) : base.page(page.key, other)}
               lang={other}
               dir={dirOf(other)}
               hrefLang={other}
@@ -171,9 +184,10 @@ function Languages({ input }: { input: KitInput }): ReactElement {
 /**
  * The pages the document names, and always those with the legal details and the privacy text: a
  * tenant cannot hide who it is (E-commerce Directive, article 5). Without a title they are linked
- * under a word of the catalog.
+ * under a word of the catalog. The last link leads to the answer on keeping visits; no document has a
+ * say in it, and the script finds it by its id.
  */
-function Footer({ input, shown }: FrameProps): ReactElement {
+function Footer({ input, shown, consent }: FrameProps): ReactElement {
   const { imprint, privacy } = shown;
   const forced = [imprint, privacy].filter((key) => key !== null);
   const links = [...new Set([...shown.footer, ...forced])].flatMap((key) => {
@@ -187,9 +201,21 @@ function Footer({ input, shown }: FrameProps): ReactElement {
   const { companyName } = input.site.legal;
   return (
     <footer className="site-footer">
-      {links.length > 0 && (
+      {(links.length > 0 || input.base.visits !== null) && (
         <nav aria-label={label(input, 'frame.footer')}>
-          <PageLinks input={input} links={links} className="links" />
+          <PageLinks input={input} links={links} className="links">
+            {input.base.visits !== null && (
+              <li>
+                <a
+                  id="visits-link"
+                  href={consentAddress(input, input.language)}
+                  aria-current={consent ? 'page' : undefined}
+                >
+                  <CatalogText input={input} name="frame.visits" />
+                </a>
+              </li>
+            )}
+          </PageLinks>
         </nav>
       )}
       {companyName !== '' && <p className="site-company">{companyName}</p>}

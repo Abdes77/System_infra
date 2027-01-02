@@ -35,4 +35,17 @@ export const PRIVACY_TOPICS: readonly PrivacyTopic[] = [
       { text: 'legal.base.complaint' },
     ],
   },
+  {
+    // Order 1271 and Q45.303, Q45.310: the times are those the server keeps to.
+    key: 'visits',
+    when: ({ base }) => base.visits !== null,
+    paragraphs: [
+      { text: 'legal.visits.what' },
+      { text: 'legal.visits.ads' },
+      { text: 'legal.visits.cookies' },
+      { text: 'legal.visits.time' },
+      { text: 'legal.visits.unasked' },
+      { text: 'legal.visits.back' },
+    ],
+  },
 ];

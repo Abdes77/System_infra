@@ -85,6 +85,12 @@ export interface SiteBase {
    * read with a pattern are given to it.
    */
   signup(ask: { plan: string; offer: string | null; seats: number } | null): string | null;
+  /**
+   * What the page says about keeping visits. `on`: the question, hidden, with its script, and the
+   * link to `/_s/c` in the footer. `link`: the link alone, where nothing new is kept and an answer
+   * can still be taken back. Null: nothing, as in every preview.
+   */
+  visits: 'on' | 'link' | null;
   /** Whether this is a preview and not the public site. */
   preview: boolean;
   /** What the server adds to the footer. */

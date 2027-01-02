@@ -61,10 +61,11 @@ const appOf = (answer: () => Response, time?: { at: number }, ms = 0) => ({
     return answer();
   },
 });
-const GET = () => new Request(`https://${SITE.host}/`, { headers: { host: SITE.host } });
+const GET = (path = '/') =>
+  new Request(`https://${SITE.host}${path}`, { headers: { host: SITE.host } });
 
 describe('one answer', () => {
-  const kindsOf = async (answer: () => Response, ms = 0) => {
+  const kindsOf = async (answer: () => Response, ms = 0, path = '/') => {
     const { measures, sent, clock } = stand();
     const time = { at: 0 };
     const app = measured(appOf(answer, time, ms), {
@@ -72,7 +73,7 @@ describe('one answer', () => {
       siteOf: () => SITE,
       clock: () => time.at,
     });
-    await app.fetch(GET());
+    await app.fetch(GET(path));
     clock.at += MEASURES_EVERY_MS;
     await measures.write();
     return sums(sent.flat());
@@ -97,6 +98,36 @@ describe('one answer', () => {
     // A question to a person, and a door of ours that is closed, speak of no robot.
     for (const code of ['confirm', 'door_closed', 'bad_request']) {
       expect(await kindsOf(() => door(code)), code).toEqual({ requests: 1 });
+    }
+  });
+
+  // TWS3S17: with the page views beside them, 3 failing pages of 100 are 1.5 % of the requests, and staff
+  // are told at 2 %.
+  it('of what the script sends beside a page is no request of the share that fails', async () => {
+    for (const path of ['/_s/v', '/_s/where', '/_s/where?x=1']) {
+      for (const status of [200, 204, 503]) {
+        expect(await kindsOf(() => new Response(null, { status }), 0, path), path).toEqual({});
+      }
+    }
+    for (const path of ['/', '/_s/c', '/_s/vx', '/en/_s/v', '/?a=/_s/v']) {
+      expect(await kindsOf(() => new Response('ok'), 0, path), path).toEqual({ requests: 1 });
+    }
+  });
+
+  // TWS3S17: the door asks for a sum at each answer above 5,000 an hour of a website, and staff are told of
+  // 1,000 robots an hour: 6,000 visitors of one website were an alarm.
+  it('the sum people are asked for with an answer on visits is no robot; a refusal there is', async () => {
+    const door = (code: string) => () =>
+      new Response(null, { status: 429, headers: { 'x-door': code } });
+    for (const path of ['/_s/c', '/_s/c?for=unasked']) {
+      expect(await kindsOf(door('proof_needed'), 0, path), path).toEqual({ requests: 1 });
+      for (const code of ['refused', 'too_many']) {
+        expect(await kindsOf(door(code), 0, path), code).toEqual({ requests: 1, refused: 1 });
+      }
+    }
+    for (const path of ['/_s/report', '/_s/form']) {
+      const counted = await kindsOf(door('proof_needed'), 0, path);
+      expect(counted, path).toEqual({ requests: 1, refused: 1 });
     }
   });
 

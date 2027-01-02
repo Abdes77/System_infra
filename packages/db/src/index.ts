@@ -245,6 +245,7 @@ export {
   type RingKey,
   sealSecret,
 } from './seal.ts';
+export type { BeaconRow, BeaconSource } from './site-beacons.ts';
 export {
   closeSnapshot,
   registerSnapshotHostSuffix,
@@ -287,6 +288,7 @@ export {
   commitChange,
   type EventDoneOptions,
   failEvent,
+  insertBeacon,
   markEventDone,
   recordEventDone,
   registerPreCommitCheck,

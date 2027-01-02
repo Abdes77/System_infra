@@ -138,7 +138,7 @@ describe('the classification of the contract', () => {
   });
 
   it('of the websites only looking at one and what ends something goes on in every stage (TWS1S09)', () => {
-    const of = all.filter((p) => /^(sites|siteImages|siteDomains)\./.test(p.name));
+    const of = all.filter((p) => /^(sites|siteImages|siteDomains|siteVisitors)\./.test(p.name));
     const answers = Object.fromEntries(
       of.map((p) => [p.name, (['restricted', 'shut'] as const).map((s) => expected(p.meta, s))]),
     );
@@ -165,6 +165,8 @@ describe('the classification of the contract', () => {
       'siteDomains.request': change,
       'siteDomains.verify': change,
       'siteDomains.remove': change,
+      'siteVisitors.figures': read,
+      'siteVisitors.forget': change,
     });
   });
 
@@ -194,7 +196,7 @@ describe('the classification of the contract', () => {
       inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
       knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
-      sites.list sites.get sites.versions siteDomains.list
+      sites.list sites.get sites.versions siteDomains.list siteVisitors.figures
       signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
