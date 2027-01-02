@@ -11,20 +11,29 @@ const childFile = fileURLToPath(new URL('./fixtures/stray-child.ts', import.meta
 /** How long the worker waits for its report, and what a busy machine may take on top of it. */
 const ENDS_WITHIN_MS = 2_000 + 6_000;
 
-/** The exit code of the child after its first exception; null when it had to be killed. */
-async function exitOf(mode: 'output' | 'again'): Promise<number | null> {
+/** How the child ended after its first exception: `code` is null when it had to be killed. */
+async function endOf(
+  mode: 'output' | 'again',
+): Promise<{ code: number | null; exceptions: number }> {
   const child = spawn(process.execPath, ['--import', 'tsx', childFile, mode], {
     cwd: root,
     stdio: ['pipe', 'pipe', 'inherit'],
   });
-  const exited = once(child, 'exit');
+  let said = '';
+  child.stdout.on('data', (data) => {
+    said += String(data);
+  });
+  // `close` comes once its output was read to the end.
+  const exited = once(child, 'close');
   let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([once(child.stdout, 'data'), exited]);
+    // Not a child that failed while it loaded: that ends with 1 as well.
+    expect(said).toBe('ready\n');
     timer = setTimeout(() => child.kill('SIGKILL'), ENDS_WITHIN_MS);
     child.stdin.end();
     const [code] = (await exited) as [number | null];
-    return code;
+    return { code, exceptions: Number(/^exceptions (\d+)$/m.exec(said)?.[1]) };
   } finally {
     clearTimeout(timer);
     child.kill('SIGKILL');
@@ -33,10 +42,13 @@ async function exitOf(mode: 'output' | 'again'): Promise<number | null> {
 
 describe('a worker after an uncaught exception', () => {
   it('ends although its error output is closed', { timeout: 30_000 }, async () => {
-    expect(await exitOf('output')).toBe(1);
+    // The errors of the output are none.
+    expect(await endOf('output')).toEqual({ code: 1, exceptions: 1 });
   });
 
   it('ends although each exception brings another one', { timeout: 30_000 }, async () => {
-    expect(await exitOf('again')).toBe(1);
+    const { code, exceptions } = await endOf('again');
+    expect(code).toBe(1);
+    expect(exceptions).toBeGreaterThan(1);
   });
 });

@@ -630,7 +630,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   };
 }
 
-/** An output nobody reads any more (`EPIPE`): what is written is lost, and there is nowhere to say so. */
+/**
+ * An output that takes nothing any more: nobody reads it (`EPIPE`), or its disk is full. What is written
+ * is lost, and there is nowhere to say so; the worker goes on with its jobs.
+ */
 const outputLost = (): void => {};
 
 /**
@@ -655,7 +658,8 @@ export function stopOnSignal(worker: WorkerHandle): void {
   });
   process.on('uncaughtException', (error) => {
     endingSince ??= performance.now();
-    // Exceptions that follow one another without a pause leave no turn to the timer of the wait.
+    // Exceptions that follow one another without a pause leave no turn to the timer of the wait. This
+    // one gets no line: those before it have theirs, and the end comes first.
     if (performance.now() - endingSince > STRAY_REPORT_MS) return process.exit(1);
     // Claiming stops first, before anything is awaited.
     try {
