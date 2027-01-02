@@ -10,7 +10,7 @@ import { OUTBOX_SOURCE, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -228,6 +228,11 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
     );
     expect(archive.status).toBe(200);
     expect((await archive.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    // The request answers after some seconds even where the export goes on: its last row stands first.
+    await vi.waitFor(
+      async () => expect(await listed({ action: 'tenant.exported' })).toHaveLength(1),
+      { timeout: 30_000, interval: 250 },
+    );
     await staffCall(flora, 'tenantConfig.draftGet', { tenantId: ws.tenantId });
 
     const touch = { actorStaffId: flora.staffId, staffName: ROLE };
@@ -290,7 +295,7 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
       format: 'csv',
       filters: { staffOnly: true },
     });
-  });
+  }, 60_000);
 
   it('a link made before its staff member is disabled opens nothing, and their session ends', async () => {
     const link = await supportLink(flora);
