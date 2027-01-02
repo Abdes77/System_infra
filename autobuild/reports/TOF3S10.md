@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: DONE
 
 # TOF3S10 · Taking an offer after the plan has ended, and the mails that name it
 
@@ -39,7 +39,20 @@ See the line `- TOF3S10:` in `docs/DECISIONS.md`. Besides:
 
 ## Done when
 
-RUNS_TABLE
+The gate of the step, one part after another, at `b32c6bda52`:
+
+| What | Result |
+|---|---|
+| frozen, typecheck, lint, check | exit 0 |
+| `packages/api-contract/`, `packages/api-contract-admin/` | 523 passed |
+| `packages/server/`, 6 parts | 45,251 passed |
+| `packages/server-admin/`, 2 parts | 5,304 passed, **1 failed** |
+| Besides: `packages/db/test/platform/`, `packages/i18n/`, `packages/config/` | 3,305 passed |
+| Besides: the customer's billing page, `apps/client/test/billing*` | 383 passed |
+
+**The one that failed is of TOF3S06 and not of this step** (`staff-roles/matrix.test.ts`, `tenants.price.give as support`), the same as in TOF3S09. The track's session says it is repaired on its own head.
+
+Cases of "Done when", and where they are: the life of a company, each refusal, who may not, the races, the price and the mails in `packages/server/test/billing/offer-after-plan.test.ts`; `plans.save` in `packages/server-admin/test/plans/next-offer.test.ts`; that no API key reaches it in `packages/server/test/offers/take-offer.test.ts`.
 
 Deploy: **never TOF3S09 without this step: `6190` was changed in place.** No plan names an offer until S11 is out, whose page knows the day. `6190` first, then the servers and the staff server together with the pages. Until staff name an offer for a plan nothing changes for anybody. An older staff page leaves `nextFamily` out, and it stays as stored.
 
