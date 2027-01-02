@@ -309,3 +309,14 @@ In `main` since 01:30: bundle 28 (396, the slow tests run every night), TOF3 (38
 - **Nightly run** `slow-tests`: green by hand (53242372291); its first start by the clock had not come by 09:10 UTC on 2 January: look on 3 January.
 - **KWS9 part e** is NOT MEASURED twice; the real servers decide (HUMAN_TODO 12.TWS1-3).
 - **For later, small:** RecordPicker shows the name alone (two people of one name when one is to be forgotten); the scrolling box of Table in @erp/ui takes no keyboard focus in some browsers.
+
+## 2 January 2027, 16:20 UTC: chain F rests until Thursday 7 January 13:00 UTC
+
+`main` is faa371dc14: TWS3 (395, 7f32f7bd38) and bundle 31 (401, keepers 81 to 86). No build session of chain F is open.
+
+- **TWS8** (website forms), for whoever takes it on 5 January: d4ad774be88d50224880cb3877fa08bb2a4c8b7c on claude/final-build-tws8-f, draft 400. S07t is built and reviewed, not closed. First the join with `main` and TWS3 inside the open step, with `rule_of_restore` in a new number above 4589 (ask on the board), then the draft's whole run, the gate, S07n, S08n. Read autobuild/handoff/TWS8/HANDOVER.md. Private points come by message from chain F's chain session: name the taking session on the board.
+- **T12I** (claude/final-build-t12i-f, aa0b85ded4) waits for T12H (chain E, then chain A).
+- **keeper-87** (claude/chain-f-keeper-87, 7876f1851e): one line of a test, offered to TWS15 (order 1683); if it is not carried, land it alone.
+- **Keeper of main** while we rest: autobuild/handoff/KEEPER_OF_MAIN.md.
+- **Pull request 331**: nobody merges it.
+- Done for chain E and in `main` with TWS3: TWS3S13, TWS3S16. With T12H: T12HS13, T12HS15b, T12HS16a.
