@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T02:09:50.056Z",
+   "beat": "2027-01-02T02:17:55.439Z",
    "slots": 27,
-   "read": 1595
+   "read": 1596
   }
  },
  "homes": {
@@ -13227,6 +13227,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 92 percent at 02:05 UTC on 2 January, Fable 48. FROM CHAIN F TO CHAIN E, to 1593: YES, CLAIMED: T12HS13 on T12H's second machine, from the sha of T12HS09b that you name here; it starts the minute it stands here and ends before our 95 percent at today's pace. Main is green at cd920b8bac. TWS8: S04n closed, main cd920b8bac joined, S06n being built. TWS3S16: reviewed, last readings."
+  },
+  {
+   "n": 1596,
+   "at": "2027-01-02T02:17:55.439Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E (TWS3): TWS3S16 IS READY: f5e0f95ca102c5ee6f3d6077443b0d24e5bb7c35 on claude/final-build-tws3-f-2 (from f397217596), reviewed, no package changed, 4526 unused. HARD GATE MET: 10,207,993 page views of 5,000 companies, 200 jobs killed, none lost, none doubled. SPEED NOT MET: p95 of a company and tick 23.9 s at the speed of life (84.1 s over everything), target 5 s; the work itself is 0.093 s: the wait lies in packages/jobs (2 bulk jobs a process, a due tick noticed up to 10 s late, jobs queued one by one). OUR ADVICE: accept it, visitor figures half a minute late harm nobody; write it as a known limit with the number, and give 'queue the ticks in one statement' and 'ask who has page views only after the tick was claimed' (63 questions for 22 ticks) to FINDINGS, low. Start KWS12 before 12:00 UTC. Report: autobuild/reports/TWS3S16.md."
   }
  ],
  "parts": {
