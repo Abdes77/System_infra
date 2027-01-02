@@ -17,6 +17,8 @@ const MOST_GROWTH = 4.4;
 const KINDS = ['code', 'matching', 'builtIn', 'memory'] as const;
 /** Far above the 2.3 million of the larger file: work without end is stopped. */
 const MOST_STEPS = 200_000_000;
+/** Counting takes two seconds, and ten on a busy machine: this only ends what does not end. */
+const CASE_MS = 60_000;
 
 describe('the work of a file of leads', () => {
   const counter = new WorkCounter(/\/csv-parse\/dist\//);
@@ -27,7 +29,7 @@ describe('the work of a file of leads', () => {
     const { operation, builds } = member('listLeads');
     const { ctx, input } = builds.find(({ file }) => file === 'build-file.json') as BuildFixture;
     read = (body) => operation.parse(ctx, input, response(body));
-  });
+  }, CASE_MS);
   afterAll(() => counter.stop());
 
   /** The counts of reading a file of `size` characters, `times` times. */
@@ -48,13 +50,21 @@ describe('the work of a file of leads', () => {
     return overTwice(counted, today as Room);
   };
 
-  it('is below twice that of today, and grows with its length and not faster', () => {
-    const [part, whole] = [workOf(64 * KB), workOf(256 * KB)];
-    expect(over(whole, 256 * KB)).toEqual({});
-    for (const kind of KINDS) expect(whole[kind] / part[kind], kind).toBeLessThan(MOST_GROWTH);
-  });
+  it(
+    'is below twice that of today, and grows with its length and not faster',
+    () => {
+      const [part, whole] = [workOf(64 * KB), workOf(256 * KB)];
+      expect(over(whole, 256 * KB)).toEqual({});
+      for (const kind of KINDS) expect(whole[kind] / part[kind], kind).toBeLessThan(MOST_GROWTH);
+    },
+    CASE_MS,
+  );
 
-  it('is seen in every count when a file is read twice', () => {
-    expect(Object.keys(over(workOf(64 * KB, 2), 64 * KB))).toEqual([...KINDS]);
-  });
+  it(
+    'is seen in every count when a file is read twice',
+    () => {
+      expect(Object.keys(over(workOf(64 * KB, 2), 64 * KB))).toEqual([...KINDS]);
+    },
+    CASE_MS,
+  );
 });
