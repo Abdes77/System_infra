@@ -5,21 +5,21 @@ STATUS: DONE
 ## What was added
 
 - Staff, a customer's billing tab, section "Price" (`apps/admin/src/views/tenants/price.tsx`): the price per user, where it comes from, a price at Stripe that is not on our list, the open price (amount, from when, told or not, by whom and why), "Earlier prices". "Give another price": the plan's finished prices and a reason in a drawer, then a question with both amounts, the users, from when, and that the company is told by mail. "Take back" while one is open. Nothing is sent before "yes". After `stale` the reason stays and the price is read anew. The button shows with `billing.override` and `plans.write`, both; not for a closed workspace, without a payment key, or while Stripe does not say what is paid.
-- `billing.status` has the optional `nextPrice { unitAmount, currency, interval, tax, from, atPurchase? }`, for the billing user only.
+- `billing.status` has the optional `nextPrice { unitAmount, currency, interval, tax, from }`, for the billing user signed in by themselves, of a company with a subscription.
+- `tenants.price.get` and `give` answer one more field, `higherFrom`: the day a mail sent now would name for a higher price (added by the review).
 - `/billing`: one line under the plan and its users.
-- Migration `4249_next_price.sql`: `platform_api.tenant_price_next(tenant, livemode)`. A reader was needed: the functions of 4245 and 4246 either take the id of the row, which a billing page does not have, or are for staff.
+- Migration `4249_next_price.sql`: `platform_api.tenant_price_next(tenant, livemode)`, for the client's role alone, and the right of `erp_admin` to call `platform.tenant_price_day`. A reader was needed: the functions of 4245 and 4246 either take the id of the row, which a billing page does not have, or are for staff.
 
 ## The sentences a company reads
 
 - "From the first billing period that begins on or after {day} (UTC) you pay {amount} per user and month."
 - "From your next bill you pay {amount} per user and month."
-- "When you buy your plan, you pay {amount} per user and month."
 
-Each also "per user and year", followed by "Tax comes on top." or "Tax is included.", and by nothing when the tax is not known.
+Each also "per user and year", followed by "Tax is added where it applies." or "The price includes tax." (the words of the mail), and by nothing when the tax is not known.
 
 The brief's "From <day> you pay" is not true of the mail: the period that runs on that day is not charged again. The line therefore says what the mail says. The day is the UTC day of the mail, named as UTC, so that it is the same day for a reader in any time zone.
 
-No line: before the mail; once the price is applied, or is on the subscription already (also right after a purchase at that price, before the next sweep read it); while the subscription ends with its present period; of a price taken back or replaced; of a plan the company left.
+No line: before the mail; once the price is applied, or is on the subscription already (also right after a purchase at that price, before the next sweep read it); while the subscription ends with its present period; of a price taken back or replaced; of a plan the company left; without a subscription, where the lines about what is to pay have the price already; of a price that could not be put on the subscription (`billing_price_refused`), also after that alert was closed by hand. When a period began on or after the day without the price, because the change was missed, the line says "From your next bill".
 
 Red first: packages/server/test/billing/given-price.test.ts: 4 of 5 new cases, `expected undefined to deeply equal { unitAmount: 700, … }` and the like; the fifth asks that a member is told no amount.
 Red first: apps/client/test/billing-price.test.tsx: 7 new cases, `expected undefined to be 'From the first billing period that be…'`.
@@ -31,14 +31,16 @@ First load: 328.38 kB to 328.37 kB (limit 350). The line is in the billing page'
 
 ## Where the brief was silent, or the code differs
 
-- `nextPrice.from` is null of "from the next bill" and of "from the day you buy"; `atPurchase` tells them apart.
-- The question's day for a higher price is today plus 14 days, up to the next midnight UTC, said as "at the earliest": the server sets the day when the mail goes. The 14 is written a second time, in `price.tsx`, for that sentence only; `tenants.price.*` was not to change.
+- `nextPrice.from` is null of "from the next bill".
+- The question's day for a higher price is `higherFrom` of `tenants.price.get`, read from the database by the rule of the mail's day and said as "at the earliest": the day that counts is set when the mail goes. (As first built the page worked it out itself from a second 14; the brief's "do not change `tenants.price.*`" was lifted for this one field.)
 - "Take back" is not offered once the price is on the subscription: to change it then, staff give another one.
 - The number of users in the question is the number of members (`tenants.get`).
 - Files beyond "Owns": `packages/db` (the migration, `contract.ts`, `platform-api.ts`, `client-role.extras.json`), `billing-facts.tsx` (`Fact` exported), the isolation inputs and the pinned function list with its row in `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`.
 - The formatter (`biome format --write`) was run over two test files written in this step.
 
 ## Checks
+
+These are the runs of the step as first built. Those after the review stand in `TOF3S08.review.md`, with what the review changed.
 
 - The new tests: 52 (staff), 10 (client), 5 (server).
 - `pnpm test apps/admin/ apps/client/`: 7,394 of 7,428 passed. 34 failed in `billing-alert.test.tsx`, `currencies.test.tsx` and `change-sets.test.tsx` under load (time limits, no server on port 3000); the three files alone: 156 of 156.
@@ -48,16 +50,17 @@ First load: 328.38 kB to 328.37 kB (limit 350). The line is in the billing page'
 - typecheck, lint, `pnpm check`, `frozen.mjs`, `e2e-gate.mjs`: ok.
 - A browser (`pnpm dev:stack`, stopped after): both pages at desktop width and at 360 px right to left, nothing wider than the window; the company shown had no subscription.
 
-Deploy: `pnpm db:migrate` before the servers. 4249 only adds a function; until it is there the new client API logs the failed read and answers without `nextPrice`. An older client ignores the field; an older server gives none and the page shows no line. A step back needs nothing.
+Deploy: `pnpm db:migrate` before the servers. 4249 only adds a function and a right; until it is there the new client API logs the failed read and answers without `nextPrice`, and the staff API cannot answer `tenants.price.get`. An older client ignores the field; an older server gives none and the page shows no line. A step back needs nothing.
 
-Not verified: the browser suites and the rest of `pnpm verify` were not run. In a real browser: a company with a subscription, either page. Stripe's test mode. A screen reader.
+Not verified: the whole `pnpm verify` (not run in this step). Stripe's test mode. A screen reader. (The browser file of the step and both pages for a company with a subscription were not looked at when it was first built; the review did both.)
 
 ## Closing block
 
 ```ts
-billing.status -> { nextPrice?: { unitAmount, currency /* lower case */, interval, tax, from: string | null, atPurchase?: true } }
-platform_api.tenant_price_next(tenant, livemode)  // erp_client, erp_admin
-  -> amount_minor, currency, interval, tax, for_subscription, not_before   (no row: nothing is to come)
+billing.status -> { nextPrice?: { unitAmount, currency /* lower case */, interval, tax, from: string | null } }
+tenants.price.get, .give -> { ..., higherFrom: string }   // ISO, midnight UTC
+platform_api.tenant_price_next(tenant, livemode)  // erp_client
+  -> amount_minor, currency, interval, tax, not_before   (no row: nothing is to come)
 PlatformApi.tenant_price_next(tenantId, livemode): Promise<TenantPriceNext | null>
 PriceSection({ tenantId, name, users, closed, setToEnd, canWrite })       // apps/admin, the billing tab
 ```

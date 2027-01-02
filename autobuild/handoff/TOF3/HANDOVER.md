@@ -16,7 +16,7 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 | S05 | **done**, reviewed (`autobuild/reports/TOF3S05.review.md`) | |
 | S06, another price for one company (`4245`) | **done**, reviewed with a second look (`autobuild/reports/TOF3S06.review.md`) | the whole of TOF1 and TOF2 |
 | S07, the mail and the change at Stripe (`4246`) | built, reviewed and repaired (`autobuild/reports/TOF3S07.review.md`); **its second look runs** | S06 |
-| S08, its pages (`4249`) | built, **its independent review runs** | S07 |
+| S08, its pages (`4249`) | **done**, reviewed (`autobuild/reports/TOF3S08.review.md`) | S07 |
 | S09, what the database answers after a cancelled plan (`4247`, `6190`) | **done**, reviewed (`autobuild/reports/TOF3S09.review.md`), joined as `4f455e4cd7` | |
 | S10, taking the offer and the mails | **done**, reviewed (`autobuild/reports/TOF3S10.review.md`), joined as `714945b2c4`; only together with S09 | S09 |
 | S11, its pages and the browser test | goes to the second machine, on `claude/final-build-tof1-s09-e` | S08, S10 |

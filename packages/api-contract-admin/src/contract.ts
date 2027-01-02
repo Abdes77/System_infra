@@ -440,6 +440,11 @@ export const tenantPriceSchema = z.object({
    * that is no line of ours is not among them: `give` takes null for it.
    */
   choices: z.array(tenantPriceLineSchema),
+  /**
+   * The day (ISO, midnight UTC) a mail sent now would name for a higher price: it counts from the first billing
+   * period that begins on or after it. The mail goes later than now, so this is the earliest.
+   */
+  higherFrom: z.string(),
 });
 export type TenantPrice = z.infer<typeof tenantPriceSchema>;
 

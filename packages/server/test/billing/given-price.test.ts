@@ -20,6 +20,7 @@ import {
   ensureStandardPlan,
   grantSelfService,
   provisionForTest,
+  supportCookie,
 } from './support.ts';
 
 const DAY = 86_400_000;
@@ -382,7 +383,6 @@ describe('the price that is still to come', () => {
     interval: string;
     tax: string;
     from: string | null;
-    atPurchase?: true;
   }
   const nextOf = async (c: Company) =>
     ok<{ nextPrice?: Next }>(await c.call('billing.status')).nextPrice;
@@ -479,22 +479,94 @@ describe('the price that is still to come', () => {
     expect(await nextOf(c)).toBeUndefined();
     ok(await c.call('billing.resume'));
     expect(await nextOf(c)).toMatchObject({ unitAmount: 700 });
+    // The two ways a subscription says that it ends, each alone.
+    for (const [ends, set] of [
+      [true, 'cancel_at_period_end = true, cancel_at = null'],
+      [true, 'cancel_at_period_end = false, cancel_at = period_end'],
+      [false, "cancel_at_period_end = false, cancel_at = period_end + interval '1 day'"],
+    ] as const) {
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query(`update auth.subscription set ${set} where stripe_subscription_id = $1`, [
+          subscription,
+        ]),
+      );
+      expect((await nextOf(c)) === undefined, set).toBe(ends);
+    }
   });
 
-  it('without a subscription: from the day it buys, which the payment page asks', async () => {
+  it('a support session in the name of whoever pays is told no amount', async () => {
+    const { c, mid, subscription, id } = await paying(700);
+    await tell(c, id, subscription, mid);
+    expect(await nextOf(c)).toMatchObject({ unitAmount: 700 });
+    const { status, data } = await testApp()
+      .as(await supportCookie(c.userId, c.tenantId), c.host)
+      .call('billing.status');
+    expect(status).toBe(200);
+    expect(data).not.toHaveProperty('nextPrice');
+  });
+
+  it('a day that came without the price, because the change was missed: from the next bill, which has it', async () => {
+    const { c, mid, subscription, id } = await paying(1200);
+    const day = await tell(c, id, subscription, mid);
+    const payer = payerOfRig(c, subscription);
+    await untilEndIn(rig, payer, DAY);
+    expect((await nextOf(c))?.from).not.toBeNull();
+    // No sweep came by in the last 48 hours: the period after the day is paid at the price of before.
+    expect((await billed(rig, payer)).paid).toBe(900);
+    expect(day).not.toBeNull();
+    const said = await nextOf(c);
+    expect(said).toMatchObject({ unitAmount: 1200, from: null });
+    await untilEndIn(rig, payer, DAY);
+    await sweepGrants(rig, [c.tenantId], { jobs: false });
+    expect((await billed(rig, payer)).paid).toBe(said?.unitAmount);
+  });
+
+  it('nothing while staff have an alert that it cannot be put on, nor once they closed it by hand', async () => {
+    const { c, mid, subscription, id } = await paying(700);
+    await tell(c, id, subscription, mid);
+    expect(await nextOf(c)).toMatchObject({ unitAmount: 700 });
+    expect(await platformApi().tenant_price_missed(c.tenantId, id, 'resource_missing')).toBe(true);
+    expect(await nextOf(c)).toBeUndefined();
+    // As `alerts.resolve` closes it: Stripe may still say no, and the alert is not opened again for that.
+    await withConn('admin', 'platform', (conn) =>
+      conn.query(
+        `update platform.alerts set resolved_at = now(), params = params || '{"resolvedBy": "staff"}'::jsonb
+          where key = 'billing_price_refused:' || $1`,
+        [id],
+      ),
+    );
+    expect(await nextOf(c)).toBeUndefined();
+  });
+
+  it('without a subscription: none, because what is to pay has the price already', async () => {
     const p = await plan();
     const c = await company(p.key, await p.sell({ amountMinor: 900 }));
     const id = await give(c, await p.ready({ amountMinor: 700 }));
     expect(await nextOf(c)).toBeUndefined();
     await tell(c, id, null, null);
-    const said = await nextOf(c);
-    expect(said).toMatchObject({ unitAmount: 700, from: null, atPurchase: true });
+    expect(await nextOf(c)).toBeUndefined();
+    expect((await c.status()).toPay).toMatchObject({ unitAmount: 700 });
     const session = await c.page();
-    expect(asked(session)).toBe(said?.unitAmount);
+    expect(asked(session)).toBe(700);
     await c.pay(session);
     // Bought at that price: nothing is still to come, also before the sweep read it.
     expect(await rowOf(id)).toMatchObject({ applied: false, why: null });
     expect(await nextOf(c)).toBeUndefined();
+  });
+
+  it('nothing once the subscription was heard to have it, before the sweep read that itself', async () => {
+    const { c, mid, line, subscription, id } = await paying(700);
+    await tell(c, id, subscription, mid);
+    await platformApi().tenant_price_note(c.tenantId, line.id);
+    expect(await rowOf(id)).toMatchObject({ applied: false, why: null });
+    expect(await nextOf(c)).toBeUndefined();
+  });
+
+  it("the staff's role may not ask for it: staff read the rows", async () => {
+    const asked = withConn('admin', 'platform', (conn) =>
+      conn.query('select * from platform_api.tenant_price_next($1::uuid, false)', [newId()]),
+    );
+    await expect(asked).rejects.toMatchObject({ code: '42501' });
   });
 
   it('nothing of a price that was taken back', async () => {

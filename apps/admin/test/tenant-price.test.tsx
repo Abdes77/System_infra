@@ -76,6 +76,8 @@ const price = (over: Partial<TenantPrice> = {}): TenantPrice => ({
   open: null,
   past: [],
   choices: [LOW, HIGH],
+  // No day that could be worked out from now: the page has it from the server alone.
+  higherFrom: '2031-05-06T00:00:00.000Z',
   ...over,
 });
 
@@ -245,9 +247,9 @@ describe('a price given that is still open', () => {
     expect(said).toContain(tx('tenantPrice.reasonGiven', { reason: 'A promise on the phone' }));
   });
 
-  it('a higher one not told yet: a day at the earliest', async () => {
+  it('a higher one not told yet: the day a mail sent now would name, at the earliest', async () => {
     const said = await opened({ line: HIGH, notBefore: '2027-01-16T10:00:00.000Z' });
-    const date = utcDay('2027-01-17T00:00:00.000Z');
+    const date = utcDay('2031-05-06T00:00:00.000Z');
     expect(said).toContain(tx('tenantPrice.whenEarliest', { date }));
   });
 
@@ -260,6 +262,20 @@ describe('a price given that is still open', () => {
     expect(said).toContain(tx('tenantPrice.whenDay', { date: utcDay('2027-01-17T00:00:00.000Z') }));
     expect(said).not.toContain(tx('tenantPrice.notTold'));
     expect(said).toContain('Told by mail');
+  });
+
+  it('west of UTC it is the same day as in the mail', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    try {
+      const said = await opened({
+        line: HIGH,
+        notBefore: '2027-01-17T00:00:00.000Z',
+        toldAt: '2027-01-02T10:05:00.000Z',
+      });
+      expect(said).toContain(tx('tenantPrice.whenDay', { date: 'Jan 17, 2027' }));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('given without a subscription: paid from the day it buys', async () => {
@@ -275,7 +291,18 @@ describe('a price given that is still open', () => {
 
   it('a subscription that is set to end is said', async () => {
     subscription = { ended: false, at: new Date(Date.now() + 9 * DAY).toISOString() };
-    expect(await opened({})).toContain(tx('tenantPrice.setToEnd'));
+    const said = await opened({});
+    expect(said).toContain(tx('tenantPrice.setToEnd'));
+    // The sweep tells nobody while it ends: no mail is promised for the next minutes.
+    expect(said).toContain(tx('tenantPrice.notToldWaits'));
+    expect(said).not.toContain(tx('tenantPrice.notTold'));
+  });
+
+  it('given for a subscription that does not run now: nothing is promised', async () => {
+    const said = await opened({}, { heldBy: 'in_use' });
+    expect(said).toContain(tx('tenantPrice.notRunning'));
+    expect(said).toContain(tx('tenantPrice.notToldWaits'));
+    expect(said).not.toContain(tx('tenantPrice.notTold'));
   });
 
   it('earlier ones stand behind "Earlier prices", each with what became of it', async () => {
@@ -378,13 +405,23 @@ describe('giving another price', () => {
     expect(document.activeElement).toBe(button(host(), tx('tenantPrice.give')));
   });
 
-  it('a higher one: from the first period 14 days or more after the mail', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T10:00:00.000Z') });
+  const earliest = () => tx('tenantPrice.askDay', { date: utcDay('2031-05-06T00:00:00.000Z') });
+
+  it('a higher one: from the first period that begins on or after the day the server says', async () => {
     await draw();
     await ask('l-1200');
-    expect(dialog().textContent).toContain(
-      tx('tenantPrice.askDay', { date: utcDay('2027-01-17T00:00:00.000Z') }),
-    );
+    expect(dialog().textContent).toContain(earliest());
+    expect(dialog().textContent).toContain(tx('tenantPrice.askMail'));
+  });
+
+  it('for a subscription that is set to end: the mail only once it is resumed', async () => {
+    subscription = { ended: false, at: new Date(Date.now() + 9 * DAY).toISOString() };
+    await draw();
+    await ask('l-700');
+    const said = dialog().textContent ?? '';
+    expect(said).toContain(tx('tenantPrice.setToEnd'));
+    expect(said).toContain(tx('tenantPrice.askMailWaits'));
+    expect(said).not.toContain(tx('tenantPrice.askMail'));
   });
 
   it.each([
@@ -397,7 +434,7 @@ describe('giving another price', () => {
     });
     await draw();
     await ask(to.id as string);
-    expect(dialog().textContent).toContain('at least 14 days');
+    expect(dialog().textContent).toContain(earliest());
   });
 
   it('without a subscription: from the day it buys', async () => {
@@ -405,7 +442,7 @@ describe('giving another price', () => {
     await draw();
     await ask('l-1200');
     expect(dialog().textContent).toContain(tx('tenantPrice.askBuy'));
-    expect(dialog().textContent).not.toContain('at least 14 days');
+    expect(dialog().textContent).not.toContain('billing period');
   });
 
   it('"no" leaves the form as it was and sends nothing', async () => {
@@ -425,10 +462,36 @@ describe('giving another price', () => {
     await click(radio('l-900'));
     await type(reason(), 'Agreed otherwise');
     await proceed();
+    // It pays 9.00 now and goes on so: the price given is never called the one of now.
+    expect(dialog().textContent).toContain(tx('tenantPrice.askDropped', { old: taxed('€7.00') }));
+    expect(dialog().textContent).not.toContain(tx('tenantPrice.askNow', { old: taxed('€7.00') }));
     expect(dialog().textContent).toContain(tx('tenantPrice.backStays', { old: taxed('€9.00') }));
     expect(dialog().textContent).toContain(tx('tenantPrice.backTold'));
     await confirm('confirmBack');
     expect(gives()).toMatchObject([{ priceId: 'l-900' }]);
+  });
+
+  it('take back without a subscription: the price given goes, and it is not named as the new one', async () => {
+    server = price({
+      heldBy: 'given',
+      held: LOW,
+      open: given({ forSubscription: false }),
+      choices: [LOW, HIGH],
+    });
+    await draw();
+    await openForm();
+    expect(dialog().textContent).toContain(tx('tenantPrice.takeBackBuy'));
+    await click(radio('l-700'));
+    await type(reason(), 'Agreed otherwise');
+    await proceed();
+    const said = dialog().textContent ?? '';
+    expect(said).toContain(tx('tenantPrice.askNow', { old: taxed('€7.00') }));
+    expect(said).not.toContain(
+      tx('tenantPrice.askAmounts', { old: taxed('€7.00'), new: taxed('€7.00') }),
+    );
+    expect(said).toContain(tx('tenantPrice.backBuy'));
+    await confirm('confirmBack');
+    expect(gives()).toMatchObject([{ priceId: 'l-700' }]);
   });
 
   it('take back of a price that is no line of ours sends null', async () => {
