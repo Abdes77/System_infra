@@ -7,10 +7,11 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { findOrCreateUser } from '../../src/auth/index.ts';
+import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { type OfferOfTest, offer, putOnOffer, staffSay } from '../offers/next-support.ts';
 import { unique } from '../request-path/support.ts';
+import { nextBill as billed, sweepGrants, takeBack, untilEndIn } from './grant-support.ts';
 import { linedPlan, retirePlans } from './price-lines.ts';
 import {
   type BillingRig,
@@ -89,6 +90,7 @@ async function company(planKey: string, line: PlanPrice) {
   return {
     tenantId,
     userId,
+    host,
     call,
     page,
     status: async () => ok<Status>(await call('billing.status')),
@@ -368,5 +370,137 @@ describe('a company with a subscription', () => {
     expect(asked(session)).toBe(1500);
     await c.pay(session);
     expect(await rowOf(id)).toMatchObject({ applied: false, why: 'subscription_over' });
+  });
+});
+
+// TOF3S08: `nextPrice` of `billing.status`, the price that is still to come, as the mail said it. What the mail
+// job does is done here by its own two functions; the sweep is the one of `price-grant.ts`.
+describe('the price that is still to come', () => {
+  interface Next {
+    unitAmount: number;
+    currency: string;
+    interval: string;
+    tax: string;
+    from: string | null;
+    atPurchase?: true;
+  }
+  const nextOf = async (c: Company) =>
+    ok<{ nextPrice?: Next }>(await c.call('billing.status')).nextPrice;
+  /** The mail of this price went out, of what is paid now; answers the day it named. */
+  async function tell(c: Company, id: string, subscription: string | null, paid: PlanPrice | null) {
+    const api = platformApi();
+    const told = await api.tenant_price_telling(
+      c.tenantId,
+      id,
+      subscription,
+      paid && {
+        amountMinor: paid.amountMinor,
+        currency: paid.currency,
+        interval: paid.interval,
+        tax: paid.tax,
+      },
+    );
+    expect(told).not.toBeNull();
+    expect(await api.tenant_price_told(c.tenantId, id, subscription)).toBe(true);
+    return told?.notBefore ?? null;
+  }
+  /** A company that pays for its users and was given another price for its subscription. */
+  async function paying(to: number, seats = 1) {
+    const p = await plan();
+    const mid = await p.sell({ amountMinor: 900 });
+    const c = await company(p.key, mid);
+    const subscription = await c.pay(await c.page(p.key, seats));
+    const line = await p.ready({ amountMinor: to });
+    const id = await give(c, line, subscription);
+    return { p, c, mid, line, subscription, id };
+  }
+  const payerOfRig = (c: Company, subscription: string) => ({
+    tenantId: c.tenantId,
+    userId: c.userId,
+    email: '',
+    id: subscription,
+  });
+
+  it('a lower one: nothing before the mail, then from the next bill, which has it, then nothing', async () => {
+    const { c, mid, subscription, id } = await paying(700);
+    expect(await nextOf(c)).toBeUndefined();
+    await tell(c, id, subscription, mid);
+    const said = await nextOf(c);
+    expect(said).toEqual({
+      unitAmount: 700,
+      currency: 'eur',
+      interval: 'month',
+      tax: 'exclusive',
+      from: null,
+    });
+    await sweepGrants(rig, [c.tenantId], { jobs: false });
+    expect(await rowOf(id)).toMatchObject({ applied: true });
+    expect(await nextOf(c)).toBeUndefined();
+    expect((await billed(rig, payerOfRig(c, subscription))).paid).toBe(said?.unitAmount);
+  });
+
+  it('a higher one: the day of the mail, and the first bill from that day on has it', async () => {
+    const { c, mid, subscription, id } = await paying(1200);
+    const day = await tell(c, id, subscription, mid);
+    expect(day?.toISOString()).toMatch(/T00:00:00\.000Z$/);
+    const said = await nextOf(c);
+    expect(said).toMatchObject({ unitAmount: 1200, from: day?.toISOString() });
+    // Nothing changes before the day: the next sweep leaves the subscription and the line stays.
+    await sweepGrants(rig, [c.tenantId], { jobs: false });
+    expect(await nextOf(c)).toEqual(said);
+    // The first period ends in 30 days or so, after the day: the last 48 hours before that.
+    const payer = payerOfRig(c, subscription);
+    await untilEndIn(rig, payer, DAY);
+    await sweepGrants(rig, [c.tenantId], { jobs: false });
+    expect(await rowOf(id)).toMatchObject({ applied: true });
+    expect(await nextOf(c)).toBeUndefined();
+    expect((await billed(rig, payer)).paid).toBe(said?.unitAmount);
+  });
+
+  it('a member who does not pay is told no amount', async () => {
+    // Two seats, so that there is room for a member beside the owner.
+    const { c, mid, subscription, id } = await paying(700, 2);
+    await tell(c, id, subscription, mid);
+    const other = `${unique('member')}@example.test`;
+    await addOrganizationMember(c.tenantId, await findOrCreateUser(other));
+    const { status, data } = await testApp()
+      .as(await signInAs(other, c.host), c.host)
+      .call('billing.status');
+    expect(status).toBe(200);
+    expect(data).toMatchObject({ billingUser: false });
+    expect(data).not.toHaveProperty('nextPrice');
+  });
+
+  it('nothing while the subscription ends with its period: no bill would have it', async () => {
+    const { c, mid, subscription, id } = await paying(700);
+    await tell(c, id, subscription, mid);
+    const { cancelEndsAt } = ok<{ cancelEndsAt: string }>(await c.call('billing.status'));
+    ok(await c.call('billing.cancel', { endsAt: cancelEndsAt }));
+    expect(await nextOf(c)).toBeUndefined();
+    ok(await c.call('billing.resume'));
+    expect(await nextOf(c)).toMatchObject({ unitAmount: 700 });
+  });
+
+  it('without a subscription: from the day it buys, which the payment page asks', async () => {
+    const p = await plan();
+    const c = await company(p.key, await p.sell({ amountMinor: 900 }));
+    const id = await give(c, await p.ready({ amountMinor: 700 }));
+    expect(await nextOf(c)).toBeUndefined();
+    await tell(c, id, null, null);
+    const said = await nextOf(c);
+    expect(said).toMatchObject({ unitAmount: 700, from: null, atPurchase: true });
+    const session = await c.page();
+    expect(asked(session)).toBe(said?.unitAmount);
+    await c.pay(session);
+    // Bought at that price: nothing is still to come, also before the sweep read it.
+    expect(await rowOf(id)).toMatchObject({ applied: false, why: null });
+    expect(await nextOf(c)).toBeUndefined();
+  });
+
+  it('nothing of a price that was taken back', async () => {
+    const { c, mid, subscription, id } = await paying(700);
+    await tell(c, id, subscription, mid);
+    await takeBack(id);
+    expect(await nextOf(c)).toBeUndefined();
   });
 });

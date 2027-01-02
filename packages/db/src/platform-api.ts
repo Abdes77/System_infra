@@ -1060,6 +1060,21 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       ]);
       return r ? planPriceOf(r) : null;
     },
+    async tenant_price_next(tenantId, livemode) {
+      const [r] = await rows('select * from platform_api.tenant_price_next($1::uuid, $2::bool)', [
+        tenantId,
+        livemode,
+      ]);
+      if (!r) return null;
+      return {
+        amountMinor: Number(r.amount_minor),
+        currency: r.currency as string,
+        interval: r.interval as PlanPrice['interval'],
+        tax: r.tax as PlanPrice['tax'],
+        forSubscription: r.for_subscription as boolean,
+        notBefore: r.not_before as Date | null,
+      };
+    },
     async tenant_price_note(tenantId, priceId) {
       await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
     },

@@ -215,7 +215,15 @@ export function toLocal(iso: string | null): string {
 
 export const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function Fact({ label, slot, children }: { label: string; slot: string; children: ReactNode }) {
+export function Fact({
+  label,
+  slot,
+  children,
+}: {
+  label: string;
+  slot: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-sm text-muted-foreground">{label}</dt>

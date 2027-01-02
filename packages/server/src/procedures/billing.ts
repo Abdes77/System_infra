@@ -18,6 +18,7 @@ import { countSeats, findMember } from '../auth/index.ts';
 import {
   applyPlanChange,
   BillingError,
+  billingMode,
   type CheckedChange,
   type CurrentSubscription,
   cancelWorkspace,
@@ -256,6 +257,33 @@ async function endStatus(tenantId: string, billingUser: boolean) {
   };
 }
 
+/**
+ * `nextPrice` of `billing.status`: the price the company was told of by mail that is still to come (Q42.304),
+ * for the billing user alone. When it cannot be read the page shows the rest without it.
+ */
+async function nextPriceOf(tenantId: string) {
+  const mode = billingMode();
+  if (!mode) return {};
+  try {
+    const next = await platformApi().tenant_price_next(tenantId, mode.livemode);
+    if (!next) return {};
+    const { amountMinor, currency, interval, tax, forSubscription, notBefore } = next;
+    return {
+      nextPrice: {
+        unitAmount: amountMinor,
+        currency: currency.toLowerCase(),
+        interval,
+        tax,
+        from: notBefore ? iso(notBefore) : null,
+        ...(forSubscription ? {} : { atPurchase: true as const }),
+      },
+    };
+  } catch (error) {
+    console.error('billing: the price to come could not be read', scrubError(error));
+    return {};
+  }
+}
+
 /** The features of the plan and of staff, before the billing state took any away. */
 const heldBy = (t: TenantContext): readonly string[] => t.runtime.held ?? t.runtime.features;
 
@@ -329,6 +357,7 @@ export const billing = {
         ? { portal, subscribed }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
       ...offered,
+      ...(billingUser ? await nextPriceOf(t.tenant.id) : {}),
       ...(await offersOf(t, used)),
     };
   }),

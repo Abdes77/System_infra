@@ -406,6 +406,14 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => null },
     ],
   },
+  // The price the company was told of and does not pay yet (migration 4249): B's own id answers at most an
+  // amount, its tax and a day, never why or by whom; B's ids of another kind name no tenant: no row.
+  tenant_price_next: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'boolean', value: () => false },
+    ],
+  },
   // A price staff gave one company (migration 4246): each takes the tenant beside the id of the row, and a row of
   // another tenant is none; that, with a row of B's own, is a case in platform-api.test.ts. The first takes a
   // region and no tenant id (ACROSS_TENANTS): its own case there.

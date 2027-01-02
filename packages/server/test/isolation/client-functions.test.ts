@@ -206,6 +206,9 @@ const SURFACE: Record<string, Surface> = {
   tenant_price_may_change: at('CF-7'),
   tenant_price_applied: at('CF-7', 'recommended'),
   tenant_price_missed: at('CF-7', 'recommended'),
+  // CF-7 too: the price a company was told of and does not pay yet, for its billing page (migration 4249;
+  // pg_temp last): by the tenant id, one amount with its tax and day; it writes nothing.
+  tenant_price_next: at('CF-7'),
   // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
   // those the user is a member of, with id, name, closing time and one of two reasons.
   closed_tenants_of: at('CF-3'),
