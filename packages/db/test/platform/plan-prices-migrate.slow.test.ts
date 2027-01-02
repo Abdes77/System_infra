@@ -1,5 +1,5 @@
-// Migration platform/4220 (TOF2S02) and those that stand on it (4240, 4245, 4246, 6190), in both orders: on a new
-// database they run before 59xx, on one that exists after the 59xx that are applied there. Both end with the
+// Migration platform/4220 (TOF2S02) and those that stand on it (4240, 4245, 4246, 4249, 6190), in both orders: on
+// a new database they run before 59xx, on one that exists after the 59xx that are applied there. Both end with the
 // same tables and functions.
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,13 +10,14 @@ import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
 
 const FILE = '4220_plan_prices.sql';
 /**
- * They name the lines of `FILE`, or a table of one that does (6190 that of 4245), so they cannot run before it
- * (TOF3S04, S06, S07, S09), and come late as well.
+ * They name the lines of `FILE`, or a table of one that does (4249 and 6190 that of 4245), so they cannot run
+ * before it (TOF3S04, S06, S07, S08, S09), and come late as well.
  */
 const USES_IT = [
   '4240_offer_price.sql',
   '4245_price_for_one.sql',
   '4246_price_for_one_sweep.sql',
+  '4249_next_price.sql',
   '6190_offer_after_plan.sql',
 ];
 const databases = scratchDatabases('erp_planprices_');
