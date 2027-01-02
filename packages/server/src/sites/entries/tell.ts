@@ -10,19 +10,46 @@
 //   sites.entries_waiting what waits for a person: the administrators, once a UTC day
 //   sites.entries_over    the day's limit was passed: the administrators, once for that day
 //
+// One waiting run stands for all. Who was told a short while ago hears the rest when that time is
+// over, and one run waits for it: an event of this job whose time has not come. It says who waits
+// (`waits`) and under which limit and administrators that was so (`seen`). A run that finds it there
+// looks at its own entry alone and ends, unless its entry is for people who wait for nothing, or limit
+// or administrators are others now: then the next moment may be an earlier one, and it reads
+// everything. So does the first one five minutes after everything was read (`read`): on a day over
+// its limit a lead that waits may be given to somebody who was told nothing yet, and no run that
+// looks at its own entry sees that. Nothing is lost by ending: times are those of the database, so the waiting run reads
+// after its time has come, and by then every entry of a run that saw it wait is stored. Once its time
+// has come it stands for nobody, whatever becomes of it: who comes then reads for itself. The
+// waiting run is written in the change that tells, under the same lock, and takes the place of the
+// one before it. When a run fails for good another one is queued (`tellLater`), and every daily run
+// reads everything.
+//
+// The figures are read and written under a lock of their own, so the last reading is the one that stays.
+//
 // A notification holds ids and numbers alone. Who is responsible is read with the rights of an
 // administrator, not with the system's. The parts are changes of their own (`commitChange`, not
 // `ctx.commit`, which would end the event after the first), and a part with nothing to do writes
 // nothing.
+import { createHash } from 'node:crypto';
 import { siteLimitsOf } from '@erp/config';
 import {
   commitChange,
   type Json,
+  OUTBOX_SOURCE,
+  type OutboxEvent,
   platformApi,
+  settleOutboxRows,
   type TenantReadTx,
   type TenantWriteTx,
 } from '@erp/db';
-import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import {
+  defineJob,
+  defineSchedule,
+  type FailedContext,
+  type JobContext,
+  jobByName,
+  jobEvent,
+} from '@erp/jobs';
 import { GET_MANY_IDS_MAX, NotFoundError } from '@erp/records';
 import {
   SITES_ENTRIES_OVER,
@@ -34,7 +61,7 @@ import { type Recipient, recipientAccess } from '../../notifications/recipient.t
 import { tenantAdmins } from '../../tenant-admins.ts';
 import { readEntryBinding } from './binding.ts';
 import { WAITS } from './notice.ts';
-import { ask, SITES_TELL_JOB } from './store.ts';
+import { ask, SITES_TELL_JOB, UUID } from './store.ts';
 
 /** A person hears of new entries at most once in this time. */
 export const TELL_EVERY_MS = 5 * 60_000;
@@ -53,15 +80,33 @@ const READERS_MAX = 5;
 export const WAITING_METRIC = 'site_entries_waiting';
 export const STUCK_METRIC = 'site_entries_stuck';
 
+/**
+ * Test seam: the figures are read and not written; everything is read and nothing told; told and not
+ * committed; all is done and the run not recorded as done. Empty in the product.
+ */
+export const tellHooks: {
+  at?: (seam: 'figures' | 'read' | 'told' | 'end') => void | Promise<void>;
+} = {};
+
 /** Nothing was to be told: thrown inside a change, which then writes nothing. */
 class NothingToTell extends Error {}
 
-/** One telling as a change of its own; null: there was nothing to tell. */
+/** Only one run at a time does `what` for the workspace, until its transaction ends. */
+const alone = (tx: TenantReadTx, what: 'tell' | 'figures') =>
+  ask(tx, 'select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `site-entries.${what}:${tx.tenantId}`,
+  ]);
+
+/**
+ * One telling as a change of its own; null: there was nothing to tell. `events`: what it queues, and
+ * that somebody was told.
+ */
 async function change<T>(
-  ctx: JobContext,
+  ctx: Pick<JobContext, 'db' | 'actor' | 'tenantId'>,
   kind: string,
   apply: (tx: TenantWriteTx) => Promise<T>,
   detail: (result: T) => { [key: string]: Json },
+  events: (result: T, told: OutboxEvent) => OutboxEvent[] = (_result, told) => [told],
 ): Promise<T | null> {
   try {
     return await commitChange<T>(ctx.db, {
@@ -72,18 +117,152 @@ async function change<T>(
       validate: async () => {},
       apply: async (tx) => {
         // Two runs at the same moment would both find a person they have told nothing yet.
-        await ask(tx, 'select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-          `site-entries.tell:${ctx.tenantId}`,
-        ]);
+        await alone(tx, 'tell');
         return apply(tx);
       },
       audit: (result) => ({ kind, ...detail(result) }),
-      events: () => [{ topic: 'site.entries.told', payload: { kind } }],
+      events: (result) => events(result, { topic: 'site.entries.told', payload: { kind } }),
     });
   } catch (error) {
     if (error instanceof NothingToTell) return null;
     throw error;
   }
+}
+
+// ---------- the one run that waits ----------
+
+interface Plan {
+  /** When somebody can be told again, in milliseconds. */
+  until: number;
+  /** Whose entries wait for it. */
+  waits: readonly string[];
+  /** `seenOf` when it was written; '' for one that stands for nobody else. */
+  seen: string;
+  /** When everything was read for it, in milliseconds; 0: it was not. */
+  read: number;
+  /** The day over its limit this run still has to tell. */
+  over: string | null;
+  /** It follows a run that failed for good. */
+  again: boolean;
+}
+type WaitingRun = Plan & { id: string };
+
+/** What decides, beside the entries, who can be told when. */
+const seenOf = (max: number, admins: readonly string[]): string =>
+  createHash('sha256')
+    .update(JSON.stringify([max, admins]))
+    .digest('hex')
+    .slice(0, 32);
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The day an event says is over its limit; null for anything else. */
+function overDay(payload: unknown): string | null {
+  const day = (payload as { over?: unknown } | null | undefined)?.over;
+  if (typeof day !== 'string' || !DAY.test(day)) return null;
+  const at = new Date(`${day}T00:00:00.000Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day) ? day : null;
+}
+/** The entry an event is of; null for anything else. */
+function entryIdOf(payload: unknown): string | null {
+  const id = (payload as { entryId?: unknown } | null | undefined)?.entryId;
+  return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null;
+}
+
+/**
+ * The runs of this job whose time has not come at `now`, the earliest first: one at most, but for a
+ * moment. Found by the index of what is not delivered, behind everything that is due. Never the run
+ * of `ctx` itself: one that came before its time, for the clock of the database was set back, would
+ * else leave everything to itself and end.
+ */
+async function waitingRuns(
+  ctx: Pick<JobContext, 'event'>,
+  tx: TenantReadTx,
+  now: Date,
+): Promise<WaitingRun[]> {
+  const rows = await ask<{ id: string; at: Date; payload: Json }>(
+    tx,
+    `select o.id::text as id, o.available_at as at, o.payload from ${OUTBOX_SOURCE} o
+      where o.tenant_id = $1::uuid and o.topic = $2 and o.processed_at is null
+        and o.available_at > $3::timestamptz
+      order by o.available_at, o.id`,
+    [tx.tenantId, `job.${SITES_TELL_JOB}`, now.toISOString()],
+  );
+  const others = rows.filter(({ id }) => id !== ctx.event?.id);
+  return others.map(({ id, at, payload }) => {
+    const { waits, seen, read, again } = (payload ?? {}) as Record<string, unknown>;
+    return {
+      id,
+      until: new Date(at).getTime(),
+      waits: Array.isArray(waits) ? waits.filter((one) => typeof one === 'string') : [],
+      seen: typeof seen === 'string' ? seen : '',
+      read: typeof read === 'number' ? read : 0,
+      over: overDay(payload),
+      again: again === true,
+    };
+  });
+}
+
+/**
+ * The event of the run that waits from now on, in place of those of `there`, which end here; never
+ * later than one of them, for it may know of an entry this run has not read. Null: the one that is
+ * there says the same. The caller holds the lock `tell`.
+ */
+async function waitInPlaceOf(
+  tx: TenantWriteTx,
+  there: readonly WaitingRun[],
+  plan: Plan,
+): Promise<OutboxEvent | null> {
+  const until = Math.min(plan.until, ...there.map((run) => run.until));
+  const payload = ({ waits, seen, read, over, again }: Plan) => ({
+    waits: [...waits].sort(),
+    seen,
+    read,
+    ...(over === null ? {} : { over }),
+    ...(again ? { again } : {}),
+  });
+  const next = payload({ ...plan, over: plan.over ?? there.find((run) => run.over)?.over ?? null });
+  const [first, ...more] = there;
+  if (first && more.length === 0 && first.until === until) {
+    if (JSON.stringify(payload(first)) === JSON.stringify(next)) return null;
+  }
+  await settleOutboxRows(
+    tx,
+    there.map(({ id }) => id),
+  );
+  return jobEvent(SITES_TELL_JOB, next, { runAt: new Date(until) });
+}
+
+/**
+ * A run failed for good: another one comes after it, in five minutes and, when that fails too, every
+ * hour, so that what was left to tell does not wait for the next enquiry. Where one waits already,
+ * that one does it, and comes as early: what failed may have been for somebody else.
+ */
+export async function tellLater(ctx: FailedContext): Promise<void> {
+  const payload = ctx.event?.payload;
+  const over = overDay(payload);
+  const after = (payload as { again?: unknown } | undefined)?.again === true;
+  await change(
+    ctx,
+    'failed',
+    async (tx) => {
+      const [clock] = await ask<{ now: Date }>(tx, 'select clock_timestamp() as now', []);
+      const now = new Date((clock as { now: Date }).now);
+      const there = await waitingRuns(ctx, tx, now);
+      const [first] = there;
+      const next = await waitInPlaceOf(tx, there, {
+        until: now.getTime() + (after ? TELL_EVERY_OVER_MS : TELL_EVERY_MS),
+        waits: first?.waits ?? [],
+        seen: first?.seen ?? '',
+        read: first?.read ?? 0,
+        over,
+        again: first?.again ?? true,
+      });
+      if (next === null) throw new NothingToTell();
+      return next;
+    },
+    () => ({}),
+    (next) => [next],
+  );
 }
 
 // ---------- what became a lead ----------
@@ -102,6 +281,16 @@ const untold = (tx: TenantReadTx): Promise<NewEntry[]> =>
       order by e.created_at, e.id limit ${SLICE}`,
     [tx.tenantId],
   );
+
+/** The entry `entryId`, when it is one that is still to be told. */
+const untoldOne = async (tx: TenantReadTx, entryId: string): Promise<NewEntry | null> => {
+  const [entry] = await ask<NewEntry>(
+    tx,
+    `select ${NEW_COLUMNS} from tenant.site_entries e where ${UNTOLD} and e.id = $2::uuid`,
+    [tx.tenantId, entryId],
+  );
+  return entry ?? null;
+};
 
 /** The members of this run, each with the rights they have now; null for who is none any more. */
 function members(ctx: JobContext): (userId: string) => Promise<Recipient | null> {
@@ -189,18 +378,18 @@ async function recipientsOf(
 /**
  * The entries that can be told now: none of whose recipients was told within the time. Who shares an
  * entry with somebody who waits, waits too, also over a third: told alone in turns, two people would
- * keep the entry they share untold for ever.
+ * keep the entry they share untold for ever. `waits`: everybody who waits.
  */
 function tellable(
   entries: readonly NewEntry[],
   to: ReadonlyMap<string, readonly string[]>,
   busy: ReadonlySet<string>,
-): NewEntry[] {
+): { open: NewEntry[]; waits: string[] } {
   const waits = new Set(busy);
   let rest = [...entries];
   for (;;) {
     const held = rest.filter(({ id }) => (to.get(id) ?? []).some((userId) => waits.has(userId)));
-    if (held.length === 0) return rest;
+    if (held.length === 0) return { open: rest, waits: [...waits] };
     for (const { id } of held) for (const userId of to.get(id) ?? []) waits.add(userId);
     const gone = new Set(held.map(({ id }) => id));
     rest = rest.filter(({ id }) => !gone.has(id));
@@ -217,24 +406,53 @@ function quietUntil(told: number, now: Date, isOver: boolean): number {
   return Math.min(told + TELL_EVERY_OVER_MS, Math.max(nextDay, told + TELL_EVERY_MS));
 }
 
+/** What a run knows of the workspace at its moment. */
+interface Moment {
+  now: Date;
+  admins: readonly string[];
+  features: readonly string[];
+  memberOf: MemberOf;
+  /** `seenOf` of now. */
+  seen: string;
+}
+
 /**
- * Tells of `found`, what became a lead; the seconds after which the rest can be told, or null.
- * `isOver`: the day of `now` is over its limit.
+ * Whom this run's own entry is for, when somebody might be told sooner than the waiting run comes;
+ * null: `run` does all there is to do. What it reads is the same however many entries wait. None, when
+ * everything is to be read for another reason.
+ */
+async function mayBeSooner(
+  ctx: JobContext,
+  run: WaitingRun,
+  { now, admins, memberOf, seen }: Moment,
+): Promise<readonly string[] | null> {
+  // The daily run leans on nobody.
+  if (ctx.event === undefined || run.seen !== seen) return [];
+  // Whom the others wait for may have changed since: seen after five minutes, not after the hour.
+  if (now.getTime() - run.read >= TELL_EVERY_MS) return [];
+  const entryId = entryIdOf(ctx.event.payload);
+  const entry = entryId === null ? null : await ctx.db.read((tx) => untoldOne(tx, entryId));
+  if (entry === null) return null;
+  const to = (await recipientsOf(ctx, [entry], admins, memberOf)).get(entry.id) ?? [];
+  return to.length === 0 || to.some((userId) => run.waits.includes(userId)) ? null : to;
+}
+
+/**
+ * Tells of `found`, what became a lead, and leaves the rest to the one run that waits. `isOver`: the
+ * day of `now` is over its limit. `asked`: whom the entry is for that had this run read everything.
  */
 async function tellNew(
   ctx: JobContext,
-  now: Date,
+  { now, admins, features, memberOf, seen }: Moment,
   isOver: boolean,
   found: readonly NewEntry[],
-  admins: readonly string[],
-  features: readonly string[],
-  memberOf: MemberOf,
-): Promise<number | null> {
+  asked: readonly string[],
+): Promise<void> {
   const to = await recipientsOf(ctx, found, admins, memberOf);
   const reachable = found.filter(({ id }) => (to.get(id) ?? []).length > 0);
-  if (reachable.length === 0) return null;
+  await tellHooks.at?.('read');
+  if (reachable.length === 0) return;
 
-  let wait: number | null = found.length === SLICE ? 1 : null;
   await change(
     ctx,
     SITES_ENTRY_NEW.key,
@@ -262,13 +480,23 @@ async function tellNew(
           until: quietUntil(new Date(at).getTime(), now, isOver),
         }))
         .filter(({ until }) => until > now.getTime());
-      if (quiet.length > 0) {
-        // The first of them: with the last one a person would wait for somebody else's time too.
-        const first = Math.min(...quiet.map(({ until }) => until));
-        wait = Math.max(1, Math.ceil((first - now.getTime()) / 1000));
+      const { open, waits } = tellable(entries, to, new Set(quiet.map(({ userId }) => userId)));
+      // The first of them: with the last one a person would wait for somebody else's time too.
+      let until = quiet.length > 0 ? Math.min(...quiet.map((one) => one.until)) : null;
+      if (found.length === SLICE) {
+        // There are more than one run reads: at once when nobody waits. Else who was asked about and
+        // has nothing among these waits too, for no run reads further before these are told.
+        until ??= now.getTime() + 1_000;
+        const people = new Set([...to.values()].flat());
+        waits.push(...asked.filter((userId) => !people.has(userId)));
       }
-      const open = tellable(entries, to, new Set(quiet.map(({ userId }) => userId)));
-      if (open.length === 0) throw new NothingToTell();
+      const read = now.getTime();
+      const plan = until === null ? null : { until, waits, seen, read, over: null, again: false };
+      const next = plan && (await waitInPlaceOf(tx, await waitingRuns(ctx, tx, now), plan));
+      if (open.length === 0) {
+        if (next === null) throw new NothingToTell();
+        return { entries: 0, next };
+      }
 
       // Those with the same entries get the same notice.
       const notices = new Map<string, { userIds: string[]; entries: NewEntry[] }>();
@@ -302,11 +530,12 @@ async function tellNew(
           where tenant_id = $1::uuid and id = any($2::uuid[])`,
         [tx.tenantId, open.map(({ id }) => id)],
       );
-      return open.length;
+      await tellHooks.at?.('told');
+      return { entries: open.length, next };
     },
-    (entries) => ({ entries }),
+    ({ entries }) => ({ entries }),
+    ({ entries, next }, told) => [...(entries > 0 ? [told] : []), ...(next ? [next] : [])],
   );
-  return wait;
 }
 
 // ---------- what waits, and a day over its limit ----------
@@ -362,15 +591,6 @@ async function waiting(tx: TenantReadTx): Promise<Waiting> {
   return row as Waiting;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** The day an event says is over its limit; null for anything else. */
-function overDay(payload: unknown): string | null {
-  const day = (payload as { over?: unknown } | null | undefined)?.over;
-  if (typeof day !== 'string' || !DAY.test(day)) return null;
-  const at = new Date(`${day}T00:00:00.000Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day) ? day : null;
-}
-
 /** How many entries came on a UTC day, those of every kind and state. */
 async function cameOn(tx: TenantReadTx, day: string): Promise<number> {
   const [row] = await ask<{ n: number }>(
@@ -412,41 +632,55 @@ async function isOverLimit(
   return row?.over === true;
 }
 
-/** Today's figures for staff; a zero only where the newest one was none, to end an alarm. */
-async function measure(ctx: JobContext, day: string, now: Waiting): Promise<void> {
-  const before = await platformApi().usage_now(ctx.tenantId);
-  const figures = { [WAITING_METRIC]: now.count, [STUCK_METRIC]: now.stuck };
-  const items = Object.entries(figures)
-    .filter(
-      ([metric, value]) =>
-        value > 0 || Number(before.find((one) => one.metric === metric)?.latest ?? 0) > 0,
-    )
-    .map(([metric, value]) => ({ tenantId: ctx.tenantId, day, metric, value, set: true }));
-  if (items.length > 0) await platformApi().usage_add(items);
-}
+/**
+ * What waits, and today's figures of it for staff; a zero only where the newest one was none, to end
+ * an alarm. Whoever reads later writes later: the lock is held from the reading to the end of the
+ * writing, and a run that lost it meanwhile with its connection fails and comes again. `now` is the
+ * time of the database, unless one is given.
+ */
+const measure = (ctx: JobContext, given?: Date): Promise<{ stand: Waiting; now: Date }> =>
+  ctx.db.read(async (tx) => {
+    await alone(tx, 'figures');
+    const [clock] = await ask<{ now: Date }>(tx, 'select clock_timestamp() as now', []);
+    const now = given ?? new Date((clock as { now: Date }).now);
+    const stand = await waiting(tx);
+    await tellHooks.at?.('figures');
+    const before = await platformApi().usage_now(ctx.tenantId);
+    const figures = { [WAITING_METRIC]: stand.count, [STUCK_METRIC]: stand.stuck };
+    const day = dayOf(now);
+    const items = Object.entries(figures)
+      .filter(
+        ([metric, value]) =>
+          value > 0 || Number(before.find((one) => one.metric === metric)?.latest ?? 0) > 0,
+      )
+      .map(([metric, value]) => ({ tenantId: ctx.tenantId, day, metric, value, set: true }));
+    if (items.length > 0) await platformApi().usage_add(items);
+    return { stand, now };
+  });
 
-/** One run of `sites.entries.tell` at `now` (default: the current time). */
-export async function tellEntries(
-  ctx: JobContext,
-  options: { now?: Date } = {},
-): Promise<JobResult> {
-  const now = options.now ?? new Date();
-  const day = now.toISOString().slice(0, 10);
+const dayOf = (now: Date): string => now.toISOString().slice(0, 10);
+
+/** One run of `sites.entries.tell` at `now` (default: the current time of the database). */
+export async function tellEntries(ctx: JobContext, options: { now?: Date } = {}): Promise<void> {
   const over = overDay(ctx.event?.payload);
-  const stand = await ctx.db.read(waiting);
-  await measure(ctx, day, stand);
+  const { stand, now } = await measure(ctx, options.now);
+  const day = dayOf(now);
 
-  const some = await ctx.db.read(untold);
-  if (some.length === 0 && stand.count === 0 && over === null) return;
+  const [run] = await ctx.db.read((tx) => waitingRuns(ctx, tx, now));
+  let some = run ? [] : await ctx.db.read(untold);
+  if (!run && some.length === 0 && stand.count === 0 && over === null) return;
   const runtime = await platformApi().tenant_runtime(ctx.tenantId);
   const features = runtime?.features ?? [];
   const admins = (await tenantAdmins(ctx.tenantId)).map(({ userId }) => userId.toLowerCase());
+  const max = siteLimitsOf(runtime?.limits ?? {}).entriesDay;
+  const seen = seenOf(max, admins);
+  const moment: Moment = { now, admins, features, memberOf: members(ctx), seen };
 
-  let wait: number | null = null;
+  const asked = run ? await mayBeSooner(ctx, run, moment) : [];
+  if (run && asked !== null) some = await ctx.db.read(untold);
   if (some.length > 0) {
-    const max = siteLimitsOf(runtime?.limits ?? {}).entriesDay;
     const isOver = await isOverLimit(ctx, day, max, admins);
-    wait = await tellNew(ctx, now, isOver, some, admins, features, members(ctx));
+    await tellNew(ctx, moment, isOver, some, asked ?? []);
   }
   if (stand.count > 0) {
     const { stuck: _stuck, ...subject } = stand;
@@ -461,7 +695,7 @@ export async function tellEntries(
       features,
     );
   }
-  if (wait !== null) return { again: { afterSeconds: wait } };
+  await tellHooks.at?.('end');
 }
 
 /**
@@ -477,6 +711,7 @@ export function registerSiteEntryTellJob(): void {
     // An enquiry must not be lost over a bill.
     account: 'records',
     handler: (ctx) => tellEntries(ctx),
+    failed: tellLater,
   });
   defineSchedule({ name: SITES_TELL_JOB, job: tell, everySeconds: 86_400 });
 }

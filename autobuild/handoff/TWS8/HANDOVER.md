@@ -10,48 +10,86 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | S04n Reading, deciding, telling | closed: built, reviewed (five faults repaired), both gates | 9b6795e8e8 |
 | Main cd920b8bac merged | done | the merge commit after it |
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
-| **S06n Measured, and once through a browser** | **built, both gates but the last passed; the review is under way since 08:05 UTC on 2 January** | 271fa00631 |
-| S07n The attack and the review over the whole range | after S06n | |
+| S06n Measured, and once through a browser | closed: whole verify green (197,756 passed), reviewed (no fault), both gates | 115d80bae1 |
+| Main 9b0cbaafe0 with keepers 81 to 83 merged | done; whole GitHub run green on 9ca952ac93 (run 53305916746) | 3db2ddf9cc, 9ca952ac93 |
+| **S07t One waiting run stands for all** | **built and reviewed; open: the join with TWS3 and a GitHub run**; see "S07t, what is missing" | 7ab58251a0 |
+| S07n The attack and the review over the whole range | next after S07t | |
 | S08n Acceptance and documents | last | |
 
-No pull request is open. `sites.forms` is off and stays off.
+The account of chain F rests from 2 January, 15:10 UTC, to 5 January. Draft pull request 400 is open for the GitHub runs only; it is not for the lane. `sites.forms` is off and stays off.
 
 ### Another session or chain goes on here
 
 1. `git checkout claude/final-build-tws8-f`; `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`.
-2. `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
-3. **If S06n is still open**, it lacks the review or the closing gate: `next` issues the review again. What the first reviewer had changed and not committed is in this folder as `S06n-open.patch`, if that file is there.
+2. `node autobuild/ab.mjs takeover`, then (if it says paused) what the part below on S07n says, `resume`, `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
 
-### What S06n still needs
+### S07t, what is missing
 
-- Done on 2 January: built (271fa00631), the whole verify green (197,755 passed), the build gate passed.
-- The review (opus, high). Tell the reviewer that the step begins after the merge (`git diff c2a97f3eee 271fa00631`, KWS8 of the second machine included), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
-- **Before the closing gate of S06n: `node autobuild/ab.mjs pause "plan of S07n and S08n"`.** The gate then closes S06n without issuing S07n, and the plan can be changed: see the next part; then `replan`, `resume`, `next`.
+Built, reviewed on 2 January (three repairs: the hour of a person who was told nothing yet became five minutes; a waiting run that came before its time; a chance red of joined.test.ts) and joined with 6450c5cce9 (keepers 84, 85): 7ab58251a0. Typecheck, lint, check and 743 near tests are green on it. The newest head with a whole green GitHub run is 9ca952ac93, before S07t.
 
-### S07n, and how its plan changes before it starts (order 1574)
+**It is not closed.** TWS3 landed in main (7f32f7bd38, 15:23 UTC) before the last run could begin, and the draft now has conflicts, so GitHub starts no run for it. The chain session had ordered no join with TWS3 before the rest. Nothing is red and nothing is known to be wrong. So, in this order, all inside the open step (the gate takes a merge of main made in a step):
 
-- In autobuild/plan.json the eleven shard checks of S07n are replaced by one that proves a whole green GitHub run of ci.yml on exactly the closing commit. ci.yml runs only for a pull request or main, so a draft pull request is opened for it first; it does not join the lane by that. The gate keeps the step's own checks, typecheck, lint, check and every test file that names what changed. If the proof cannot be had before the gate commits, leave the shards as they are: that is the safe way, about 90 minutes more.
-- Its brief gets these tasks besides what it says:
-  1. `sites.entries.tell`: one waiting run stands for all. Today each new lead queues its own run. Measure it with many leads on a day that is over its limit, before and after; several processes at once; the figures for staff end up right.
-  2. packages/site/src/parts/form/forbidden.ts: the list of what a form may not ask for (sign-in, bank, card, identity papers) is tried with other wordings and ways of spelling, in both languages, and with harmless sentences that must pass; then widened at the cause, each with a case.
-  3. The page of a refused sending while the database is silent: what a flood costs when nothing is kept yet.
-  4. A person with very many entries or leads under one address: what the search costs and that an entry which is not finished waits for a person.
-- The review reads the whole range of the track (from 213ab6694f) on opus at high. The Fable review is owed: add the row to autobuild/FABLE_OWED.md.
-- Details of points 1, 2 and 4 that are not repaired yet are not written here, for the repository is public; the chain session has them, and the attack finds them anew.
+1. The join with the newest main. 30 files conflict, nearly all of them lists that both sides grew (`git merge-tree --write-tree --name-only HEAD origin/main` names them); not lists: apps/site/server/routes/index.ts, e2e/db.ts, packages/server/src/sites/door/rules.ts, packages/server/test/isolation/world.ts, packages/server/test/sites/door/drivers.ts, packages/site/src/client/modules.ts. 3818 is in main now: see "The join with TWS3 and T12H" for `rule_of_restore` (3817 goes, a new number is asked for on the board) and for keep.ts.
+2. `pnpm install`, typecheck, lint, check, frozen; the tests of sites (server, site, apps/site), packages/db/test, packages/server/test/isolation and every test file the merge changed. Commit, push: the draft's run begins by itself.
+3. Run green: `run: <number>` into `run-TWS8S07t.txt` here, then `node autobuild/ab.mjs gate --wait 540`. The run is paused already, so the gate closes S07t without issuing S07n. If main moves while the run goes, the run still counts.
+4. Red: a job known as chance is run again in the same run, once; else repair, push, a new run.
+
+### run-check.sh and the plan: what the review found (to be repaired between S07t and S07n, while paused)
+
+- It does not ask onto which branch the pull request goes: it must ask for `event` = `pull_request` and base `main`. (For S07t's run this is looked at by hand.)
+- docs/ is not in the hash, but some test files read docs/RUNBOOK.md, HUMAN_TODO.md, ARCHITECTURE.md or KPI_LOG.md: S08n gets those tests as a check of its own (named in autobuild/reports/TWS8S07t.review.md), or its run is on its last commit.
+- Files hidden by `assume-unchanged` or `.git/info/exclude` pass unseen: small.
+
+### How a step closes now (order 1574)
+
+A green GitHub run on exactly the code that closes stands in place of the local package tests (S07t, S07n) and of the whole verify (S08n). `run-check.sh <step>` proves it, in the closing gate only. So:
+
+1. Build, then the build gate: it commits and pushes, and the draft pull request starts a run of ci.yml by itself.
+2. Before that, take main in if main has moved: the run of a pull request tests the head merged with main, so a run counts only when its head holds the main of that moment.
+3. The review. Changes the reviewer code, commit and push it (`git commit` of those files), and the run of that commit counts.
+4. Is the run green (8 test parts, 3 browser parts, second-factor, portal, e2e), write `run: <number>` into `autobuild/handoff/TWS8/run-<step>.txt`, then the closing gate. A red job that is known as chance is run again, in the same run.
+
+The reviewer of S07t also reads this change of the plan, for the track session wrote its own gate.
+
+### S07n: its brief gets these parts before it is issued (run paused, then `replan`, `resume`, `next`)
+
+1. The attack runs on the code joined with TWS3 (done in S07t, above).
+2. Forgetting a visitor by the record (order 1666, below).
+3. The list of what a form may not ask for, tried with other wordings and ways of spelling in both languages, with harmless sentences beside them; widened at the cause (stands in the brief).
+4. The review over the whole range of the track, from 213ab6694f, on opus at high by somebody who saw nothing of it. The Fable review is owed: the row in autobuild/FABLE_OWED.md.
+5. Points that are not repaired yet are not written here, for the repository is public: they come by message from chain F's chain session.
+
+### Shared pieces of TWS2 (order 1674)
+
+TWS2 is built on 9ca952ac93 by chain E. Its step TWS2S01 (dfdc153c4a) took small pieces out of our answer page, place and form files and changed packages/server/src/limits/record-room.ts. A repair of S07n in those files is told to chain E, and whoever lands second keeps both sides; S07n's attack also runs on the pieces as TWS2 has them, once it is in main.
+
+### The join with TWS3 and T12H (order 1657)
+
+**3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 is in main since 2 January. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that is asked for on the board at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
+
+### Forgetting a visitor by the record (order 1666; a part of S07n, after the join with TWS3)
+
+A condition before `sites.forms`. TWS3's `siteVisitors.forget` finds the visitors of a record through the outcomes that name it (`visitorsOfRecord` in packages/server/src/sites/outcomes.ts: `record_id` or `lead_record_id`, with a `visitor_id`). Read on its a0c0a2effd, not tried: part d of our job writes exactly such a row, with the visitor and the lead, for a lead it makes and for one it finds (`changeSiteOutcome` for a booking or an order). So no new trace is expected; what is missing is the proof on joined code, with TWS3's real visitors and not `fakeVisitors()`:
+
+- an entry that makes a lead, one that finds a lead, and a released booking: after "forget" by the lead's record there is no visitor, no visit and no page view, the outcome names none, and the entry has lost its visitor and landing address and says `denied`;
+- an entry still waiting for a person at that moment, whose lead is made afterwards, brings no trace back;
+- two entries of two visitors on one lead: both are forgotten; another person's entry keeps its own;
+- docs/RUNBOOK.md of TWS3 says that no part of a website writes the trace yet: that sentence is changed with it.
 
 ### S08n
 
-As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed`, `e2e-gate --reviewed`, the whole browser suite once (`test:e2e` was at 2,378 of 2,400 s), the whole verify `verify-run.sh S08`. Then the closing by autobuild/CHAIN.md, step 6: archive the run files, delete autobuild/specs/TWS8 and this folder's patch, merge main (check `rule_of_restore` against T12H's 4588 and TWS3's 3818, and packages/server/src/sites/visits/keep.ts once TWS3 is in), the pull request, "ready" to the chain session with the Deploy line.
+As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed`, `e2e-gate --reviewed`, the whole browser suite once (`test:e2e` was at 2,378 of 2,400 s), the whole GitHub run in place of the whole verify. Then the closing by autobuild/CHAIN.md, step 6: archive the run files, delete autobuild/specs/TWS8, merge main (see the join above), the pull request, "ready" to the chain session with the Deploy line.
 
 ### Conditions before `sites.forms` may go on for anybody
 
-1. S06n closed (two repairs in it).
-2. One waiting run of `sites.entries.tell`, measured (S07n, 1).
-3. The wider list of what a form may not ask for (S07n, 2).
+1. S06n closed: done.
+2. One waiting run of `sites.entries.tell`, measured (S07t).
+3. The wider list of what a form may not ask for (S07n).
 4. The independent review over the whole range, and its repairs; the owed Fable review.
-5. TWS3 (consent) as part 45 orders it, and the erasing of a person by T12I/T12H calling `eraseSitePerson`, which nothing calls today.
+5. Forgetting a visitor by the record, proved after the join (order 1666, above).
+6. TWS3 (consent) as part 45 orders it, and the erasing of a person by T12I/T12H calling `eraseSitePerson`, which nothing calls today.
 
-**Deploy line so far:** tenant migrations 3817 and 4510 first, then the apps; no new variable; `sites.forms` stays off.
+**Deploy line so far:** tenant migrations 3817 (or its new number, see the join) and 4510 first, then the apps; no new variable; `sites.forms` stays off.
 
 The rest below is the hand-over of 1 January to chain E, kept for its details.
 

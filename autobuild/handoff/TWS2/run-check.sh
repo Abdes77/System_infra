@@ -31,9 +31,19 @@ for J in "${WANT[@]}"; do
   grep -qxF "$J=success" <<< "$JOBS" || { echo "run-check: run $RUN: \"$J\" did not succeed" >&2; exit 1; }
 done
 git cat-file -e "$SHA^{commit}" 2> /dev/null || { echo "run-check: commit $SHA is not here" >&2; exit 1; }
-MAIN=$(gh api "$REPO/commits?sha=main&until=$AT&per_page=1" --jq '.[0].sha') || exit 1
-[[ $MAIN =~ ^[0-9a-f]{40}$ ]] || { echo "run-check: GitHub names no main of $AT" >&2; exit 1; }
-git merge-base --is-ancestor "$MAIN" "$SHA" 2> /dev/null || { echo "run-check: $SHA does not hold main $MAIN, with which run $RUN tested it" >&2; exit 1; }
+# The base of the pull request is main, or the one other branch the chain session named for the time
+# before TWS8 is joined with main (2 January 2027): the line `base: <branch>` of the run's file. Such a
+# run proves the step on TWS8's state and not with main, and the closing step takes main alone.
+BASE=$(sed -n 's/^base: \(.*\)$/\1/p' "$HERE/run-$S.txt" | head -1); BASE=${BASE:-main}
+case "$S:$BASE" in
+  *:main) ;;
+  TWS2S08:*) echo "run-check: the closing run is against main" >&2; exit 1 ;;
+  *:claude/final-build-tws8-f) ;;
+  *) echo "run-check: \"$BASE\" is no base for a run" >&2; exit 1 ;;
+esac
+TIP=$(gh api "$REPO/commits?sha=$BASE&until=$AT&per_page=1" --jq '.[0].sha') || exit 1
+[[ $TIP =~ ^[0-9a-f]{40}$ ]] || { echo "run-check: GitHub names no $BASE of $AT" >&2; exit 1; }
+git merge-base --is-ancestor "$TIP" "$SHA" 2> /dev/null || { echo "run-check: $SHA does not hold $BASE $TIP, with which run $RUN tested it" >&2; exit 1; }
 THEN=$(
   set -e
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -44,4 +54,4 @@ THEN=$(
 ) || { echo "run-check: no hash of $SHA" >&2; exit 1; }
 NOW=$("$BASH" "$HERE/verify-check.sh" --hash) || { echo "run-check: no hash of the tree here" >&2; exit 1; }
 [ "$THEN" = "$NOW" ] || { echo "run-check: run $RUN ran on $THEN, here lies $NOW" >&2; exit 1; }
-echo "run-check ok: $S, run $RUN on $SHA, code $NOW"
+echo "run-check ok: $S, run $RUN on $SHA with $BASE, code $NOW"

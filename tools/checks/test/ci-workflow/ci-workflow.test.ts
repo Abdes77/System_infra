@@ -478,7 +478,8 @@ const HEALTH = `>-
 --health-cmd "pg_isready -U postgres"
 --health-interval 5s
 --health-timeout 5s
---health-retries 20`;
+--health-retries 20
+--shm-size 256m`;
 const SERVICES = {
   postgres: {
     image:

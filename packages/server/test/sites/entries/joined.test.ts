@@ -4,9 +4,9 @@
 // erase.test.ts); here stands what only both together can show. Tenants of this file only; everybody
 // is made up.
 import { newId } from '@erp/db/id';
-import { closeConnections, purgeTenant } from '@erp/db/testing';
+import { closeConnections, purgeTenant, setLogFlagClock } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import ar from '../../../../site/locales/ar.json' with { type: 'json' };
 import en from '../../../../site/locales/en.json' with { type: 'json' };
 import sv from '../../../../site/locales/sv.json' with { type: 'json' };
@@ -15,6 +15,7 @@ import { createSiteApp } from '../../../src/sites/app.ts';
 import type { DoorDeps } from '../../../src/sites/door/index.ts';
 import { DOOR_RULES, lineOf } from '../../../src/sites/door/rules.ts';
 import { ENTRY_KEPT_MONTHS, SUSPECT_KEPT_DAYS } from '../../../src/sites/entries/clean-job.ts';
+import { forgetDays } from '../../../src/sites/entries/day.ts';
 import { formRoutes } from '../../../src/sites/entries/form.ts';
 import { PREVIEW_PATH } from '../../../src/sites/preview.ts';
 import { FAKE_VISITOR_HEADER, fakeVisitors } from '../../../src/sites/testing.ts';
@@ -365,8 +366,11 @@ describe('the answer to the sender', { timeout: 30_000 }, () => {
     'is the same, after the same work, whoever is known here already (%s)',
     async (accept) => {
       // What the process keeps of a site runs out by its clock, the same for everybody: it stands here.
+      // So does which outbox is written, which is asked again every 30 seconds by a clock of its own.
       const side = await joined();
       const still = Date.now();
+      setLogFlagClock(() => still);
+      onTestFinished(() => setLogFlagClock(null));
       app = newApp({}, () => still);
       const known = {
         email: someone(),
@@ -390,6 +394,8 @@ describe('the answer to the sender', { timeout: 30_000 }, () => {
         // As people write a number, so the known one is found by another way than its own text.
         const fields = sending(side, { ...who, phone: spaced(who.phone) });
         let answer: Response | undefined;
+        // The day's limit is kept for 20 seconds by a clock of its own (`day.ts`): each one reads it anew.
+        forgetDays();
         const statements = await countStatements(async () => {
           answer = await send(side, fields, { accept });
         });

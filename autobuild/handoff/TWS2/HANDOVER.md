@@ -4,13 +4,13 @@ True with every push. Times are UTC.
 
 ## Where it stands (2 January 2027)
 
-Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 to S06n reviewed, main 9b0cbaafe0 in it). The plan (`autobuild/plan.json`, `autobuild/steps/TWS2*.md`) is reviewed (`autobuild/PLAN_REVIEW.md`, 15 findings, all taken in). S01 is built, reviewed and through both gates; its whole GitHub run is owed. No pull request yet, no migration. Chain A goes on from 5 January, 16:00.
+Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 to S06n reviewed, main 9b0cbaafe0 in it). The plan (`autobuild/plan.json`, `autobuild/steps/TWS2*.md`) is reviewed (`autobuild/PLAN_REVIEW.md`, 15 findings, all taken in). S01 and S02 are built, reviewed and through both gates; one GitHub run over both goes on the draft pull request (`run-TWS2S02.txt` here names it). No migration. Chain A goes on from 5 January, 16:00.
 
 | Step | State |
 | --- | --- |
-| S01 Times, cancelling and the token | built, reviewed, both gates green (98669f4722); the GitHub run is owed with S03 |
-| S02 A booking, stored first | being built; its brief has a second part, `S02-MORE.md` here |
-| S03 What was left half done, what was cancelled | with the GitHub run for S01 to S03 |
+| S01 Times, cancelling and the token | built, reviewed, both gates green (98669f4722); the run with S02 |
+| S02 A booking, stored first | built, reviewed, both gates green; the second part of its brief is `S02-MORE.md` here |
+| S03 What was left half done, what was cancelled | being built; then a run of its own, or with S04 to S06 |
 | S04 The part, with and without script | |
 | S05 The company can always cancel (permissions) | |
 | S06 The confirmation and its link | with the run for S04 to S06 |
@@ -42,7 +42,9 @@ Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 t
 
 ## Before the first GitHub run: the join with main (found 2 January, 15:50)
 
-Main has TWS3 now, and **main cannot simply be merged in**. TWS8's 3817 puts `tenant.site_entries` into `rule_of_restore`; main's 3818 runs after it and writes the rule again without that table, so a restore would leave the entries out. About 40 files conflict, most of them TWS8's against TWS3's. It is TWS8's join (order 1657): the rule once more from the newest body, in a number the chain session gives. Ours comes after it, and only then can a run count (order 1662). Take TWS8's 9ca952ac93 (whole green run 53305916746) or its later joined head first; against 3db2ddf9cc it differs by one test and one line.
+Main has TWS3 now, and **main cannot simply be merged in**. TWS8's 3817 puts `tenant.site_entries` into `rule_of_restore`; main's 3818 runs after it and writes the rule again without that table, so a restore would leave the entries out. About 40 files conflict, most of them TWS8's against TWS3's. It is TWS8's join (order 1657): the rule once more from the newest body, in a number the chain session gives. Chain A does it from 5 January; ours comes after it.
+
+Until then the draft pull request has **TWS8's branch as its base** (the chain session's decision, 2 January, 15:51), and TWS8's head d4ad774be8 is merged in here. Its runs prove the steps on TWS8's state, **not with main**. The run's file says so with a second line, `base: claude/final-build-tws8-f`, which `run-check.sh` takes for every step but the closing one. After TWS8's join: take its head, set the base of the pull request to main, and run again.
 
 ### Conflicts to expect with TWS8
 
@@ -65,6 +67,17 @@ With TWS18: `packages/server/src/sites/door/index.ts` (`nextTicket`, the type `O
 - `releaseEntry` refuses an entry that has ended (`wrong_state`), but for an erased person. `closeEntry` keeps the answers until the yearly cleaning.
 - A member who cancels a booking by editing its record causes no `schedule.cancel` event (S03, point 2).
 - In `restricted` the website loses `schedule.core` until S05 is in.
+
+## For the Deploy line
+
+- `sites.booking` is given only together with `sites.forms` (a refused attempt is stored, seen and accepted through it) and `schedule.core`. Where a company has booking alone, the page names phone and e-mail and nothing is stored.
+- No migration, no variable so far; S06 brings `SITES_SIGNING_KEY` to the worker.
+- Before `sites.booking` goes on for anybody: S08's review, and a point about the day's number that the chain session has in writing (not in the repository).
+
+## For S04
+
+- The plain way a script falls back to must send without the script's own ticket.
+- Words of the refusal pages speak of a form; `slots[].label` is English, so times are written from `startsAt` and `timeZone`; the privacy text says nothing of a booking yet; a person without script who sends `from` loses it on the page that asks once more.
 
 ## Owed at the join (once, after TWS8 is in main)
 

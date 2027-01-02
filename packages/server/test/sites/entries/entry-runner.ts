@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EntryRun, LeadSide } from './lead-support.ts';
 
+/** A seam of `sites.entry`, or one of `sites.entries.tell`. */
+export type EntrySeam = 'a' | 'b' | 'c' | 'd' | 'read' | 'told' | 'end';
 export interface RunOrder {
   tenantId: string;
-  killAt: 'a' | 'b' | 'c' | 'd' | null;
+  killAt: EntrySeam | null;
 }
 export type RunReport =
   | { ready: true }
@@ -76,7 +78,7 @@ export class EntryRunner {
   }
 
   /** The same, and the process is dead at `seam`. */
-  async dieAt({ t }: Pick<LeadSide, 't'>, seam: 'a' | 'b' | 'c' | 'd'): Promise<void> {
+  async dieAt({ t }: Pick<LeadSide, 't'>, seam: EntrySeam): Promise<void> {
     this.process.send({ tenantId: t.tenantId, killAt: seam } satisfies RunOrder);
     const signal = await this.ended;
     if (signal !== 'SIGKILL') throw new Error(`not killed (${signal}):\n${this.#output}`);

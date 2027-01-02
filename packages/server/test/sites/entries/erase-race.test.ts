@@ -177,6 +177,30 @@ async function waitingAt(side: LeadSide, pid: number): Promise<number> {
   return new Set([...first, ...next.flat()]).size;
 }
 
+/**
+ * Lets `acts` go in this order and together: each stands in line at the entry, which somebody else
+ * holds, before the next one comes. What went wrong is thrown.
+ */
+async function inLine(
+  side: LeadSide,
+  i: number,
+  entryId: string,
+  acts: readonly (() => Promise<void>)[],
+): Promise<void> {
+  const held = await holdingEntry(side, entryId);
+  const running: Promise<void>[] = [];
+  for (const act of acts) {
+    const waiting = (await waitingAt(side, held.pid)) + 1;
+    running.push(act());
+    await until('the next one at the entry', async () => {
+      return (await waitingAt(side, held.pid)) === waiting;
+    });
+  }
+  await held.release();
+  const wrong = (await Promise.allSettled(running)).filter((end) => end.status === 'rejected');
+  expect(wrong, `round ${i}`).toEqual([]);
+}
+
 it('200 rounds: a withdrawal over the same ten entries, the lead’s own with the later ids', async () => {
   await rounds(async (side, i) => {
     const who = someone();
@@ -192,20 +216,9 @@ it('200 rounds: a withdrawal over the same ten entries, the lead’s own with th
     await plant(side, given);
     // Both stand at the first of the ten before either has it, in every second round the withdrawal in
     // front: whoever had taken the later ones already would now hold what the other needs.
-    const held = await holdingEntry(side, ids[0] as string);
     const acts = [() => takeBack(side, visitorId, i % 3 === 0), () => erase(side, lead.id)];
     if (i % 2 === 1) acts.reverse();
-    const running: Promise<void>[] = [];
-    for (const act of acts) {
-      const waiting = (await waitingAt(side, held.pid)) + 1;
-      running.push(act());
-      await until('the next one at the entry', async () => {
-        return (await waitingAt(side, held.pid)) === waiting;
-      });
-    }
-    await held.release();
-    const wrong = (await Promise.allSettled(running)).filter((end) => end.status === 'rejected');
-    expect(wrong, `round ${i}`).toEqual([]);
+    await inLine(side, i, ids[0] as string, acts);
     const mine = (await entriesOf(side)).filter((e) => ids.includes(e.id));
     expect(mine).toHaveLength(10);
     expect(mine.filter((e) => !isEmpty(e))).toEqual([]);
@@ -247,14 +260,19 @@ it('200 rounds: a booking released at the same time as the erasure', async () =>
     const seen = { visitorId, landingUrl: LANDING, consent: 'granted' as const };
     const entryId = await send(side, { kind: 'booking', hold: true, person: who, ...seen });
     const given = outcome(side.site, { via: 'booking', kind: 'booking', ...seen });
-    await atOnce(i, [
+    const acts = [
       () => erase(side, lead.id),
       () =>
         inChange(side.t, async (tx) => {
           const { id } = await recordSiteOutcome(tx, given);
           await releaseEntry(tx, entryId, id);
         }),
-    ]);
+    ];
+    // Who is first when both start at once is up to the machine: on a slow one it was the release 200
+    // times. So in every fifth round of a workspace they stand in line, by turns in both orders.
+    const turn = Math.floor(i / SIDES) % 10;
+    if (turn % 5 !== 0) await atOnce(i, acts);
+    else await inLine(side, i, entryId, turn === 0 ? acts : acts.toReversed());
     const entry = await entryOf(side, entryId);
     expect(isEmpty(entry)).toBe(true);
     expect(entry).toMatchObject({ state: 'failed', error_code: 'person_erased' });
@@ -267,7 +285,9 @@ it('200 rounds: a booking released at the same time as the erasure', async () =>
       landing: null,
       consent: 'denied',
     });
-    if (entry.outcome_id === null) first.erased += 1;
+    const erasedFirst = entry.outcome_id === null;
+    if (turn % 5 === 0) expect(erasedFirst, `round ${i}`).toBe(turn === 0);
+    if (erasedFirst) first.erased += 1;
     else first.released += 1;
   });
   expect(first.released).toBeGreaterThan(0);

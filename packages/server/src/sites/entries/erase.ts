@@ -19,7 +19,7 @@ import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import { publishedSchemaIn } from '../../packs/schema.ts';
 import { readEntryBinding } from './binding.ts';
 import { entryRecords, inside } from './records.ts';
-import { ask, clearVisit, EMPTIED, endWithoutLead, uuid } from './store.ts';
+import { ask, clearVisit, EMPTIED, endWithoutLead, lookAtWaiting, uuid } from './store.ts';
 
 /** An entry its change holds, as far as emptying it asks. */
 export type HeldEntry = {
@@ -164,6 +164,7 @@ export async function eraseEntryPerson(
     );
   }
   await emptyEntries(tx, rest, 'person_erased');
+  if (entries.some((e) => e.state === 'received')) await lookAtWaiting(tx);
   const waited = rest.filter((e) => e.state === 'received' && e.outcome_id !== null);
   await clearVisits(
     tx,
