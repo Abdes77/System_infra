@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The draft of the owner's own site, `templates/sites/owner.json`. It waits for the address and the
-// e-mail of the company, which nobody gave, and it says nothing that only the loader of the plans
+// The draft of the owner's own site, `templates/sites/owner.json`. It waits for the postal
+// address of the company, which nobody gave, and it says nothing that only the loader of the plans
 // may say: no price, no number, no plan.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -22,7 +22,7 @@ const draft: SiteDoc = siteDocSchema.parse(
 );
 const filled: SiteDoc = {
   ...draft,
-  legal: { ...draft.legal, address: 'Example Street, Example Town', email: 'us@owner.example.com' },
+  legal: { ...draft.legal, address: 'Example Street, Example Town' },
 };
 const options = {
   features: ['sites.plans'],
@@ -52,17 +52,14 @@ const html = (doc: SiteDoc, pageKey: string, language: string, data = {}) =>
   renderPage({ doc, pageKey, language, data, base: testBase() });
 
 describe('the check', () => {
-  it('refuses the draft for the address and the e-mail, and for nothing else', () => {
+  it('refuses the draft for the postal address, and for nothing else', () => {
     expect(checkSite(draft, options)).toEqual({
       ok: false,
-      problems: [
-        { path: 'legal.address', code: 'legal_missing' },
-        { path: 'legal.email', code: 'legal_missing' },
-      ],
+      problems: [{ path: 'legal.address', code: 'legal_missing' }],
     });
   });
 
-  it('still refuses it when only one of the two is filled in', () => {
+  it('refuses it without the address, and without the e-mail', () => {
     for (const name of ['address', 'email'] as const) {
       const half = { ...filled, legal: { ...filled.legal, [name]: '' } };
       expect(checkSite(half, options)).toEqual({
@@ -72,7 +69,7 @@ describe('the check', () => {
     }
   });
 
-  it('accepts it with both, and has nothing to note', () => {
+  it('accepts it with the address, and has nothing to note', () => {
     expect(checkSite(filled, options)).toEqual({ ok: true, doc: filled, notes: [] });
   });
 
@@ -106,7 +103,7 @@ describe('what it holds', () => {
     }
   });
 
-  it('names the seller of the prices as the company, and claims no other detail', () => {
+  it('names the seller of the prices and its support address, and claims no other detail', () => {
     const folder = new URL('packages/db/migrations/platform/', root);
     const sellers = readdirSync(folder)
       .map((file) => readFileSync(new URL(file, folder), 'utf8'))
@@ -120,7 +117,7 @@ describe('what it holds', () => {
     const { companyName: _, ...others } = draft.legal;
     expect(others).toEqual({
       address: '',
-      email: '',
+      email: 'support@vanyre.ai',
       phone: null,
       registerName: null,
       registerNumber: null,
@@ -198,14 +195,14 @@ describe.each(LANGUAGES)('its texts in %s', (language) => {
     }
   });
 
-  it('lead to the address and the e-mail once they are filled in', () => {
+  it('lead to the support address, and to the postal address once it is filled in', () => {
     for (const key of ['contact', 'legal']) {
       const page = read(html(filled, key, language));
-      expect(hrefs(page)).toContain('mailto:us@owner.example.com');
+      expect(hrefs(page)).toContain('mailto:support@vanyre.ai');
       expect(words(one('main', page))).toContain('Example Street, Example Town');
       expect(words(one('main', page))).toContain('Vanyre Group LLC');
     }
-    expect(hrefs(read(html(draft, 'contact', language))).join()).not.toContain('mailto:');
+    expect(words(one('main', read(html(draft, 'contact', language))))).not.toContain('Example');
   });
 
   it('stand around the plans the platform gives, and lead to signup without any', () => {

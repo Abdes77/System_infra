@@ -4,16 +4,7 @@
   "started_at": "2027-01-02T08:47:53Z",
   "runner": "01LiNex46msF3QAJQthrJi8J",
   "lean": true,
-  "current": {
-    "id": "TWS15S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a192c797319bda690d74783456934dca0a4298c8",
-    "issued": false,
-    "issued_at": "2027-01-02T14:43:01Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS15S01": {
       "status": "done",
@@ -104,15 +95,25 @@
       "review": "applied"
     },
     "TWS15S05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "292459fddb8c7aa0eeb5a0aae33a28979f8f1098",
           "at": "2027-01-02T14:58:20Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "no command of package tests passed at the first go in the gate before",
+          "at": "2027-01-02T15:13:20Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T15:13:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS15S06": {
       "status": "todo",
