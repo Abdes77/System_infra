@@ -152,6 +152,8 @@ describe.each([
   const staffId = newId();
   const runs: LifecycleRun[] = [];
   const fleetErrors: string[] = [];
+  /** True once the daily reading from Stripe ran on a cron call. */
+  let askedStripe = false;
   let offset = 0;
   /** The most a tick gets; the product's own budget unless a case shortens it. */
   let tickMs = Number.POSITIVE_INFINITY;
@@ -183,6 +185,7 @@ describe.each([
     const answer = (await res.json()) as { drain: { failed: number }; fleet: FleetTickSummary };
     expect(answer.drain.failed).toBe(0);
     fleetErrors.push(...answer.fleet.errors);
+    askedStripe ||= answer.fleet.parts.revenue?.ran === true;
   }
 
   /** Calls the cron route again and again (the worker's timer runs beside it) until `done`. */
@@ -620,6 +623,7 @@ describe.each([
     // No tick met an error, and each way was driven by what it says.
     expect(runs.flatMap((r) => Object.keys(r.summary.errors))).toEqual([]);
     expect(fleetErrors).toEqual([]);
+    expect(askedStripe).toBe(true);
     const worked = (by: LifecycleRun['by']) =>
       runs.filter((r) => r.by === by && r.summary.operation !== null).length;
     if (worker) expect(worked('worker')).toBeGreaterThan(0);
