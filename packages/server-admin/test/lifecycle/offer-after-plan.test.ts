@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { endOf } from '../../src/auth/subscription-end.ts';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
+import { subscriptionAfterOpening } from '../../src/lifecycle/closing.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
 import {
   giveBillingUser,
@@ -16,6 +18,7 @@ import {
   quietly,
   runToEnd,
   setAutoDelete,
+  setStatus,
   storeTenantFile,
   stubStores,
   unique,
@@ -141,6 +144,67 @@ describe('a deletion that has begun', () => {
     expect(await sql('select 1 as one from platform.tenants where id = $1::uuid', [id])).toEqual(
       [],
     );
+  });
+});
+
+describe('what staff are told', () => {
+  it('over, until it takes the offer; then nothing of an end, with a debt neither', async () => {
+    const id = await workspace(40);
+    const said = async () => endOf({ id, status: 'active' });
+    const owes = (since: string | null) =>
+      sql(
+        'update platform.tenant_billing set past_due_since = now() - $2::interval where tenant_id = $1::uuid',
+        [id, since],
+      );
+    expect((await said()).subscription).toMatchObject({ ended: true });
+    await take(id);
+    expect(await said()).toEqual({});
+    await owes('3 days');
+    expect(await said()).toEqual({});
+  });
+
+  it('closed and opened again: nothing says that it has to buy a plan', async () => {
+    const [id, other] = [await workspace(40), await workspace(40)];
+    await take(id);
+    for (const one of [id, other]) await setStatus(one, 'closed');
+    expect((await endOf({ id, status: 'closed' })).subscription).toBeUndefined();
+    expect((await endOf({ id: other, status: 'closed' })).subscription).toMatchObject({
+      ended: true,
+    });
+    for (const one of [id, other]) await setStatus(one, 'active');
+    expect(await subscriptionAfterOpening(id, newId())).toBeUndefined();
+    expect(await subscriptionAfterOpening(other, newId())).toBe('ended');
+    await expectKept(id);
+  });
+
+  it('the same with one left unpaid beside it, with a debt, and while Stripe does not answer', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    vi.stubEnv('STRIPE_MOCK_URL', 'http://127.0.0.1:9');
+    const [id, other] = [await workspace(40), await workspace(40)];
+    for (const one of [id, other]) {
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, period_end)
+         values ($1::uuid, $2, $3::uuid, $4, 'unpaid', now() - interval '41 days')`,
+        [newId(), PLAN, one, unique('sub_')],
+      );
+    }
+    expect(await take(id)).toMatchObject({ taken: true });
+    for (const one of [id, other]) {
+      await sql(
+        `update platform.tenant_billing set past_due_since = now() - interval '3 days' where tenant_id = $1::uuid`,
+        [one],
+      );
+      await setStatus(one, 'closed');
+    }
+    expect((await endOf({ id, status: 'closed' })).subscription).toBeUndefined();
+    expect((await endOf({ id: other, status: 'closed' })).subscription).toMatchObject({
+      ended: false,
+      at: null,
+    });
+    for (const one of [id, other]) await setStatus(one, 'active');
+    const opened = (one: string) => quietly(() => subscriptionAfterOpening(one, newId()));
+    expect(await opened(id)).toBeUndefined();
+    expect(await opened(other)).toBe('ended');
   });
 });
 

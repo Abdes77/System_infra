@@ -422,7 +422,7 @@ export const billing = {
     }
     billingUserOnly(t, () => errors.FORBIDDEN());
     try {
-      const taken = await takeNextOffer(t.tenant.id, input.offerId);
+      const taken = await takeNextOffer(t.tenant.id, t.user.id, input.offerId);
       try {
         await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null);
       } catch (error) {
@@ -437,6 +437,7 @@ export const billing = {
       if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
       if (!(error instanceof TakeOfferError)) throw error;
       const { refusal } = error;
+      if (refusal.kind === 'not_theirs') throw errors.FORBIDDEN();
       if (refusal.kind === 'seat_limit') {
         throw errors.SEAT_LIMIT({ data: { used: refusal.used, limit: refusal.limit } });
       }

@@ -66,6 +66,9 @@ const OFFER_REFUSALS: Readonly<Record<string, string | undefined>> = {
   no_offer: 'problems.offerNone',
   offer_changed: 'problems.offerChanged',
   already_used: 'problems.offerUsed',
+  not_ended: 'problems.offerNotEnded',
+  has_debt: 'problems.offerDebt',
+  deletion_started: 'problems.offerDeletion',
 };
 
 /** The words for a refused `billing.takeOffer`. */

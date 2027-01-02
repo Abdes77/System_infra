@@ -1695,6 +1695,8 @@ export const planSchema = z.object({
   limits: z.record(z.string(), z.number()),
   /** The tenants on the plan, closed ones included. */
   tenantCount: z.number().int(),
+  /** The family of the offer a company can go on with once this plan has ended; null or absent: none. */
+  nextFamily: z.string().nullable().optional(),
   /**
    * Changes exactly when a field `plans.save` writes changes (not the features, limits or
    * `tenantCount`); `plans.save` takes it back as `expectedVersion`.
@@ -1713,6 +1715,13 @@ export const planSaveInputSchema = z.object({
   seatMax: z.number().int().nullable(),
   billingPolicy: z.string().nullable(),
   status: planStatusSchema,
+  /**
+   * The offer a company can go on with once this plan has ended, by its family: one whose offered version has no
+   * end and needs no card. Null: none. Left out: as it is stored, which an older page does. Refused
+   * (`VALIDATION` at `nextFamily`), when it is another one than stored: `unknown_offer`, `offer_not_offered`,
+   * `offer_has_end`, `offer_needs_card`.
+   */
+  nextFamily: z.string().nullable().optional(),
   /**
    * `new` for a plan that must not exist yet (`CONFLICT`, reason `plan_exists`), else the `version`
    * the plan was read with (`CONFLICT`, reason `stale`, when it was changed since). Omitted: the

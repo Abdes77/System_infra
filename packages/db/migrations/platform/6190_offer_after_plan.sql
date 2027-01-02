@@ -786,7 +786,8 @@ begin
    where o.family = v_family and o.offered and o.status = 'active'
      and (v_after_plan or o.id <> v_present.id) and not o.card_required
      and not (v_after_plan and o.days is not null)
-     and (o.valid_until is null or o.valid_until > now())
+     -- (Still good on the day it can be taken from, which is told with it and may have passed already.)
+     and (o.valid_until is null or o.valid_until > greatest(v_from, now()))
      -- (One company counts once per family, as there.)
      and (o.max_uses is null
           or exists (select 1 from platform.trial_uses u join platform.trial_offers f on f.id = u.offer_id

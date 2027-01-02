@@ -313,6 +313,7 @@
     },
     "kept": "The data of the workspace is kept until {{keep}} (UTC); after that it can be deleted.",
     "nextOffer": "You can also go on with {{offer}} on the billing page. Everything in the workspace stays.",
+    "nextOfferFrom": "From {{from}} (UTC), when access stops, you can also go on with {{offer}} on the billing page. Everything in the workspace stays.",
     "payOpens": "The subscription is over. Paying opens the workspace for {{days}} days; after that, a new plan has to be bought on the billing page.",
     "button": "Open the billing page",
     "linkHint": "Or open this link: {{link}}",

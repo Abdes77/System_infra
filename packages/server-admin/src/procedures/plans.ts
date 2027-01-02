@@ -6,7 +6,8 @@
 // reason `plan_in_use`). An unknown plan is `VALIDATION` (`unknown_plan`), as `overrides.setPlan`
 // answers it. `save` with `expectedVersion` (../row-version.ts) is compared under the plan row's
 // lock: `CONFLICT` with reason `plan_exists` (`new`, but the key is taken) or `stale` (somebody
-// changed the plan since it was read); without it the save overwrites. The client server reads plans
+// changed the plan since it was read); without it the save overwrites. `nextFamily` names the offer a company can go
+// on with once the plan has ended (TOF3S10, Q42.306). The client server reads plans
 // with its own short caches, so a change reaches it within their time.
 import type { Plan } from '@erp/api-contract-admin';
 import { FEATURES, type FeatureInfo } from '@erp/config';
@@ -72,6 +73,7 @@ type PlanFormRow = {
   seat_min: number;
   seat_max: number | null;
   billing_policy: string | null;
+  next_family: string | null;
 };
 type PlanRow = PlanFormRow & {
   limits: unknown;
@@ -81,7 +83,7 @@ type PlanRow = PlanFormRow & {
 
 const PLAN_SELECT = `
   select p.key, p.name, p.description, p.status, p.public, p.sort, p.seat_min, p.seat_max,
-         p.billing_policy, p.limits,
+         p.billing_policy, p.next_family::text as next_family, p.limits,
          coalesce((select array_agg(f.feature_key order by f.feature_key)
                      from platform.plan_features f where f.plan_key = p.key), '{}') as features,
          (select count(*)::int from platform.tenants t where t.plan_key = p.key) as tenant_count
@@ -96,6 +98,7 @@ const toPlanForm = (row: PlanFormRow): PlanForm => ({
   seatMin: row.seat_min,
   seatMax: row.seat_max,
   billingPolicy: row.billing_policy,
+  nextFamily: row.next_family,
 });
 
 const toPlan = (row: PlanRow): Plan => {
@@ -186,6 +189,37 @@ export function planSaveIssues(input: {
   return issues;
 }
 
+const FAMILY = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * Why a plan cannot name this family as what follows its end: it has to have an offered version that can still be
+ * taken, has no end and needs no card. Places that are all taken refuse nothing: staff can add some. Read without a
+ * lock: an offer can be ended at any later moment too, and then nobody is given it (`tenant_take_offer`), whatever
+ * the plan names.
+ */
+async function nextFamilyIssues(tx: SqlRunner, family: string): Promise<Issue[]> {
+  const versions = FAMILY.test(family)
+    ? await tx.query<{ given: boolean; days: number | null; card_required: boolean }>(
+        `select offered and status = 'active' and coalesce(valid_until > now(), true) as given,
+                days, card_required
+           from platform.trial_offers where family = $1::uuid
+          order by given desc`,
+        [family],
+      )
+    : [];
+  const [offer] = versions;
+  const code = !offer
+    ? 'unknown_offer'
+    : !offer.given
+      ? 'offer_not_offered'
+      : offer.card_required
+        ? 'offer_needs_card'
+        : offer.days !== null
+          ? 'offer_has_end'
+          : null;
+  return code ? [{ path: 'nextFamily', code }] : [];
+}
+
 export const plansList = impl.plans.list.handler(async () => ({ plans: await listPlans() }));
 
 export const plansGet = impl.plans.get.handler(async ({ input, errors }) =>
@@ -209,7 +243,8 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
     // so the count below sees it. It also waits for another save of the plan and then reads what
     // that save wrote, so of two saves with one `expectedVersion` the second is stale.
     const [current] = await tx.query<PlanFormRow>(
-      `select key, name, description, status, public, sort, seat_min, seat_max, billing_policy
+      `select key, name, description, status, public, sort, seat_min, seat_max, billing_policy,
+              next_family::text as next_family
          from platform.plans where key = $1 for update`,
       [input.key],
     );
@@ -222,6 +257,14 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
         conflict(errors, 'stale');
       }
     }
+    // Left out: as it is stored. What is stored already is not judged again, so a plan can still be edited after
+    // staff ended the offer it names.
+    const stored = current?.next_family ?? null;
+    const nextFamily =
+      input.nextFamily === undefined ? stored : (input.nextFamily?.toLowerCase() ?? null);
+    if (nextFamily !== null && nextFamily !== stored) {
+      refuse(errors, await nextFamilyIssues(tx, nextFamily));
+    }
     if (input.status === 'retired') {
       const [inUse] = await tx.query('select 1 from platform.tenants where plan_key = $1 limit 1', [
         input.key,
@@ -230,8 +273,9 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
     }
     const [written] = await tx.query(
       `insert into platform.plans
-              (key, name, description, public, sort, seat_min, seat_max, billing_policy, status)
-       values ($1, $2, $3::text::jsonb, $4, $5, $6, $7, $8, $9)
+              (key, name, description, public, sort, seat_min, seat_max, billing_policy, status,
+               next_family)
+       values ($1, $2, $3::text::jsonb, $4, $5, $6, $7, $8, $9, $10::uuid)
        on conflict (key) ${
          creating
            ? 'do nothing'
@@ -239,7 +283,11 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
           set name = excluded.name, description = excluded.description,
               public = excluded.public, sort = excluded.sort, seat_min = excluded.seat_min,
               seat_max = excluded.seat_max, billing_policy = excluded.billing_policy,
-              status = excluded.status`
+              status = excluded.status
+              ${
+                // (Left out, it stays, also when somebody else made the plan since it was read above.)
+                input.nextFamily === undefined ? '' : ', next_family = excluded.next_family'
+              }`
        }
        returning key`,
       [
@@ -252,6 +300,7 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
         input.seatMax,
         input.billingPolicy,
         input.status,
+        nextFamily,
       ],
     );
     // Somebody else made the plan after the read above found none.
