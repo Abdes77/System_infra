@@ -138,6 +138,7 @@ async function look(
   try {
     return codesOf(await check(doc, site));
   } catch (error) {
+    if (error instanceof ValidationError) throw error; // Of the check itself: looked at too often.
     // The error's own text may quote the document.
     const name = error instanceof Error ? error.name : typeof error;
     console.error('sites.look_failed', { ...site, error: name });
@@ -1071,6 +1072,11 @@ export async function stopSite(
       return writeSite(tx, actor, site, { ...site, status: 'stopped', code });
     },
     audit: () => ({ code }),
+    events: (): { topic: string; payload: Json }[] => [
+      { topic: STATE_CHANGED, payload: { siteId } },
+      // For the company's admins, who are told once for each (./tell-job.ts).
+      { topic: 'site.stopped', payload: { siteId, code } },
+    ],
   });
   return stateOf(row);
 }

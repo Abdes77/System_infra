@@ -13,15 +13,18 @@
 // error keeps the row, so the next run tries again; the deletion shows the name and raises an alert.
 // A project that cannot be used is such an error: nobody asked it, so the name may still stand there.
 //
+// The platform's own main domain is none of a workspace's own: staff give it to a website and take it back
+// (`staff.sites.giveMainDomain`), and it is connected to the hosting by hand. Of it only the row goes.
+//
 // Nothing is written to the workspace's own database: it is empty and closed by now. The work is the
 // deployment's (`perDeployment`): the sweep visits active workspaces only, and these are closed.
-import { appRegion, type LeavingHostname, platformApi } from '@erp/db';
+import { appRegion, type LeavingHostname, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type HostingProject, HostingUnavailableError, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
-import { IN_FLIGHT_MS } from './custom-domains.ts';
-import { refusalApplies } from './domain.ts';
+import { appDomain, isHostname, refusalApplies } from './domain.ts';
+import { ASK_WITHIN_MS, IN_FLIGHT_MS, stopwatch } from './domain-calls.ts';
 import { holdName } from './domain-proof.ts';
 
 export const DOMAIN_RELEASE_JOB = 'domain-release';
@@ -37,13 +40,7 @@ export const DOMAIN_RELEASE_ERRORS = 1;
  * for it any more.
  */
 export const DOMAIN_RELEASE_LEASE_SECONDS = IN_FLIGHT_MS / 1000;
-export const DOMAIN_RELEASE_ASK_MS = 20_000;
-
-/** Milliseconds since this call, by the clock that counts more: one of them may stand still or be set. */
-function stopwatch(): () => number {
-  const [steady, wall] = [performance.now(), Date.now()];
-  return () => Math.max(performance.now() - steady, Date.now() - wall);
-}
+export const DOMAIN_RELEASE_ASK_MS = ASK_WITHIN_MS;
 
 export type DomainReleaseHosting = (hostname: string, project: HostingProject) => Promise<void>;
 
@@ -76,6 +73,12 @@ const removeAtHosting: DomainReleaseHosting = async (hostname, project) => {
   await removeDomain(hostname, project);
 };
 
+/** The main domain or `www.` before it, as a website has them (`site_domain_give_main`, migration 4567). */
+function isMainDomain({ kind, hostname }: LeavingHostname): boolean {
+  const domain = appDomain();
+  return kind === 'site' && isHostname(domain) && [domain, `www.${domain}`].includes(hostname);
+}
+
 /**
  * Ends one name, which was seen to be the tenant's at `seen`; an error leaves its row. Does nothing for
  * a name that another run has, or has ended.
@@ -97,9 +100,11 @@ async function releaseName(
   const since = watch();
   if (!(await api.hostname_release_begin(leaving, lease, DOMAIN_RELEASE_LEASE_SECONDS))) return;
   try {
-    if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
-    if (since() > DOMAIN_RELEASE_ASK_MS) throw new Error('domains: too late to ask');
-    await hosting(hostname, PROJECTS[kind]);
+    if (!isMainDomain(leaving)) {
+      if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
+      if (since() > DOMAIN_RELEASE_ASK_MS) throw new Error('domains: too late to ask');
+      await hosting(hostname, PROJECTS[kind]);
+    }
     if (!(await api.hostname_release_end(leaving, lease)))
       throw new Error(
         'domains: the name was no longer leased to this run when its removal came back',
@@ -107,7 +112,13 @@ async function releaseName(
   } catch (error) {
     // Looked at now: the next run begins with another name. Its clocks mean nothing any more.
     // What is told is the error itself, also when the row is gone by now.
-    await looked(tenantId, hostname, false).catch(() => {});
+    await looked(tenantId, hostname, false).catch((left) => {
+      if (left instanceof PlatformApiError && left.code === 'DOMAIN_NOT_FOUND') return;
+      console.error(
+        'domains: a name that stays could not be marked as looked at',
+        scrubError(left),
+      );
+    });
     throw error;
   }
 }

@@ -5577,3 +5577,19 @@ There is one way to write many records of several types with references: an inta
 What the caller gets for free: a preview before anything is written; the person's rights on every batch; the record quota; each row written once through stops and retries; references by the source's ids, also of a table to itself; re-import of the same file as `unchanged`; nothing set off (workflows, notifications, webhooks, integrations, AI) unless the project's `setsOff` names it; a report with sums, the skipped rows as CSV and a notice; cancel, restore and clean-up. There is no undo yet.
 
 `webhooks.fanout` is a second example of "Ask whether an import made a record" above.
+
+## Change the lists of the look at websites
+
+The look at suspicious websites judges with `packages/server/src/sites/risk-lists.json` (`docs/ARCHITECTURE.md`, "The staff side of websites (track TWS12)"). A new brand, word or bad host is a change of that file, released like code.
+
+1. **The corpus first.** Write the page that shall be found into `packages/server/test/sites/risk-corpus/bad.ts` (what it is, its language, the `kinds` it must have), and an honest company that uses the same word or name into `honest.ts`. Entries are made up: never a real company's page or a real victim's data. `pnpm test packages/server/test/sites/risk.test.ts` is then red on the bad one.
+2. **The list.** One of:
+   - `brands`: `{ "name", "names", "hosts" }`, the ways the name is written and the brand's own domains, where it may say who it is. `"common": true` for a name that is also an ordinary word; `"method": true` for a service that companies name because they use it (to sign in, pay or send);
+   - `words.<language>.<group>`: words and phrases, for `en`, `sv`, `ar`, `fr`, `es` and `de`; add to the group that the neighbouring words are in;
+   - `hostWords`: words in a hostname that go with a false name;
+   - `badHosts`: a host; it counts with everything under it;
+   - `notBrands`: an ordinary word or name that was taken for a brand.
+3. **Run** `pnpm test packages/server/test/sites/risk.test.ts packages/server/test/sites/risk-look.test.ts`. Every bad entry is found and every honest one passes. Never remove an entry of the corpus to get a pass.
+4. **Release.** The hash of the lists changes, so no kept result counts any more. The next nightly look (`sites.look`) judges what is online and what can come online with the new lists, and flags only what is new to a version. Expect `sites_flagged_live` and `sites_flagged` the morning after; read them before you stop anything.
+
+Taking an entry off releases no version that already waits: its flag stays until staff clear it.

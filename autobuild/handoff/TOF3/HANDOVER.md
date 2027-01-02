@@ -14,8 +14,11 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 | S04b, the signup | **done**, reviewed with a second look | |
 | S04c, staff's save with a price | **done**, reviewed | |
 | S05 | **done**, reviewed (`autobuild/reports/TOF3S05.review.md`) | |
-| S06 to S08 | S06 is next | the whole of TOF1 and TOF2 |
-| S09 to S11 | wait | the second part of TUI26 (S04b) and TOF1's `5998`; the numbers 6190 to 6199 are given |
+| S06, another price for one company (`4245`) | **done**, reviewed with a second look (`autobuild/reports/TOF3S06.review.md`) | the whole of TOF1 and TOF2 |
+| S07, the mail and the change at Stripe (`4246`) | being built | S06 |
+| S08, its pages | waits | S07 |
+| S09 (`4247`, `6190`), then S10 | being built on a second machine, on `claude/final-build-tof1-s09-e`, each with its own review; joined here | |
+| S11 | waits | S08, S10 |
 | S12 | waits | all |
 
 - **The whole run over S01 to S05 is green:** GitHub run 53176813684, every job, at `cd6b2c4bf8`. Owed next: one over S06 and its neighbours, with S09b of TOF1 (joined after that run, with migration `4248`).
@@ -23,4 +26,5 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 - **Local databases:** `4201`, `4240` and `4242` were changed in place: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, `erp_tpl_*` and run `pnpm db:setup` after a pull.
 - **Release:** S09a, S09ab and S09b of TOF1 go into `main` together, and with them what of TOF3 stands on them. `4240`, `4242`, `4243` and `4244` go out only together with the server of S03b.
 - **The join of 1 January 2027, 17:00 UTC, was tested here:** types, lint and `pnpm check` exit 0; billing, signup, offers, contracts, isolation, `packages/db`, staff pages and staff server: 18,064 passed. Five were red in the long runs for time (`offer-state.test.ts` four times over 5 s, `ended-debt.test.ts` waiting for a test lock); alone both files pass, twice. The repair of `offer-state.test.ts` comes with TOF1S09b.
-- **Numbers of S06:** its brief says `4243`; that is S03b's now, so S06 takes `4245`.
+- **Numbers:** `4245` S06, `4246` S07, `4247` and `6190` to `6199` S09, `4248` the join with TOF1S09b (goes out with `4242`), `4249` to `4259` free.
+- **Main:** `468f041ce8` (TWS12, chain F's bundle 26, TOF2) is joined. Next to land before this track: chain F's `6009`, then TOF1's second half, whose review changed `5998` in place: make the local databases anew at that join.

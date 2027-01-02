@@ -2,9 +2,16 @@
 // judge of what is online that asks nothing of the store: it reads the rows as the migrator and
 // hashes the stored document again.
 import { createHash } from 'node:crypto';
-import { type Actor, AUDIT_LOG_SOURCE, getTenantDb, type Json, OUTBOX_SOURCE } from '@erp/db';
+import {
+  type Actor,
+  AUDIT_LOG_SOURCE,
+  getTenantDb,
+  type Json,
+  OUTBOX_SOURCE,
+  type TestTenant,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import { type TestTenant, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 import { canonicalSite, type SiteDoc } from '@erp/site';
 import { EXAMPLE_SITES } from '@erp/site/examples';
 import { type SiteVersionOrigin, saveVersion } from '../../src/sites/index.ts';

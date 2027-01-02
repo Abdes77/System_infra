@@ -63,3 +63,22 @@ On the final tree, after the test databases were made anew from the changed migr
 Not verified: Stripe itself (the stand-in only); an older server beside the new database and a step back (read, not run); the switch to a standby with such rows (read); the whole `pnpm verify`.
 
 **A second look is needed,** because of findings 1 and 2a: at the trigger `tenant_prices_plan_left`, at the note without its look at the plan, at `keeps` in `give`, and at the three changed tests of the gate.
+
+## Second look
+
+By a reviewer who saw neither the work nor how the first review was made. Looked at: the four places named above, as they are in the commit of the repairs. **Accepted: no must and no should. One test added, no code changed.**
+
+| # | Weight | Found | Change, or why left |
+| --- | --- | --- | --- |
+| 1 | small (test) | Staff can move a company to another plan while its subscription goes on; the price it holds is then a line of the plan before. `give` takes the open price back by that line, as it should, but nothing held it: refusing it as `other_plan` left the other tests of the file green. | A case in `price.test.ts`, red under that change. |
+| 2 | small | In the same case the next event of the subscription puts the company back on the plan of its price (as before this step), and the price given for the other plan ends with it. Right by Q42.304. | Left. S07 and S08: such a row can end before its period comes. |
+| 3 | small | That an open row is always of the present plan rests on every writer of a new row holding the company's row. `give` is the only one and does. | Left: the head of 4245 says it. |
+
+1. **The trigger.** `plan_key` is changed by `tenant_take_offer`, `billing_subscription_save`, `tenant_set_plan` (no caller in the product) and `overrides.setPlan`. The three functions run as the owner; besides the owner only `erp_admin` may write the column, and it has every right the trigger needs (read from the catalog). `erp_client` can write it only through the functions. Tried: staff, owner and client; `insert ... on conflict`; the plan changed and a price of the new plan given in one transaction (it stays open); there and back in one transaction (it is over); the same plan written again (nothing). Restoring and reopening a company do not write the plan; a dump makes its triggers after the rows, and a standby runs none of them and gets the rows of both tables.
+2. **The note.** 15 s with 14 connections on two companies, whose plans are billed for AI use: giving, changing the plan as staff and as client, saving subscriptions, noting at once and late. No deadlock, and no open row of a plan the company was not on in 651 looks during the run and one after it. The line of a row and the plan of a line never change, so the look at the plan had nothing left to find.
+3. **`keeps`.** A price is written only when it was not held before Stripe was asked, and then every refusal was asked for. Null, an archived price, an unknown one and no id: tried on a trial and on a company that pays, with and without an open price, 20 calls: each refused with its reason, no row changed. While Stripe was being asked: the plan changed, a purchase, a price given by somebody else: `stale`; another price put in use: the archived one is refused as before. With `keeps` always true 22 of the 24 tests are red.
+4. **The tests of the gate.** Stricter. Put in and taken out again: the check removed from the handler: 3 red; a wrong path in the list: 3 red; a wrong right: 1 red; a procedure in the list that needs no second right: 1 red. A new procedure with a second right that is not in the list is red too.
+
+Run: `price-for-one`, `price`, `gate`, `coverage` and `given-price`: 8 files, 110 tests, before the change, and 111 after it. Typecheck, lint and `pnpm check`: exit 0. 4245 is unchanged, so the test databases were not made anew.
+
+Not verified: Stripe itself (the stand-in only); a real restore of a dump and a standby (read); the whole `pnpm verify`.

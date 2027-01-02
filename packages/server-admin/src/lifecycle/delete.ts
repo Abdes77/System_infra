@@ -535,6 +535,12 @@ export async function deleteTenant(
     await tx.query('delete from platform.portal_domains where tenant_id = $1::uuid', [tenantId]);
     // Website names (TWS1S01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.site_domains where tenant_id = $1::uuid', [tenantId]);
+    // What staff see of its websites (TWS12S01): references platform.tenants without a cascade.
+    await tx.query('delete from platform.site_states where tenant_id = $1::uuid', [tenantId]);
+    // Their numbers by the hour (TWS12S07b): reference platform.tenants without a cascade.
+    await tx.query('delete from platform.site_measures where tenant_id = $1::uuid', [tenantId]);
+    // What visitors reported of them (TWS12S07a): references platform.tenants without a cascade.
+    await tx.query('delete from platform.site_reports where tenant_id = $1::uuid', [tenantId]);
     // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
@@ -549,6 +555,13 @@ export async function deleteTenant(
     ]);
     // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
+    // Calls to the hosting that got no answer (migration 6007). One that still stands keeps the name from
+    // others for its last minutes, without the tenant's id; the next call of anybody after that takes it
+    // away.
+    await tx.query(
+      'delete from platform.hosting_calls where tenant_id = $1::uuid and until <= now()',
+      [tenantId],
+    );
     // `platform.hostname_holds` (migration 2090) keeps its rows on purpose: a keyed hash of each name
     // the tenant had connected, and the time. Its foreign key takes the tenant's id out of them here.
     // A DNS record the customer leaves behind must not give the name to the next one who asks.

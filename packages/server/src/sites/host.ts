@@ -70,6 +70,8 @@ export type SiteHostRead = (hostname: string) => Promise<SiteHostRow | null>;
 /** The website names of one cache. */
 export interface SiteHostResolver {
   get(hostname: string): Promise<SiteHost | null>;
+  /** The website of a name that is kept now, without asking; null: none is, or nobody knows. */
+  kept?(hostname: string): SiteHost | null;
 }
 
 /** How many drops this process has made; a resolver that sees a new one starts afresh. */
@@ -125,6 +127,7 @@ export function siteHostResolver(
       if (drops === before) cache.set(name, host, SITE_HOST_TTL_MS - (now() - asked));
       return host;
     },
+    kept: (hostname) => (drops === seen ? (cache.get(domainOf(hostname)) ?? null) : null),
   };
 }
 
@@ -134,6 +137,10 @@ export const processSiteHosts = (): SiteHostResolver => {
   processResolver ??= siteHostResolver();
   return processResolver;
 };
+
+/** The website of a name this process asked for in the last 30 s, without asking; else null. */
+export const keptSiteHost = (hostname: string): SiteHost | null =>
+  processSiteHosts().kept?.(hostname) ?? null;
 
 /**
  * The website of an active name, or null (kept 30 s; only found names are kept). A closed tenant's
