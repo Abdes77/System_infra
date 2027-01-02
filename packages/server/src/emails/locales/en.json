@@ -140,6 +140,14 @@
     "window": "Started: {{start}}. The sign-in ends at the latest at {{end}}.",
     "note": "You get this email because you manage the members of this workspace. The list of these sign-ins is in the workspace settings."
   },
+  "tenantExported": {
+    "subject": "The data of {{tenant}} was exported by our staff",
+    "preview": "Our staff exported the data of {{tenant}}",
+    "heading": "Your workspace was exported",
+    "intro": "Our staff made an export of all data of {{tenant}}. It holds the data as of {{time}}.",
+    "more": "You can read more in the audit log of the workspace. If you did not expect this export, contact our support team.",
+    "note": "You get this email because you manage the members of this workspace."
+  },
   "domainNotice": {
     "note": "You get this email because you manage the members of this workspace. The custom domains are in the workspace settings."
   },
