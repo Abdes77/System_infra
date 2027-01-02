@@ -1,12 +1,16 @@
-# Hand-over of track T12H (2 January 2027, 14:40 UTC)
+# Hand-over of track T12H (2 January 2027, 17:50 UTC)
 
 Chain E's session 01LiNex2PjHXpvggELkkWZx1 builds on (woken again at 06:34 UTC); nobody else takes the run over while the board says so. Branch `claude/final-build-t12h-e`, draft pull request 390 (only for whole
 runs; base `claude/final-build-bundle-18-a`, contained here).
 
-## First for whoever goes on (the account is at 90 percent; the chain session ends the work after T12HS11)
+## First for whoever goes on (the account is at 92 percent: the track rests, the run is paused)
 
-1. **T12HS11 is being finished**: built and read by the independent reviewer, repaired; then gate, formal review, gate, one whole GitHub run. Its check on `pnpm rehearse:archive` was corrected by a replan (the line in `docs/DECISIONS.md`, numbers there). Its unreviewed work lies in `autobuild/failed/T12HS11.patch` until the step's commit.
-2. **Main 7f32f7bd38 (TWS3) is in**: documents and run files only, its code was here with ccef9b9aaa. What lands after it (bundle 31, 6450c5cce9, the keeper's 82 to 85) is the next small join, with its own review.
+1. **T12HS11 is built and pushed (62c4eb45e6) and stays OPEN.** Its build gate is green, its reading review had no HIGH and is repaired; the formal review, its gate and the whole run are missing. Open is one thing: the comparison of KL5 in `pnpm rehearse:archive` (longest save in ms while a month is dropped; median at most 10 percent
+   above the code before, highest at most 20 percent above its highest) is **not met**: before 609, 435, 786, 756, 1274, 1481 (median 771); with the step 490, 524, 565, 689, 5607, 43504 (median 627); the gate read 2490 and 1375. Earlier eight: `autobuild/reports/T12HS11.md`, `docs/DECISIONS.md`.
+   To do: find why the API falls behind its load (readings 5 and 6 with the step: p50 4.0 and 23.9 s; the code before rises then too). Look first at the second API process that the audit reader has now (four processors here), and whether it is the hour on the machine: measure on a fresh one.
+   The reader shared the loaded API before (reading review, finding 2), so going back is no repair. Then the limit in the step's check (1530 in `autobuild/plan.json` and its brief) is set from valid old readings, never laxer, by a replan before the gate.
+   The guard is armed for the review: `resume`, `next` prints it; diff ff9b560e1f..62c4eb45e6 holds the merge 6a785a60ac (documents only).
+2. **Main 7f32f7bd38 is in. Main faa371dc14 (bundle 31) is not**: 59 files, code among them (`packages/server-admin/src/procedures/{templates,upgrades}.ts`, `src/config/read-each.ts`, `apps/admin/src/routes/upgrades/page.tsx`, the admin contract). Join it with its own review **before** the whole run of T12HS11 (board order 1662).
 3. Then T12HS11b and 11c; **neither is begun**, and nobody begins them before the chain session says so.
 
 ## State
@@ -17,7 +21,7 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
   (its screen of visitors, texts, documents; no conflict in code).
 - **The whole GitHub run 53299570458 on 2b7560b68f is green**: T12HS10, T12HS13 and T12HS15b are confirmed, their lines are in `autobuild/GITHUB_VERIFY.md`.
 - **T12H may not land without step T12HS11c.** Seven staff calls on a company's websites open its database in the request, as `erp_admin`, and are refused with `42501` in state B. They stand in `packages/server-admin/src/procedures/sites.ts`
-  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). The step is in the plan (35 steps now), its brief is `autobuild/steps/T12HS11c.md`, and the other open briefs are up to date with c11fc48c72; `replan` before the next step is issued. **Under way: T12HS11 is being built.**
+  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). The step is in the plan (35 steps now), its brief is `autobuild/steps/T12HS11c.md`, and the other open briefs are up to date with c11fc48c72; `replan` before the next step is issued. **T12HS11 is open, see above.**
 
 ## Next commands
 

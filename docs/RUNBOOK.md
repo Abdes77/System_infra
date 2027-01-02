@@ -5867,7 +5867,7 @@ After the release that brought the numbered file names, let `pnpm db:parts` run 
 its crons, the staff worker). A month that was put back with `--retry-archive` before that release and is still `copied` is copied once more first. `--retry-archive`
 takes only a `failed` run, so a developer sets that one row of `platform.archive_runs` (state `copied`) to `failed` as `erp_migrator` before it.
 
-**Saves can wait while a month is dropped.** The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: the highest valid reading of 2 January 2027 is 1157 ms. The cause is not the lock that the drop holds on the audit table for a moment: the API's one thread is nearly full at the 60 requests a second of the rehearsal (finding T11F-17-1). Nothing is lost. How long it takes on the hosting has not been measured.
+**Saves can wait while a month is dropped.** The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: readings of 2 January 2027 lie between 435 ms and 2.5 s, and in two runs, where the API fell behind its load, a save took 5.6 and 43.5 s. The cause is not the lock that the drop holds on the audit table for a moment: the API's one thread is nearly full at the 60 requests a second of the rehearsal (finding T11F-17-1). Nothing is lost. How long it takes on the hosting has not been measured.
 
 ## Retained data
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
@@ -9,10 +9,33 @@
     "phase": "review",
     "attempt": 2,
     "base": "ff9b560e1fdc0ade84fdb76b84b1c1987e82befe",
-    "issued": false,
-    "issued_at": "2027-01-02T15:58:44Z",
+    "issued": true,
+    "issued_at": "2027-01-02T16:36:32Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "62c4eb45e67dc21658baaa7552bce6c48ffc12d6",
+    "tested": {
+      "commit": "62c4eb45e67dc21658baaa7552bce6c48ffc12d6",
+      "cmds": [
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "test -f packages/server-admin/test/moved.test.ts",
+        "pnpm test packages/server-admin/test/moved.test.ts packages/api-contract-admin packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/overrides packages/server-admin/test/audit-usage packages/server-admin/test/gate packages/server-admin/test/views packages/server-admin/test/boundary packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access/logged.test.ts apps/admin packages/i18n packages/server/test/isolation/audit-log.test.ts packages/server-admin/test/templates/ai-propose.test.ts packages/server-admin/test/logs packages/server/test/support packages/server-admin/test/module-views packages/server/test/isolation/logs.test.ts packages/server-admin/test/sites/detail.test.ts packages/server-admin/test/sites/switch.test.ts apps/client/test/audit-words.test.ts",
+        "pnpm test:e2e e2e/admin/overrides.spec.ts e2e/admin/upgrades.spec.ts e2e/extras/admin-audit-usage.spec.ts e2e/support.spec.ts",
+        "pnpm check:contract",
+        "grep -q 'objectNames' packages/api-contract-admin/src/contract.ts && test -z \"$(git diff HEAD --numstat -- packages/api-contract-admin/src | awk '$2 > 3')\"",
+        "test -z \"$(grep -rlE 'tenantConfig\\b|api\\.audit\\.list' apps/admin/src)\"",
+        "test -f packages/server-admin/src/procedures/moved.ts && test -f packages/server-admin/src/procedures/object-names.ts && ! grep -q 'staffTenantDb\\|getTenantDb' packages/server-admin/src/procedures/moved.ts packages/server-admin/src/procedures/object-names.ts",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "grep -q '^NOT FROM BLOCKS: ' autobuild/reports/T12HS11.md",
+        "grep -q '^- T12HS11' docs/DECISIONS.md",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Named tests: line'; exit 1; }"
+      ]
+    }
   },
   "steps": {
     "T12HS01": {
@@ -134,7 +157,7 @@
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "62c4eb45e67dc21658baaa7552bce6c48ffc12d6",
           "at": "2027-01-02T16:36:24Z"
         }
       }
@@ -391,5 +414,6 @@
     "summary": "The agent changed files it must not touch: autobuild/PLAN_REVIEW.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
     "log": null,
     "at": "2027-01-02T15:58:44Z"
-  }
+  },
+  "reason": "T12HS11: KL5 comparison not met (six pairs); the step stays open, no repair before the chain session says so"
 }
