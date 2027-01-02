@@ -19,6 +19,8 @@ const USES_IT = [
   '4246_price_for_one_sweep.sql',
   '4249_next_price.sql',
   '6190_offer_after_plan.sql',
+  // (It replaces a function of 6190.)
+  '6191_offer_after_end.sql',
 ];
 const databases = scratchDatabases('erp_planprices_');
 const without = mkdtempSync(join(tmpdir(), 'erp-planprices-'));
@@ -55,7 +57,7 @@ const PICTURE = `
     select pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '')
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('platform', 'platform_api')
-       and p.proname ~ '^(plan_price|plan_sale|signup_set_price|tenant_held|tenant_price|billing_price)'
+       and p.proname ~ '^(plan_price|plan_sale|signup_set_price|tenant_held|tenant_price|billing_price|tenant_next_offer|tenant_offer_)'
   ) x`;
 
 it(

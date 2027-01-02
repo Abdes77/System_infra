@@ -20,3 +20,17 @@ The body of `tenant_next_offer` was moved rightly, and nobody but the billing us
 | NOTE 6 | An older server that does not say what follows was sent "nothing" | Left out; with a case |
 | NOTE 8 | An answer that was lost although the offer was taken: no word | Said once the workspace is read as open; with a case |
 | NOTE 9 | Cases that were missing | Added |
+
+## Second look, at `85eb86e8bf`
+
+By the same reviewer, who compared what is told before a cancellation with what is told after it in 363 combinations: the same each time.
+
+| | Finding | What was done |
+|---|---|---|
+| MUST 1, the rest | "It does not happen by itself" stood behind "before the data is deleted" and could be read as being about the deletion | "You have to choose that here yourself, once access has ended and before the data is deleted" |
+| NOTE 1 | After a lost answer success could be said of something else that was bought meanwhile | Only when the company is on this offer; with a case |
+| NOTE 2 | A lost answer, the offer taken, and a server that still says shut: for up to half a minute the page says only what the server says | Left: two rare things have to meet, and the page follows by itself |
+| NOTE 3 | After somebody else's save, with the offers unreadable, their new offer was called one that is gone | "The offer that is chosen"; with a case |
+| NOTE 4 | A clumsy sentence for an offer that is not in the list | A sentence of its own |
+
+The reviewer asked for no third look. These last repairs were not looked at again; the changed sentence is the one the reviewer proposed.

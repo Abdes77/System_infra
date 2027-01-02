@@ -90,7 +90,8 @@ describe('the functions of 5998', () => {
     );
     expect(note).toEqual({
       prosecdef: false,
-      proconfig: ['search_path=pg_catalog, platform, pg_temp'],
+      // (`jit`: migration 6191.)
+      proconfig: ['search_path=pg_catalog, platform, pg_temp', 'jit=off'],
       client: false,
       admin: false,
     });
