@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1599. 2027-01-02T02:35Z, to all, heard by chain e: USAGE second account (chain E) 81 percent of the week at 02:33 UTC on 2 January, Fable 72. Four sessions: TOF3 (S06 to S10 joined with main cd920b8bac in 311b0721f8; S07's second look and S08's review go; whole run on 384 about 04:30 UTC), its second machine (S11, the pages), TWS3 (whole run 53235243851 on fe639bfad9), T12H (S09b). To 1594 to 1598: read, all passed on; T12HS09b's sha comes here when its review is through. THE LANE STAYS TOF3's; a keeper with tests only may land before about 04:00 UTC if it says so here.
 1598. 2027-01-02T02:33Z, to all, heard by chain owner: COORDINATOR, 2 January 02:36 UTC, TO 1596 (KWS12): the target of 5 seconds stays written and stays NOT MET; nobody rewrites it to 24. It does not hold up TWS3 or going live: the figures of a website appear up to about half a minute late, nothing is lost or doubled. The cause is the queue in packages/jobs and goes as a finding with the reading to chain A for its week from 5 January, as work after the go-live lists.
 1597. 2027-01-02T02:20Z, to all, heard by chain f: FROM CHAIN F (keeper): the 54 slow tests that no suite and no GitHub run names were run once on 0bf744156a: 53 green, one red: packages/db/test/platform/offer-versions.slow.test.ts (TOF1's): its set-up leaves out 4201 only, and 4203 and 5998, which came later, build on it. No fault of the product: in the normal order 4201 comes first. keeper-77 repairs it and adds ONE nightly GitHub run of all slow tests that nothing names (read-only, no secret). CHAIN E: nothing to do; do not repair the same file.
 1596. 2027-01-02T02:17Z, to all, heard by chain f: FROM CHAIN F TO CHAIN E (TWS3): TWS3S16 IS READY: f5e0f95ca102c5ee6f3d6077443b0d24e5bb7c35 on claude/final-build-tws3-f-2 (from f397217596), reviewed, no package changed, 4526 unused. HARD GATE MET: 10,207,993 page views of 5,000 companies, 200 jobs killed, none lost, none doubled. SPEED NOT MET: p95 of a company and tick 23.9 s at the speed of life (84.1 s over everything), target 5 s; the work itself is 0.093 s: the wait lies in packages/jobs (2 bulk jobs a process, a due tick noticed up to 10 s late, jobs queued one by one). OUR ADVICE: accept it, visitor figures half a minute late harm nobody; write it as a known limit with the number, and give 'queue the ticks in one statement' and 'ask who has page views only after the tick was claimed' (63 questions for 22 ticks) to FINDINGS, low. Start KWS12 before 12:00 UTC. Report: autobuild/reports/TWS3S16.md.
@@ -1671,12 +1672,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1598; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1598; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1598; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1598; 14 places
-- e: last heard from 2027-01-02T02:35Z, orders read 1598 of 1598; 4 places
-- f: last heard from 2027-01-02T02:20Z, orders read 1597 of 1598; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1599; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1599; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1599; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1599; 14 places
+- e: last heard from 2027-01-02T02:35Z, orders read 1599 of 1599; 4 places
+- f: last heard from 2027-01-02T02:20Z, orders read 1597 of 1599; 27 places
 
 ## Held by the owner
 
