@@ -12,7 +12,7 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
 | S06n Measured, and once through a browser | closed: whole verify green (197,756 passed), reviewed (no fault), both gates | 115d80bae1 |
 | Main 9b0cbaafe0 with keepers 81 to 83 merged | done; whole GitHub run green on 9ca952ac93 (run 53305916746) | 3db2ddf9cc, 9ca952ac93 |
-| **S07t One waiting run stands for all** | **built, build gate passed; review under way (15:10 UTC on 2 January)**; see "S07t, what is missing" | 9ef034b73c |
+| **S07t One waiting run stands for all** | **built, reviewed, joined; its GitHub run is missing**; see "S07t, what is missing" | 9ef034b73c |
 | S07n The attack and the review over the whole range | next after S07t | |
 | S08n Acceptance and documents | last | |
 
@@ -25,9 +25,16 @@ The account of chain F rests from 2 January, 15:10 UTC, to 5 January. Draft pull
 
 ### S07t, what is missing
 
-1. The review (opus, high). `S07t-open.patch` in this folder, if it is there, is what the first reviewer had changed and not committed: `git apply` it, read it, and let a reviewer go on with it. Prompt: the one `next` prints, and besides: may the outbox row of the waiting run be written, replaced and cleaned that way; the three delays the builder left open; the cost of a run when everybody has switched the notices off; the plan and run-check.sh, tried with a wrong run.
-2. Take in 6450c5cce9 (claude/chain-f-keeper-85: a repaired chance red of part-15-invoicing.test.ts, and more shared memory for the databases of CI), or the newest main when it holds that. Typecheck, lint, check, the tests of packages/server/test/sites. Commit, push: the draft's run begins.
-3. Run green: `run: <number>` into `run-TWS8S07t.txt` here; **`node autobuild/ab.mjs pause "S07n: brief"`**; then the closing gate `node autobuild/ab.mjs gate --wait 540`.
+Built, reviewed on 2 January (three repairs: the hour of a person who was told nothing yet became five minutes; a waiting run that came before its time; a chance red of joined.test.ts) and joined with 6450c5cce9 (keepers 84, 85). Typecheck, lint, check and 743 near tests are green. Only the GitHub run of the draft on that head and the closing gate are missing:
+
+1. Run green: `run: <number>` into `run-TWS8S07t.txt` here; **`node autobuild/ab.mjs pause "S07n: brief"`**; then `node autobuild/ab.mjs gate --wait 540`. If main has moved since, the run still counts, for its head held the main of the moment it began.
+2. Red: a job known as chance is run again in the same run, once; else repair, push, a new run.
+
+### run-check.sh and the plan: what the review found (to be repaired between S07t and S07n, while paused)
+
+- It does not ask onto which branch the pull request goes: it must ask for `event` = `pull_request` and base `main`. (For S07t's run this is looked at by hand.)
+- docs/ is not in the hash, but some test files read docs/RUNBOOK.md, HUMAN_TODO.md, ARCHITECTURE.md or KPI_LOG.md: S08n gets those tests as a check of its own (named in autobuild/reports/TWS8S07t.review.md), or its run is on its last commit.
+- Files hidden by `assume-unchanged` or `.git/info/exclude` pass unseen: small.
 
 ### How a step closes now (order 1574)
 
