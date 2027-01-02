@@ -6,12 +6,13 @@ Read this once, then your brief.
 
 **Invariants**
 1. The tenant comes from the host table (`LiveSite`), never from the request. Every public `POST` passes `openDoor`; what it writes beyond that is capped by `countDoor`.
-2. The token is 32 random bytes (`newVisitorToken`), lives in the cookie and, from S06 on, behind `#` of one link. Only its SHA-256 is stored. Token, hash, name, e-mail, phone, note, landing address and visitor id stand in no audit row, event, log line, error, header or query. `site_entries.reference` alone may hold the hash.
+2. The cookie holds 32 random bytes (`newVisitorToken`) and nothing else ever does. What the schedule gets is a token derived from it for this one site (`siteToken`, S01), since offers and holds are kept a tenant and not a site. Only hashes are stored, and the hash leaves the database through no API: `site_entries.reference` holds it, the procedures that read entries give a booking's slot alone. Token, hash, name, e-mail, phone, note, landing address and visitor id stand in no audit row, event, log line, error, header or query. **The one exception** is what the record store writes itself for the booking and the lead (its audit row, history and search index), as `test/sites/entries/erase-leaves.test.ts` lists it for leads.
 3. "Unknown", "not yours" and "of another site" are one answer, the same bytes.
-4. Order of locks: that of the head of `sites/entries/store.ts`. No transaction is open while `bookOffered` runs; it opens its own.
-5. The website's process has 2 s a statement, 3 connections a tenant (`apps/site/server/index.ts`). A database that gives no answer is "try again", never "booked" and never "not booked".
-6. `site.features` is a Set of `LiveSite`; the schedule's caller gets `[...site.features]`. Without `schedule.core` the part shows the ways to reach the company.
-7. Every answer here is `no-store`; no kept page holds a ticket, a time or a cookie.
+4. Every booking is made with a command of the server's own, the entry's id, so that whoever comes later (a repeat, a job) finds what was made, whatever its time and state are by then. What a visitor sends is never a command.
+5. Order of locks: that of the head of `sites/entries/store.ts`. No transaction is open while `bookOffered` runs; it opens its own.
+6. The website's process has 2 s a statement, 3 connections a tenant (`apps/site/server/index.ts`). A database that gives no answer is "try again", never "booked" and never "not booked".
+7. `site.features` is a Set of `LiveSite`; the schedule's caller gets `[...site.features]`. Without `schedule.core` the part shows the ways to reach the company.
+8. Every answer here is `no-store`; no kept page holds a ticket, a time or a cookie.
 
 **How you work**
 - Your own experiments use `erp_test`, never `erp_dev`. `pg_ctlcluster 16 main start` first. Made-up people under `.example.test`; no mail leaves, nothing goes online, nothing is bought.

@@ -16,5 +16,7 @@ First read autobuild/steps/TWS2-COMMON.md.
 ## Done when
 - packages/server/test/billing-stage, test/schedule, packages/api-contract/test and the request-path tests pass; `static.sh` green; a visitor's cancel in `restricted` works with no feature set by hand (S01's case).
 
+The review of this step is a required one (permissions): its row stands in autobuild/FABLE_OWED.md before it starts.
+
 ## Out of scope
 Everything else.

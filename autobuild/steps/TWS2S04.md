@@ -11,8 +11,8 @@ A visitor chooses a day and a time, types name and e-mail or phone, sees the con
 ## Interfaces
 1. Times by day in the business's time zone, which is named; a second variant `panel`. Radio buttons in a `fieldset` a day, usable by keyboard and screen reader.
 2. Script `parts/booking/client.ts`: fetches a ticket for the rule it needs when a control is first touched, one ticket for each address; keeps the words typed when a time is taken and shows the new times; announces changes in a live region; the focus goes where the answer is. All scripts together stay under 15 kB gzip.
-3. Without script: times page, form page, done page; each `no-store`, each with the ticket the door hands a person (`askAgain`), so that a person confirms at most once.
-4. Every refusal a plain sentence of the catalog (ar, en, sv); `presentation`, `pages`, no `schedule.core` and "call us" show the company's phone and e-mail from the profile; a preview sends nothing.
+3. Without script: times page, form page, done page; each `no-store`, the form page with the plain ticket for the rule `booking` that S01 added to the door, so that a person confirms at most once on the whole way.
+4. Every refusal a plain sentence of the catalog (ar, en, sv); `presentation`, `pages`, no `schedule.core` and `call_us` show the company's phone and e-mail from the profile; a preview sends nothing.
 5. The example sites show both variants. The privacy text says what a booking stores.
 
 ## Done when

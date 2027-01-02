@@ -4,11 +4,11 @@ True with every push. Times are UTC.
 
 ## Where it stands (2 January 2027)
 
-Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 to S06n reviewed, main 9b0cbaafe0 in it). The plan is written (`autobuild/plan.json`, `autobuild/steps/TWS2*.md`) and is being reviewed. No code yet, no pull request, no migration.
+Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 to S06n reviewed, main 9b0cbaafe0 in it). The plan is written (`autobuild/plan.json`, `autobuild/steps/TWS2*.md`) and is reviewed (`autobuild/PLAN_REVIEW.md`, 15 findings, all taken in). No code yet, no pull request, no migration.
 
 | Step | State |
 | --- | --- |
-| S01 Times, cancelling and the token | next, after the plan's review |
+| S01 Times, cancelling and the token | being built |
 | S02 A booking, stored first | |
 | S03 What was left half done, what was cancelled | with the GitHub run for S01 to S03 |
 | S04 The part, with and without script | |
@@ -32,7 +32,10 @@ Branch `claude/final-build-tws2`, begun from TWS8's named head 3db2ddf9cc (S01 t
 ## Decided
 
 - The spec's six steps became eight: a booking cannot be taken before it is stored (S02 holds both), and the mark on `schedule.cancel` is a change to permissions with a review of its own (S05).
-- A suspect booking is not taken and not stored: the page names phone and e-mail. A form can wait for approval, a person's time cannot. Ceilings a site: 30 new bookings and 2,000 offers a day (`countDoor`); both are defaults of ours.
+- A suspect booking, or one over a ceiling, takes no time: it is stored as a suspect entry (the company sees it and can call back), the page names phone and e-mail. The site's 30 a day is a setting (`booking.per_day`); ceilings by address, network and person come before it, so that one stranger cannot switch booking off for all.
+- The entry's id is the command of the booking, so a repeat and the job find what was made. A replay reads the entry before anything else.
+- The schedule gets a token derived for the site; the cookie's own value goes nowhere.
+- The mail's link is an HMAC over the booking, not the visitor's token (departs from Q45.205); the worker then needs `SITES_SIGNING_KEY`.
 - An outcome's `sourceId` is the id of the booking's record, so that two entries of one booking give one outcome.
 - A booking without a lead is never left: if its entry has ended meanwhile, the booking is cancelled and the visitor asked to try again.
 - No migration so far. 4515 to 4519 are ours; `rule_of_restore` is T12H's: ask the chain session before touching it.
