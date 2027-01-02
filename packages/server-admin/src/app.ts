@@ -405,8 +405,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     if (refused !== null) return c.json({ ok: false, reason: refused.reason }, 503);
     const key = connectionKey();
     const keep = cached?.outcome.ok === false ? UNSAFE_TTL_MS : HEALTH_TTL_MS;
-    if (!cached || cached.key !== key || Date.now() - cached.at >= keep) {
-      const at = Date.now();
+    const at = Date.now();
+    // A clock that was set back counts as expired.
+    if (!cached || cached.key !== key || at < cached.at || at - cached.at >= keep) {
       try {
         await assertSafeDbRole('admin');
         cached = { key, at, outcome: { ok: true } };

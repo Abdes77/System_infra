@@ -233,12 +233,22 @@ async function opsReason(
   return row.may_create ? 'may-create' : null;
 }
 
-/** Whether the database is in state B and `erp_admin` holds anything there all the same. */
-async function adminHoldsInB(sql: ISql): Promise<boolean> {
+/** Whether the database says that its rights are `erp_ops`'s. */
+async function inStateB(sql: ISql): Promise<boolean> {
   const [now] = await sql.unsafe('select s.state from staff_reach.state() s');
-  if (now?.state !== 'B') return false;
+  return now?.state === 'B';
+}
+
+/**
+ * Whether the database is in state B and `erp_admin` holds anything there all the same. The state is
+ * asked again after a right was found: where the rights were given back in between, it holds them by
+ * right. One statement would not do: `has_*_privilege` answers by what is committed now, whatever the
+ * snapshot of the statement.
+ */
+async function adminHoldsInB(sql: ISql): Promise<boolean> {
+  if (!(await inStateB(sql))) return false;
   const [row] = await sql.unsafe(adminHolds());
-  return row?.holds === true;
+  return row?.holds === true && (await inStateB(sql));
 }
 
 /** The check of `role` (null: the connection's own role) over `sql`, in the order of ORDER. */

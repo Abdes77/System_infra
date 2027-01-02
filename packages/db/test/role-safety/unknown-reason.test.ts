@@ -19,3 +19,17 @@ it('refuses for a reason that has no place in the order, after those that have o
   });
   await expect(assertSafeDbRoleAt('client', ['a'])).resolves.toBeUndefined();
 });
+
+it.each([
+  ['tenant-privilege', 'replica-mode', 'owns-tenant-table'],
+  ['table-privilege', 'may-create', 'replica-mode'],
+  ['system-function', 'has-setting', 'table-privilege'],
+  ['parameter-privilege', 'has-setting', 'system-function'],
+])('%s is told before %s and after %s', async (reason, later, sooner) => {
+  const told = async (...reasons: string[]) => {
+    said.reasons = reasons;
+    return assertSafeDbRoleAt('client', ['a', 'b']).catch((e: { reason: string }) => e.reason);
+  };
+  expect(await told(later, reason)).toBe(reason);
+  expect(await told(reason, sooner)).toBe(sooner);
+});

@@ -227,6 +227,52 @@ describe('what erp_admin holds in a database in state B', () => {
     },
     CLUSTER_MS,
   );
+
+  it('a state that erp_admin may not ask for is an error, never safe', async () => {
+    await plant('state_b', [
+      'revoke execute on function staff_reach.state() from erp_admin',
+      'grant usage on schema tenant to erp_admin',
+    ]);
+    try {
+      const [environment, address] = await answers('admin', inB);
+      expect(environment).toMatch(/^other: .*permission denied/);
+      expect(address).toMatch(/^other: .*could not be checked [(]SQLSTATE 42501[)]/);
+    } finally {
+      await plant('state_b', [
+        'revoke usage on schema tenant from erp_admin',
+        'grant execute on function staff_reach.state() to erp_admin',
+      ]);
+    }
+    expect(await answers('admin', inB)).toEqual(all('safe'));
+  });
+
+  it(
+    'is none when the rights are given back while the check runs',
+    async () => {
+      const env = await cluster().migrated('while_back');
+      await run(env);
+      await on(tenantUrl(env), (sql) => flipToOps(sql, 'main'));
+      await on(tenantUrl(env), (owner) =>
+        on(tenantUrl(env, 'ADMIN'), async (sql) => {
+          let asked = 0;
+          // The state is B when it is asked for, and A before the rights are looked at.
+          const between = {
+            unsafe: async (text: string, params?: never[]) => {
+              const rows = await sql.unsafe(text, params);
+              if (/from staff_reach[.]state[(][)]/.test(text) && ++asked === 1) {
+                expect(rows).toMatchObject([{ state: 'B' }]);
+                await giveBack(owner, 'main');
+              }
+              return rows;
+            },
+          } as unknown as typeof sql;
+          expect(await unsafeRoleReason(between, 'erp_admin', 'admin')).toBeNull();
+          expect(asked).toBeGreaterThan(0);
+        }),
+      );
+    },
+    CLUSTER_MS,
+  );
 });
 
 describe('a setting that starts sessions without the guard triggers', () => {
@@ -292,6 +338,21 @@ describe('a setting that starts sessions without the guard triggers', () => {
     for (const kind of KINDS) expect(await answers(kind, inA), kind).toEqual(all('safe'));
   });
 
+  it('of the session that asks is not that of the role it names', async () => {
+    const parameter = 'on parameter session_replication_role';
+    await plant('state_a', [`grant set ${parameter} to erp_migrator`]);
+    try {
+      await on(tenantUrl(inA), async (sql) => {
+        await sql.unsafe(`set session_replication_role = 'replica'`);
+        for (const kind of KINDS) {
+          expect(await unsafeRoleReason(sql, `erp_${kind}`, kind), kind).toBeNull();
+        }
+      });
+    } finally {
+      await plant('state_a', [`revoke set ${parameter} from erp_migrator`]);
+    }
+  });
+
   it('is none when it says origin, is of another database or sets something else', async () => {
     await plant('state_a', [
       `alter database state_a set session_replication_role = 'origin'`,
@@ -327,6 +388,15 @@ describe('what walks past row security, for erp_ops', () => {
       title: 'TRIGGER on a table of a schema no migration made',
       make: ['create table public.t (a int)', 'grant trigger on public.t to erp_ops'],
       undo: ['drop table public.t'],
+      reason: 'table-privilege',
+    },
+    {
+      title: 'TRUNCATE on a partitioned table',
+      make: [
+        'create table public.parts (a int) partition by list (a)',
+        'grant truncate on public.parts to erp_ops',
+      ],
+      undo: ['drop table public.parts'],
       reason: 'table-privilege',
     },
     {

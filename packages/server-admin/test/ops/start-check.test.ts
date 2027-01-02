@@ -26,7 +26,7 @@ const START_MS = 60_000;
 
 let world: World;
 let lines: string[];
-/** How far this process's clock is ahead. It never goes back: the health route keeps its answer. */
+/** How far this process's clock is ahead. Each case begins later than the one before it ended. */
 let ahead = 0;
 const children: ChildProcess[] = [];
 const servers: Server[] = [];
@@ -139,6 +139,46 @@ describe('the hosted function', () => {
     ahead += HEALTH_TTL_MS;
     expect(await procedure(fetch)).toEqual(refused('tenant-privilege'));
     expect(await health(fetch)).toEqual(refused('tenant-privilege'));
+  });
+
+  it('what was found safe is kept from the start of its check, not from its end', async () => {
+    const fetch = createHostedFetch();
+    // Both checks have begun, and take as long as an answer is kept.
+    const first = [procedure(fetch), health(fetch)];
+    await new Promise((done) => setImmediate(done));
+    ahead += HEALTH_TTL_MS;
+    expect((await Promise.all(first)).map((a) => a.status)).toEqual([SERVED, 200]);
+    await plant('grant');
+    expect(await procedure(fetch)).toEqual(refused('tenant-privilege'));
+    expect(await health(fetch)).toEqual(refused('tenant-privilege'));
+  });
+
+  it('a clock that is set back keeps nothing for longer', async () => {
+    const fetch = createHostedFetch();
+    expect((await procedure(fetch)).status).toBe(SERVED);
+    expect((await health(fetch)).status).toBe(200);
+    await plant('grant');
+    ahead -= HEALTH_TTL_MS / 2;
+    try {
+      expect(await procedure(fetch)).toEqual(refused('tenant-privilege'));
+      expect(await health(fetch)).toEqual(refused('tenant-privilege'));
+    } finally {
+      ahead += HEALTH_TTL_MS;
+    }
+  });
+
+  it('a refusal ends with a check that could not run, and stands again with the next that can', async () => {
+    await plant('grant');
+    const fetch = createHostedFetch();
+    expect(await procedure(fetch)).toEqual(refused('tenant-privilege'));
+    world.lead('ADMIN', 'b', 'postgres://erp_admin:x@127.0.0.1:1/x');
+    // Kept: the refusal is not asked again yet.
+    expect(await procedure(fetch)).toEqual(refused('tenant-privilege'));
+    ahead += UNSAFE_TTL_MS;
+    expect((await procedure(fetch)).status).toBe(SERVED);
+    expect(await health(fetch)).toEqual(refused('database-unavailable'));
+    world.lead('ADMIN', 'b', world.address('ADMIN', 'b'));
+    expect(await procedure(fetch)).toEqual(refused('tenant-privilege'));
   });
 
   it('calls at the same time share one check', async () => {
