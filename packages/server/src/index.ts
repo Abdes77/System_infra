@@ -69,6 +69,7 @@ export {
   goOnAfterOpening,
   idOf as stripeIdOf,
   type LineCheck,
+  noteBilledBefore,
   PLAN_KEY,
   type PriceChoice,
   planOfPrice,

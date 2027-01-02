@@ -119,6 +119,7 @@ export {
   type PluginPlan,
   pluginPlans,
 } from './plugin.ts';
+export { noteBilledBefore } from './price-grant.ts';
 export {
   type BillingMode,
   billingMode,

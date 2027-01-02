@@ -51,15 +51,35 @@ Runs (before the review; those on the final tree are in `TOF3S07.review.md`): ne
 
 Whole run: owed, the track session has GitHub run it
 
+## After the second look
+
+Staff hear that a company was billed more than its mail said (`billing_price_refused`, code `billed_before`, its own key and its own mail, once) whatever becomes of the price after that bill. One rule says it, `billedBefore` in `price-grant.ts`: the period that runs began after the mail told a price "from your next bill" and before the row was over, it is none of a trial, and what is paid on that very subscription is more than the line, in the same currency, interval and tax. What cannot be compared says nothing.
+
+- **Taken back or replaced:** `tenants.price.give` asks the rule in its own transaction, by the subscription it has just read at Stripe, before it ends the row. No question more. The sweep that tells the company of a price taken back asks it again, by what it reads anyway.
+- **Cancelled:** a subscription that ends with its period is otherwise left alone. In the first two days of a period that began after such a mail it is looked at, until staff have the alert. Nothing is put on it.
+- **Ended by a change of the plan or with its subscription:** the row is handed out once more (todo `billed`), one question to Stripe within the 20, and `back_told_at` says that it was looked at. Also of a subscription that is over, and of a plan that staff changed by hand. Where the company changed its plan itself nothing is said: Stripe gives back the rest of the period at the price it was billed at.
+- **Not:** the same amount or less, a higher price, a price nobody had told, a row that was over before that bill, another subscription, users paid for in between, a period of a trial (for an open row too), and what a person closed. Nobody writes to the company, and nothing changes at Stripe. A closed workspace is not swept.
+- `tenant_price_get` answers `ended_at`. No new function, no new right; the order of the sweep, the 60 minutes and the 20 questions are as they were.
+- One expectation of `price-for-one-sweep.test.ts` changed: a told row that a change of the plan ended was nothing to do, and is `billed` now.
+
+Red first: `tenants/price.test.ts` 3 of 6 new cases, `expected [] to deeply equal [ { ... } ]`; `price-for-one-sweep.test.ts` 6, `expected null to be 'billed'` and `'look'`; `price-grant.test.ts` 8 of 10, among them the trial, `expected [ { ... } ] to deeply equal []`. The others hold limits.
+
+Runs: `packages/db/test/platform` 1,012; `packages/server/test/` `billing` and `email` 1,882, `isolation` 5,885; `packages/server-admin/test/` `fleet` and `tenants` 446; KOF6 200 of 200. After them one more case in `price-grant.test.ts` and one more line in `price-for-one-sweep.test.ts`, run with their files. Typecheck, lint, `pnpm check` and `frozen.mjs`: exit 0.
+
+Mutations: 19, each alone, all red at the end: 14 in `price-grant.ts`, 2 in `tenant-price.ts`, 3 in 4246. Two passed at first (the day of a higher price, "looked at already"); each is held by a test now.
+
+Not verified: Stripe itself, the stand-in only.
+
 ## Closing block
 
 ```ts
 grantPrices(budget, { api, deps, auth? }) -> PricesSwept { handed, asked, changed, failed }   // BillingAdvanceResult.prices
 sendPriceNotice(tenantId, PriceNotice, { auth?, platform? }) -> 'mailed' | 'lapsed' | 'none'
+noteBilledBefore(api, deps, tenantId, grantId, subscription)   // asks Stripe nothing; also in the transaction of tenants.price.give
 job billing.price-notice, event billing.price_notice { grantId, subscriptionId, what: 'new' | 'back', paid, users }
 company's log: billing.price { step: 'told' | 'changed' | 'back', grantId, subscriptionId, before, after, from }
 platform_api (erp_client, erp_admin)
-  tenant_prices_due(region, limit)                          -> tenant, row, todo 'tell' | 'look' | 'back', subscription
+  tenant_prices_due(region, limit)                          -> tenant, row, todo 'tell' | 'look' | 'back' | 'billed', subscription
   tenant_price_get(tenant, row)
   tenant_price_telling(tenant, row, subscription, amount, currency, interval, tax) -> not_before, or no row
   tenant_price_told(tenant, row, subscription), tenant_price_back_told(tenant, row)

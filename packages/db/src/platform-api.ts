@@ -1106,6 +1106,7 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         notBefore: r.not_before as Date | null,
         toldAt: r.told_at as Date | null,
         applied: r.applied as boolean,
+        endedAt: r.ended_at as Date | null,
         endedWhy: r.ended_why as TenantPriceRow['endedWhy'],
         backDue: r.back_due as boolean,
         replacesToldAt: r.replaces_told_at as Date | null,

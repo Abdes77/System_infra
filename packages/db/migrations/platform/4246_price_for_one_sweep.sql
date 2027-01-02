@@ -15,6 +15,10 @@
 -- because of another subscription.
 -- A row that was told and then replaced or taken back: one more mail, unless a newer price is told instead
 -- (`back_told_at`).
+-- A company that was told of a price "from your next bill" and is billed at the one of before all the same: staff
+-- hear of it (`billed_before` of `tenant_price_missed`), whatever becomes of the row after that bill. While the
+-- row is open, by who looks at its subscription; taken back or replaced, by `tenants.price.give`, which has just
+-- read Stripe; ended by a change of the plan or with its subscription, by one look of the sweep (todo `billed`).
 --
 -- Of a day the mail can name: `not_before` is the first midnight in UTC that is 14 days or more after the mail,
 -- so that "the first period that begins on or after that day" is exactly what is charged.
@@ -32,7 +36,8 @@ alter table platform.tenant_prices
   -- was on its way while staff ended the row is put back; a price that came another way is not.
   add column sent_at timestamptz,
   -- When the company was told that the price it was told of does not come, or it turned out that it stays on
-  -- the subscription all the same, so that there is nothing to tell.
+  -- the subscription all the same, so that there is nothing to tell. Of a row that ended by a change of the plan
+  -- or with its subscription, of which nobody is told anything: when it was looked at what was billed (`billed`).
   add column back_told_at timestamptz;
 
 -- ---------- helpers ----------
@@ -80,7 +85,10 @@ $fn$;
 --   `look`   its subscription is to be read at Stripe: the company was not told, or may pay the price from now
 --            on, or seems to pay it; or the row names none though one runs
 --   `back`   what the company was told does not come, and it was not told that
--- A subscription that ends with its present period, or is unpaid, is left alone: the row waits.
+--   `billed` it was told of a price from its next bill on, and the row ended by a change of the plan or with its
+--            subscription: whether a bill came at the price of before until then is to be seen at Stripe, once
+-- A subscription that ends with its present period, or is unpaid, is left alone: the row waits. But for the first
+-- two days of a period that began after such a mail: `look`, until staff have the alert that it was billed so.
 create function platform.tenant_price_todo(p_id pg_catalog.uuid)
 returns pg_catalog.text
 language plpgsql
@@ -96,6 +104,11 @@ begin
   select p.* into v_row from platform.tenant_prices p where p.id = p_id;
   if not found or v_row.applied_at is not null then
     return null;
+  end if;
+  if v_row.ended_why in ('plan_changed', 'subscription_over') then
+    return case when v_row.told_at is not null and v_row.not_before is null and v_row.back_told_at is null
+                     and v_row.stripe_subscription_id is not null
+                then 'billed' end;
   end if;
   select t.status <> 'closed' and l.plan_key = t.plan_key into v_fits
     from platform.tenants t
@@ -139,7 +152,12 @@ begin
     return 'look';
   end if;
   if v_sub.cancel_at_period_end or v_sub.cancel_at <= v_sub.period_end then
-    return null;
+    return case when v_row.told_at < v_sub.period_start and v_row.not_before is null
+                     and v_sub.period_start > now() - '2 days'::pg_catalog.interval
+                     and not exists (
+                       select 1 from platform.alerts a
+                        where a.key = 'billing_price_refused:billed_before:' || v_row.id::pg_catalog.text)
+                then 'look' end;
   end if;
   if v_row.told_at is null or v_row.not_before is null then
     return 'look';
@@ -259,7 +277,8 @@ $fn$;
 
 -- A row as it is now: what it is for, and how far it is. Never why it was given or by whom.
 --   runs_subscription_id   the company's subscription that runs, by our rows; null: none
---   ended_why              also `subscription_over` of one that is over and nobody noted it
+--   ended_at               null also of one that is over and nobody noted it
+--   ended_why              also `subscription_over` of that one
 --   back_due               the company is to be told now that it does not come
 --   was_not_higher         the line held before is one of ours and not higher than this one
 --   replaces_told_at       when the company was told of an earlier price that did not come, if it was not told
@@ -277,6 +296,7 @@ returns table (
   not_before pg_catalog.timestamptz,
   told_at pg_catalog.timestamptz,
   applied pg_catalog.bool,
+  ended_at pg_catalog.timestamptz,
   ended_why pg_catalog.text,
   back_due pg_catalog.bool,
   replaces_told_at pg_catalog.timestamptz,
@@ -296,6 +316,7 @@ as $fn$
          p.not_before,
          p.told_at,
          p.applied_at is not null,
+         p.ended_at,
          case when p.applied_at is null and p.ended_at is null
                    and platform.tenant_price_over(p.tenant_id, p.stripe_subscription_id)
               then 'subscription_over' else p.ended_why end,
