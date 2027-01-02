@@ -4885,11 +4885,14 @@ the parts are the whole suite, each file and test once. Job `e2e`, the name pull
 `deploy` wait for, needs `browser`, always runs and is red unless every part ended in `success`.
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
-every workflow file (`ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml`) to its reviewed copy
+every workflow file (`ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml`, `slow-tests.yml`) to its reviewed copy
 in `tools/checks/ci-workflow/`, byte for byte, and refuses any other; its tests hold the copies to a
 literal of every key (steps, actions and versions,
 conditions, environments) and to the rules that say why, the `push` trigger limited to `main`
 alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
+The slow tests (`*.slow.test.ts`), which `pnpm verify` leaves out, run in `slow-tests.yml` every night and
+by hand, in two parts found by file name (`tools/test/slow-night.mjs`): read-only, no secret, no gate
+(docs/HOWTO.md, "Keep pnpm verify under its limit").
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
 `testIgnore`, no retry, filter or `--shard` flag in a script, no axe scan that leaves something out. An
