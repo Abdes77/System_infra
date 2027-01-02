@@ -9,10 +9,22 @@
     "phase": "review",
     "attempt": 2,
     "base": "913247cae795047a928ff849010607aa6d0a6daf",
-    "issued": false,
-    "issued_at": "2027-01-02T13:40:54Z",
+    "issued": true,
+    "issued_at": "2027-01-02T13:45:47Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "b474bc75b71332e8c43efb7ff496da6857a62e5d",
+    "tested": {
+      "commit": "b474bc75b71332e8c43efb7ff496da6857a62e5d",
+      "cmds": [
+        "head -n 1 autobuild/reports/TWS3S19.md | grep -qx 'STATUS: DONE' && grep -q '^Deploy:' autobuild/reports/TWS3S19.md && grep -q '^Deleted files:' autobuild/reports/TWS3S19.md && grep -q '^For the chain session:' autobuild/reports/TWS3S19.md",
+        "grep -q '^## Consent and visits (track TWS3)' docs/ARCHITECTURE.md && grep -q '12.TWS3-2' docs/HUMAN_TODO.md",
+        "node tools/checks/owner-docs.mjs && node tools/checks/report.mjs --extras && node tools/checks/runbook.mjs && node tools/checks/frozen.mjs --reviewed",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
+      ]
+    }
   },
   "steps": {
     "TWS3S01": {
