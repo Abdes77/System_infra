@@ -616,6 +616,8 @@ export interface HistoryEntry {
   /** `staff`: support made the change (the person is not named); `system`: neither a user nor staff. */
   actor: { userId: string | null; staff: boolean; system: boolean };
   changes: Record<string, [FieldValue | null, FieldValue | null]>;
+  /** The fields of `changes` whose value was erased since; there each is `[null, null]`. */
+  erased?: string[];
   /** What made the change when it was not made on this record itself. */
   cause?: { kind: 'link' | 'number'; typeId?: string; recordId?: string };
 }

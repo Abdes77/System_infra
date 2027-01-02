@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, setDbLimits, UnsafeDbRoleError } from '@erp/db';
 import { API_SERVER_OPTIONS } from '@erp/server/api-server';
 import { stopOnSignals } from '@erp/server/shutdown';
-import { createSiteApp, registerSites, siteEntry, unreadable } from '@erp/server/sites';
+import { createSiteApp, measured, registerSites, siteEntry, unreadable } from '@erp/server/sites';
 import { createAdaptorServer, getRequestListener, RequestError } from '@hono/node-server';
 import { routes } from './routes/index.ts';
 
@@ -13,7 +13,7 @@ import { routes } from './routes/index.ts';
 setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2_000 });
 registerSites();
 
-const entry = siteEntry(createSiteApp({ routes }));
+const entry = siteEntry(measured(createSiteApp({ routes })));
 
 /** Answers every request of the process, hosted (`hosted.ts`) or served by `start`. */
 export const listener = getRequestListener(entry, {

@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process';
 import {
   createFakeCapture,
+  describeFailure,
   dropFakeDatabases,
   FakeSnapshotError,
   fakeServerPgEnv,
@@ -88,9 +89,12 @@ function dumpInto(
       ],
       { env: childEnv(source, env), stdio: ['ignore', 'pipe', 'pipe'] },
     );
+    // Not in one transaction: that one holds a lock for each table, index and sequence until its end, and
+    // a few captures at once have no room for theirs ("out of shared memory"). One that breaks off holds
+    // part of the tables; it is unfinished (`finishFakeCapture`), and nobody takes one that is.
     const restore = spawn(
       'pg_restore',
-      ['--exit-on-error', '--single-transaction', '--no-password', `--dbname=${capture}`],
+      ['--exit-on-error', '--no-password', `--dbname=${capture}`],
       { env: childEnv(capture, env), stdio: ['pipe', 'ignore', 'pipe'] },
     );
     dump.stdout.pipe(restore.stdin);
@@ -126,7 +130,8 @@ function dumpInto(
 
 /**
  * Copies every database of the environment into a capture of `tag` taken at `takenAt`. Answers
- * the capture names; on a failure the captures it made are dropped and the error is thrown.
+ * the capture names; on a failure the captures it made are dropped and the error is thrown. One that
+ * could not be dropped is named in the log.
  */
 export async function captureFakeSnapshot(opts: CaptureOptions): Promise<string[]> {
   const env = opts.env ?? process.env;
@@ -143,7 +148,10 @@ export async function captureFakeSnapshot(opts: CaptureOptions): Promise<string[
       await finishFakeCapture(name, { tag, env });
     }
   } catch (error) {
-    await dropFakeDatabases(made, { tag, env }).catch(() => {});
+    await dropFakeDatabases(made, { tag, env }).catch((left) =>
+      // What stays is unfinished or a whole one of its database; the next sweep of the tag takes it.
+      console.error(`capture: ${made.join(', ')} could not be dropped: ${describeFailure(left)}`),
+    );
     throw error;
   }
   return made;

@@ -10,6 +10,7 @@ import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow, RecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setRecordRoomLimits } from '../../src/limits/record-room.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
 import {
   type Booked,
@@ -479,6 +480,30 @@ describe.each(KINDS)('TSCH2-KS5 %s', (kind) => {
     }
     expect(await stateOf(b)).toEqual(before);
     await cancel(caller, mine.booking.bookingId);
+  });
+
+  it('a company without room for a booking is schedule_unavailable, without a number or a hold', async () => {
+    const caller = callerOf(a, kind);
+    const [slotId = ''] = await offered(caller, {
+      count: 1,
+      from: new Date('2031-03-13T05:00:00Z'),
+    });
+    const live = async () =>
+      (await holdsOf(a.t.tenantId)).filter((hold) => hold.state !== 'cancelled');
+    const before = await live();
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      expect(await book(caller, slotId)).toEqual(UNAVAILABLE);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(await live()).toEqual(before);
+    // Its time was given back: with room the same time is booked.
+    const done = await book(caller, slotId);
+    if (done.status !== 'booked') throw new Error(done.code);
+    await cancel(caller, done.booking.bookingId);
   });
 
   it('the same times again write nothing until half their life is over', async () => {

@@ -268,7 +268,8 @@ describe('platform.trial_offers (migration 0640)', () => {
       ['code', 'text', 'YES'],
       ['created_at', 'timestamp with time zone', 'NO'],
       ['created_by', 'uuid', 'NO'],
-      ['days', 'integer', 'NO'],
+      // Null since 4201: an offer without an end.
+      ['days', 'integer', 'YES'],
       ['email', 'text', 'YES'],
       ['features_off', 'ARRAY', 'NO'],
       ['id', 'uuid', 'NO'],
@@ -389,7 +390,7 @@ describe('platform.trial_offers (migration 0640)', () => {
 });
 
 describe('platform.trial_uses (migration 0640)', () => {
-  it('has the columns, keeps no foreign key on tenant_id and has both indexes', async () => {
+  it('has the columns, keeps no foreign key on tenant_id and has its indexes', async () => {
     const cols = await columns('trial_uses', [
       'id',
       'offer_id',
@@ -425,6 +426,8 @@ describe('platform.trial_uses (migration 0640)', () => {
     expect(idx.map((r) => String(r.indexdef).replace(/^.*USING btree /, ''))).toEqual([
       '(email_hash)',
       '(ip_hash, created_at)',
+      // 4201: the use of a company is found by the company.
+      '(tenant_id)',
     ]);
   });
 

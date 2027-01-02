@@ -1840,6 +1840,14 @@ it (design part 38, 2.4). Do all of this in the same change:
    something that was in the archive is taken out. The same
    for a new column of a table that exists. Until then it is in no export, and
    `packages/server/test/export/export-secrets.test.ts` is red.
+6. Say what becomes of its rows when a person is erased: one line in `PERSON_TABLES`
+   (`packages/db/src/person-tables.ts`), a rule for the subject (a person a record stands for) and
+   one for the member (a user of the workspace). The rules stand at the head of that file. When in
+   doubt between `ids` and a place, take the place: a text that may hold a name, an address or a
+   number is no id. `law`, `expires:<days>` and `ids` on a table with text need a `why`; write
+   `expires` only when you read the code that removes the rows. A `place:` or `module:` key needs
+   the code that empties it. Run `pnpm test packages/db/test/person-tables.test.ts`: it names each
+   table without a line and the line to add.
 
 ## Add a document table
 
@@ -2847,7 +2855,10 @@ A ceiling on a stored amount, checked before a procedure grows it.
    then refuses them with `402 QUOTA_EXCEEDED` (or counts `over.<key>` in `observe`), and the check
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
-   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
+   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number. A place
+   that asks for `records.count` also passes `count: liveRecordsOf(tenantId)` of
+   `packages/server/src/limits/record-count.ts`, so that a small limit is held against the records
+   there are now; the check `quota-count` fails without it.
 6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
    `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
    a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
@@ -5520,6 +5531,16 @@ report in `docs/ai-eval/`. Without a key it says "not live", exits 2 and writes 
 `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
 KAS16 at their targets (`docs/HUMAN_TODO.md` 46.TAS1-2).
 
+## Add a limit an offer can hold
+
+An offer can hold any limit of a plan: its `limits` are laid over the company's own while it is in force (`applyTrial`). So a new limit needs nothing for the offers themselves. What is left:
+
+1. Define it as a quota or a fair-use key ("Add a quota", "Add a fair-use limit key") and read it from the limits of the request or of `tenantAllowance`, never from `tenant_runtime` alone: that one does not know the offer.
+2. Should it refuse for one company while the installation only counts, ask `amountsHold(limits)` (`packages/server/src/limits/quota.ts`), not `limitsMode`.
+3. Name it for staff in `apps/admin/src/routes/plans/limit-names.ts` and `admin.limitNames` of the catalog; the page `/trials` then offers it under "Limit to add".
+4. Where a trial without the limit would be open to abuse, give it a default in `packages/config/src/trial-defaults.ts`: an offer that leaves it out is stored with that.
+5. Test it with a company on an offer: `offerOf` and `putOn` of `packages/server/test/offers/support.ts`.
+
 ## Add a hard limit
 
 A limit is an act, a fact about it, a comparison and a value (track TAB3; `docs/ARCHITECTURE.md`, "Tests of everything:
@@ -5574,3 +5595,19 @@ There is one way to write many records of several types with references: an inta
 What the caller gets for free: a preview before anything is written; the person's rights on every batch; the record quota; each row written once through stops and retries; references by the source's ids, also of a table to itself; re-import of the same file as `unchanged`; nothing set off (workflows, notifications, webhooks, integrations, AI) unless the project's `setsOff` names it; a report with sums, the skipped rows as CSV and a notice; cancel, restore and clean-up. There is no undo yet.
 
 `webhooks.fanout` is a second example of "Ask whether an import made a record" above.
+
+## Change the lists of the look at websites
+
+The look at suspicious websites judges with `packages/server/src/sites/risk-lists.json` (`docs/ARCHITECTURE.md`, "The staff side of websites (track TWS12)"). A new brand, word or bad host is a change of that file, released like code.
+
+1. **The corpus first.** Write the page that shall be found into `packages/server/test/sites/risk-corpus/bad.ts` (what it is, its language, the `kinds` it must have), and an honest company that uses the same word or name into `honest.ts`. Entries are made up: never a real company's page or a real victim's data. `pnpm test packages/server/test/sites/risk.test.ts` is then red on the bad one.
+2. **The list.** One of:
+   - `brands`: `{ "name", "names", "hosts" }`, the ways the name is written and the brand's own domains, where it may say who it is. `"common": true` for a name that is also an ordinary word; `"method": true` for a service that companies name because they use it (to sign in, pay or send);
+   - `words.<language>.<group>`: words and phrases, for `en`, `sv`, `ar`, `fr`, `es` and `de`; add to the group that the neighbouring words are in;
+   - `hostWords`: words in a hostname that go with a false name;
+   - `badHosts`: a host; it counts with everything under it;
+   - `notBrands`: an ordinary word or name that was taken for a brand.
+3. **Run** `pnpm test packages/server/test/sites/risk.test.ts packages/server/test/sites/risk-look.test.ts`. Every bad entry is found and every honest one passes. Never remove an entry of the corpus to get a pass.
+4. **Release.** The hash of the lists changes, so no kept result counts any more. The next nightly look (`sites.look`) judges what is online and what can come online with the new lists, and flags only what is new to a version. Expect `sites_flagged_live` and `sites_flagged` the morning after; read them before you stop anything.
+
+Taking an entry off releases no version that already waits: its flag stays until staff clear it.

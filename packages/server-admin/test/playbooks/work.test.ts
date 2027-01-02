@@ -515,6 +515,7 @@ describe('the runner', () => {
       'isolation',
       'revenue',
       'rules',
+      'sites',
       'sweep',
     ]);
     expect(fleet.stoppedEarly).toBe(false);

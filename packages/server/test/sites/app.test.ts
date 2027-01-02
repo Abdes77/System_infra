@@ -18,6 +18,7 @@ import { SITE_LOADER_WAIT_MS, type SitePart } from '../../src/sites/pages.ts';
 import { setVersionPicker } from '../../src/sites/pick.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import type { LiveSite } from '../../src/sites/serve.ts';
+import { passEveryLook } from '../../src/sites/stand-in.ts';
 import {
   ask,
   example,
@@ -66,6 +67,8 @@ async function made(doc: SiteDoc): Promise<Online> {
 
 beforeAll(async () => {
   vi.stubEnv('SITES_DOMAIN', SITES);
+  // Without a look nobody gets a private link.
+  passEveryLook();
   for (const key of EXAMPLES) {
     const doc = example(key);
     sites[key] = { ...(await made(doc)), doc };

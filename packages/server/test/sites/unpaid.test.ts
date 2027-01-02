@@ -303,6 +303,33 @@ describe('a company that cancelled (orders 974 and 976; workspace_end, 5990)', (
     expect(await now(m.host)).toEqual(both('off: closed'));
   });
 
+  it('the late end of an old subscription nobody paid for changes nothing of it', async () => {
+    await chooseUnpaid(m.t.tenantId, 'keep');
+    await setOverdue(m.t.tenantId, DAYS.shut);
+    await subscribe(m, { ...OVER, until: -20 });
+    const old = `sub_old_${m.t.tenantId}`;
+    try {
+      await platformSql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status,
+                period_end, cancel_at_period_end, ended_at)
+         values ($1::uuid, 'standard', $2::uuid, $3::text, 'canceled',
+                 now() - '200 days'::interval, false, now())`,
+        [newId(), m.t.tenantId, old],
+      );
+      await platformSql(
+        `insert into platform.billing_end_checks (stripe_subscription_id, period_unpaid)
+         values ($1::text, true)`,
+        [old],
+      );
+      expect(await now(m.host)).toEqual(both('off: closed'));
+    } finally {
+      await platformSql(
+        'delete from platform.billing_end_checks where stripe_subscription_id = $1',
+        [old],
+      );
+    }
+  });
+
   it('one whose subscription ended because nobody paid did not cancel: the choice stands', async () => {
     await setOverdue(m.t.tenantId, DAYS.shut);
     await subscribe(m, { ...OVER, until: -20, asked: false });

@@ -26,6 +26,13 @@ export const DOOR_RULES: readonly DoorRule[] = [
     usedBy: 'door',
   },
   {
+    name: 'report',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 500 },
+    proofAfter: 30,
+    usedBy: 'door',
+  },
+  {
     name: 'unasked',
     perAddress: { window: 3600, max: 300 },
     perSite: { window: 3600, max: 24_000 },

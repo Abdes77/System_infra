@@ -18,11 +18,13 @@ import {
   siteCss,
 } from '@erp/site';
 import type { Context } from 'hono';
+import { onceAtATime } from '../middleware/cache.ts';
 import { contentHash, findPage, pagePath, siteBase, siteOrigin } from './addresses.ts';
 import { contentPolicy, KEPT_HEADERS, keptAnswer, notFound, sentOn } from './headers.ts';
 import type { SiteRef } from './host.ts';
 import { type SiteLoader, siteLoader } from './loaders.ts';
 import { pickerSet, pickVersion } from './pick.ts';
+import { reportLink } from './report-page.tsx';
 import { type LiveSite, type OpenSite, type ShownSite, siteMode } from './serve.ts';
 import { WAITS_FOR_STAFF } from './store.ts';
 import { visitorOf } from './visitor.ts';
@@ -98,18 +100,6 @@ export function byteMemory<V>(max: number, now: () => number = Date.now): ByteMe
       }
     },
     bytes: () => total,
-  };
-}
-
-/** Whoever asks for a key while it is being made waits for the same one. */
-function onceAtATime<V>(): (key: string, make: () => Promise<V>) => Promise<V> {
-  const making = new Map<string, Promise<V>>();
-  return (key, make) => {
-    const running = making.get(key);
-    if (running !== undefined) return running;
-    const made = make().finally(() => making.delete(key));
-    making.set(key, made);
-    return made;
   };
 }
 
@@ -267,7 +257,8 @@ export async function makePage(
   for (const values of Object.values(data)) values[SITE_MODE_KEY] = siteMode(site);
   const pageKey = there.page.key;
   const shown = shownDoc(making, doc, site.features);
-  const text = renderPage({ doc: shown, pageKey, language, data, base });
+  const framed = { ...base, footerSlot: reportLink(language, base) };
+  const text = renderPage({ doc: shown, pageKey, language, data, base: framed });
   const html = new TextEncoder().encode(text);
   return {
     html,

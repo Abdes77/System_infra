@@ -1,0 +1,1 @@
+packages/server/src/jobs/clean.ts:1: imports ../../../records/src/store/erase, which empties a record without asking for a permission (allowed: tools/checks/erase-importers.json)

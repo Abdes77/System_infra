@@ -98,15 +98,17 @@ export function forgetAsked(): void {
 export type Started = {
   signupId: string;
   checkoutUrl?: string | undefined;
-  trial?: { days: number; cardRequired: boolean } | undefined;
+  /** The offer; `days` absent: it has no end. */
+  trial?: { days?: number | undefined; cardRequired: boolean } | undefined;
   verify?: boolean | undefined;
 };
 
 export type NextStep =
   | { step: 'pay'; checkoutUrl: string }
   | { step: 'offer-gone'; checkoutUrl: string }
-  | { step: 'terms-card'; days: number; checkoutUrl: string }
-  | { step: 'terms-code'; days: number; signupId: string };
+  /** `days` null: no end. */
+  | { step: 'terms-card'; days: number | null; checkoutUrl: string }
+  | { step: 'terms-code'; days: number | null; signupId: string };
 
 /** What follows an answer of `start`; null for an answer that fits no way. */
 export function nextStepOf(answer: Started, asked: boolean): NextStep | null {
@@ -117,8 +119,8 @@ export function nextStepOf(answer: Started, asked: boolean): NextStep | null {
   }
   if (trial.cardRequired) {
     if (!checkoutUrl || verify) return null;
-    return { step: 'terms-card', days: trial.days, checkoutUrl };
+    return { step: 'terms-card', days: trial.days ?? null, checkoutUrl };
   }
   if (!verify || checkoutUrl) return null;
-  return { step: 'terms-code', days: trial.days, signupId };
+  return { step: 'terms-code', days: trial.days ?? null, signupId };
 }

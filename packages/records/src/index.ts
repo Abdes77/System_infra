@@ -22,6 +22,7 @@ export {
   patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
+export { type ProposedField, proposedFields } from './person-fields.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,
@@ -76,7 +77,12 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
+export {
+  countLiveByType,
+  countLiveUpTo,
+  fieldsWithValues,
+  type LiveCount,
+} from './store/counts.ts';
 export {
   LOCK_RESTARTS_MAX,
   type LockedRow,

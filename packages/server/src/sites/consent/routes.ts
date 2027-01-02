@@ -248,7 +248,11 @@ export function consentRoutes(
     try {
       const sent = await openDoor(request, site, rule, deps.door);
       if (!('body' in sent)) {
-        return script ? doorRefusal(sent) : await show({ said: 'later', status: sent.status });
+        if (script) return doorRefusal(sent);
+        const page = await show({ said: 'later', status: sent.status });
+        // No script reads the header of a page: it is how `measured` knows what was turned away.
+        page.headers.set('x-door', sent.code);
+        return page;
       }
       language = only(sent.body, 'language');
       const wish = wishOf(sent.body, rule);

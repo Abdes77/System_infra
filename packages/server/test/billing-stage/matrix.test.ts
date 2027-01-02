@@ -152,6 +152,7 @@ describe('the classification of the contract', () => {
       'sites.create': change,
       'sites.rename': change,
       'sites.previewLink': change,
+      'sites.endPreviewLinks': always,
       'sites.approve': change,
       'sites.withdraw': always,
       'sites.feedback': change,

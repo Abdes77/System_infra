@@ -174,7 +174,7 @@ order. Several items change frozen contract files: the owner gave standing conse
 1.TUI08-6 (from TUI08S14) **Known limit: the first payment page stays payable after a customer started his signup again.** Somebody who goes back, starts again and then pays on both pages has paid twice. With the same workspace address both times, the alert of 1.TUI08-3 shows it. With another address he gets two workspaces with a subscription each, and no alert comes: staff learn of it when he writes. In both cases staff cancel one subscription and refund it in Stripe. The first page also keeps the price it shows when you change the price, until it runs out (60 to 70 minutes after it was made). After that the page says that it has expired, and going back to our own page gives a new one with the price of now.
 1.TUI08-7 (from TUI08S14) **Known limit: two people can take the last place of an offer at the same moment.** The place is counted when somebody pays or starts the trial, not when he opens the payment page, so with a card everybody whose page is open gets the offer, and it can be used more often than you set. The same holds for an offer that you end, or a plan that you retire, while somebody has a payment page open: for at most 70 minutes he can still pay on it, with the plan, the price and the trial it shows. A page that was opened before the release of these changes can be paid for a day.
 1.TUI08-8 (from TUI08S12c) **For staff: a customer says "I have paid" and is still read-only or shut.** The workspace opens by itself within a minute, once nothing is owed at Stripe. If it does not, open the customer in Stripe and look at the list of invoices. (a) An older invoice is still open or "past due": paying a newer one does not settle it. The customer pays it on the payment page, or, when it is no longer to be paid (paid by another invoice, a gift, a mistake), choose "Change invoice status" and "Void". Money that came by bank transfer: choose "Paid" there. (b) An invoice says "Uncollectible": when Stripe did that by itself after its last try, it is still a debt for us; to forgive it, choose "Void". One that you changed to "Uncollectible" by hand counts as forgiven. (c) The subscription says "Unpaid" and later invoices are drafts: finalize each, then have it paid or void it. Each of these opens the workspace by itself. (d) Everything is paid or void and it is still closed: give the customer a later lock date on the billing tab, so that they can work at once, and ask Claude Code to find the event that failed (`docs/RUNBOOK.md`, "A customer paid and is still read-only").
-   - For the setup of Stripe (item 5.3): use the ordinary secret key (`sk_...`), which may do everything. If you ever make a restricted key (`rk_...`), it needs: write for Customers, Checkout Sessions, Subscriptions, Customer portal, and read for Invoices and Prices, with write for Invoices as well if Stripe asks for it for the preview of a change. Without the right to read invoices and subscriptions no customer who was overdue is ever opened again. And in the settings of the customer portal leave "Invoice history" on: there the customer pays an older invoice. Changing the quantity there only as item 5.3, step 4 says: it goes past the seats a plan allows.
+   - For the setup of Stripe (item 5.3): use the ordinary secret key (`sk_...`), which may do everything. If you ever make a restricted key (`rk_...`), it needs: write for Customers, Checkout Sessions, Subscriptions, Customer portal, and read for Invoices and Prices, with write for Invoices as well if Stripe asks for it for the preview of a change. The staff app also makes the prices of the plans (from TOF2): its key needs write for Products and Prices. Without the right to read invoices and subscriptions no customer who was overdue is ever opened again. And in the settings of the customer portal leave "Invoice history" on: there the customer pays an older invoice. Changing the quantity there only as item 5.3, step 4 says: it goes past the seats a plan allows.
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 1.T15I-1 (from T15I) **Which plans get invoicing.** Decide which plans get `finance.tax`, `finance.periods` and `invoicing.core` (and later `invoicing.peppol`, `invoicing.workflows`), then apply the CRM upgrade that carries invoicing (`docs/RUNBOOK.md`, "Invoices (track T15I)"). Switch posting on for no workspace before S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server: before that a deleted workspace would lose its posted invoices or their payments.
@@ -386,12 +386,16 @@ explains each one in one line. Make each secret fresh, for example with
    2. Product and price: create the product "ERP workspace" with one recurring monthly price per
       unit (one unit = one seat, quantity is the seat count), and give that price the lookup key
       `standard` (Prices, the price, "Lookup key"). The server finds the price by that key,
-      because the client database role cannot read `platform.plans`. Store the same price id in
-      `platform.plans.stripe_price_id` of plan `standard` (staff database role) for the records.
-      - (from TOF2S01) Until TOF2S02 to S10 are in `main`, each plan has one price per user. Set its
-        tax behaviour before the first sale (below). From the first sale on, do not change that price,
-        do not archive it, do not make a second price per user for the plan, and do not move its lookup
-        key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
+      because the client database role cannot read `platform.plans`. (`platform.plans.stripe_price_id` is not used.)
+      - (from TOF2) This first price is the only one made by hand at Stripe. Set its tax behaviour before the
+        first sale (below). Every later change of a plan's price goes through the staff app, page
+        `/plans/<key>`, section "Prices": first "Take over this price" (it stores today's price; its tax
+        behaviour must be set at Stripe before), then "Make a price" and "Put in use"
+        (`docs/RUNBOOK.md`, "Change the price of a plan (track TOF2)"). Do this in test mode first and again
+        in live mode: a price of one mode does not exist in the other. The release with TOF2 (migration
+        `4220` before the code) comes first; until it is out, make no second price of a plan. At Stripe, do
+        not change, archive or move the lookup key of a price a plan was sold at: who holds it keeps it.
+        The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       <!-- billing-events -->`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
@@ -403,7 +407,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (the portal offers no change of price or plan; those go through the app; a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -414,7 +418,7 @@ explains each one in one line. Make each secret fresh, for example with
      your Swedish registration and set the tax behaviour of the price to "exclusive". Checkout
      now asks for automatic tax (item 1.9); the live check of item 9.2 shows whether Stripe accepts
      the session with your settings.
-   - (from T06B, design section 8, row T06B, Stripe account) For each plan create a price with lookup key = plan key; switch off Stripe's own emails for failed payments (ours are sent); check the four calls against Stripe's API: `subscription_data[trial_period_days]`, `POST /v1/subscriptions/:id`, `POST /v1/invoices/create_preview`, `DELETE /v1/subscriptions/:id`. The build checked them only against the types of the installed `stripe` SDK 23.2.0 (`autobuild/reports/T06BS05.md`: all four match; the invoice line fields read by the preview follow the 2025 shape `line.parent.subscription_item_details.proration`; Stripe's own pages could not be reached from the build machine). Deleting a tenant now cancels its subscriptions itself, so the old manual item 12.8 is gone.
+   - (from T06B, design section 8, row T06B, Stripe account) For each plan create a price with lookup key = plan key (since TOF2 only for `standard`, step 2; the price of any other plan can be made on its page in the staff app); switch off Stripe's own emails for failed payments (ours are sent); check the four calls against Stripe's API: `subscription_data[trial_period_days]`, `POST /v1/subscriptions/:id`, `POST /v1/invoices/create_preview`, `DELETE /v1/subscriptions/:id`. The build checked them only against the types of the installed `stripe` SDK 23.2.0 (`autobuild/reports/T06BS05.md`: all four match; the invoice line fields read by the preview follow the 2025 shape `line.parent.subscription_item_details.proration`; Stripe's own pages could not be reached from the build machine). Deleting a tenant now cancels its subscriptions itself, so the old manual item 12.8 is gone.
    - (from T06D) Claude, at go-live: billed AI use beyond the allowance, with the stored Stripe key, in test mode first and again in live mode. Create the meter `ai_tokens` (aggregation sum) and, for each plan with `ai.overage`, a metered price on it with lookup key `<plan key>.ai`, in the currency and with the interval of that plan's seat price (the app refuses another interval). For a yearly plan that is a yearly metered price: Stripe then invoices the AI use once a year, after it was used, and use not yet invoiced is lost when the tenant is deleted. So leave `ai.overage` off for yearly plans until the owner has decided that this is wanted; AI use invoiced monthly beside yearly seats needs a build step of its own (`docs/RUNBOOK.md`, "Yearly plans"). Before a yearly plan goes live with it, look once in test mode at `billing.preview` for more seats on a subscription with both yearly items: next must be the yearly seat amount at the year's end. Set the finalization grace period of invoices with a metered price to 72 hours. Subscribe to `v1.billing.meter.error_report_triggered` and `v1.billing.meter.no_meter_found` in an event destination of their own, not the webhook of step 3 (the app does not read them). Check once in test mode what a repeated meter event identifier answers: the app reads only HTTP 400 with code `duplicate_meter_event` or a plain success as harmless. Then `docs/RUNBOOK.md`, "Billed AI use beyond the allowance".
 5.4 (from S085) **Cron secret.** Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own
    when the project variable `CRON_SECRET` is set; the route accepts that form (and
@@ -526,8 +530,8 @@ itself.
    the plain `PLATFORM_DATABASE_URL` the commands fall back to the local database.
    - Confirm: the first prints `seed:platform ... features, plan standard, 2 staff roles`, the
      second `seed:templates crm: published version 1` (or `unchanged at` on a second run).
-6.3 Store the Stripe price id in `platform.plans.stripe_price_id` of plan `standard` (item 5.3,
-   step 2) in the Neon SQL editor as `erp_admin`.
+6.3 No longer needed (TOF2): `platform.plans.stripe_price_id` is not used. A plan's prices are lines of
+   `platform.plan_prices`, written by the staff app (item 5.3, step 2).
 6.4 **First deploy**: in Vercel, deploy both projects (Deployments, "Redeploy", or push to `main`).
    Each project reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one
    function for `/api/*`.
@@ -583,14 +587,50 @@ itself.
    It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
-7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
-   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner, and only when the
+   release that brings TOF1S08b is live and **no older server runs any more**: an older staff app cannot
+   list a draft) **Add the first trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
    without it):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
-   records. It adds only what is missing, so running it again changes nothing.
-   - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
-     app shows the offer on `/trials`; staff change the values there.
+   records. It also adds the plan "Limited", which no visitor is shown, and the free version as a
+   draft, which nobody gets until you publish it (7.TOF1-2). It adds only what is missing, so running
+   it again changes nothing. (If staff give the draft another code, the next run adds the first draft
+   anew; end the one you do not want.)
+   - Confirm: it prints `seed:platform start values: trial of plan standard added`, `plan limited
+     added` and `offer start-free of plan limited added as a draft`, and the admin app shows both
+     offers on `/trials`, the second with the word "Draft"; staff change the values there.
+7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
+   **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
+   tasks, no AI and no mail to outside addresses. Whoever pays for such a company sees your public
+   plans with their prices on `/billing` and can buy one without asking you. It can be published once the release with "offers
+   without an end" is live; until then the page refuses an offer without a number of days.
+   1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
+      what you like, and press "Publish". Its link can then be copied from its row.
+   2. So that a company can go on with it after the trial: open the plan Standard on `/plans` and switch
+      on `billing.offers`. If it is not in the list, the release that brings it is not live, or
+      `pnpm seed:platform` has not run after it. Without it the signup does not name the free version as
+      what follows, and nobody can take it.
+   3. Open the trial of the plan Standard. Under
+      "Limit to add" choose "Enforce amounts such as records and storage (1 yes)", press "Add limit" and
+      type 1 in its field. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
+      slow down whoever works fast. Choose the free version under "What follows", and save. Companies
+      that are in a trial keep what they have; new ones get this.
+   - Confirm: open the copied link in a private window. The page names the offer, says that it has no
+     end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
+     ends, and a third user is refused with a sentence that says why.
+   - To stop it: end the offer on `/trials`. Nobody new gets it, and the companies on it keep it.
+7.TOF1-3 (Claude Code, once, **before** the release that brings TOF1S09a, where offers exist already)
+   **Look at the offers that ask for a card.** From that release on, such an offer never allows more
+   people than the seats the customer pays for. An offer that allows more refuses whoever signs up
+   with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:
+   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
+   - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
+     `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
+     the offer allows users. Where the offer allows more users than `seat_max`, only a new version
+     helps: no number of seats is enough for it. An offer that is left as it is can still be ended, and
+     its last day and number of uses changed; any change of what it gives, and offering an earlier
+     version like it again, asks for at most `seat_min` users.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
@@ -1717,10 +1757,10 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - **Must not be there:** any key for payments, AI, connected services, sign-in, staff, mail or hosting, nor `HOSTNAME_HASH_KEY`, nor `DATABASE_DISPATCH_SECRET_KEYS`, nor a database address of another role (the full list is `packages/server/src/sites/secrets.json`).
    - **In other places:** `HOSTING_SITE_PROJECT_ID` (the id of the new project) in the project `client` (`HOSTING_SITE_PROJECT_ID_NA` for North America). Without it no company can connect its own domain, and deleting a workspace that has one waits for that name. `APP_ENV=production` on the worker too. `SITES_RISK_CHECK` stays **unset in every online project**: it is a test switch that lets every website through without looking at it.
    - **Memory:** the function of the project `client` needs 1 GB before `sites.edit` is switched on for anybody, because it decodes pictures.
-   - **`sites.core`:** it was to stay off for everybody until tenant migrations 3811 to 3814 were in `main` together. They are, and the way they closed was tried again and found closed (step TWS1S12), so that is no longer a reason. The other reasons stand: 12.TWS1-3, and no website can go online before the look at suspicious websites exists (TWS12).
+   - **`sites.core`:** it was to stay off for everybody until tenant migrations 3811 to 3814 were in `main` together. They are, and the way they closed was tried again and found closed (step TWS1S12), so that is no longer a reason. The look at suspicious websites, the second reason, exists since TWS12. One reason stands: 12.TWS1-3.
    - **Who may read the hosting logs:** the hosting company's log of requests holds the full address of a private preview link, with its secret part. Anyone who can read the log can open the preview for up to 7 days. Give access only to those who need it.
    - **Check before the first site goes live:** that the hosting network keeps pages with our cache headers, carries a wildcard domain and thousands of customers' own domains (design `docs/design/part-45.md` section 18). The account has the Pro plan (`docs/ACCOUNTS.md`); whether that is enough has not been tried.
-   - Confirm: `https://<any name under the domain>/api/health` answers `200` and begins with `{"ok":true` (a `503` names what is wrong; `docs/RUNBOOK.md`, "The website server answers 503"); an unknown name answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
+   - Confirm: `https://<any name under the domain>/api/health` answers `200` and begins with `{"ok":true` (a `503` names what is wrong; for `foreign_key` the log of the project names the variables; `docs/RUNBOOK.md`, "The website server answers 503"); an unknown name answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
 12.TWS1-3 (Claude, after 12.TWS1-2 and **before `sites.core` is switched on for any company**) **Measure again whether the websites slow the app down**, with the database on a machine of its own, as it is on the hosting. On the build machine, where the database shares the processors with the app, this target was missed on 1 January 2027: the record list took 1.20 times as long with the websites beside it (1.38 in the run before), the home page 1.03 (1.27); allowed is 1.05 (`docs/KPI_LOG.md`, KWS7). Until it is met, `sites.core` stays off and is in no plan.
    - Command: `node tools/kpi/sites.mjs --only KWS7 --part timing --gate`. It makes its database on the PostgreSQL server of the machine it runs on, so it has to be given one on another machine first; that is part of this work.
    - Confirm: the record list and the home page at most 1.05 times, in a reading that counts.
@@ -1758,8 +1798,11 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
-12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyre.ai` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
-   - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: `vanyre.ai` and `www.vanyre.ai`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched. The repairs of SR-7 and SR-8 (sign-in), for which this waited, are in `main`. If the console answers that the name is taken, or the name was with a website in the last minutes: wait 5 minutes and try again (a call to the hosting that got no answer counts that long).
+   - **Before:** the websites run (12.TWS1-1 and 12.TWS1-2) and `sites.core` may be switched on (12.TWS1-3). The staff project has `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID`; without them the answer is `hosting_unavailable`. The owner's company is active and is the only one with the override `staff`, and it has `sites.core`.
+   - **In this order:** 1. Connect both names to the hosting project `site`, with the DNS entries the hosting asks for, until it calls both verified. 2. Switch on `sites.domains` for the owner's company (its page, tab "Plan"); without it the names are a 404. 3. The owner's website has its free address and is online by the yes of a person of that company. 4. In the staff console at `admin.vanyre.ai`: "Websites", that website, "Put on the main domain", type `vanyre.ai`, give a reason (`staff.sites.giveMainDomain`). It needs the right `sites.mainDomain` and a sign-in of the last 15 minutes.
+   - **If the company that has the two names is deleted**, they stay connected to the project `site` and show nothing until staff give them to another website; to take them off the hosting, disconnect them there by hand.
+   - Confirm: within 90 seconds both names show the website over `https`; `app.` and `admin.` still open and sign in; mail still arrives; the website's page in the console lists both as "Own domain"; after 10 minutes no alert `sites_main_domain` is open. To undo: "Take off the main domain" on the same page.
 
 ## Part 47: each user's own app
 

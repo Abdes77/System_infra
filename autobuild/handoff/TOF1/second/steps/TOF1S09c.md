@@ -41,6 +41,7 @@ A company on an offer without an end reads on `/billing` what it has and that no
 - **`offer_changed`:** the newest offer is read and shown, nothing is taken by itself. `has_subscription`, `payment_processing`: the page's texts of today. `not_open`, `no_offer`, `already_used`: one plain sentence each, that this offer cannot be taken, and the way to a paid plan.
 - **After it:** `me.get`, the status, the plans and the configuration are read anew, the banner goes, the focus goes to the heading, and what happened is said by `role="status"`. The button is pressed once: a second press while it runs sends nothing.
 - **On an offer without an end** (`state` `active`, not subscribed, no end): "You are on <title>. It has no end.", what it holds, and the way to a paid plan with its price (`toPay`). Not "paid up", not a trial.
+- **Where the company is told that its record limit is reached** (the page of its use, and the alert on `/billing` where it has one): while the limit refuses and the company has an inbox, one sentence more: "New messages wait until there is room. None is lost." (chain E's session, 1 January 2027, from the join of TOF1S07; before the step, look whether the page already knows of the inbox's feature, and take the sentence into "Owns" with its file.)
 - An older server without `nextOffer`: the page is as before.
 - Report line: `NOT FROM BLOCKS: /billing: it exists as a hand-coded page because it must work in a closed workspace; this step adds a section, no page.`
 

@@ -13,6 +13,7 @@ import {
 import { contentHash, NO_SCRIPT, siteBase } from '../addresses.ts';
 import { type SiteAssets, siteAssets } from '../assets.ts';
 import { byteMemory, HTML_TYPE, readDoc, shownDoc, visitsOf } from '../pages.ts';
+import { reportLink } from '../report-page.tsx';
 import type { LiveSite } from '../serve.ts';
 import { answerOf, dayOf, refusalOf } from './answers.ts';
 import { refusesBySignal } from './here.ts';
@@ -98,10 +99,13 @@ export function consentPages(
         style: contentHash(siteCss(doc.design)),
         script: assets().script?.hash ?? NO_SCRIPT,
       };
+      const spoken = languageIn(doc, language);
+      const base = siteBase(site, doc, hashes, visitsOf(site));
       const html = renderConsentPage({
         doc: shownDoc({ parts }, doc, site.features),
-        language: languageIn(doc, language),
-        base: siteBase(site, doc, hashes, visitsOf(site)),
+        language: spoken,
+        // The footer of every page of a website, this one too, can report it.
+        base: { ...base, footerSlot: reportLink(spoken, base) },
         answer,
         today,
         signal: refusesBySignal(request),

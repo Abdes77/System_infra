@@ -30,6 +30,7 @@ import {
   type ParamValues,
   sourceRows,
 } from '../datasources/index.ts';
+import { offerKinds } from '../limits/offer-kinds.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
@@ -73,7 +74,7 @@ async function sourceOf(t: TenantContext, id: string): Promise<Source | null> {
     // The roles are read now, as the published store of `workflows.ts` reads them.
     const roles = { get: getUserRoleIds, clear: () => {} };
     const access = { tenantId, user: { id: t.user.id }, features: t.features, roles };
-    own = (await loadAccess(access)).config;
+    own = (await loadAccess({ ...access, recordTypes: await offerKinds(tenantId) })).config;
     if (previewsDraftSources(own.grants)) {
       const draft = effectiveConfig(await loadConfigInput(tenantId, { preview }));
       const body = bodyFor(draft, id, own.heldRoleIds, t.features);

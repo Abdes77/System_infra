@@ -39,6 +39,10 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'payments.refunds',
   'automations.read',
   'automations.manage',
+  'sites.read',
+  'sites.manage',
+  'sites.switch',
+  'sites.mainDomain',
 ];
 
 const EIGHT = [

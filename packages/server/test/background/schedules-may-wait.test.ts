@@ -31,6 +31,7 @@ it('may-wait: exactly the schedules whose handler was read for it, and none that
     'records.counts',
     'records.index.fill',
     'schedule.holds.sweep',
+    'sites.states',
     // Folds page views, which are rows written to the tenant's own data (TWS3S09).
     'sites.visits',
     // Deletes by age, and reckons with a pass that comes two hours after the last (TWS3S11).

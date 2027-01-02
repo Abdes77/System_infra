@@ -6847,6 +6847,8 @@ Not met or not verified:
 
 Track T11F (part 11, operations on one tenant) makes a tenant's deletion a resumable background operation that keeps the audit log and ends with a certificate, deletes closed accounts by itself after 30 days with a notice 7 days before, writes a tenant export as a downloadable file (from a Neon branch when configured), archives audit months older than 13 and drops them in the daily owner run, and adds the staff procedures and alert rules for all of it. Design: `docs/design/part-11.md` 2.9 to 2.17; what was built: `docs/ARCHITECTURE.md`, section 13 "Data lifecycle (track T11F)" and "Deleting a tenant as an operation (track T11F)"; operation: `docs/RUNBOOK.md`, "Delete a tenant (track T11F)" and the sections after it. No screen (Q11.85 is deferred, `autobuild/UI_DEFERRED.md`) and no new browser test.
 
+(Added 1 January 2027: the 30 days named here hold only for a trial that never paid. Since track TUI26 a customer's data is kept 90 days from the closing or the last paid day, whichever is later; `docs/REQUIREMENTS.md` section 9.)
+
 **Steps.** T11FS01, T11FS02a, T11FS03 to T11FS13, T11FS14a, T11FS15aa, T11FS15ab, T11FS15ac, T11FS15ba, T11FS16a and T11FS17. T11FS02, T11FS14, T11FS15a, T11FS15b and T11FS16 were replaced by rescue or split steps (`docs/DECISIONS.md`, the T11F lines).
 
 **Added.** Migrations `1130_lifecycle_ops.sql` and `1135_purge_batch.sql`; `packages/server-admin/src/lifecycle/`; `packages/db/src/archive-drop.ts` and `dropArchivedPartOn`; the Neon stand-in `tools/neon-mock`; `pnpm db:parts --retry-archive`, `pnpm rehearse:archive`, `pnpm kpi:lifecycle`; the suites `lifecycle:slow`, `kpi:lifecycle:kl3` and `kpi:lifecycle:kl4`; 15 suite timeouts lowered to make room, no cap or `minPassed` changed. The frozen clauses changed are tenancy §1.7 and §2.5, each with its record line in `docs/DECISIONS.md`.
@@ -10093,8 +10095,8 @@ the plan is sold at now and also when its price is archived or has no lookup key
 plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
 `stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
 
-S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
-`billing.plans` still shows the price of now for the company's own plan (S08).
+S02 to S10 were built after it: "Final build, track TOF2" below. Until they are released a plan has one price
+per user, and `billing.plans` shows the price of now for the company's own plan (S08).
 
 Deploy: nothing (no migration, variable or online step).
 
@@ -11183,7 +11185,43 @@ K1 and K2 are read by the step's gate.
 - A live call at the payment service: only the stand-in was used.
 - `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
 
-**Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.
+### Second half: offers of any kind
+
+TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/specs/TOF1/SPEC.md`). How it works: `docs/ARCHITECTURE.md`, "Offers: versions, kinds, no end (track TOF1)". **A customer notices nothing until staff publish an offer.**
+
+| Step | What it built |
+| --- | --- |
+| TOF1S06aa | Versions of an offer in the database (migration `4201`), who may take which, the order of locks |
+| TOF1S06b | The staff API for versions, drafts and offering an earlier version again (`4202`) |
+| TOF1S07a | An offer for some kinds of record: reading, exporting and deleting the others goes on, adding and changing does not |
+| TOF1S07b | Amounts that hold for one company, and the exact number of records at a small limit |
+| TOF1S08a | The staff page that makes any offer |
+| TOF1S08b | The free version as a draft of the start values; the check `offer-names`; offers side by side in the browser |
+| TOF1S09a | A signup on an offer without an end (`5998`) |
+| TOF1S09ab | Staff publish such an offer; open pages follow the kinds; an offer with a card never allows more users than it sells |
+| TOF1S09b | The person who pays goes on with the next offer (`4203`, feature `billing.offers`) |
+| TOF1S09c | The same on `/billing`, with making room first |
+| TOF1S10 | Acceptance, the third offer in the browser, the documents and the required review |
+
+**Measurements** (on this branch with main a87690a442, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` and the browser suites | GitHub's run on the head of the pull request (`autobuild/reports/TOF1B-whole-runs.md`) |
+| K1, K2 | 0 leaks in 5,807 cases; 28,434 of 28,434 |
+| K4, upgrade under load | 0 failed of 5,115 requests; 1,534 job events, 0 lost, 0 run twice; `4201` to `4203` and `5998` applied under load |
+| K5, signup to a workspace | signup 11.62 s, provisioning 2.18 s |
+| K6, client size and navigation | navigation p95 88.6 ms; shell 328.34 kB gzip (target at most 350; main 328.17) |
+| KOF1, a list for a company with an offer of kinds | p95 30.7 ms with kinds, 30.8 ms without |
+| KOF2, the exact number of records | p95 3.9 ms at 5,000 records (target at most 5); 50 creates at once at 499 of 500: 529 records, the bound is 549 |
+| `e2e/offers.spec.ts` | 18.1 s (target at most 25) |
+| `pnpm test:a11y` | not read whole on this machine: stopped at its 566 s twice while the 88th test was done, as in track TUI02; the files behind it, run by themselves, 5 of 5 passed. GitHub's browser jobs hold the whole folder |
+
+**Open:**
+
+- `docs/HUMAN_TODO.md`, items 7.TOF1-1 to 7.TOF1-3; 7.TOF1-3 comes before the release.
+- The findings TOF1-F3 to TOF1-F6 (`autobuild/FINDINGS.md`).
+- A live call at the payment service: only the stand-in was used.
 
 ## Final build, track TUI02, second part
 
@@ -11298,6 +11336,7 @@ code and the money and access review of the whole track were still to come when 
 
 Deploy: migrations 5990 to 5999, 6002 and 6005 first and in one go, then the servers; the release list before and after. No new
 environment variable. `lifecycle.auto_delete` stays off.
+A database that has 5999 already and not 6002: the RUNBOOK says what to do, in the same part.
 
 ## Final build, track TIMPS
 
@@ -11343,3 +11382,66 @@ Readings of the step TWS1S13a, 1 January 2027; KWS7 is of the step TWS1S11b.
 **Not verified:** nothing was run against a real hosting network, domain or store; no screen; the browser suite did not finish in its time on the build machine (row above).
 
 Deploy: platform migrations 4500 to 4503 and 6001 and tenant migrations 4502 to 4508 before the new build, additive; a new hosting project for `apps/site` (`docs/HUMAN_TODO.md` 12.TWS1-1 to 3).
+
+## Final build, track TWS12
+
+Built: the staff side of the websites. Staff see every company's websites and what visitors report about them, take one website off the web and end that again, or take all of them off at once. A look in code holds a suspicious page back before it goes online and looks again every night; staff read what was found and clear what is honest. Every website carries the link "Report this site". Alarms tell staff of a flagged or reported website and of websites that fail. The owner's own website can be given the platform's main domain. Screens: "Websites" in the staff console, with the reports and a page for each website. Described in `docs/ARCHITECTURE.md`, "The staff side of websites (track TWS12)"; `docs/RUNBOOK.md`, "A bad website"; `docs/HOWTO.md`, "Change the lists of the look at websites".
+
+Nothing changes for companies or visitors until staff switch `sites.core` on. Nothing was deployed and no name was connected.
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KWS23 one website stopped, until its last page | 67.6 s | at most 90 s | met |
+| KWS23 all websites switched off, until the last page | 66.7 s | at most 90 s | met |
+| KWS23 the staff list with 10,000 websites, p95 | 24.8 ms | at most 300 ms | met |
+| K1 isolation | 0 leaks in 5,734 cases | 0 leaks | met |
+| K2 permissions | 28,434 of 28,434 | 100 % | met |
+| K4 upgrade under load | 0 failed of 5,418; no job lost or run twice | 0 failed | met |
+| KWS4 pages served without a yes for exactly their content | 0 of 31,403, over 10,000 histories | 0 | met |
+| KWS6 the last page after any way of switching off | 77.3 s | at most 90 s | met |
+
+- The readings are those of step TWS12S15 (`autobuild/kpi.json`; KWS4, KWS6, KWS23 and K4 have a row in `docs/KPI_LOG.md` too). KWS23 and KWS6 ran behind a stand-in of the hosting network, on one machine.
+- The acceptance of this track (TWS12S15): every measure of the table met. The whole verify and the browser suites are green in one run at GitHub, 53174001342. On the build machine the browser suite did not finish in its time (2,400 s) and stands as `fail` in `docs/acceptance/suites.json`.
+- **Review:** each step but the acceptance, which only measures, was reviewed by an agent that did not see the work, and the whole track once as an attacker (`docs/THREAT_MODEL.md`, "The staff side of websites, attacked"). A required further review on the strongest model is still owed (`autobuild/FABLE_OWED.md`). Open findings of low and medium weight are in `autobuild/FINDINGS.md` (TWS12-F1 to F4). The one that staff will feel: what is cleared holds for one version, so an honest company whose name holds a listed brand waits for staff at each new version.
+
+**What waits for other tracks.** Staff can ask for a website only when the automation that makes them is there (TWS4); until then the answer is that there is none. Visits of a website are shown as not counted (TWS3). The number and the alarm for entries that could not be stored stay at nothing until the forms are there (TWS8).
+
+**Not verified:** nothing was run against a real hosting network, domain or store; the main domain was given only in tests, with a hosting project that is a stand-in.
+
+Deploy: platform migrations 4565 to 4568 before the new build, additive; no new variable; no app needs one to start; `SITES_RISK_CHECK` stays unset online; `sites.core` stays off until the chain session says otherwise; the main domain is `docs/HUMAN_TODO.md` 12.TWS12-2.
+
+## Final build, track TOF2
+
+Prices as lines of our own (second part of part 42): the price shown is the price charged, and who holds a price keeps
+it. Requirements Q42.201 to Q42.213 of `autobuild/archive/TOF2/SPEC.md`; S01 went into `main` by its own pull request, S02 to S10 go
+as one. Nobody puts a second price of a plan in use before that pull request is released.
+
+| Step | What it built |
+| --- | --- |
+| TOF2S01 | A change of seats keeps the price (in `main`) |
+| TOF2S02a | Migration `4220`, the functions, the contracts of the database |
+| TOF2S03a, S03b | Which price, the mode, the check before a sale; making a price and taking today's over |
+| TOF2S04, S05 | The staff procedures and the section "Prices" of a plan's page |
+| TOF2S06 | The signup stores the price it was shown |
+| TOF2S07 | The plan follows the price line, the payment is compared with it |
+| TOF2S08, S09 | The price a company holds, in the API and on `/billing` |
+| TOF2S10 | Acceptance, documents, measurements |
+
+Reports and reviews: `autobuild/archive/TOF2/reports/TOF2S*.md`.
+
+**Measurements** (on this branch with main 5a021f0f7d, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` | exit 0 in 5663 s; 4,398 test files and 193,939 tests passed, 44 files and 91 tests skipped |
+| K4, upgrade under load | 0 failed of 5,109 requests; 1,534 jobs events, 0 lost, 0 run twice; migration `4220` applied under load |
+| K5, signup to a workspace | signup 7.9 s, provisioning 1.19 s |
+| K6, client size and navigation | navigation p95 60 ms; shell 328.17 kB gzip (target at most 350) |
+| The two browser files of the track | 30.4 s together (`e2e/plan-prices.spec.ts` 17.9 s; `e2e/admin/plan-prices.spec.ts` 5.9 s and 6.6 s; before it was cut in two, 10.7 s as one case) |
+
+TOF2-KOF3, K1 and K2 are read by the step's gate.
+
+**Open.** Nothing was asked of Stripe itself (`docs/RUNBOOK.md`, "Change the price of a plan", lists what only Stripe can
+show). By the year or in a second currency a plan is not sold yet. Moving one company to another price is TOF3's, a test
+that gives out a price not in use needs `signup_set_price` to take such a line (TOF3 and TAB5). GitHub's run of the
+whole suite on the head after the review is the proof before the merge.

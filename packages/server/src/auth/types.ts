@@ -1,4 +1,5 @@
 // The types of the client sign-in instance (docs/contracts/tenancy.md §6 and §7).
+import type { SqlRunner } from '@erp/db';
 import type { BillingDeps } from '../billing/types.ts';
 import type { SecurityNoticeKind } from '../emails/security-notice.tsx';
 
@@ -53,9 +54,10 @@ export interface AuthDeps {
   }): Promise<void>;
   /**
    * The member limit of a tenant, infinity for none; default: the number of users in force
-   * (`seatsInForce` of ../billing), which `members.invite` asks too.
+   * (`seatsInForce` of ../billing), which `members.invite` asks too. `on`: the open transaction to read
+   * it in, given by whoever holds the lock of the tenant's seats (./seats.ts).
    */
-  seatLimit?(tenantId: string): Promise<number>;
+  seatLimit?(tenantId: string, on?: SqlRunner): Promise<number>;
   /** The Stripe client, webhook secret and paid hook of the billing plugin; default: billing's. */
   billing?: BillingDeps;
   /**

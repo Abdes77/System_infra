@@ -700,6 +700,10 @@ describe('K1: a site is changed by its own tenant only', () => {
 });
 
 describe('K1: the site app answers each host with its own site only (S08a1)', () => {
+  // A private link is made after the look.
+  beforeAll(passEveryLook);
+  afterAll(() => setRiskCheck(null));
+
   it('two tenants with sites alike, 500 mixed requests at once: no byte of the other', async () => {
     // Everything alike but the tenant: the ids of site and version, the paths, the keys of the pages.
     const ids = { siteId: newId(), versionId: newId() };

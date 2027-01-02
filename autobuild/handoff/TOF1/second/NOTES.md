@@ -91,3 +91,16 @@ Only if S09b would wait for TOF2S09 for more than about two days. It costs one m
 - After `takeOffer`, `nextOffer` is one read of `billing.status` and only for the person who pays.
 - The mails are in S09b, so that S09c is a page only.
 - No step publishes the free version or switches `billing.offers` on: `docs/HUMAN_TODO.md` 7.TOF1-2, by staff.
+
+## To work into the brief of S09a before it starts (from the first half, 1 January 2027)
+
+The review of S02 left two points that need the answer of `signup.terms`:
+
+1. For an offer without an end, `after` must not say `read_only` as it does for every offer without a card: null, or what really follows. Otherwise the page says both that the offer has no end and what happens when the trial ends (`apps/client/src/views/signup/{terms.ts,offer-terms.tsx}`).
+2. When a visitor's code gives nothing and the plan has an offer for everyone, the answer is that offer, without saying that the code was not applied. A field that says so, without telling why (Q42.103), lets the page say it.
+
+## Who builds what from 1 January 2027, 06:30 UTC
+
+Chain E builds S07a, S07b, S08a and S08b on `claude/final-build-tof1-s07-e`; this branch builds S06b, S09a, S09b, S09c and S10. So S09a is cut in two (`s09a/`: the two briefs, and `changes.md` with the reasons, the merges and the script that changes `plan.json`): S09a after S06b, TOF1S09ab after the merge of chain E's branch. S09a, S09ab and S09b go into `main` together.
+
+Order: `ab.mjs pause` before the last gate of S06b ends; merge the first half and TUI26's first part (from `main`), with an independent review of the merge (`auth/instance.ts`); the script, the briefs, `replan`, `resume`; S09a; pause again before its last gate ends; merge chain E's branch, mark its steps done in `state.json`; S09ab.

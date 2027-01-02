@@ -49,6 +49,7 @@ type Problem =
   | 'seatsInvalid'
   | 'seatsTooFew'
   | 'seatsTooMany'
+  | 'seatsOfOffer'
   | 'tooManyCodes'
   | 'tooManyTries'
   | 'selfSignupOff'
@@ -70,6 +71,7 @@ const ISSUE_PROBLEMS: Record<string, Problem> = {
   'seats:out_of_range': 'seatsInvalid',
   'seats:too_few': 'seatsTooFew',
   'seats:too_many': 'seatsTooMany',
+  'seats:offer_seats': 'seatsOfOffer',
   'planKey:standard_unavailable': 'standardUnavailable',
   'email:too_many_codes': 'tooManyCodes',
   'signup:too_many_tries': 'tooManyTries',
@@ -86,7 +88,11 @@ const FIELD_OF: Partial<Record<NonNullable<Problem>, FieldName>> = {
   seatsInvalid: 'seats',
   seatsTooFew: 'seats',
   seatsTooMany: 'seats',
+  seatsOfOffer: 'seats',
 };
+
+/** The refusals of seats whose text names a number. */
+const BOUNDED: readonly Problem[] = ['seatsTooFew', 'seatsTooMany', 'seatsOfOffer'];
 
 /** What `start` refused, and for seats the bound of the plan, which the text names. */
 type Refusal = { found: NonNullable<Problem>; limit?: string };
@@ -103,7 +109,7 @@ function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean)
   const issue = issuesOf(error)[0];
   if (!issue) return { found: 'generic' };
   const found = ISSUE_PROBLEMS[`${issue.path}:${issue.code}`];
-  if (found === 'seatsTooFew' || found === 'seatsTooMany') {
+  if (found && BOUNDED.includes(found)) {
     const limit = boundOf(issue);
     return limit === null ? { found: 'generic' } : { found, limit };
   }
@@ -788,7 +794,6 @@ export function SignupPage({
           waiting={validSeats && terms === undefined && read.error === undefined}
           invalidSeats={!validSeats}
           changed={changed}
-          codeGivesNothing={wantedOffer !== '' && terms !== undefined && terms.offer === null}
           onRetry={() => {
             // The button goes away while they are read: the focus stays in the section.
             termsSection.current?.focus();

@@ -4,10 +4,13 @@
 // the same way: the outbox and the heartbeats as `erp_migrator` on the tenant URL (the tenant is
 // set for the transaction that reads `tenant.outbox`), the pointers of `jobs.due` as
 // `erp_dispatch` through the dispatch URL, the only role that may read them.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { baseSha256, contentSha256 } from '../packages/server/src/automations/hash';
 import { KNOWLEDGE_EXTRACT } from '../packages/server/src/knowledge/automation';
+import { canonicalSite } from '../packages/site/src/canonical';
+import type { SiteDoc } from '../packages/site/src/doc';
+import { EXAMPLE_SITES } from '../packages/site/src/examples/index';
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -861,6 +864,129 @@ export async function visitRows(
   );
 }
 
+/** A website as `seedHeldSite` made it. */
+export interface HeldSite {
+  siteId: string;
+  /** The free address, without a port. */
+  address: string;
+  /** What the version that is held says, and where its link leads. */
+  says: string;
+  link: string;
+}
+
+/**
+ * Gives the workspace a website called `name` that is online, with a newer version that the look
+ * holds for staff, as rows: the look of this stack lets everything pass. `removeSite` takes it away.
+ */
+export async function seedHeldSite(subdomain: string, name: string): Promise<HeldSite> {
+  const tenantId = await tenantIdOf(subdomain);
+  const example = EXAMPLE_SITES.find(({ imageIds }) => imageIds.length === 0);
+  if (!example) throw new Error('e2e/db.ts: no example website without pictures');
+  const shown = { ...structuredClone(example.doc), name };
+  const says = 'Type the password of your bank here.';
+  const link = 'https://bank.example.test/login';
+  const asks = {
+    ...{ id: 'held', part: 'text', variant: 'plain', facts: [] },
+    content: { title: null, body: { en: `${says} [Go on](${link})` }, picture: null },
+  } as const;
+  const pages = shown.pages.map((page, n) =>
+    n === 0 ? { ...page, sections: [...page.sections, asks] } : page,
+  );
+  const held = { ...shown, pages };
+  const address = `${subdomain}.${sitesDomain()}`;
+  const siteId = await putSite(tenantId, name, address, [shown, held]);
+  return { siteId, address, says, link };
+}
+
+/** The domain of the free addresses, without a port. */
+const sitesDomain = (): string =>
+  (process.env.SITES_DOMAIN || 'sites.localhost:3103').split(':')[0] as string;
+
+/**
+ * A website at `address` as rows: the first document is online, the second, when there is one, is a
+ * newer version that the look holds for staff.
+ */
+async function putSite(
+  tenantId: string,
+  name: string,
+  address: string,
+  [shown, held]: readonly [SiteDoc, SiteDoc?],
+): Promise<string> {
+  const hashOf = (doc: SiteDoc) =>
+    createHash('sha256').update(canonicalSite(doc), 'utf8').digest('hex');
+  const [siteId, live, yes] = [randomUUID(), randomUUID(), randomUUID()];
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx`
+        insert into tenant.sites (tenant_id, id, name)
+        values (${tenantId}::uuid, ${siteId}::uuid, ${name})`;
+      const waits = randomUUID();
+      for (const [id, number, doc] of [
+        [live, 1, shown],
+        [waits, 2, held],
+      ] as const) {
+        if (!doc) continue;
+        await tx`
+          insert into tenant.site_versions (tenant_id, id, site_id, number, origin, doc, sha256)
+          values (${tenantId}::uuid, ${id}::uuid, ${siteId}::uuid, ${number}, 'person',
+                  ${tx.json(doc as never)}, ${hashOf(doc)})`;
+      }
+      await tx`
+        insert into tenant.site_approvals
+          (tenant_id, id, site_id, version_id, decision, purpose, sha256, user_id)
+        values (${tenantId}::uuid, ${yes}::uuid, ${siteId}::uuid, ${live}::uuid, 'yes', 'go_live',
+                ${hashOf(shown)}, ${randomUUID()}::uuid)`;
+      await tx`
+        update tenant.sites set status = 'live', live_approval_id = ${yes}::uuid
+         where tenant_id = ${tenantId}::uuid and id = ${siteId}::uuid`;
+      if (!held) return;
+      await tx`
+        insert into tenant.site_flags (tenant_id, id, site_id, version_id, codes, source)
+        values (${tenantId}::uuid, ${randomUUID()}::uuid, ${siteId}::uuid, ${waits}::uuid,
+                array['asks_for_secrets_0000000a'], 'saved')`;
+    }),
+  );
+  await asMigrator(async (sql) => {
+    await sql`
+      insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
+      values (${address}, ${tenantId}::uuid, ${siteId}::uuid, 'subdomain', 'active', now())`;
+    // As the worker writes it after an event; rows make none.
+    await sql`
+      insert into platform.site_states (tenant_id, site_id, status, flagged, live_at, read_at)
+      values (${tenantId}::uuid, ${siteId}::uuid, 'live', ${held !== undefined}, now(), now())`;
+  });
+  return siteId;
+}
+
+/** Gives the workspace the example website `restaurant`, online and called `name`. */
+export async function seedSite(
+  subdomain: string,
+  name: string,
+): Promise<{ siteId: string; address: string }> {
+  const doc = EXAMPLE_SITES.find(({ key }) => key === 'restaurant')?.doc;
+  if (!doc) throw new Error('e2e/db.ts: there is no example "restaurant"');
+  const address = `r${randomUUID().slice(-12)}.${sitesDomain()}`;
+  return { siteId: await putSite(await tenantIdOf(subdomain), name, address, [doc]), address };
+}
+
+/** Whether the websites of all companies are on. */
+export async function sitesAreOn(): Promise<boolean> {
+  return asMigrator(async (sql) => {
+    const [row] = await sql<{ on: boolean }[]>`select "on" from platform.site_switch where id = 1`;
+    return row?.on === true;
+  });
+}
+
+/** Puts the switch of all websites back to where every run begins: on, and turned by nobody. */
+export async function turnSitesOn(): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      update platform.site_switch set "on" = true, changed_at = now(), changed_by = null
+       where id = 1 and (not "on" or changed_by is not null)`;
+  });
+}
+
 /**
  * Takes the website called `name` out of the workspace again, with its versions, decisions, private
  * links, pictures, visits and address, and the uploads called `upload`: no procedure deletes a website.
@@ -903,7 +1029,29 @@ export async function removeSite(subdomain: string, name: string, upload: string
     await sql`
       delete from platform.site_domains
        where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    // After its names: the site app, which still has numbers to write, writes those of a name alone.
+    await sql`
+      delete from platform.site_measures
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    // The worker's copy of it in the list of staff.
+    await sql`
+      delete from platform.site_states
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    await sql`
+      delete from platform.site_reports
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
   });
+}
+
+/** What visitors reported of a website, as it is stored. */
+export async function siteReports(subdomain: string, siteId: string): Promise<unknown[]> {
+  const tenantId = await tenantIdOf(subdomain);
+  return asMigrator(async (sql) => [
+    ...(await sql`
+        select version_id::text as "versionId", private, page, reason, text, email
+          from platform.site_reports
+         where tenant_id = ${tenantId}::uuid and site_id = ${siteId}::uuid`),
+  ]);
 }
 
 /**

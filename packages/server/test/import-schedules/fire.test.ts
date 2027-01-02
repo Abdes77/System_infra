@@ -23,6 +23,7 @@ import {
 import { IMPORT_SCHEDULES_ARM_JOB } from '../../src/jobs/import-schedules-arm.ts';
 import { RECORDS_IMPORT_JOB } from '../../src/jobs/records-import.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+import { liveRecordsOf } from '../../src/limits/record-count.ts';
 import { HOST } from '../datasources/support.ts';
 import { onRows } from '../datasources/workspace.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -483,11 +484,13 @@ describe('the outside system', () => {
 
     const full = await x.schedule(replyOf(rowsOf(fresh(), 2)));
     const was = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
+    // A small limit is held against the records there are now.
+    const there = await liveRecordsOf(x.tenantId)(5_000);
     try {
-      await x.setLimits({ 'records.count': 1, 'limits.enforce': 1 });
+      await x.setLimits({ 'records.count': there + 1, 'limits.enforce': 1 });
       await x.fire(full.id);
       await expectCode(full.id, 'quota_exceeded');
-      await x.setLimits({ 'records.count': 2, 'limits.enforce': 1 });
+      await x.setLimits({ 'records.count': there + 2, 'limits.enforce': 1 });
       await x.fire(full.id);
       expect(await x.imports(full.id)).toHaveLength(1);
     } finally {

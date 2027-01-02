@@ -274,12 +274,12 @@ beforeAll(async () => {
     await c.query(`insert into platform.plans (key, name) values ('sleeptest', 'sleeptest')`);
     await c.query(
       `insert into platform.features (key) select unnest($1::text[]) on conflict do nothing`,
-      [['core', 'inbox.core', 'schedule.core', 'sites.tracking']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.core', 'sites.tracking']],
     );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select 'sleeptest', unnest($1::text[])`,
-      [['core', 'inbox.core', 'schedule.core', 'sites.tracking']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.core', 'sites.tracking']],
     );
   });
   await at.register(Y, { kind: 'dedicated', through: toY });
@@ -591,10 +591,10 @@ describe("the product's schedules", () => {
       .filter((s) => s.mayWait)
       .map((s) => s.job.name)
       .sort();
-    // The sixth is `sites.visits` (TWS3S09): what it folds was written to this very database.
-    // The seventh is `sites.visits-clean` (TWS3S11): it deletes by age, and its times have room for a
-    // pass that comes late.
-    expect(waits).toHaveLength(7);
+    // Two of the eight are of visits. `sites.visits` (TWS3S09) folds what was written to this very
+    // database; `sites.visits-clean` (TWS3S11) deletes by age, and its times have room for a pass that
+    // comes late.
+    expect(waits).toHaveLength(8);
     const jobsIn = async (state: string) =>
       (
         await at.inY<{ job: string }>(`select data->>'job' as job from pgboss.job where ${state}`)

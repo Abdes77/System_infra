@@ -58,6 +58,10 @@ const ENTRY_FUNCTIONS = [
   // T12GS03b (design part 12, 2.28): pure checks and builders of the audit log reader (a date
   // filter, the statement of a page); they reach no database.
   'auditDateOf',
+  // T12IS01 (design part-12-t12i, 2): `auditLineText`, `auditRowsAfter` and `auditRowsByIds` are one
+  // fixed select each in the given transaction, of its tenant's audit rows (or of the lines given
+  // to it); they open nothing.
+  'auditLineText',
   'auditListQuery',
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
@@ -65,12 +69,17 @@ const ENTRY_FUNCTIONS = [
   // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
   // transaction's tenant (audit log); opens nothing.
   'auditRowStaffNames',
+  'auditRowsAfter',
+  'auditRowsByIds',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
   'bumpFeedEpoch',
+  // T12IS01: `chainHash`, `detailHash`, `metaHash` and `newSalt` are pure functions of node:crypto;
+  // they reach no database.
+  'chainHash',
   // TS10AS05 (part 33, 2.6): a pure parse of rendered SQL against the renderer's templates; it
   // runs nothing and reaches no database.
   'checkRenderedSql',
@@ -111,6 +120,7 @@ const ENTRY_FUNCTIONS = [
   'decodeAuditCursor',
   // TS6AS03: the strict base64 decoder of the key rings; pure.
   'decodeBase64Strict',
+  'detailHash',
   // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
   'expireFeed',
   'failEvent',
@@ -162,10 +172,17 @@ const ENTRY_FUNCTIONS = [
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
+  // TOF1S09b: takes a mark off an error the caller has; it reaches no database.
+  'markUndone',
+  'metaHash',
+  'newSalt',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
   'noteHostChange',
+  // TOF1S09a (design part 42, 3.5): a pure reading of a `BillingState` the caller already has
+  // (whether an offer is in force); it reaches no database.
+  'offerInForce',
   // TS6AS03: pure (see credentialAad).
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
@@ -179,6 +196,9 @@ const ENTRY_FUNCTIONS = [
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  // T12IS02 (design part-12-t12i, 6): `personPlaceKeys` and `restoredPlaceKeys` are pure readings of
+  // PERSON_TABLES and PERSON_ELSEWHERE; they reach no database.
+  'personPlaceKeys',
   'personalUser',
   'pingDb',
   'planHash',
@@ -232,6 +252,7 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  'restoredPlaceKeys',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
   // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes

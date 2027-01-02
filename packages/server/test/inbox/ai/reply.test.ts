@@ -22,11 +22,14 @@ import {
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, subscribersOf } from '@erp/jobs';
+import { setUserRoles } from '@erp/permissions/server';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
+import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { claimTurn, REPLY_LEASE_SECONDS, replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
+import { staffTold } from '../../../src/inbox/ai/reply/handoff.ts';
 import {
   INBOX_REPLY_JOB,
   REPLY_MODEL_BUDGET_MS,
@@ -42,6 +45,7 @@ import { inboxRecords } from '../../../src/inbox/records.ts';
 import { sendHooks } from '../../../src/inbox/send/job.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { SWEEP_BATCH, sweepInbox } from '../../../src/inbox/sweep.ts';
+import { setRecordRoomLimits } from '../../../src/limits/record-room.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import {
   addChannel,
@@ -56,8 +60,11 @@ import {
   recordsOf,
   rows,
   testMessage,
+  unique,
 } from '../support.ts';
 import { sameHoursOn, TEST_BUSINESS } from './fixtures.ts';
+
+const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -587,6 +594,95 @@ describe('inbox.reply: the gates', () => {
     await run(w.t, conversationId);
     expect(await turnsOf(w.t, conversationId)).toHaveLength(turns.length);
     expect(model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe('inbox.reply: no room for another record', () => {
+  it('hands over once and at once, without a model call', async () => {
+    const w = await world({ settings: OPEN });
+    const model = scripted([textStep(REPLY)]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'Hello?' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await threadOf(w.t, conversationId)).toMatchObject({
+      paused_until: 'infinity',
+      reason: 'ai',
+    });
+    expect(await eventCount(w.t, 'inbox.ai.handed_over', 'conversationId', conversationId)).toBe(1);
+  });
+
+  it('leaves a conversation alone that it would not have answered', async () => {
+    const w = await world({ settings: closed('silent') });
+    const model = scripted([textStep(REPLY)]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    // Asked for an emergency only, as with room.
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await threadOf(w.t, conversationId)).toMatchObject({ handled: 0, paused_until: null });
+  });
+
+  it('hands over an emergency after hours, without a word it could not keep a record of', async () => {
+    const w = await world({ settings: closed('silent') });
+    scripted([
+      toolStep('handoff_to_human', { reason: 'Water everywhere.', urgency: 'high' }),
+      textStep('Somebody will call you at once.'),
+    ]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'The pipe has burst!' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await turnsOf(w.t, conversationId)).toMatchObject([
+      { outcome: 'handoff', message_id: null },
+    ]);
+    expect(await threadOf(w.t, conversationId)).toMatchObject({ paused_until: 'infinity' });
+  });
+
+  it('past the AI limit after hours: staff are told, and no notice is tried', async () => {
+    const w = await world({ settings: closed('silent') });
+    await grantFeatures(w.t.tenantId, ['notifications.inbox']);
+    const member = await findOrCreateUser(`${unique('m')}@inbox-reply.test`);
+    await addOrganizationMember(w.t.tenantId, member);
+    const byNobody = { userId: null, staffId: null, requestId: 'reply-test' };
+    await setUserRoles(w.t.db, byNobody, member, [ADMIN_ROLE]);
+    limit = 0;
+    scripted([textStep(REPLY)]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await turnsOf(w.t, conversationId)).toMatchObject([
+      { outcome: 'silent', message_id: null },
+    ]);
+    expect((await threadOf(w.t, conversationId))?.handled).toBe(0);
+    expect(await w.t.db.read((tx) => staffTold(tx, conversationId, 'limit'))).toBe(true);
   });
 });
 

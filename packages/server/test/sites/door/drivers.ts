@@ -31,11 +31,12 @@ import {
   type Ticket,
   type TicketPlace,
 } from '../../../src/sites/door/index.ts';
-import type { LiveSite, SiteRoute } from '../../../src/sites/serve.ts';
+import { sendReport } from '../../../src/sites/report.ts';
+import type { LiveSite, OpenSite, SiteRoute } from '../../../src/sites/serve.ts';
 import { addVisitor } from '../consent/support.ts';
-import { putVersion } from '../serve-support.ts';
+import { example, onlineSite, putVersion } from '../serve-support.ts';
 import { docOf, rowsOf } from '../store-support.ts';
-import { siteStatement, tenantSql } from '../support.ts';
+import { removeSiteNames, siteStatement, tenantSql } from '../support.ts';
 import { newPlace, newSite } from './support.ts';
 
 export interface OpenDriver {
@@ -221,12 +222,61 @@ const answer = (name: string, what: string, known = false): DoorDriver => ({
   },
 });
 
+/** "Report this site" (`sites/report.ts`), for a site that is online. */
+const report: DoorDriver = {
+  rule: {
+    name: 'report',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 500 },
+    proofAfter: 30,
+    usedBy: 'door',
+  },
+  async open() {
+    const online = await onlineSite(example('craftsman'));
+    const { tenantId } = online.t;
+    const { siteId, host, versionId } = online;
+    const site: OpenSite = {
+      ...{ tenantId, siteId, host, mainHost: host, kind: 'subdomain', status: 'live' },
+      ...{ mode: 'open', features: new Set<string>() },
+    };
+    return {
+      site: { tenantId, siteId, host },
+      place: { versionId, pageKey: 'home', sectionId: 'report' },
+      async send(request) {
+        const body = new URLSearchParams(await request.text());
+        body.set('text', body.get('message') ?? '');
+        body.set('reason', 'fraud');
+        const { headers } = request;
+        const address = `https://${host}/_s/report?lang=sv`;
+        return sendReport(new Request(address, { method: 'POST', headers, body }), site);
+      },
+      effects: () =>
+        withConn('admin', 'platform', async (c) => {
+          const [row] = await c.query<{ n: number }>(
+            `select count(*)::int as n from platform.site_reports
+              where tenant_id = $1::uuid and site_id = $2::uuid`,
+            [tenantId, siteId],
+          );
+          return row?.n ?? 0;
+        }),
+      async close() {
+        await withConn('admin', 'platform', (c) =>
+          c.query('delete from platform.site_reports where tenant_id = $1::uuid', [tenantId]),
+        );
+        await removeSiteNames();
+        await purgeTenant(tenantId);
+      },
+    };
+  },
+};
+
 /** Every driver, the samples first. */
 export const DRIVERS: readonly DoorDriver[] = [
   sample(sampleDoor),
   sample(sampleCaller),
   answer('consent', 'all'),
   answer('consent-back', 'all', true),
+  report,
   answer('unasked', 'unasked'),
 ];
 

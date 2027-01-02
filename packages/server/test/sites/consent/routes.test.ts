@@ -4,27 +4,41 @@
 // without the refusal signal and our script, its cookies letter for letter; what is refused and
 // leaves nothing; the door's three rules beside each other; floods; and that no other address of the
 // app sets a cookie.
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { ANSWER_COOKIE, VISITOR_COOKIE } from '@erp/site';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes as appRoutes } from '../../../../../apps/site/server/routes/index.ts';
 import { createSiteApp } from '../../../src/sites/app.ts';
-import { NEW_VISITORS, REFUSALS } from '../../../src/sites/consent/answers.ts';
+import { NEW_VISITORS, REFUSALS, roomForVisitor } from '../../../src/sites/consent/answers.ts';
+import { consentRoutes } from '../../../src/sites/consent/routes.ts';
 import { tokenHash } from '../../../src/sites/consent/visitors.ts';
-import { type DoorDeps, DoorUnavailable } from '../../../src/sites/door/index.ts';
-import { registerSites } from '../../../src/sites/index.ts';
+import { doorCounters } from '../../../src/sites/door/counters.ts';
+import {
+  DOOR_RULES,
+  type DoorDeps,
+  type DoorRule,
+  DoorUnavailable,
+} from '../../../src/sites/door/index.ts';
+import { type DoorKeys, doorKeys } from '../../../src/sites/door/keys.ts';
+import { senderOf } from '../../../src/sites/door/sender.ts';
+import { registerSites, stopSite } from '../../../src/sites/index.ts';
 import { TICKET_LIMIT } from '../../../src/sites/routes.ts';
+import { visitRoutes } from '../../../src/sites/visits/route.ts';
 import {
   ask,
   example,
   headersOf,
   linkTo,
+  madeAssets,
   type Online,
   ownName,
   putVersion,
   SITES,
   ticketFor,
 } from '../serve-support.ts';
+import { rowsOf, staff } from '../store-support.ts';
 import {
   chooseUnpaid,
   nameSite,
@@ -33,6 +47,7 @@ import {
   setFeatures,
   setOverdue,
   setStatus,
+  tenantSql,
 } from '../support.ts';
 import {
   Browser,
@@ -521,6 +536,74 @@ describe('what the site takes', () => {
       expect([answer.status, await answer.text()]).toEqual([404, '404']);
     }
   });
+
+  it('held for staff while it is online, as before; stopped by staff, the plain 404 and nothing new', async () => {
+    const at = await newSite();
+    const { tenantId } = at.t;
+    const { clock, deps } = newStand();
+    const assets = madeAssets();
+    const app = createSiteApp({
+      routes: [
+        ...consentRoutes({ assets: () => assets, door: deps }),
+        ...visitRoutes({ now: deps.now }),
+      ],
+      assets,
+      now: deps.now,
+    });
+    const known = async () => {
+      const { token } = await addVisitor(at.t, at.siteId);
+      const browser = new Browser({ app, clock, deps }, at);
+      browser.cookies.set(VISITOR_COOKIE, token);
+      return browser;
+    };
+    const view = (browser: Browser) =>
+      ask(app, `https://${at.host}/_s/v`, {
+        method: 'POST',
+        headers: {
+          ...browser.headers(),
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: `https://${at.host}`,
+        },
+        body: String(new URLSearchParams({ v: at.versionId, p: 'home', e: 'view' })),
+      });
+    const views = () =>
+      rowsOf(at.t, 'select id from tenant.site_beacons where tenant_id = $1::uuid', [tenantId]);
+
+    await tenantSql(at.t, 'client', [
+      [
+        `insert into tenant.site_flags (tenant_id, id, site_id, version_id, codes, source)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, array['fake_bank_0000000a'], 'nightly')`,
+        [tenantId, newId(), at.siteId, at.versionId],
+      ],
+    ]);
+    const first = await known();
+    expect((await view(first)).status).toBe(204);
+    expect(await views()).toHaveLength(1);
+    expect(await told(await new Browser(first.stand, at).send(YES))).toEqual([
+      200,
+      { do: 'track' },
+    ]);
+    expect(await told(await first.send(NO))).toEqual([200, { do: 'quiet' }]);
+    expect(first.token).toBeUndefined();
+    expect(await views()).toEqual([]);
+
+    const second = await known();
+    await stopSite(getTenantDb(tenantId, 'admin'), staff(), { siteId: at.siteId, code: 'fraud' });
+    clock.ahead = 60_000;
+    const before = await all(at);
+    for (const answer of [
+      await second.get('/_s/c'),
+      await second.get('/_s/where'),
+      await second.send(YES),
+      await second.send(NO),
+      await view(second),
+    ]) {
+      expect([answer.status, await answer.text()]).toEqual([404, '404']);
+      expect(answer.headers.has('set-cookie')).toBe(false);
+    }
+    expect(await views()).toEqual([]);
+    expect(await all(at)).toEqual(before);
+  });
 });
 
 describe('the door', () => {
@@ -547,7 +630,7 @@ describe('the door', () => {
               browser.request(fields, { ticket: open.ticket('consent') }),
             );
             expect([name, response.status]).toEqual([name, status]);
-            expect(response.headers.get('x-door')).toBe(script ? code : null);
+            expect(response.headers.get('x-door')).toBe(code);
             expect(response.headers.has('set-cookie')).toBe(false);
             if (!script) expect(await response.text()).toContain('could not be saved');
           }
@@ -721,7 +804,10 @@ describe('the door', () => {
   });
 
   describe('a network that floods with solved sums', () => {
-    /** Each sending stands for 300: one address has one, as it has 300 in an hour. */
+    /**
+     * Each sending stands for 300: one address has one, as it has 300 in an hour. `sums`: from which
+     * sending on they are sent and solved, the four that bring the mark among them.
+     */
     const WEIGHT = 300;
     const lines = [
       {
@@ -736,35 +822,52 @@ describe('the door', () => {
         address: (n: number) => `2001:db8:2:${(n * 256).toString(16)}::1`,
         part: 'passed-block',
         most: 7_500,
-        sums: 52,
+        sums: 64,
       },
     ];
     async function flooded() {
       const at = await newSite();
       const counts = countsInMemory();
       const stand = newStand({ count: counts.count });
-      const site = `consent-new:yes:site:${at.t.tenantId}:${at.siteId}`;
+      const ref = { tenantId: at.t.tenantId, siteId: at.siteId, host: at.host };
+      const rule = DOOR_RULES.find(({ name }) => name === 'consent') as DoorRule;
+      const site = `consent-new:yes:site:${ref.tenantId}:${ref.siteId}`;
+      const notFull = () => expect(counts.rows.get(site)).toBeLessThan(NEW_VISITORS.site.max);
       return {
         at,
         counts,
         /**
-         * Several lines of the network at once. With `sums` all of them solve one, and so does
-         * everybody after them; before, the trust is made new each time, which lets in the same and
-         * saves the time of the sums.
+         * Four earlier sendings of the flood, at once: what the door and the numbers of ours count for
+         * them, by their own code, without the time of the sums they solved and the visitors they made.
          */
-        async send(address: (n: number) => string, from: number, sums = false) {
+        async before(address: (n: number) => string, from: number) {
           counts.weight = WEIGHT;
-          for (const key of [...counts.rows.keys()].filter((one) => one.includes(':trust-'))) {
-            if (!sums) counts.rows.delete(key);
-            else if (key.includes(':trust-site:')) counts.rows.set(key, 24_000);
+          const sending = async (ip: string) => {
+            const { now } = stand.deps;
+            const dayKey = (doorKeys() as DoorKeys).address(now());
+            const passing = { rule, site: ref, sender: senderOf(ip), dayKey, count: counts.count };
+            const counters = doorCounters({ ...passing, now });
+            await counters.trusted();
+            const { entered, inside } = await counters.enter('script');
+            expect(entered).toBe(true);
+            if (inside) await roomForVisitor(ref, 'yes', ip, stand.deps);
+          };
+          await Promise.all([0, 1, 2, 3].map((n) => sending(address(from + n))));
+          notFull();
+        },
+        /** Four lines of the network at once. All of them solve a sum, and so does everybody after. */
+        async send(address: (n: number) => string, from: number) {
+          counts.weight = WEIGHT;
+          for (const key of counts.rows.keys()) {
+            if (key.includes(':trust-site:')) counts.rows.set(key, 24_000);
           }
           solved.length = 0;
           const all = Array.from({ length: 4 }, (_, n) =>
             new Browser(stand, at, { ip: address(from + n) }).send(YES),
           );
           for (const response of await Promise.all(all)) expect(response.status).toBe(200);
-          expect(solved).toHaveLength(sums ? 4 : 0);
-          expect(counts.rows.get(site)).toBeLessThan(NEW_VISITORS.site.max);
+          expect(solved).toHaveLength(4);
+          notFull();
         },
         async stranger(nature = {}) {
           counts.weight = 1;
@@ -776,33 +879,43 @@ describe('the door', () => {
       };
     }
 
+    /** By the name of the line: a flood up to the sending at which the door marks its network. */
+    const marked = new Map<string, Awaited<ReturnType<typeof flooded>>>();
+    beforeAll(async () => {
+      for (const { name, address, part, most, sums } of lines) {
+        const flood = await flooded();
+        const isMarked = () =>
+          [...flood.counts.rows].some(([key, n]) => key.includes(`:${part}:`) && n > most);
+        for (let sent = 0; !isMarked(); sent += 4) {
+          expect(sent).toBeLessThan(120);
+          await (sent < sums ? flood.before : flood.send)(address, sent);
+        }
+        marked.set(name, flood);
+      }
+    });
+
     it.each(lines)(
       '$name, until the door marks it: a stranger still becomes a visitor',
-      async ({ address, part, most, sums }) => {
-        const { counts, send, stranger } = await flooded();
-        const marked = () =>
-          [...counts.rows].some(([key, n]) => key.includes(`:${part}:`) && n > most);
-        for (let sent = 0; !marked(); sent += 4) {
-          expect(sent).toBeLessThan(120);
-          await send(address, sent, sent >= sums);
-        }
+      async ({ name, address }) => {
+        const { send, stranger } = marked.get(name) as Awaited<ReturnType<typeof flooded>>;
         // What comes after the mark, with sums too, changes nothing any more.
-        await send(address, 200, true);
-        await stranger();
-        await stranger({ ip: '2001:db8:99::1' });
+        await send(address, 200);
+        await Promise.all([stranger(), stranger({ ip: '2001:db8:99::1' })]);
       },
     );
 
     it('across the end of a window of the door: the numbers of ours hold all the same', async () => {
-      const { counts, send, stranger } = await flooded();
+      const { counts, before, send, stranger } = await flooded();
       const { address } = lines[1] as (typeof lines)[1];
       // As after a flood in the first one; each of the door's begins anew, ours go on.
-      await send(address, 0);
+      await before(address, 0);
       for (const [key, count] of counts.rows) {
         if (key.startsWith('consent-new:')) counts.rows.set(key, count + 27 * WEIGHT);
         else counts.rows.delete(key);
       }
-      for (let sent = 0; sent < 40; sent += 4) await send(address, 100 + sent, sent >= 32);
+      for (let sent = 0; sent < 40; sent += 4) {
+        await (sent < 36 ? before : send)(address, 100 + sent);
+      }
       await stranger();
     });
   });
@@ -884,6 +997,8 @@ describe('GET /_s/c', () => {
     expect(html).toContain(`/_s/style/${site.versionId}-`);
     expect(html).toContain('name="_page" value="home"');
     expect(html).toContain(`name="_version" value="${site.versionId}"`);
+    // The link to report the site, as in the footer of its other pages.
+    expect(html).toContain('href="/_s/report?lang=en"');
     expect(ticketIn(html)).toBeNull();
   });
 
@@ -916,6 +1031,7 @@ describe('the cookies', () => {
       '/_s/ticket': ticketFor(site.versionId, 'consent'),
       '/_s/preview/:token/*': `/_s/preview/${token}/`,
       '/_s/c': '/_s/c',
+      '/_s/report': '/_s/report',
       '/_s/where': '/_s/where',
     };
     const gets = appRoutes.filter(({ method }) => method === 'GET').map(({ path }) => path);
@@ -942,6 +1058,7 @@ describe('the cookies', () => {
     const posts = appRoutes.filter(({ method }) => method === 'POST');
     expect(posts.map(({ path, goesOn, feature }) => [path, goesOn, feature])).toEqual([
       ['/_s/c', true, null],
+      ['/_s/report', true, null],
       // Sets one only to end the cookie of a visitor whose row is gone (visits/route.test.ts).
       ['/_s/v', undefined, 'sites.tracking'],
     ]);
