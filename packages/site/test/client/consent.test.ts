@@ -3,6 +3,10 @@
 // Q45.303, Q45.314): what it asks the server, when it shows the question, what an answer sends, and
 // that nothing leaves the browser before a yes where the law asks.
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { answers } from '../../src/client/consent.ts';
+import { EXAMPLE_SITES } from '../../src/examples/index.ts';
+import { renderConsentPage, type SiteDoc } from '../../src/index.ts';
+import { testBase } from '../render/read.ts';
 import { Browser, type Nature, NOW, pass, type Sent, settle, Tab, TODAY, VERSION } from './tab.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -576,6 +580,59 @@ describe('the signal of the browser', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe('on the page /_s/c, whose forms the browser sends', () => {
+    const doc = EXAMPLE_SITES.find(({ key }) => key === 'consultancy')?.doc as SiteDoc;
+    const pageOf = (asks?: Parameters<typeof renderConsentPage>[0]['asks']) =>
+      renderConsentPage({
+        doc,
+        language: 'en',
+        answer: null,
+        today: TODAY,
+        signal: false,
+        base: testBase({ visits: 'on', version: VERSION }),
+        asks,
+      });
+    /** What each form of the page holds as `signal` when its button is pressed, twice. */
+    const signalsOf = async (signal: boolean, html: string) => {
+      const tab = await open(new Browser({ signal }), { html });
+      answers(tab.$('[data-module="answers"]'));
+      const forms = [...tab.page.querySelectorAll<HTMLFormElement>('form')];
+      for (const form of [...forms, ...forms]) {
+        const event = tab.event('submit', { bubbles: true, cancelable: true });
+        form.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(tab.browser.log).toEqual([]);
+      return forms.map((form) => new tab.view.FormData(form).getAll('signal'));
+    };
+
+    it('each form says the signal once, and nothing without it', async () => {
+      expect(await signalsOf(true, pageOf())).toEqual([['1'], ['1']]);
+      expect(await signalsOf(false, pageOf())).toEqual([[], []]);
+    });
+
+    it('the question of the door, which brings the field along, has it once', async () => {
+      const asks = (body: Record<string, string[]>) =>
+        pageOf({
+          why: 'confirm',
+          ticket: 'T',
+          place: { versionId: VERSION, pageKey: 'home', sectionId: 'consent' },
+          body,
+        });
+      expect(await signalsOf(true, asks({ what: ['all'], signal: ['1'] }))).toEqual([['1']]);
+      expect(await signalsOf(true, asks({ what: ['all'] }))).toEqual([['1']]);
+    });
+  });
+
+  it('that only scripts see, where the browser does not name the button: the form says it too', async () => {
+    const tab = await open(new Browser({ signal: true }));
+    const form = tab.question.querySelector('form') as HTMLFormElement;
+    const event = tab.event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(new tab.view.FormData(form).getAll('signal')).toEqual(['1']);
   });
 
   it('takes a yes from before it back, once and not again', async () => {

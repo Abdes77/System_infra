@@ -174,14 +174,14 @@ const cleanings = async () =>
   ).map(({ detail }) => detail);
 
 describe('the promise', () => {
-  it('is defined once, every hour, under core and for an account that does not pay', () => {
+  it('is defined once, every hour, under core, for an account that does not pay and one that closed', () => {
     resetJobs();
     registerServerJobs();
     registerServerJobs();
     expect(jobByName(SITES_VISITS_CLEAN_JOB)).toMatchObject({
       queue: 'bulk',
       feature: 'core',
-      account: 'records',
+      account: 'settles',
     });
     expect(registeredSchedules().filter((s) => s.name === SITES_VISITS_CLEAN_JOB)).toEqual([
       expect.objectContaining({ everySeconds: 3_600, mayWait: true, among: expect.any(Function) }),

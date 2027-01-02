@@ -229,7 +229,10 @@ function sentWords(body: DoorAsks['body']): SiteTextKey | null {
   return only('ads') === '1' ? 'visits.accept' : 'visits.boxStats';
 }
 
-/** The page `/_s/c` below its title. `pageKey`: the page of the document an answer belongs to. */
+/**
+ * The page `/_s/c` below its title. `pageKey`: the page of the document an answer belongs to. The
+ * script (`data-module="answers"`) adds the signal only it can see to the forms; they work without it.
+ */
 export function ConsentPageBody(
   props: ConsentState & { input: KitInput; privacy: string | null; pageKey: string },
 ): ReactElement {
@@ -247,7 +250,7 @@ export function ConsentPageBody(
       )),
     );
     return (
-      <div className="part visits-page">
+      <div className="part visits-page" data-module="answers">
         {text('visits.confirm', {
           answer: (
             <strong>
@@ -272,7 +275,7 @@ export function ConsentPageBody(
   }
   const holds = answer !== null && standing(answer, today, signal) === 'track';
   return (
-    <div className="part visits-page">
+    <div className="part visits-page" data-module="answers">
       {said === 'saved' && text('visits.saved')}
       {said === 'later' && text('visits.later')}
       {asks?.why === 'again' && text('visits.again')}

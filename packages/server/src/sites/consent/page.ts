@@ -44,7 +44,11 @@ async function presentAnswer(
     throw error;
   }
   if (who.state === 'gone') return refusalOf(now);
-  if (who.state !== 'known') return said?.what === 'none' ? said : null;
+  if (who.state !== 'known' && said?.what === 'none') return said;
+  // Somebody nobody asked, now where the law asks: nothing new is kept, but what was kept before is
+  // there until a refusal, and "not kept" would be untrue.
+  if (who.state === 'ask') return answerOf({ basis: 'not_asked', marketing: true }, dayOf(now));
+  if (who.state !== 'known') return null;
   const row = answerOf({ basis: who.basis, marketing: who.visitor.marketing }, dayOf(now));
   // When it was given, and to which wording, only the cookie tells.
   return said === null || said.what === 'none'

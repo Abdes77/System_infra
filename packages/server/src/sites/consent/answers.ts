@@ -43,6 +43,11 @@ export interface GivenAnswer {
    * changed answer. What is taken back is done without it.
    */
   mayAdd: boolean;
+  /**
+   * The ticket's page is not known to be one visitors may see: then only what takes back is done.
+   * Absent: it is known, or nobody asked because all is refused.
+   */
+  unplaced?: true;
   /** One of the document's. */
   language: string;
   /** Nothing was typed and the first screen not left behind. */
@@ -82,6 +87,11 @@ export const REFUSALS = { window: HOUR, max: 2_000 } as const;
 
 /** Changed answers of one visitor in an hour; what is taken back is none of them. */
 export const CHANGES = { window: HOUR, max: 20 } as const;
+/**
+ * And of all visitors of one IPv6 /48 at a company: each change is an audit row and a proof, kept for
+ * years, and a /48 has 65,536 addresses for the door's 300 and as many visitors as `NEW_VISITORS` gives.
+ */
+export const NETWORK_CHANGES = { window: HOUR, max: NEW_VISITORS.block.max } as const;
 
 /** Counts one more new visitor; false when there were too many. What many share comes last. */
 export async function roomForVisitor(
@@ -113,10 +123,15 @@ export async function roomForRefusal(
 export async function roomForChange(
   { tenantId, siteId }: SiteRef,
   visitorId: string,
+  ip: string | null,
   deps?: DoorDeps,
 ): Promise<boolean> {
   const who = createHash('sha256').update(visitorId).digest('hex');
-  return (await countDoor(`consent-change:${tenantId}:${siteId}:${who}`, CHANGES, deps)).allowed;
+  const own = await countDoor(`consent-change:${tenantId}:${siteId}:${who}`, CHANGES, deps);
+  const block = senderOf(ip).networks?.block;
+  if (!own.allowed || block === undefined) return own.allowed;
+  const key = `consent-change-block:${tenantId}:${block}`;
+  return (await countDoor(key, NETWORK_CHANGES, deps)).allowed;
 }
 
 /** `YYYYMMDD` in UTC. */
@@ -326,7 +341,10 @@ async function giveOnce(db: TenantDb, input: GivenAnswer): Promise<GivenState> {
         if (known === undefined) throw new Settled(refusal);
       }
       const endsAdvertising = known?.marketing === true && what === 'stats';
-      if (!mayAdd && !endsAdvertising) throw new Settled({ state: 'full' });
+      if (endsAdvertising) return;
+      // Another tab ended it a moment ago: there is nothing left to take back, and nothing is added.
+      if (input.unplaced) throw new Settled(await again(tx, input));
+      if (!mayAdd) throw new Settled({ state: 'full' });
     },
     validate: async () => {},
     async apply(tx) {
@@ -350,8 +368,10 @@ async function giveOnce(db: TenantDb, input: GivenAnswer): Promise<GivenState> {
         country: input.country,
       });
       if (who === null || yes === null) return refusalOf(now);
-      const { versionId, pageKey } = ticket;
-      await consentGiven(tx, { visitor: who, siteId, versionId, pageKey, fresh: input.fresh });
+      if (!input.unplaced) {
+        const { versionId, pageKey } = ticket;
+        await consentGiven(tx, { visitor: who, siteId, versionId, pageKey, fresh: input.fresh });
+      }
       return answerOf({ basis: yes, marketing: who.marketing }, dayOf(now));
     },
     audit: detailOf,

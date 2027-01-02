@@ -233,6 +233,10 @@ describe('the page /_s/c', () => {
     expect(own).toEqual(inPage);
     expect(one('details', main).attribs).toEqual({});
     expect(html).not.toMatch(/ style=|_ticket/);
+    // The script, which adds a signal only it can see, finds the forms.
+    expect(html).toContain('<script src="/_s/site.js" defer="">');
+    expect(all('form', byClass('visits-page', dom)[0] as Element)).toHaveLength(2);
+    expect(byClass('visits-page', dom)[0]?.attribs['data-module']).toBe('answers');
   });
 
   it('is there in every language of the site, one link each', () => {

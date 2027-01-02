@@ -44,9 +44,10 @@ export function registerSiteVisitsJobs(): void {
     name: SITES_VISITS_CLEAN_JOB,
     queue: 'bulk',
     // Not under the features of the websites: what a visitor was told about the time things are kept
-    // holds after they were switched off, and for an account that does not pay.
+    // holds after they were switched off, for an account that does not pay, and for a company that
+    // closed, until its deletion begins to remove everything.
     feature: 'core',
-    account: 'records',
+    account: 'settles',
     handler: (ctx) => cleanVisits(ctx),
   });
   defineSchedule({

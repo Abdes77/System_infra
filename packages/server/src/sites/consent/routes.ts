@@ -167,7 +167,8 @@ export function consentRoutes(
     sent: { ticket: Ticket; body: FormValues; suspect: boolean },
     wish: Wish,
     at: Date,
-  ): Promise<GivenState | { state: 'stands' }> {
+    placed: boolean,
+  ): Promise<GivenState | { state: 'stands' } | { state: 'misplaced' }> {
     const { ticket, body, suspect } = sent;
     const basis = basisOf(wish, refusesBySignal(request), only(body, 'signal') === '1');
     const refusal = basis === 'no' || basis === 'signal';
@@ -180,9 +181,11 @@ export function consentRoutes(
       // Taken back, perhaps while this yes was on its way.
       return { state: 'given', answer: refusalOf(at), token: null };
     }
-    const mayChange = (id: string) => roomForChange(site, id, deps.door);
+    const mayChange = (id: string) => roomForChange(site, id, clientIp(request), deps.door);
     /** Only ends advertising, as the row was a moment ago: that is never counted. */
     const endsAdvertising = visitor?.marketing === true && wish === 'stats';
+    // To take something back no page is asked for; a yes belongs to one.
+    if (!refusal && !placed && !endsAdvertising) return { state: 'misplaced' };
     let mayAdd = false;
     if (visitor !== null) mayAdd = !refusal && !endsAdvertising && (await mayChange(visitor.id));
     else if (refusal) mayAdd = await roomForRefusal(site, deps.door);
@@ -199,6 +202,7 @@ export function consentRoutes(
       basis,
       scripted: isScript(request),
       mayAdd,
+      ...(refusal || placed ? {} : { unplaced: true as const }),
       language: doc === null ? 'en' : languageIn(doc, only(body, 'language')),
       fresh: only(body, 'fresh') === '1',
       from: only(body, 'from'),
@@ -264,9 +268,11 @@ export function consentRoutes(
 
       const signal = refusesBySignal(request);
       const refusal = wish === 'none' || (wish === 'unasked' && signal);
+      let placed = false;
       if (!refusal) {
         if (visitsOf(site) !== 'on') return await refused(403, 'site_presentation_only');
-        if (!(await stands(site, sent.ticket))) return await refused(400, 'bad_request');
+        placed = await stands(site, sent.ticket);
+        if (!placed && wish !== 'stats') return await refused(400, 'bad_request');
         if (wish === 'unasked') {
           // Nobody was asked, so nobody takes back the refusal this browser tells of.
           const said = readAnswer(request.headers.get('cookie'));
@@ -276,10 +282,11 @@ export function consentRoutes(
       }
 
       const at = new Date(now());
-      const given = await store(request, site, sent, wish, at);
+      const given = await store(request, site, sent, wish, at, placed);
       if (given.state === 'stands') {
         return json({ do: visitsOf(site) === 'on' ? 'track' : 'quiet' });
       }
+      if (given.state === 'misplaced') return await refused(400, 'bad_request');
       if (given.state === 'full') return script ? json({ do: 'quiet' }) : await later();
       if (given.state === 'reused') {
         const question = askAgain(site, sent, deps.door);

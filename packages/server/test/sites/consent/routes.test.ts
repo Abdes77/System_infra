@@ -961,9 +961,10 @@ describe('GET /_s/c', () => {
         'You were not asked',
       ],
       [
+        // What was kept elsewhere is still there, so "your visits are not kept" was untrue (TWS3S17).
         'not asked, where the law asks',
         browserWith('all.unasked', unasked.token),
-        'You have not answered yet',
+        'You were not asked',
       ],
       ['the signal', browserWith('all.yes', all.token, { signal: true }), 'asks websites not to'],
       [

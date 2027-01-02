@@ -18,9 +18,10 @@ import { standingOf } from '../consent/visitors.ts';
 import { isFormPost, isFromHost, readForm } from '../door/request.ts';
 import { senderOf } from '../door/sender.ts';
 import { kindOf } from '../door/table.ts';
-import { resolveSiteHost, type SiteRef } from '../host.ts';
+import type { SiteRef } from '../host.ts';
 import type { SiteRoute } from '../serve.ts';
 import { type BeaconMessage, readMessage } from './message.ts';
+import { ownNames } from './own-names.ts';
 
 /** The most a request may announce; a message of 40 events and a source is far below. */
 const MAX_ANNOUNCED_BYTES = 8 * 1024;
@@ -37,18 +38,20 @@ const bare = (status: number): Response =>
 /** Taken, or let go: nobody can tell. */
 const taken = (): Response => bare(204);
 
-/** The routes with another clock, reader, writer or time for a body, for the tests. */
+/** The routes with another clock, reader, writer, list of names or time for a body, for the tests. */
 export function visitRoutes(
   deps: {
     now?: () => number;
     standing?: typeof standingOf;
     insert?: typeof insertBeacon;
+    isOwn?: ReturnType<typeof ownNames>;
     bodyMs?: number;
   } = {},
 ): readonly SiteRoute[] {
   const now = deps.now ?? Date.now;
   const standing = deps.standing ?? standingOf;
   const insert = deps.insert ?? insertBeacon;
+  const isOwn = deps.isOwn ?? ownNames({ now });
 
   const limiter = (max: number) => createMemoryRateLimiter({ max, windowSeconds: 60, now });
   const visitors = limiter(BEACON.perMinute);
@@ -74,8 +77,7 @@ export function visitRoutes(
   async function withoutOwnName(site: SiteRef, message: BeaconMessage): Promise<BeaconMessage> {
     const ref = message.cut?.ref ?? null;
     if (ref === null) return message;
-    const found = (await resolveSiteHost(ref))?.site;
-    if (found?.tenantId !== site.tenantId || found.siteId !== site.siteId) return message;
+    if (!(await isOwn(site, ref))) return message;
     const { whole, cut } = message;
     // Without a landing address there is no source left.
     if (!cut || cut.from === null) return { ...message, whole: null, cut: null };

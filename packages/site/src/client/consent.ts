@@ -44,6 +44,31 @@ async function toDo(answer: DoorAnswer): Promise<string | undefined> {
   return answer.state === 'answered' ? (await answer.response.json()).do : undefined;
 }
 
+/** Whether the browser asks websites not to track its owner, as scripts see it. */
+const signalOf = (view: Window): boolean =>
+  (view.navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+
+/**
+ * Says with a form that goes the ordinary way that the signal was seen: the server may not hear of it,
+ * and the next page would take a yes back. It marks a yes by hand and nothing else.
+ */
+function tellSignal(form: HTMLFormElement): void {
+  const page = form.ownerDocument;
+  if (!page.defaultView || !signalOf(page.defaultView)) return;
+  // The door's question brings the field along.
+  if (form.querySelector('input[name="signal"]') !== null) return;
+  const input = page.createElement('input');
+  input.type = 'hidden';
+  input.name = 'signal';
+  input.value = '1';
+  form.append(input);
+}
+
+/** The page `/_s/c`: its forms are sent by the browser, this only adds the signal to them. */
+export function answers(element: HTMLElement): void {
+  element.addEventListener('submit', ({ target }) => tellSignal(target as HTMLFormElement));
+}
+
 export function visits(section: HTMLElement): void {
   const page = section.ownerDocument;
   const view = page.defaultView as PageWindow | null;
@@ -61,8 +86,7 @@ export function visits(section: HTMLElement): void {
 
   const read = (): { answer: Answer | null; signal: boolean; now: Standing } => {
     const answer = readAnswer(page.cookie);
-    const { globalPrivacyControl } = view.navigator as { globalPrivacyControl?: boolean };
-    const signal = globalPrivacyControl === true;
+    const signal = signalOf(view);
     return { answer, signal, now: standing(answer, today(), signal) };
   };
   /** Whether the signal takes back what the cookie holds: all but a yes given by hand over it. */
@@ -337,7 +361,10 @@ export function visits(section: HTMLElement): void {
   section.addEventListener('submit', (event) => {
     const button = event.submitter as HTMLButtonElement | null;
     // A browser that does not say which button was pressed sends the form itself.
-    if (!button?.value) return;
+    if (!button?.value) {
+      tellSignal(event.target as HTMLFormElement);
+      return;
+    }
     event.preventDefault();
     void answer(event.target as HTMLFormElement, button.value);
   });
