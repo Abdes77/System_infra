@@ -15,8 +15,8 @@ export interface PlanTenants {
 /**
  * Counts the tenants that are on the plan now and are not closed. With a current subscription: by the
  * price noted for it (`tenant_billing.price_id`); a note that names a line of another plan is of before the
- * tenant came here, so it counts as none. Without one: by the line given by staff or that of its signup, as
- * `tenant_held_price` answers it; only the first for a tenant that once had a subscription.
+ * tenant came here, so it counts as none. Without one: by the line `tenant_held_price` answers, whose rules
+ * (migrations 4245 and 6190) say it all; only who can hold none is not asked about.
  */
 export async function tenantsOfPlan(conn: SqlRunner, planKey: string): Promise<PlanTenants> {
   const rows = await conn.query<{ price_id: string | null; tenants: number }>(
@@ -39,6 +39,10 @@ export async function tenantsOfPlan(conn: SqlRunner, planKey: string): Promise<P
         where not h.pays
           and (exists (select 1 from platform.signups u
                         where u.tenant_id = h.id and u.price_id is not null)
+               or exists (select 1 from platform.tenant_billing b
+                            join platform.trial_offers o on o.id = b.trial_offer_id
+                           where b.tenant_id = h.id and b.offer_taken_at is not null
+                             and o.price_id is not null)
                or exists (select 1 from platform.tenant_prices p
                            where p.tenant_id = h.id and p.applied_at is null and p.ended_at is null))
      )

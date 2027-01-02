@@ -1059,6 +1059,46 @@ describe('the companies of a price', () => {
     expect(prices.unnoted).toBe(0);
   });
 
+  it('the price of an offer (TOF3S04, S09): of whoever went on with it, in its trial or after its plan, whatever its signup stored', async () => {
+    const p = await plan();
+    const line = await p.sell();
+    const own = await p.ready({ amountMinor: 500 });
+    const offer = newId();
+    await sql(
+      `insert into platform.trial_offers
+         (id, scope, code, plan_key, days, card_required, price_id, created_by)
+       values ($1::uuid, 'campaign', $2, $3, null, false, $4::uuid, $1::uuid)`,
+      [offer, testKey('goes-on'), p.key, own.id],
+    );
+    const goesOn = (tenantId: string, left: string[] | null) =>
+      sql(
+        `insert into platform.tenant_billing
+           (tenant_id, trial_offer_id, offer_taken_at, left_subscriptions)
+         values ($1::uuid, $2::uuid, now(), $3::text[])
+         on conflict (tenant_id) do update
+           set trial_offer_id = excluded.trial_offer_id, offer_taken_at = excluded.offer_taken_at,
+               left_subscriptions = excluded.left_subscriptions`,
+        [tenantId, offer, left],
+      );
+    try {
+      for (const signup of [undefined, line]) {
+        await goesOn(await p.trial(signup), null);
+        const left = await p.trial(signup);
+        await subscribe(left, 'canceled');
+        const [sub] = await sql<{ id: string }>(
+          'select id::text as id from auth.subscription where reference_id = $1::uuid',
+          [left],
+        );
+        await goesOn(left, [String(sub?.id)]);
+      }
+      const prices = await read(p.key);
+      expect(lineIn(prices, own.id).tenantCount).toBe(4);
+      expect(lineIn(prices, line.id).tenantCount).toBe(0);
+    } finally {
+      await removeOffers([offer]);
+    }
+  });
+
   it('each line has its own, also one of the other mode', async () => {
     const p = await plan();
     const [test, live] = [await p.sell(), await p.sell({ livemode: true })];
