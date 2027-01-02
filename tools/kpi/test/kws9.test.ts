@@ -17,10 +17,14 @@ import {
   ticketAnswer,
 } from '../../../packages/server/src/sites/door/index.ts';
 import {
+  env,
   newPlace,
   newRule,
   newSite,
   newStand,
+  proofOf,
+  sending,
+  ticketOf,
 } from '../../../packages/server/test/sites/door/support.ts';
 import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import { readKpi, repoRoot } from '../lib.mjs';
@@ -50,6 +54,7 @@ import {
   wordsOf,
 } from '../sites/kws9-plan.mjs';
 import { intervalOf, p95, signInTimes } from '../sites/kws9-ratio.mjs';
+import { withShortSum } from '../sites/kws9-sums.ts';
 import { runSites } from '../sites.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -807,6 +812,42 @@ describe('a crash behind the door', () => {
       expect(seen).toEqual(all);
     },
   );
+});
+
+describe('a short sum', () => {
+  it('has the ticket, the parameters and the end of the door’s own, and opens that ticket alone', async () => {
+    const site = newSite();
+    // altcha reads the clock of the machine.
+    const { deps } = newStand({ now: Date.now });
+    const rule = newRule({ usedBy: 'door', proofAfter: 0 });
+    const sent = (ticket: string, proof?: string) =>
+      openDoor(sending(site, { ticket, proof }), site, rule, deps);
+    const [ticket, other] = [0, 1].map(() => ticketOf(site, rule, deps, 5_000)) as [string, string];
+    const refused = async () => {
+      const result = await sent(ticket);
+      if (result.ok) throw new Error('let through without a sum');
+      return doorRefusal(result);
+    };
+    const first = await refused();
+    const own = await first.clone().json();
+    const short = await withShortSum(first, env);
+    expect([short.status, short.headers.get('x-door')]).toEqual([429, 'proof_needed']);
+    const answer = await short.json();
+    const fixed = ({ algorithm, cost, data, expiresAt, keyLength }: Record<string, unknown>) => ({
+      ...{ algorithm, cost, data, expiresAt, keyLength },
+    });
+    expect(fixed(answer.challenge.parameters)).toEqual(fixed(own.challenge.parameters));
+    const proof = await proofOf(answer.challenge);
+    const { solution } = JSON.parse(Buffer.from(proof, 'base64').toString());
+    expect(solution.counter).toBe(3);
+    expect(await sent(other, proof)).toMatchObject({ ok: false, code: 'proof_needed' });
+    expect(await sent(ticket, proof)).toMatchObject({ ok: true });
+  });
+
+  it('leaves every other answer as it is', async () => {
+    const answer = Response.json({ sent: true });
+    expect(await withShortSum(answer, env)).toBe(answer);
+  });
 });
 
 describe('what the stored rows say', () => {
