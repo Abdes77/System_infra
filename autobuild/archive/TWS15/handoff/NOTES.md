@@ -18,14 +18,14 @@ Do not run the whole `pnpm verify` on this machine (board order 1574: GitHub's w
 
 ## TWS15S06, from the earlier reviews
 
-- S04's reader planted nine faults in the real code; KWS26 found three as built and finds all nine now. Plant others than those in `autobuild/reports/TWS15S04.review.md`.
+- S04's reader planted nine faults in the real code; KWS26 found three as built and finds all nine now. Plant others than those in `autobuild/archive/TWS15/reports/TWS15S04.review.md`.
 - Left on purpose: a plan named with the code of an offer that holds but cannot be paid for now has no card (W3, `docs/DECISIONS.md`).
 - Documents, by the coordinator's correction of 2 January 2027 (orders 983 and 1679): the owner himself decides legal points, he is not sent to a lawyer, and he has been asked about this one already, so no document asks him again. `docs/HUMAN_TODO.md` 12.4 and 12.TWS15-1 say of the representative in the EU, in plain words: what GDPR article 27 asks (one sentence), the risk without one, our suggestion (name a representative service in the EU before the site is open there, and put its name and address into the privacy notice), and that until he answers the site stays closed for the EU. Read the article's text before writing what it asks; no guess.
 - Under "not in yet" of the closing report: `recordSiteStep` for signup, first use, payment, renewal and cancelling (Q45.1506 in `autobuild/specs/TWS15B/SPEC.md`). The head of `packages/server/src/sites/visits/steps.ts` says TWS15 calls it: make it TWS15B there.
 
 ## TWS15S06: what is decided (2 January 2027, 15:55 UTC)
 
-The independent price review is done: `autobuild/reports/TWS15prices.review.md`, accept with conditions, no must finding. `main` with TWS3 is merged. Do not review again; do this, lean, in this order:
+The independent price review is done: `autobuild/archive/TWS15/reports/TWS15prices.review.md`, accept with conditions, no must finding. `main` with TWS3 is merged. Do not review again; do this, lean, in this order:
 
 1. **Finding 1 (load), repaired now and not left for later.** All statements of the plans' reading on the platform database, of the whole process and of every section and site, go through one place with one slot, so that one platform connection of the website process always stays free for the other companies' websites (`doorPool` in `sites/door` is the pattern). Who waits for the slot is under the same deadline as the reading. Test it as the reviewer measured it: `platform.trial_offers` locked, a page with two different `plans` sections asked again and again, and another company's site, with nothing kept in the process, answers 200 each time. The test fails with the old code.
 2. **Finding 2:** a test that two different `plans` sections on one page do not share a reading; it fails when the key of the shared reading is a fixed value.

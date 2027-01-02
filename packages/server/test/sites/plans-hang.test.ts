@@ -1,5 +1,5 @@
 // The load of the plans on the platform database (TWS15S06, finding 1 of
-// autobuild/reports/TWS15prices.review.md; packages/server/src/sites/plans.ts): the process of the
+// autobuild/archive/TWS15/reports/TWS15prices.review.md; packages/server/src/sites/plans.ts): the process of the
 // websites has two connections to it, and the plans never have both. It locks a whole table, so it
 // has a database of its own; the limits of a process are set once, so the site app runs in a process
 // of its own (plans-hang.child.ts).

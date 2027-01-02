@@ -11530,7 +11530,7 @@ Nothing changes for companies or visitors: the feature key `sites.plans` is off,
 | K2 permissions | 28,434 of 28,434 | 100 % | met |
 
 - The readings are those of step TWS15S06 (2 January 2027), after `main` with TWS3 was merged. KWS2 and KWS26 have rows in `docs/KPI_LOG.md`; K1 and K2 stand in `autobuild/kpi.json`. All ran against the stand-in of Stripe.
-- **Review:** each step was reviewed by an agent that did not see the work, and the prices once as a whole (`autobuild/reports/TWS15prices.review.md`): accept with conditions, nothing that must be repaired. Its condition was that a hanging table of plans no longer makes other companies' websites fail; that is repaired and tested (`packages/server/test/sites/plans-hang.test.ts`). The review of the last step found that their forms still failed meanwhile; that is repaired and in the same test. What was left: `autobuild/FINDINGS.md`, TWS15-F1, F2 and F4.
+- **Review:** each step was reviewed by an agent that did not see the work, and the prices once as a whole (`autobuild/archive/TWS15/reports/TWS15prices.review.md`): accept with conditions, nothing that must be repaired. Its condition was that a hanging table of plans no longer makes other companies' websites fail; that is repaired and tested (`packages/server/test/sites/plans-hang.test.ts`). The review of the last step found that their forms still failed meanwhile; that is repaired and in the same test. What was left: `autobuild/FINDINGS.md`, TWS15-F1, F2 and F4.
 
 **Not in yet.**
 - Tests of prices, and the token that tells signup which price a visitor saw: track TWS15B (`autobuild/specs/TWS15B/SPEC.md`), after TWS6 and TAB5.

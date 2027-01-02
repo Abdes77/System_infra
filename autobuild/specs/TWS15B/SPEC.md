@@ -2,7 +2,7 @@
 
 Follow-up of TWS15, whose early part shows plans and offers without tests. Needs TWS6 (tests of sites) and TAB5 (tests of prices) in `main`. Branch `claude/final-build-tws15b`. No migration expected. Feature key: `sites.plans`, which exists.
 
-Read: `autobuild/archive/TWS15/SPEC.md` (what is built and decided), `autobuild/specs/TWS15/SPEC.md` if it is still there, `docs/design/part-45.md` section 9, `docs/design/part-43.md` 10.4 and D15.
+Read: `autobuild/archive/TWS15/SPEC.md` (what is built and decided), `autobuild/archive/TWS15/SPEC-FIRST.md`, `docs/design/part-45.md` section 9, `docs/design/part-43.md` 10.4 and D15.
 
 ## Requirements
 
