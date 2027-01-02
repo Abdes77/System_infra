@@ -1484,6 +1484,8 @@ checks that the cron runs: do that check only then), or AI use is lost or billed
    `drop publication if exists erp_standby; update standby.state set role = 'none', pair = null, changed_at = now() where id = 1;`
    Then end the public links of the portal in each restored database, with the variables of step 5:
    "Public links after a restore of a whole database".
+   Then forget again the website visitors who refused since the copy was taken, if the old database can
+   still be read, and ask the owner if it cannot: "Website visitors after a restore of a whole database".
 7. Replace the database variables in both hosting projects (Settings, then Environment
    Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
    project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
@@ -4789,6 +4791,7 @@ If any plan or tenant has had `ai.overage`: the standby knows what was reported 
    - The standby lacks rows its applied migrations seed (a `standby:migrate` had not finished): add the rows of the named migration files by hand.
    - Tables the standby did not copy are named: their rows are missing there.
    - A workspace deleted after "data up to" stands there again: run `pnpm deletions:check --url "<platform database>"` ("After a restore: deleted workspaces that stand again").
+   - A website visitor who refused after "data up to" stands there again: "Website visitors after a restore of a whole database".
 7. Change by hand what the switch does not reach:
    - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
    - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
@@ -7327,10 +7330,10 @@ price put in use in test mode can change which of several live currencies is sol
 
 ## Website visitors: switching off, marking own domains, forgetting a person (track TWS3)
 
-The consent question and the visits of a company's websites are behind the feature `sites.tracking` (it needs `sites.core`; it is off until staff grant it, after `docs/HUMAN_TODO.md` 12.TWS3-1). How it works: `docs/ARCHITECTURE.md`, "Consent and visits (track TWS3)".
+The consent question and the visits of a company's websites are behind the feature `sites.tracking` (it needs `sites.core`; it is off until staff grant it, after `docs/HUMAN_TODO.md` 12.TWS3-1 and not before TWS3-F6 in `autobuild/FINDINGS.md` is settled: until then *Forget a visitor* finds nobody, and the page does not say what the person can do instead). How it works: `docs/ARCHITECTURE.md`, "Consent and visits (track TWS3)".
 
 **Switch it off for one company.** Admin app: the company, tab **Plan**, "Features", `sites.tracking`, "Switch off" (right `plans.write`). Note first what stands under "Source"; undo as in "Switching websites off". Within about 90 seconds the websites stay online but ask nothing, show no "Cookie choices" link and count nothing new.
-- What is kept already stays until its time is over: the hourly cleaning goes on while the feature is off. Page views not yet made into visits are deleted within a day.
+- What is kept already stays until its time is over: the hourly cleaning goes on while the feature is off. Page views not yet made into visits are deleted within 25 hours.
 - The screen *Website visitors* is gone while it is off, and with it *Forget a visitor*. A request to be forgotten that arrives then needs the feature on again for the time it takes.
 - A visitor can still refuse at `/_s/c` on the website while the website is online.
 
@@ -7351,17 +7354,17 @@ What it does: every visitor whom that record leads to is deleted with all visits
 
 ## Website visitors after a restore of a whole database (track TWS3)
 
-A restore of **one company** leaves visitors and their answers as they are. A restore of a **whole** database puts them back to the earlier moment: people who refused, or asked to be forgotten, after that moment have their old visits back, and the proof of their answers since then is gone. Do this on the restored database **before it serves anybody and before its workers run**. With several tenant databases do it once for each, with its own two addresses, each in a folder of its own. A moment before the release of this track needs nothing: there are no visitors to bring back.
+A restore of **one company** leaves visitors and their answers as they are. A restore of a **whole** database puts them back to the earlier moment: people who refused, or asked to be forgotten, after that moment have their old visits back, and the proof of their answers since then is gone. Do this on the restored database **before it serves anybody and before its workers run**. With several tenant databases do it once for each, with its own two addresses, each in a folder of its own. A moment before the release of this track needs nothing: there are no visitors to bring back. All of this also goes for a nightly copy (the moment is its `taken` time) and for a standby that was behind (the moment is its "data up to"). A standby serves at once, so do it there as soon as the old primary can be read; until then it is the case "cannot be read" below.
 
 What else the restore does, and no command mends: a browser that first said yes, or was first counted, after that moment finds no row any more. From its next page it is treated as one that refused, until the person says yes under **Cookie choices**.
 
-1. **Write down every answer given since the moment you restore to**, from the database that is being replaced. Work in an empty folder outside the code. `PLATFORM_DATABASE_URL` is that of the admin project; `NEWER_URL` is the newer tenant database, as `erp_migrator`. In `MOMENT` put the point you restore to **less one hour**: an answer that the restored database holds already does no harm.
+1. **Write down every answer given since the moment you restore to**, from the database that is being replaced. Work in an empty folder outside the code. `PLATFORM_DATABASE_URL` is that of the admin project; `NEWER_URL` is the **direct** address (no `-pooler`) of the newer tenant database, as `erp_migrator`. In `MOMENT` put the point you restore to **less one hour**: an answer that the restored database holds already does no harm.
 
    ```
    export MOMENT='2027-01-01 11:00:00+00'
    mkdir consents-since
    for t in $(psql "$PLATFORM_DATABASE_URL" -At -c "select id from platform.tenants"); do
-     psql "$NEWER_URL" -qAt -v ON_ERROR_STOP=1 -c "set app.tenant_id = '$t'" \
+     psql "$NEWER_URL" -1qAt -v ON_ERROR_STOP=1 -c "set local app.tenant_id = '$t'" \
        -c "select coalesce(jsonb_agg(to_jsonb(c)), '[]') from tenant.site_consents c where at > '$MOMENT'" \
        > consents-since/$t.json || echo "NOT READ: $t"
      if [ "$(cat consents-since/$t.json)" = '[]' ]; then rm consents-since/$t.json; fi
@@ -7369,7 +7372,7 @@ What else the restore does, and no command mends: a browser that first said yes,
    ls consents-since
    ```
 
-   One file for each company with answers since then. No file, no `NOT READ` and no error printed: nobody answered, and there is nothing to do.
+   One file for each company with answers since then. No file, no `NOT READ` and no error printed: nobody answered, and there is nothing to do. A line `NOT READ` is a company whose answers are not known: read the error above it, mend the cause and run the loop again before you go on.
 2. Save this in the same folder as `forget-again.sql`. For each of those people it does what their answers since then asked, as a refusal on the website does, and puts the proof back. It makes no table, not even a temporary one: on a hosted database `erp_migrator` may make none (`docs/HUMAN_TODO.md` 3.1).
 
    ```sql
@@ -7379,7 +7382,8 @@ What else the restore does, and no command mends: a browser that first said yes,
    with since as (
      select * from jsonb_populate_recordset(null::tenant.site_consents, :'since'::jsonb)),
    -- who took something back: everything when one answer refused or asked to be forgotten,
-   -- else advertising alone; `marketing` is what the newest answer allows
+   -- else advertising alone; `marketing` is what the newest answer allows, and below it only ever
+   -- takes away: a row that says no stays so
    taken as (
      select site_id, visitor_id, bool_or(not statistics) as everything,
             (array_agg(marketing order by at desc, id desc))[1] as marketing
@@ -7414,9 +7418,10 @@ What else the restore does, and no command mends: a browser that first said yes,
       where t.everything and v.site_id = t.site_id and v.id = t.visitor_id
      returning 1),
    cut as (
-     update tenant.site_visitors v set marketing = t.marketing, landing = null from taken t
+     update tenant.site_visitors v set marketing = v.marketing and t.marketing, landing = null
+       from taken t
       where not t.everything and v.site_id = t.site_id and v.id = t.visitor_id
-        and (v.marketing <> t.marketing or v.landing is not null)
+        and ((v.marketing and not t.marketing) or v.landing is not null)
      returning 1),
    proofs as (
      insert into tenant.site_consents
@@ -7430,7 +7435,7 @@ What else the restore does, and no command mends: a browser that first said yes,
           (select count(*) from proofs) as answers_put_back;
    commit;
    ```
-3. Run it in that folder, on the restored database (`RESTORE_URL`, as `erp_migrator`):
+3. Run it in that folder, on the restored tenant database (`RESTORE_URL`: its direct address, as `erp_migrator`):
 
    ```
    for f in consents-since/*.json; do
@@ -7441,7 +7446,8 @@ What else the restore does, and no command mends: a browser that first said yes,
    ```
 
    It prints three numbers for each company. Run it a second time: every number must be 0. A line `NOT DONE` is a company that is not mended (each company is one transaction): read the error above it, mend the cause and run the loop again.
-4. Keep the folder with the note of the restore, not in the code repository: it holds answers of visitors.
+4. **Did the replaced database go on serving after step 1?** Then answers were given that are not in the list. Right after the switch, when it takes no more, do steps 1 and 3 once more. That does no harm on a database that serves already: the file only takes away, it never allows anything.
+5. Keep the folder with the note of the restore, not in the code repository: it holds answers of visitors.
 
 It deletes a little more than a refusal on the website: page views not yet counted go also where only advertising ended, and the arrival address is emptied where the website would keep its campaign. The sums by day stay, as they do after any refusal.
 

@@ -11489,7 +11489,7 @@ head after the review is the proof before the merge.
 
 Built: consent, visits and figures on the tenants' websites. A visitor is asked where the law asks; visits are kept only after a yes, or where nothing is asked; a refusal deletes them. A company sees sums on the screen *Website visitors* and can forget a person behind a record. The function that records what became of somebody after the website is there; nobody calls it yet. Described in `docs/ARCHITECTURE.md`, "Consent and visits (track TWS3)"; `docs/HOWTO.md`, "Keep a visitor's trace on a website" and the three recipes after it; `docs/RUNBOOK.md`, "Website visitors".
 
-Nothing changes for companies or visitors until staff switch `sites.tracking` on, after `docs/HUMAN_TODO.md` 12.TWS3-1 (the owner's yes). Nothing was deployed and no live check was run (12.TWS3-2).
+Nothing changes for companies or visitors until staff switch `sites.tracking` on, after `docs/HUMAN_TODO.md` 12.TWS3-1 (the owner's yes) and after TWS3-F6 is settled. Nothing was deployed and no live check was run (12.TWS3-2).
 
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
@@ -11502,10 +11502,10 @@ Nothing changes for companies or visitors until staff switch `sites.tracking` on
 | K4 upgrade under load | 0 failed of 6,256; 1,877 job events, 0 lost or run twice | 0 failed | met |
 
 - The readings are those of TWS3S18 (2 January 2027, code hash `96c7571ec27843a1`). KWS11, KWS12 and K4 have rows in `docs/KPI_LOG.md` (K4 under `S083`); K1 and K2 stand in `autobuild/kpi.json` alone. The suites and the browser suite ran on GitHub: run 53290934921 on commit `ebfee42bdf`, success, and nothing outside `autobuild/` and `docs/` differs from it.
-- The missed time of KWS12 holds nothing up (order 1598). The folding itself is fast; the wait lies in the job queue (`autobuild/FINDINGS.md`, TWS3-F1). The second reading is slower with the same folding code. It came from another machine than the first, with 95 % of its processors busy: that points to the machine, and **the cause of the slower reading is not proven.** It began after 12:00 UTC, so visits over midnight were not measured. The database of the run does not wait for its disk.
+- The missed time of KWS12 holds nothing up (order 1598). The folding itself is fast; the wait lies in the job queue (`autobuild/FINDINGS.md`, TWS3-F1). The second reading is slower with the same folding code; **the cause is not proven.** It began after 12:00 UTC, so visits over midnight were not measured. The database of the run does not wait for its disk.
 - No whole run of KWS9, the door of the public websites, covers the code after the merge of `main`: the value in `autobuild/kpi.json` is that of `main`, without this track's three addresses, and with all of them only its part (d) was tried (0 of 15,000 done twice, 0 lost).
 - The pages of the example sites stay within KWS1 with the question's script (14.7 kB, largest content 1.65 s; reading of TWS3S08).
-- **Review:** each step that changed the product was reviewed by an agent that did not see the work, and the track was attacked once (S17, `docs/THREAT_MODEL.md`, "Consent and visits on websites"). That review ran on Opus by order 1420; one on the strongest model is still owed (`autobuild/FABLE_OWED.md`). Open findings: `autobuild/FINDINGS.md`, TWS3-F1 to F5.
+- **Review:** each step that changed the product was reviewed by an agent that did not see the work, and the track was attacked once (S17, `docs/THREAT_MODEL.md`, "Consent and visits on websites"). That review ran on Opus by order 1420; one on the strongest model is still owed (`autobuild/FABLE_OWED.md`). Open findings: `autobuild/FINDINGS.md`, TWS3-F1 to F6; F6 is settled before any company gets the feature.
 
 **What waits for TADI** (the follow-up, `autobuild/specs/TWS3B/SPEC.md`): the origin of a lead that a website brought (`recordOrigin`, Q45.308 *With TADI*), telling the origins of a withdrawal (`setOriginConsent`; the list `onTakenBack` is empty, which hurts nobody, because no origin comes from a website before), KWS11 part `origins`, and with them every result for an advertising platform from a website. Everything else, the question, withdrawal, visits, figures and steps, is whole.
 
@@ -11513,4 +11513,4 @@ Nothing changes for companies or visitors until staff switch `sites.tracking` on
 
 **Not verified:** nothing was run against a real hosting network, so whether it writes the visitor's country itself is not known. The Arabic texts were read by nobody who speaks the language.
 
-Deploy: tenant migrations 3818 and 4520 to 4525, additive, before the new build; no platform migration; the worker runs the new build (three new jobs); `CLIENT_COUNTRY_HEADER` only off Vercel; `pnpm seed:platform` for the feature key `sites.tracking`, which stays off until the chain session says otherwise; no new secret (`SITES_SIGNING_KEY` as before).
+Deploy: tenant migrations 3818 and 4520 to 4525, additive, before the new build; no platform migration; the worker runs the new build (three new jobs); `CLIENT_COUNTRY_HEADER` only off Vercel; `pnpm seed:platform` for the feature key `sites.tracking`, which stays off: TWS3-F6 is settled before `sites.tracking` is given to any company; no new secret (`SITES_SIGNING_KEY` as before).

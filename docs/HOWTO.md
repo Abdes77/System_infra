@@ -5630,7 +5630,7 @@ For a table that stores a visitor's id, landing address or consent (an entry, a 
    const [row] = await tx.query<Row>(`${READ} for update`, [tx.tenantId, id]); // if the visitor changed, go by what stands now
    if (!row) return; // gone meanwhile
    ```
-4. In `sites/register.ts` add your line `onConsentBack('<key>', clear)` (in the order of the keys): with `all` empty the visitor and the landing address, else cut the address to path and `utm` values (`cutLanding`); `consent` becomes `denied`. Pattern: `clearStepVisitor` in `visits/steps.ts`.
+4. In `sites/register.ts` add your line `onConsentBack('<key>', clear)` (in the order of the keys): with `all` empty the visitor and the landing address, else cut the address to path and `utm` values (`cutLanding`); `consent` becomes `denied`. Pattern: `clearOutcomeVisitor` in `sites/outcomes.ts`; `clearStepVisitor` in `visits/steps.ts` is for a table with neither address nor consent, and does nothing when advertising alone ends.
 5. Give your table its part in `agedVisitors` of `visits/keep.ts`; the case "every table that names a visitor of a website is known to the cleaning" (`packages/server/test/sites/visits/keep.test.ts`) fails until then. A table about a person also adds `onSitePersonErased` (`sites/erase.ts`).
 6. Test with `fakeVisitors()` (`sites/testing.ts`), and once against the real visitor: refuse before, during and after your write, with the retry off; no row may keep the visitor or `granted`, and no deadlock.
 

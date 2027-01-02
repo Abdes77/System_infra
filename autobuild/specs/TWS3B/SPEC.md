@@ -36,4 +36,4 @@ The step ids stay those of TWS3, so that its reports and decisions are found. Th
 
 ## Also open from TWS3 (not steps of this track)
 
-`autobuild/FINDINGS.md`, TWS3-F1 to F5.
+`autobuild/FINDINGS.md`, TWS3-F1 to F6. TWS3-F6 is settled before `sites.tracking` is given to any company.
