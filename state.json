@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T13:36:03.858Z",
+   "beat": "2027-01-02T14:34:01.826Z",
    "slots": 4,
    "read": 1666
   },
@@ -473,6 +473,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 395,
+   "what": "TWS3: visits and consent on websites, with the screen Website visitors",
+   "branch": "claude/final-build-tws3",
+   "chain": "e",
+   "deploy": "named with the landing",
+   "at": "2027-01-02T14:34:01.826Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
