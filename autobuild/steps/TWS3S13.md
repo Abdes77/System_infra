@@ -22,6 +22,8 @@ An admin of a company with `sites.tracking` opens *Website visitors* in the menu
 
 ## Interfaces
 
+From the steps before: the screen shows `billing:readOnly.refused` for `TENANT_READ_ONLY`, as the other settings pages do, and says what a missing right means (review of S16).
+
 From the steps before: from S12: `siteVisitors.figures` has one member more, `told`: the first and the last day the details cover, or null; the screen shows it in plain words. `tooFew` can be true with 5 visits or more, because details cover only fixed groups of finished days with at least 5 visits each, so that nobody can find one visitor by subtracting two answers. The screen never works out or hints at what was left out.
 
 From the steps before: from TWS12: write the ONE text for the refusal `rate_limited` of the websites, true for a wait of a minute and for one of an hour ("You did this too often. Please wait a little and try again."), among the reasons of Q45.317. Look whether main has texts for some `site_*` codes by now; those stay as they are.

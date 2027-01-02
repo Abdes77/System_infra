@@ -17,6 +17,8 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: the clock (chain session, 2 January 2027): this step is wanted closed by about 10:00 UTC. Begin with A1 to A4, B1 and B2, which decide whether anybody can be tracked against his or her will or seen by another company; then the repairs the notes below name; B4 and B5 last. A serious finding goes before everything: repair it, however long it takes, and say so in the first lines of the report.
+
 From the steps before: from the review of the second merge: once visits are kept, the page views (`/_s/v`) water down the shares on which staff are told that websites fail (`sites_failing`, track TWS12), so a real failure is told later; and `sites_refusing` can be raised by one busy website without any robot, because `proof_needed` counts as a refused robot. Repair the first in the smallest way (page views are not counted among the requests of that share), with a case; for the second say with numbers whether our own rules of the door raise it, and repair it if they do.
 
 From the steps before: KWS12 (S16, order 1598): a company waits up to 23.9 s (p95) for its page views to be counted, against a target of 5 s, while the work takes 0.09 s; the wait is the queue of packages/jobs. It stays NOT MET and holds nothing up. Do not tune it here; only say whether a stranger can make it worse for other companies.
