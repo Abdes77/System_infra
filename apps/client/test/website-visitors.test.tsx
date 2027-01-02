@@ -16,6 +16,9 @@ const fake = vi.hoisted(() => ({
   figures: vi.fn(),
   forget: vi.fn(),
   client: null as null | import('@tanstack/react-query').QueryClient,
+  // The read of one record: by id its values, or a read that is still open or failed.
+  records: {} as Record<string, Record<string, unknown> | 'pending' | 'error'>,
+  pagesFor: [] as string[],
 }));
 
 vi.mock('../src/api', async () => {
@@ -109,8 +112,17 @@ const typeOf = (id: string, name: string, named = true, read = true) => ({
   access: { read: { allow: read } },
 });
 const configOf = (...recordTypes: unknown[]) => ({ config: { recordTypes } });
+const fieldOf = (id: string, type: string, name: string) => ({ id, type, name: { en: name } });
+const LEAD = {
+  ...typeOf('lead', 'Lead'),
+  fields: [
+    fieldOf('lead-name', 'text', 'Name'),
+    fieldOf('work', 'email', 'Email'),
+    fieldOf('mobile', 'phone', 'Phone'),
+  ],
+};
 const CONFIG = configOf(
-  typeOf('lead', 'Lead'),
+  LEAD,
   typeOf('contact', 'Contact'),
   typeOf('line', 'Line', false),
   typeOf('secret', 'Secret', true, false),
@@ -131,6 +143,21 @@ const runtime = {
     status: 'success',
     labels: Object.fromEntries(ids.filter((i) => NAMES[i]).map((i) => [i, NAMES[i]])),
   }),
+  useRecord: (_type: string, id: string) => {
+    const values = fake.records[id] ?? {};
+    const status = typeof values === 'string' ? values : 'success';
+    return {
+      status,
+      row: typeof values === 'string' ? null : { id, values },
+      error: null,
+      refetch() {},
+    };
+  },
+  useRecordOpener: () => ({
+    hrefOf: (type: string, id: string) =>
+      fake.pagesFor.includes(type) ? `/p/${type}?record=${id}` : null,
+    open() {},
+  }),
 } as unknown as BlockRuntime;
 
 const refused = (code: string, data?: unknown) =>
@@ -145,6 +172,8 @@ beforeEach(() => {
   fake.figures.mockReset().mockResolvedValue(figuresOf());
   fake.forget.mockReset().mockResolvedValue({ visitors: 1 });
   fake.client?.clear();
+  fake.records = {};
+  fake.pagesFor = ['lead', 'contact'];
 });
 afterEach(() => {
   page?.unmount();
@@ -512,6 +541,78 @@ describe('forgetting a visitor', () => {
     expect(sheet()).toBeNull();
     expect(slot('visitors-said')?.textContent).toBe('1 visitor was forgotten, with all visits.');
     expect(document.activeElement).toBe(button(forget.title, host()));
+  });
+
+  const question = () => dialog()?.querySelector<HTMLElement>('[data-slot="forget-record"]');
+  const ask = async (at = 0) => {
+    await choose(at);
+    await click(button(forget.save, sheet()));
+  };
+
+  it('tells two records of one name apart by address and phone, each with its link', async () => {
+    const other = NAMES.l1 as string;
+    NAMES.l2 = other;
+    try {
+      fake.records = {
+        l1: { 'lead-name': other, work: 'ada@one.example.test', mobile: '+46 70 000 00 01' },
+        l2: { 'lead-name': other, work: 'ada@two.example.test' },
+      };
+      await open();
+      await ask(0);
+      expect(dialog()?.textContent).toContain('Forget the visits of Ada Example?');
+      expect([...(question()?.querySelectorAll('li') ?? [])].map((l) => l.textContent)).toEqual([
+        'Email: ada@one.example.test',
+        'Phone: +46 70 000 00 01',
+      ]);
+      const link = question()?.querySelector('a');
+      expect(link?.textContent).toBe(forget.open);
+      expect(link?.getAttribute('href')).toBe('/p/lead?record=l1');
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(accessProblems(document)).toEqual([]);
+      // A screen reader hears it with the question.
+      const described = document.getElementById(dialog()?.getAttribute('aria-describedby') ?? '');
+      expect(described?.textContent).toContain('ada@one.example.test');
+
+      await click(button('Cancel', dialog()));
+      await click(button('Cancel', sheet()));
+      await ask(1);
+      expect(question()?.textContent).toContain('ada@two.example.test');
+      expect(question()?.textContent).not.toContain('ada@one.example.test');
+      expect(question()?.querySelector('a')?.getAttribute('href')).toBe('/p/lead?record=l2');
+    } finally {
+      delete NAMES.l2;
+    }
+  });
+
+  it('shows no address that the person may not read', async () => {
+    // A hidden field is in no record type of the person; a value of it must not show either.
+    fake.config = configOf({ ...LEAD, fields: LEAD.fields.filter((f) => f.type !== 'email') });
+    fake.records = { l1: { work: 'hidden@one.example.test', mobile: '+46 70 000 00 01' } };
+    await open();
+    await ask();
+    expect(dialog()?.textContent).not.toContain('hidden@');
+    expect(question()?.textContent).toContain('+46 70 000 00 01');
+  });
+
+  it.each([
+    ['there is no address and no phone', { work: '' }, forget.noContact],
+    ['the record is still being read', 'pending', forget.reading],
+    ['the record could not be read', 'error', forget.unread],
+  ] as const)('says so when %s, and links to the record', async (_name, record, text) => {
+    fake.records = { l1: record };
+    await open();
+    await ask();
+    expect(question()?.querySelector('p')?.textContent).toBe(text);
+    expect(question()?.querySelector('li')).toBeNull();
+    expect(question()?.querySelector('a')?.getAttribute('href')).toBe('/p/lead?record=l1');
+  });
+
+  it('says so when no page shows the record', async () => {
+    fake.pagesFor = [];
+    await open();
+    await ask();
+    expect(question()?.querySelector('a')).toBeNull();
+    expect(question()?.textContent).toContain(forget.noPage);
   });
 
   it.each([

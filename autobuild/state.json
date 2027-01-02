@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS3S13",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "562d7bbac2f5826edd7ebff5a459c4c19e4efc1a",
-    "issued": true,
-    "issued_at": "2027-01-02T09:58:32Z"
+    "issued": false,
+    "issued_at": "2027-01-02T09:58:32Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS3S01": {
@@ -124,7 +126,14 @@
     },
     "TWS3S13": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T10:23:37Z"
+        }
+      }
     },
     "TWS3S14": {
       "status": "done",

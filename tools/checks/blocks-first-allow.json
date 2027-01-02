@@ -1,6 +1,6 @@
 {
   "ceiling": {
-    "route": 74,
+    "route": 75,
     "block": 3,
     "panel": 0,
     "table": 17
@@ -688,6 +688,13 @@
       "name": "client /signup/done",
       "reason": "Follows a signup until the workspace exists; before that there is no configuration to draw a page from.",
       "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /websites/visitors",
+      "reason": "How a website is used, in sums with one table, and forgetting a person's visits: a block cannot read these figures yet; figures and a list on a view, with an operation, replace it.",
+      "track": "TBLK12",
+      "added": "TWS3"
     },
     {
       "kind": "table",
