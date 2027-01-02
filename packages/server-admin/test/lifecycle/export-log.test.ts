@@ -186,5 +186,6 @@ describe('the log row of an export', () => {
     expect(await logOf(tenantId)).toHaveLength(1);
     // What nobody asked for is the scheduled tick's.
     expect((await operationRow(nobody.id))?.state).toBe('queued');
-  });
+    // The wait above may take its 20 s on a loaded machine; the case ended after 5.
+  }, 30_000);
 });

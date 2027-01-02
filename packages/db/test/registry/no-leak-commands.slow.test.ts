@@ -372,7 +372,10 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
       await forbidCredentials(id, 5);
       const { migrator = '' } = await s.urls(id);
       const name = new URL(migrator).pathname.slice(1);
-      await on(superuserUrl(name), (sql) => sql.unsafe('create schema tenant'));
+      // With the usage of it: a database in state A without that is refused before any file (T12HS16a).
+      await on(superuserUrl(name), (sql) =>
+        sql.unsafe('create schema tenant; grant usage on schema tenant to erp_admin'),
+      );
       await refuses(argv, env(), /could not be migrated: migration tenant\/0001_\S+ failed/);
       await on(superuserUrl(name), (sql) => sql.unsafe('drop schema tenant'));
 

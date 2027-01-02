@@ -445,8 +445,8 @@ describe('the staff API', () => {
         hangs: { role: 'off', state: 'unknown' },
       });
       const parts = body.fleet?.parts as Record<string, { detail?: { stopped?: string } }>;
-      // Eight since main's part `automations` (TSI1).
-      expect(Object.keys(parts)).toHaveLength(8);
+      // Nine since main's parts `automations` (TSI1) and `sites` (TWS12).
+      expect(Object.keys(parts)).toHaveLength(9);
       expect(body.fleet?.errors).toEqual([]);
       expect(parts.rules?.detail?.stopped).toBeUndefined();
       expect(body.rollouts).toMatchObject({ errors: [] });
