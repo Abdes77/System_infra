@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9f079fc437e860361c3254753690b32512afe2e1",
-    "issued": false,
-    "issued_at": "2027-01-02T03:15:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -104,15 +95,25 @@
       "review": "applied"
     },
     "TWS3S12": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "3efc8816525f515a6d12f609f9f882750d07f1a7",
           "at": "2027-01-02T04:43:53Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: autobuild/kpi.json (M), docs/KPI_LOG.md (M), packages/server/test/procedures/site-visitors.test.ts (M)",
+          "at": "2027-01-02T05:31:58Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T05:31:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS3S13": {
       "status": "todo",
@@ -209,5 +210,6 @@
     "TWS3S21"
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z"
+  "runner_started_at": "2026-12-31T22:08:35Z",
+  "reason": "a small merge of main and S16 come after S12"
 }

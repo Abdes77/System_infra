@@ -13,7 +13,12 @@ import type { SiteDoc } from '@erp/site';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { changeSiteOutcome, registerSites } from '../../src/sites/index.ts';
-import { type SiteFigures, siteFigures, wholeGroups } from '../../src/sites/visits/figures.ts';
+import {
+  type SiteFigures,
+  siteFigures,
+  visitsOfSites,
+  wholeGroups,
+} from '../../src/sites/visits/figures.ts';
 import { testApp } from '../../src/testing.ts';
 import { keyFor, v1 } from '../api-keys/support.ts';
 import { supportSession } from '../device/support.ts';
@@ -522,6 +527,31 @@ describe('siteVisitors.figures', () => {
     expect(none.status).toBe(404);
     expect(plain(await call('figures', { siteId: theirs.siteId, ...span }))).toBe(plain(none));
     expect(await figures(theirs, span.from, span.to, b)).toMatchObject({ totals: { visits: 9 } });
+  });
+});
+
+// Review: staff ask it for one website; that it answers a list, and of one company alone, is its contract.
+describe('visitsOfSites', () => {
+  it('answers a list of websites in one question, each with its own sum and none of B', async () => {
+    const [one, two, quiet, unasked] = [await site(), await site(), await site(), await site()];
+    const theirs = await site(b);
+    await addSums(one, [
+      [daysAgo(0), 'visit', '', 1],
+      [daysAgo(29), 'visit', '', 2],
+      [daysAgo(29), 'visit', '', 4, 'about'],
+      [daysAgo(30), 'visit', '', 100],
+      [daysAgo(1), 'view', '', 50],
+    ]);
+    await addSums(two, [[daysAgo(3), 'visit', '', 9]]);
+    await addSums(quiet, [[daysAgo(3), 'visit', '', 0]]);
+    await addSums(unasked, [[daysAgo(3), 'visit', '', 6]]);
+    await addSums(theirs, [[daysAgo(3), 'visit', '', 8]]);
+    const asked = [one, two, quiet, theirs].map(({ siteId }) => siteId);
+    const ask = (ws: Workspace, ids: readonly string[]) =>
+      ws.db.read((tx) => visitsOfSites(tx, ids, 30));
+    expect(Object.fromEntries(await ask(a, asked))).toEqual({ [one.siteId]: 7, [two.siteId]: 9 });
+    expect(Object.fromEntries(await ask(b, asked))).toEqual({ [theirs.siteId]: 8 });
+    expect((await ask(a, [])).size).toBe(0);
   });
 });
 
