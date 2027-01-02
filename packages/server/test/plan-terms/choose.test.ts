@@ -102,7 +102,9 @@ describe('the line a new customer gets', () => {
     const ask = vi.fn(async () => inUse);
     const api = platform({ plan_prices_in_use: ask });
     expect(await planPrice(api, PLAN, false)).toEqual(expected(gets));
-    expect(await choiceOf(api, PLAN, undefined, false)).toEqual({ choice: expected(gets), of: {} });
+    // Strict: `of` must not name an offer at all, not even as undefined.
+    const choice = await choiceOf(api, PLAN, undefined, false);
+    expect(choice).toStrictEqual({ choice: expected(gets), of: {} });
     expect(ask.mock.calls).toEqual([
       [PLAN, false],
       [PLAN, false],
@@ -121,6 +123,8 @@ describe('the line a new customer gets', () => {
 
 describe("an offer's own line", () => {
   const own = line({ amountMinor: 500, inUse: false });
+  /** Made and finished, and never in use: an offer may name it (only a line in use must have the time). */
+  const neverUsed = line({ inUse: false, usedFrom: null });
   const ofOther = line({ planKey: 'other' });
   const live = line({ livemode: true });
   const sold = (of: PlanPrice) => ({ by: 'line', line: of, held: false });
@@ -131,6 +135,7 @@ describe("an offer's own line", () => {
     gets: unknown;
   }[] = [
     { name: 'of this plan and mode, in use or not', offers: own, livemode: false, gets: sold(own) },
+    { name: 'that never was in use', offers: neverUsed, livemode: false, gets: sold(neverUsed) },
     { name: 'of live mode, in live mode', offers: live, livemode: true, gets: sold(live) },
     { name: 'of another plan', offers: ofOther, livemode: false, gets: null },
     { name: 'of live mode, in test mode', offers: live, livemode: false, gets: null },
@@ -148,9 +153,9 @@ describe("an offer's own line", () => {
     // First the offer's own price; the plan's only when the offer names none, never in place of it.
     const choice = await choiceOf(api, PLAN, 'offer-1', livemode);
     if (gets === undefined) {
-      expect(choice).toEqual({ choice: sold(month), of: {} });
+      expect(choice).toStrictEqual({ choice: sold(month), of: {} });
     } else {
-      expect(choice).toEqual({ choice: gets, of: { ofOffer: 'offer-1' } });
+      expect(choice).toStrictEqual({ choice: gets, of: { ofOffer: 'offer-1' } });
       expect(plans).not.toHaveBeenCalled();
     }
   });

@@ -4,27 +4,28 @@
   "started_at": "2027-01-02T08:47:53Z",
   "runner": "01LiNex46msF3QAJQthrJi8J",
   "lean": true,
-  "current": {
-    "id": "TWS15S01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "427eddc9955650f1479fc7699fa4810b6627f09d",
-    "issued": false,
-    "issued_at": "2027-01-02T10:43:51Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS15S01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "51cbb3f151fb566470497d86f5cd5c1c7859394b",
           "at": "2027-01-02T10:56:13Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/ARCHITECTURE.md (M), packages/server/test/plan-terms/choose.test.ts (M), packages/server/test/plan-terms/imports.test.ts (M)",
+          "at": "2027-01-02T11:14:26Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T11:14:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS15S02": {
       "status": "todo",
@@ -56,13 +57,5 @@
     "TWS15S06"
   ],
   "watchdog": "trig_01R7Gs9a7avkDpr4opmShKvi",
-  "runner_started_at": "2027-01-02T08:47:59Z",
-  "last_failure": {
-    "id": "TWS15S01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"head -n 1 autobuild/reports/TWS15S01.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S01.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TWS15S01.build.1.log",
-    "at": "2027-01-02T10:43:51Z"
-  }
+  "runner_started_at": "2027-01-02T08:47:59Z"
 }

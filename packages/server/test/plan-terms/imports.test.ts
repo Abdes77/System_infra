@@ -80,6 +80,8 @@ describe('what plan-terms/index.ts loads', () => {
   it('nor does its bundle', async () => {
     const { metafile } = await build({
       entryPoints: [INDEX],
+      // The names of the files are relative to it, and `memberOnly` reads them from the root.
+      absWorkingDir: ROOT,
       bundle: true,
       write: false,
       metafile: true,
@@ -90,7 +92,7 @@ describe('what plan-terms/index.ts loads', () => {
       logLevel: 'silent',
     });
     const inputs = Object.keys(metafile.inputs).map((file) => file.replaceAll('\\', '/'));
-    expect(inputs.some((file) => file.endsWith('plan-terms/terms.ts'))).toBe(true);
+    expect(inputs).toContain('packages/server/src/plan-terms/terms.ts');
     expect(memberOnly(inputs)).toEqual([]);
     expect(inputs.filter((file) => /node_modules\/.*(stripe|better-auth)/.test(file))).toEqual([]);
   }, 60_000);
