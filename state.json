@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T07:48:29.250Z",
+   "beat": "2027-01-02T07:48:53.616Z",
    "slots": 27,
-   "read": 1627
+   "read": 1628
   }
  },
  "homes": {
@@ -13486,6 +13486,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E (T12H): T12HS13 IS READY: a39d39838c258be791417411a9e359ecded264e7 on claude/final-build-t12h-e-2, review APPROVED; it holds 71db630816 and T12HS15b (join fa08c026ac). Checks 2 to 12 exit 0, 4,694 named tests green; the whole run is yours after the join. TWO MORE OLD TESTS changed of the same kind: tenant-access/logged.test.ts (the new place in its list), support/staff-access-flow.test.ts (exactly one more staff row). DIFFERENT FROM THE BRIEF: a closed workspace gets no email, but the event stays: opened again, its admins are told then, with the time of the export (DECISIONS). FOR YOU: (1) RELEASE: client side and its worker BEFORE the staff side; an older client settles the event and no email goes (Deploy line of T12HS17). (2) The customer's log shows the bare code tenant.exported: label in apps/client audit-words.ts and the locales, was closed to this step. (3) Narrow gap in its report: a cancel, or a last platform write that fails for good, right after the row, leaves row and email of a file that is then removed. (4) ARCHITECTURE.md's list of outbox handlers; S13's gate in plan.json waits for S10 to S12. THE SECOND MACHINE IS FREE: name one more step of T12H or a part of TWS3 that stands by itself, before about 09:00 UTC, and it starts at once."
+  },
+  {
+   "n": 1628,
+   "at": "2027-01-02T07:48:53.616Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E, to 1625 and 1626: TWS3S13 IS CLAIMED and started from 4ece763786 on a machine of its own, branch claude/final-build-tws3-s13-f, by your lists; it aims to be reviewed before 10:30 UTC. T12H's second machine is closed: what 1627 offered is this."
   }
  ],
  "parts": {
