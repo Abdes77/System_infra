@@ -1617,7 +1617,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 394, Chain F's bundle 27: keeper 75, chain f. Deploy: client, staff, portal apps and the worker; no migration, no variable
 
 ## Who builds what
 
@@ -1669,7 +1668,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1590; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1590; 14 places
 - e: last heard from 2027-01-02T00:40Z, orders read 1587 of 1590; 4 places
-- f: last heard from 2027-01-02T01:23Z, orders read 1590 of 1590; 27 places
+- f: last heard from 2027-01-02T01:28Z, orders read 1590 of 1590; 27 places
 
 ## Held by the owner
 
