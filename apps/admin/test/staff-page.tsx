@@ -8,7 +8,7 @@ import { I18nextProvider, initI18n } from '@erp/i18n';
 import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Mock } from 'vitest';
+import { type Mock, vi } from 'vitest';
 import { followStaff } from '../src/staff-session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,13 +56,13 @@ async function stopLateBody(): Promise<void> {
   stopping = false;
 }
 
-/** Some turns of the event loop inside `act`, so React, the queries and the focus settle. */
+/**
+ * Some turns of the event loop inside `act`, so React, the queries and the focus settle. Each also
+ * lasts until every chunk under way is there, of a page or of what a press needs: how long one takes to
+ * load depends on the machine.
+ */
 export const settle = step(async (turns: number = 6) => {
-  for (let i = 0; i < turns; i++) {
-    await act(async () => {
-      await turn();
-    });
-  }
+  for (let i = 0; i < turns; i++) await act(() => vi.dynamicImportSettled());
 });
 
 /** What takes away each page that stands, in the order they were drawn. */
