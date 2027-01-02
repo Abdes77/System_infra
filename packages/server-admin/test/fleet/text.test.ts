@@ -154,6 +154,8 @@ describe('alertText', () => {
         mail_failed: 'look at the logs of the server and at the mail service',
       },
       billing_price_refused: {
+        billed_before: 'give it back the difference in Stripe',
+        free_now: 'end that subscription in Stripe and then give the price again',
         other_terms: 'give it a price that fits, or take this one back',
         other_plan: 'put the plan right first',
         price_moved: 'give the price again, so that it is told as a higher one',

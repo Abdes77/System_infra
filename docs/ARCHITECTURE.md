@@ -4069,11 +4069,18 @@ row at a time: `tenant_prices_due(region, limit)` hands each out at most once in
   period that does not end before `not_before`. A window that was missed: one period later.
 - **Applied** (`tenant_price_applied`, step `changed` in the company's log) only after the subscription was
   read and has the price.
-- **Left alone:** a subscription that ends with its period, or is unpaid. Another currency or interval, a plan
-  that does not fit, a price below the one the company was told of, a key of the other mode: alert
-  `billing_price_refused` with a code, as when Stripe says no.
+- **Left alone:** a subscription that ends with its period, or is unpaid. Another currency or interval, a price
+  of 0 on the subscription (Stripe charges at once when that is changed), a plan that does not fit, a price below
+  the one the company was told of, a key of the other mode: alert `billing_price_refused` with a code, as when
+  Stripe says no.
+- **Not as told:** a company that was told of a lower price "from your next bill" and was still billed at the one of
+  before: the price is put on, and the same alert (`billed_before`) stays until a person gave back the difference.
+  Both alerts are mailed to staff, once each.
+- **The plan stays.** What is saved after a change that was refused, or failed at Stripe, writes no plan while the
+  price on the subscription is the one that was read: staff can have put the company on another one.
 - **Taken back or replaced after it was told:** one more mail says what holds, or the mail of the newer price
-  says that it takes its place. What a change on its way had put on is put back, unless that is higher again.
+  says that it takes its place. What a change on its way had put on is put back, unless that is higher again: then
+  it stays, as the company was told, and nobody writes to it.
 - No feature key of its own: nothing is done until staff gave a price, which needs `billing.override` and
   `plans.write`. The job has `core`, as `billing.notice`.
 

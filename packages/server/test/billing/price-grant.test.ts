@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type PlanPrice, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import type Stripe from 'stripe';
@@ -136,6 +137,12 @@ async function inTheWindow(how: How = {}): Promise<Case> {
   expect(await stateOfGrant(p.id)).toBe('told');
   await untilEndIn(rig, p.c, 47 * HOUR);
   return p;
+}
+/** The present period began after the mail: the stand-in begins one in the very second, and `told_at` stays when days pass. */
+async function beganLater(c: Payer) {
+  await new Promise((done) => setTimeout(done, 1_100));
+  const start = Math.floor(Date.now() / 1000);
+  for (const item of atStripe(rig, c.id).items.data) item.current_period_start = start;
 }
 const deps = () => ({ stripe: rig.stripe });
 /** The company itself changes its plan or its number of users, as `billing.change` does. */
@@ -355,6 +362,58 @@ describe('a price that is not higher', () => {
     expect((await nextBill(rig, p.c)).paid).toBe(1400);
   });
 
+  it('the mail waits in the queue until the period is about to end: it is not sent, and the next one says it of the next bill', async () => {
+    const p = await payer({ to: 700 });
+    await untilEndIn(rig, p.c, 5 * HOUR);
+    await sweep(p.c, { jobs: false });
+    await untilEndIn(rig, p.c, 0.5 * HOUR);
+    // Only the job that waited.
+    await sweep(p.c, { budget: { remainingMs: () => 0, expired: () => true } });
+    expect(await p.mails()).toEqual([]);
+    expect(await stateOfGrant(p.id)).toBe('open');
+    expect((await nextBill(rig, p.c)).paid).toBe(1800);
+    await again(p.c);
+    await sweep(p.c);
+    expect(await p.mails()).toHaveLength(1);
+    expect((await nextBill(rig, p.c)).paid).toBe(1400);
+    expect(await alertsOfGrant(p.id)).toEqual([]);
+  });
+
+  it('a bill came before it was on the subscription, against what the mail said: staff hear of it, also once it is there', async () => {
+    const p = await payer({ to: 700 });
+    await sweep(p.c);
+    expect(await stateOfGrant(p.id)).toBe('told');
+    // No sweep, or a silent Stripe, until the period was over.
+    expect((await nextBill(rig, p.c)).paid).toBe(1800);
+    await beganLater(p.c);
+    await again(p.c);
+    expect(await stateOfGrant(p.id)).toBe('applied');
+    expect(await alertsOfGrant(p.id)).toEqual([
+      { rule: 'billing_price_refused', code: 'billed_before', resolved: false },
+    ]);
+    expect((await nextBill(rig, p.c)).paid).toBe(1400);
+  });
+
+  it('the same amount billed before it was on the subscription: nothing was wrong, staff hear nothing', async () => {
+    const p = await payer({ to: 900 });
+    await sweep(p.c);
+    await nextBill(rig, p.c);
+    await beganLater(p.c);
+    await again(p.c);
+    expect(await stateOfGrant(p.id)).toBe('applied');
+    expect(await alertsOfGrant(p.id)).toEqual([]);
+  });
+
+  it('a higher price that missed its period: the company paid less than it was told, staff hear nothing', async () => {
+    const p = await inTheWindow();
+    await nextBill(rig, p.c);
+    await untilEndIn(rig, p.c, 47 * HOUR);
+    await beganLater(p.c);
+    await sweep(p.c);
+    expect(await stateOfGrant(p.id)).toBe('applied');
+    expect(await alertsOfGrant(p.id)).toEqual([]);
+  });
+
   it('told as one that is not higher, and then something cheaper is on the subscription: it is not charged, and staff hear of it', async () => {
     quiet();
     const p = await payer({ to: 900 });
@@ -517,6 +576,35 @@ describe('a price that cannot be compared or sold here', () => {
     expect(paysAt(rig, c.id)).toEqual([90_050, 2]);
   });
 
+  it('a price of 0 is on the subscription: Stripe would begin a period and charge at once, so nothing is told or changed, and staff hear of it', async () => {
+    for (const amountMinor of [700, 1200]) {
+      const plan = await linedPlan(rig, 'pf');
+      const given = await plan.ready({ amountMinor });
+      const nothing = await rig.stripe.prices.create({
+        currency: 'eur',
+        product: `erp_plan_${plan.key}`,
+        unit_amount: 0,
+        recurring: { interval: 'month' },
+        tax_behavior: 'exclusive',
+      });
+      const free = await freeCompany(rig, plan, null);
+      all.push(free.tenantId);
+      const c = await buys(rig, free, { ...given, stripePriceId: nothing.id });
+      const since = Date.now();
+      const id = await giveLine(c.tenantId, given, { subscription: c.id });
+      const update = vi.spyOn(rig.stripe.subscriptions, 'update');
+      for (let sweeps = 0; sweeps < 2; sweeps += 1) await again(c);
+      await untilEndIn(rig, c, 20 * HOUR);
+      await again(c);
+      expect(update).not.toHaveBeenCalled();
+      expect(await mailsSince(c.email, since)).toEqual([]);
+      expect(await alertsOfGrant(id)).toEqual([
+        { rule: 'billing_price_refused', code: 'free_now', resolved: false },
+      ]);
+      update.mockRestore();
+    }
+  });
+
   it('made with a key of the other mode: nobody is told, staff hear of it', async () => {
     const plan = await linedPlan(rig, 'pf');
     const c = await freeCompany(rig, plan, null);
@@ -528,6 +616,71 @@ describe('a price that cannot be compared or sold here', () => {
     expect(await alertsOfGrant(id)).toEqual([
       { rule: 'billing_price_refused', code: 'other_mode', resolved: false },
     ]);
+  });
+});
+
+describe('a company that goes on with an offer after its plan ended (6190)', () => {
+  // What it was told of the old subscription is never told again or put on it. A price given now is shown, told
+  // once, and paid when it buys.
+  const over = ['canceled', 'unpaid', 'paused'] as const;
+  it.each(over)('its old subscription is %s', async (status) => {
+    const p = await inTheWindow();
+    const offer = newId();
+    const own = await p.plan.ready({ amountMinor: 800 });
+    await platformSql(
+      `insert into platform.trial_offers
+         (id, scope, code, plan_key, days, card_required, limits, price_id, created_by)
+       values ($1::uuid, 'campaign', $2, $3, null, false, '{}', $4::uuid, $1::uuid)`,
+      [offer, `pg-${offer.slice(-12)}`, p.plan.key, own.id],
+    );
+    await platformSql('update platform.plans set next_family = $2::uuid where key = $1', [
+      p.plan.key,
+      offer,
+    ]);
+    await rig.hold(() => rig.mock.cancel(p.c.id));
+    Object.assign(atStripe(rig, p.c.id), { status });
+    await platformSql(
+      `update auth.subscription
+          set status = $2, cancel_at_period_end = $2 = 'canceled',
+              ended_at = case when $2 = 'canceled' then now() end
+        where stripe_subscription_id = $1`,
+      [p.c.id, status],
+    );
+    if (status !== 'canceled') {
+      // (One that is cancelled beside it, so that an end is known.)
+      await platformSql(
+        `insert into auth.subscription
+           (id, plan, reference_id, stripe_subscription_id, status, period_end, cancel_at_period_end, ended_at)
+         values ($1::uuid, $2, $3::uuid, $4, 'canceled', now(), true, now())`,
+        [newId(), p.plan.key, p.c.tenantId, `sub_before_${newId()}`],
+      );
+    }
+    await timePasses(rig, p.c, 80 * DAY);
+    const api = platformApi();
+    expect(await api.tenant_take_offer(p.c.tenantId, offer)).toMatchObject({ taken: true });
+    const shown = async () => (await api.tenant_held_price(p.c.tenantId, false))?.amountMinor;
+    expect(await shown()).toBe(800);
+    const quietly = await again(p.c);
+    expect(quietly).toMatchObject({ asked: 0, changed: 0 });
+    expect(await p.mails()).toHaveLength(1);
+    expect(await stateOfGrant(p.id)).toBe(status === 'canceled' ? 'subscription_over' : 'told');
+
+    const given = await p.plan.ready({ amountMinor: 700 });
+    const id = await giveLine(p.c.tenantId, given, { was: own });
+    expect(await shown()).toBe(700);
+    for (let sweeps = 0; sweeps < 3; sweeps += 1) {
+      expect(await again(p.c)).toMatchObject({ asked: 0, changed: 0 });
+    }
+    const mails = await p.mails();
+    expect(mails).toHaveLength(2);
+    expect(mails[1]?.text).toContain('Now: €8.00 per user and month. New: €7.00');
+    expect(mails[1]?.text).toContain('The new price counts from the day you buy.');
+    const now = await buys(rig, p.c, given);
+    await again(now);
+    expect(await grantOf(id)).toMatchObject({ subscription: now.id, applied: true, why: null });
+    expect(await nextBill(rig, now)).toEqual({ paid: 1400, prorations: 0 });
+    expect(await p.mails()).toHaveLength(2);
+    expect(await alertsOfGrant(id)).toEqual([]);
   });
 });
 
@@ -702,6 +855,23 @@ describe('what happens between the mail and the change', () => {
     expect((await nextBill(rig, p.c)).paid).toBe(3600);
   });
 
+  it('a user taken away before it, whose credit waits for the next bill: the credit stays as it was, and that bill has it and the new price', async () => {
+    const p = await payer({ ends: 20, seats: 3 });
+    await sweep(p.c);
+    await changes(p.c, p.plan.key, 2);
+    const waiting = () =>
+      (rig.mock.state.pending.get(p.c.id) ?? []).map((l) => (l as { amount: number }).amount);
+    const credit = waiting();
+    const sum = credit.reduce((all, amount) => all + amount, 0);
+    expect(sum).toBeLessThan(0);
+    await untilEndIn(rig, p.c, 47 * HOUR);
+    expect(await sweep(p.c)).toMatchObject({ changed: 1 });
+    expect(waiting()).toEqual(credit);
+    expect((await nextBill(rig, p.c)).paid).toBe(2400 + sum);
+    expect(waiting()).toEqual([]);
+    expect((await nextBill(rig, p.c)).paid).toBe(2400);
+  });
+
   it('a user added in the same second, after our change: refused, and right at the second try', async () => {
     const p = await payer({ to: 700 });
     await sweep(p.c);
@@ -834,8 +1004,11 @@ describe('what happens between the mail and the change', () => {
     onItsWay(true, () => takeBack(p.id, 10));
     await sweep(p.c);
     await again(p.c);
+    await again(p.c);
     expect(paysAt(rig, p.c.id)).toEqual([700, 2]);
-    expect((await p.mails()).at(-1)?.text).toContain('Your price is €7.00 per user and month.');
+    // What it was told holds: a mail that says "that price does not come" would not be true.
+    expect(await p.mails()).toHaveLength(1);
+    expect(await grantOf(p.id)).toMatchObject({ why: 'taken_back', backTold: true });
     expect(await alertsOfGrant(p.id)).toEqual([
       { rule: 'billing_price_refused', code: 'taken_back_late', resolved: false },
     ]);
@@ -1112,6 +1285,87 @@ describe('nobody can be told, or Stripe does not do it', () => {
     await again(p.c);
     expect(paysAt(rig, p.c.id)).toEqual([1200, 3]);
     expect((await alertsOfGrant(p.id)).map((a) => a.resolved)).toEqual([true]);
+  });
+
+  it.each([
+    ['did it', true],
+    ['did not do it', false],
+  ])('Stripe answers 500 and %s: the next try has another key', async (_, did) => {
+    // (Stripe keeps that answer for the key. And the run goes on with the next company.)
+    quiet();
+    const [p, next] = [await inTheWindow(), await payer({ to: 700 })];
+    await sweep(next.c);
+    // (That sweep was handed the row of the other company too, and left it: `pricesOf`.)
+    await hourPasses(p.c.tenantId);
+    const { subscriptions } = rig.stripe;
+    const real = subscriptions.update.bind(subscriptions) as (...a: unknown[]) => Promise<unknown>;
+    const failed = new Set<unknown>();
+    vi.spyOn(subscriptions, 'update').mockImplementation((async (...args: unknown[]) => {
+      const key = (args[2] as { idempotencyKey?: string } | undefined)?.idempotencyKey;
+      if (args[0] !== p.c.id) return real(...args);
+      if (failed.size === 0) {
+        failed.add(key);
+        if (did) await rig.hold(() => real(...args));
+      }
+      if (!failed.has(key)) return real(...args);
+      throw new rig.stripe.errors.StripeAPIError({
+        message: 'An unknown error occurred',
+        type: 'api_error',
+        statusCode: 500,
+      } as never);
+    }) as never);
+    const own = [p.c.tenantId, next.c.tenantId];
+    await sweepGrants(rig, own);
+    expect(await stateOfGrant(p.id)).toBe(did ? 'applied' : 'told');
+    expect(await stateOfGrant(next.id)).toBe('applied');
+    await again(p.c);
+    expect(failed.size).toBe(1);
+    expect(await stateOfGrant(p.id)).toBe('applied');
+    expect(await nextBill(rig, p.c)).toEqual({ paid: 2400, prorations: 0 });
+  });
+
+  it('Stripe says no while staff have put the company on another plan: that plan stays, and so does the price', async () => {
+    quiet();
+    const p = await payer({ ends: 20 });
+    const other = await linedPlan(rig, 'pg');
+    await platformSql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+      p.c.tenantId,
+      other.key,
+    ]);
+    const given = await other.ready({ amountMinor: 700 });
+    const id = await giveLine(p.c.tenantId, given, { subscription: p.c.id, was: p.mid });
+    await sweep(p.c);
+    const { subscriptions } = rig.stripe;
+    const real = subscriptions.update.bind(subscriptions) as (...a: unknown[]) => Promise<unknown>;
+    const keys = new Set<unknown>();
+    const update = vi.spyOn(subscriptions, 'update').mockImplementation((async (
+      ...args: unknown[]
+    ) => {
+      const [sub, params, options] = args as [string, { items: object[] }, object];
+      keys.add((options as { idempotencyKey?: string }).idempotencyKey);
+      return real(
+        sub,
+        { ...params, items: params.items.map((i) => ({ ...i, price: 'price_gone' })) },
+        options,
+      );
+    }) as never);
+    const planOf = async () =>
+      (
+        await platformSql('select plan_key from platform.tenants where id = $1::uuid', [
+          p.c.tenantId,
+        ])
+      )[0]?.plan_key;
+    await sweep(p.c);
+    expect(await planOf()).toBe(other.key);
+    expect(await stateOfGrant(id)).toBe('told');
+    await again(p.c);
+    // Each with a key of its own, as Stripe keeps its "no".
+    expect([update.mock.calls.length, keys.size]).toEqual([2, 2]);
+    update.mockRestore();
+    await again(p.c);
+    expect(await stateOfGrant(id)).toBe('applied');
+    expect(await planOf()).toBe(other.key);
+    expect(paysAt(rig, p.c.id)).toEqual([700, 2]);
   });
 
   it('Stripe is silent: nothing changes, staff hear nothing, and the first question is the last of the run', async () => {

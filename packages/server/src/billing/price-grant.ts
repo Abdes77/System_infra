@@ -23,7 +23,9 @@
 // At most `PRICE_QUESTIONS` questions to Stripe in a run, each answered within 5 seconds, none begun without the
 // time for an answer. Stripe silent: nothing is known to be changed, the run ends, and a later one reads what
 // there is; when the 48 hours pass meanwhile, the price comes one period later. Stripe says no: staff get the
-// alert `billing_price_refused`, and the row is handed out again.
+// alert `billing_price_refused`, and the row is handed out again. Stripe failed (500): it gives that answer again
+// for the key, so what it has now is read and saved, and the next try has another key. A bill that came at the
+// price of before, though the company was told of a lower one "from your next bill": staff get the alert too.
 import {
   AUDIT_LOG_SOURCE,
   appRegion,
@@ -54,9 +56,10 @@ import {
   inTime,
   NoAnswer,
 } from './ask-end.ts';
-import { isCurrent, keepSubscription, tokenOf } from './events.ts';
+import { isCurrent, keepSubscription, subscriptionFields, tokenOf } from './events.ts';
+import { noteBillingChange } from './grace.ts';
 import { billingMode, type PriceChoice, planOfPrice, priceFor, shownPrice } from './prices.ts';
-import { storedSubscription } from './store.ts';
+import { organizationExists, storedSubscription, subscriptionRow } from './store.ts';
 import {
   readSubscription,
   SWEEP_READ,
@@ -225,6 +228,21 @@ const sameTerms = ({ price }: Stripe.SubscriptionItem, line: PlanPrice): boolean
   price.recurring?.interval === line.interval &&
   price.recurring.interval_count === 1;
 
+/**
+ * The price is 0. To change it to one that is not "generates an invoice and resets the billing period to the
+ * date of the change" (docs.stripe.com/billing/subscriptions/change-price, read on 2 January 2027), whatever
+ * `proration_behavior` says: a charge at once, before the day that was told. So it is never done here.
+ */
+const costsNothing = ({ price }: Stripe.SubscriptionItem): boolean =>
+  Number(price.unit_amount_decimal ?? price.unit_amount ?? Number.NaN) === 0;
+
+/** A bill came at what was paid before, though the company was told that it pays this from its next one on. */
+const billedBefore = ({ row, line }: Grant, item: Stripe.SubscriptionItem, paid: PaidPrice) =>
+  row.toldAt !== null &&
+  row.notBefore === null &&
+  item.current_period_start * 1000 > row.toldAt.getTime() &&
+  (paid.amountMinor !== line.amountMinor || paid.tax !== line.tax);
+
 const hasPrice = (item: Stripe.SubscriptionItem, line: PlanPrice): boolean =>
   item.price.id === line.stripePriceId;
 
@@ -284,6 +302,7 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
     return missed(run, grant, 'other_plan');
   }
   if (!sameTerms(item, line)) return missed(run, grant, 'other_terms');
+  if (costsNothing(item)) return missed(run, grant, 'free_now');
 
   const periodEnd = new Date(item.current_period_end * 1000);
   if (!row.toldAt) {
@@ -295,6 +314,7 @@ async function look(run: Run, grant: Grant, subscriptionId: string): Promise<voi
   const may = await api.tenant_price_may_change(tenantId, id, subscriptionId, paid, periodEnd);
   if (may === 'unannounced') return missed(run, grant, 'price_moved');
   if (may !== 'yes') return;
+  if (billedBefore(grant, item, paid)) await missed(run, grant, 'billed_before');
   const now = await putOn(run, grant, seen, line);
   if (!now || !hasPrice(now.item, line)) return;
   run.swept.changed += 1;
@@ -316,6 +336,31 @@ function keyIsTaken(error: unknown, stripe: Stripe): boolean {
     cause instanceof stripe.errors.StripeIdempotencyError ||
     (cause instanceof stripe.errors.StripeError && cause.code === 'idempotency_key_in_use')
   );
+}
+
+/** Stripe answered that it failed: whether the change was made is not said, and the key keeps that answer. */
+function failedThere(error: unknown, stripe: Stripe): boolean {
+  const cause = error instanceof NoAnswer ? error.cause : error;
+  return cause instanceof stripe.errors.StripeError && (cause.statusCode ?? 0) >= 500;
+}
+
+/**
+ * Saves the subscription after a change of ours that was not made, or not known to be: with it the next change,
+ * ours or the company's, gets a key of its own. While the price on it is the one that was read, nobody bought
+ * anything, so the plan of the company is left as it is: staff can have set it since (./ask-end.ts).
+ */
+async function saveAfter(run: Run, grant: Grant, seen: Seen, now: Seen): Promise<void> {
+  const { api, deps } = run;
+  const { tenantId, line } = grant;
+  if (now.item.price.id !== seen.item.price.id) {
+    await keepSubscription(api, deps, tenantId, now.sub, now.token);
+    return;
+  }
+  if (!(await organizationExists(tenantId, deps.db))) return;
+  // (The plan named here is that of a new row, and this one is there.)
+  const row = subscriptionRow(tenantId, line.planKey, subscriptionFields(now.sub));
+  const how = { planKey: null, token: now.token, asOf: null, beside: false };
+  if ((await api.billing_subscription_save(row, how)) === 'saved') noteBillingChange();
 }
 
 /**
@@ -350,13 +395,19 @@ async function putOn(run: Run, grant: Grant, seen: Seen, line: PlanPrice): Promi
       // By the change of somebody else, or by one of ours that was not saved. What Stripe has now is saved, over
       // nothing newer, and with it the next change gets a key of its own.
       const now = await read(run, sub.id);
-      if (now) await save(now);
+      if (now) await saveAfter(run, grant, seen, now);
       return null;
+    }
+    if (failedThere(error, stripe)) {
+      console.error(`billing: Stripe failed at the price ${grant.id} of ${grant.tenantId}`);
+      const now = await read(run, sub.id);
+      if (now) await saveAfter(run, grant, seen, now);
+      return now;
     }
     const code = refusalOf(error, stripe);
     if (code === null) throw error;
-    // Nothing was made, but the key is used up: the save gives the next change, ours or the company's, a new one.
-    await save(seen);
+    // Nothing was made, but the key is used up.
+    await saveAfter(run, grant, seen, seen);
     await missed(run, grant, code);
     return null;
   }
@@ -428,6 +479,11 @@ async function takenBack(run: Run, grant: Grant): Promise<void> {
   let seen = await read(run, row.subscriptionId);
   if (seen && hasPrice(seen.item, line)) seen = await putBack(run, grant, seen);
   if (!seen) return;
+  if (hasPrice(seen.item, line)) {
+    // It stays (`putBack`), as the company was told: there is nothing else to tell it.
+    await run.api.tenant_price_back_told(tenantId, grant.id);
+    return;
+  }
   const of = await planOfPrice(seen.item.price, deps);
   const paid = await paidOn(seen.item, of.line, deps);
   return tell(run, grant, 'back', paid, seen.item.quantity ?? 1, null);

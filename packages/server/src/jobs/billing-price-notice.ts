@@ -122,7 +122,16 @@ async function goesOn(subscriptionId: string): Promise<boolean> {
   return !ends;
 }
 
-/** What the mail says besides the prices. Null: nothing is to be told any more. */
+/**
+ * Its period is over within the hour: "from your next bill" may not come true any more. The sweep does not
+ * begin with such a mail (`LEFT_FOR_NEXT_BILL_MS`), but a job can have waited.
+ */
+async function endsSoon(subscriptionId: string): Promise<boolean> {
+  const left = ((await storedSubscription(subscriptionId))?.periodEnd?.getTime() ?? 0) - Date.now();
+  return left > 0 && left < 60 * 60 * 1000;
+}
+
+/** What the mail says besides the prices. Null: nothing is to be told any more, or not now. */
 async function sayingOf(
   platform: PlatformApi,
   tenantId: string,
@@ -137,6 +146,7 @@ async function sayingOf(
   const told = await platform.tenant_price_telling(tenantId, grantId, subscriptionId, paid);
   if (!told) return null;
   const { notBefore: from } = told;
+  if (subscriptionId !== null && !from && (await endsSoon(subscriptionId))) return null;
   const kind = subscriptionId === null ? 'buy' : from ? 'later' : 'next_bill';
   return { kind, from, replaces: row.replacesToldAt };
 }

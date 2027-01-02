@@ -218,6 +218,19 @@ describe('what the sweep is handed (4246)', () => {
     expect(await due(own)).toEqual([`${ids[0]} tell null`]);
   });
 
+  it('one not handed out yet before those that were, and of these the longest ago first: what never succeeds holds up no other', async () => {
+    const made = [];
+    for (const claimed of ['61 minutes', '5 hours', null, '2 hours']) {
+      const tenantId = await company();
+      const id = await give(tenantId, lines.low, await subscribe(tenantId));
+      made.push(id);
+      if (claimed) await force(id, 'claimed_at = now() - $2::interval', [claimed]);
+    }
+    const handed = (await api().tenant_prices_due('eu', 1000)).map((r) => r.id);
+    const [hour, longest, fresh, longer] = made;
+    expect(handed.filter((id) => made.includes(id))).toEqual([fresh, longest, longer, hour]);
+  });
+
   it('only for the region that serves the company, and none of a closed one', async () => {
     const [here, there, closed] = [await company(), await company('na'), await company()];
     const ids = [await give(here, lines.low), await give(there, lines.low)];
@@ -705,6 +718,66 @@ describe('what staff hear', () => {
     await api().tenant_price_missed(other.tenantId, other.id, 'resource_missing');
     await api().tenant_price_back_told(other.tenantId, other.id);
     expect((await alertsOf(other.id)).map((a) => a.resolved)).toEqual([true]);
+  });
+});
+
+describe('what staff hear of an earlier price, once a newer one took its place', () => {
+  const resolved = async (id: string) =>
+    (
+      await sql(
+        `select rule, resolved_at is not null as resolved
+           from platform.alerts where key like '%:' || $1 order by rule`,
+        [id],
+      )
+    ).map((a) => [a.rule, a.resolved]);
+
+  it('that the company was not told of it ends when it is told of the newer one; that Stripe did not take it, when the newer one is applied', async () => {
+    const tenantId = await company();
+    const s = await subscribe(tenantId);
+    const first = await give(tenantId, lines.low, s);
+    await api().tenant_price_told(tenantId, first, s);
+    await end(first);
+    await api().tenant_price_missed(tenantId, first, 'mail_failed');
+    await api().tenant_price_missed(tenantId, first, 'resource_missing');
+    const next = await give(tenantId, lines.mid, s);
+    const both = (refused: boolean, untold: boolean) => [
+      ['billing_price_refused', refused],
+      ['billing_price_untold', untold],
+    ];
+    expect(await resolved(first)).toEqual(both(false, false));
+    await api().tenant_price_told(tenantId, next, s);
+    expect(await resolved(first)).toEqual(both(false, true));
+    await api().tenant_price_applied(tenantId, next, s);
+    expect(await resolved(first)).toEqual(both(true, true));
+  });
+
+  it('nothing ends for another company, nor of a newer price by an older one', async () => {
+    const [a, b] = [await company(), await company()];
+    const [subA, subB] = [await subscribe(a), await subscribe(b)];
+    // (Given before both of the other company.)
+    const ofB = await give(b, lines.low, subB);
+    await api().tenant_price_missed(b, ofB, 'nobody');
+    const older = await give(a, lines.low, subA);
+    await end(older);
+    const newer = await give(a, lines.mid, subA);
+    await api().tenant_price_missed(a, newer, 'nobody');
+    await api().tenant_price_told(a, older, subA);
+    expect(await resolved(newer)).toEqual([['billing_price_untold', false]]);
+    await api().tenant_price_told(a, newer, subA);
+    expect(await resolved(newer)).toEqual([['billing_price_untold', true]]);
+    expect(await resolved(ofB)).toEqual([['billing_price_untold', false]]);
+  });
+
+  it('that a bill came before the price, or that a price stayed, is for a person to close', async () => {
+    for (const code of ['billed_before', 'taken_back_late']) {
+      const tenantId = await company();
+      const s = await subscribe(tenantId);
+      const id = await give(tenantId, lines.low, s);
+      await api().tenant_price_told(tenantId, id, s);
+      await api().tenant_price_missed(tenantId, id, code);
+      await api().tenant_price_applied(tenantId, id, s);
+      expect(await resolved(id), code).toEqual([['billing_price_refused', false]]);
+    }
   });
 });
 

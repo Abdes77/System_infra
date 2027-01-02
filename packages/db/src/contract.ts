@@ -852,7 +852,7 @@ export interface PlatformApi {
    * another subscription by now, or was told before.
    */
   tenant_price_told(tenantId: string, id: string, subscriptionId: string | null): Promise<boolean>;
-  /** The company was told that the price it was told of does not come. */
+  /** The company was told that the price it was told of does not come, or it stays and nothing is to be told. */
   tenant_price_back_told(tenantId: string, id: string): Promise<boolean>;
   /** Whether the subscription may be changed to the price now, by what Stripe says at this moment. */
   tenant_price_may_change(

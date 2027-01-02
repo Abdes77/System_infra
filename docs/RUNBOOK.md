@@ -3091,15 +3091,21 @@ says of it now (`check`).
 
 **`billing_price_untold` and `billing_price_refused`: a price you gave one company has not come to it.** (Track TOF3,
 migration `4246`; the price itself: "Another price for one company", below.) The company goes on paying what it paid, and
-nothing was charged or credited for the present period. There is one alert of each kind for a price; it is tried again
-once an hour, and the alert closes by itself when the company was told, pays the price, or the price is given anew or
-taken back. If you close it by hand you do not hear of the same code again, and the price stays open all the same
-(`tenants.price.get`).
+nothing was charged or credited for the present period. There is one alert of each kind for a price, mailed once to
+`ALERT_EMAILS`; it is tried again once an hour, and the alert closes by itself when the company was told, pays the price,
+or the price is given anew or taken back (`billed_before` and `taken_back_late` do not). If you close it by hand you do
+not hear of the same code again, and the price stays open all the same (`tenants.price.get`).
 
 - **`billing_price_untold nobody`: there is nobody to write to.** The workspace has no person responsible for payment and no
   administrator with an address. Ask the company to name one.
 - **`billing_price_untold mail_failed`: the mail did not go out.** See the server's log and the mail service. The 14 days
   before a higher price count from the mail that goes out, not from the day you gave it.
+- **`billing_price_refused billed_before`: the company paid more than its mail said.** It was told of a lower price "from your
+  next bill", and a bill came before the price was on the subscription (the server or Stripe was away for hours, or Stripe
+  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself.
+- **`free_now`:** the price on the subscription is 0. Stripe begins a new period and charges at once when such a price is
+  changed, whatever was told, so it is not done. End that subscription at Stripe, then give the price again: the company
+  holds it and pays it from the day it buys.
 - **`billing_price_refused other_terms`:** the company bought in another currency, or by the month in place of the year or the
   other way round. That subscription cannot be changed to this price: give a price that fits, or take it back.
 - **`other_plan`:** the subscription has the price of another plan than the one the workspace is on. Put the plan right first.
@@ -3112,7 +3118,8 @@ taken back. If you close it by hand you do not hear of the same code again, and 
   there. If you had taken the price back, the one of before could not be put back: see to it before the next bill.
 
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
-page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent, except for `billing_price_differs`. The query below reads the same,
+page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent, except for `billing_price_differs`, `billing_price_untold` and
+`billing_price_refused`. The query below reads the same,
 reading only, on the platform database:
 
 ```sql
@@ -3145,6 +3152,8 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_price_differs missing' then 'the plan is not sold: see first whether STRIPE_SECRET_KEY is of the right account; only then make a new price and put it in use; then close'
          when 'billing_price_untold nobody' then 'the company cannot be told of its new price: have it name a person responsible for payment; it goes on by itself'
          when 'billing_price_untold mail_failed' then 'the mail of a new price did not go out: see the log of the server and the mail service; it goes on by itself'
+         when 'billing_price_refused billed_before' then 'the company was told of a lower price and a bill still came at the one of before: give back the difference at Stripe and write to it; close'
+         when 'billing_price_refused free_now' then 'the price on the subscription is 0 and cannot be changed without a charge at once: end that subscription at Stripe, then give the price again'
          when 'billing_price_refused other_terms' then 'the subscription has another currency or interval than the price given: give a price that fits, or take it back'
          when 'billing_price_refused other_plan' then 'the subscription has the price of another plan than the workspace: put the plan right'
          when 'billing_price_refused price_moved' then 'something cheaper was put on the subscription at Stripe: give the price again, so that it is told as a higher one'

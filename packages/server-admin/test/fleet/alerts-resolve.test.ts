@@ -982,6 +982,8 @@ describe('the daily list of docs/RUNBOOK.md', () => {
       price_moved: /give the price again/,
       other_mode: /give one of this mode/,
       taken_back_late: /give the price of before/,
+      billed_before: /give back the difference at Stripe/,
+      free_now: /end that subscription at Stripe, then give the price again/,
       resource_missing: /look at the price and the subscription at Stripe/,
     };
     const notCome = [];
@@ -1077,6 +1079,22 @@ describe('billing_price_differs in the mail', () => {
       expect(text).not.toContain('/alerts?id=');
     }
     expect((await getAlert(id))?.notifiedAt).not.toBeNull();
+    expect(await tick(id)).toEqual([]);
+  });
+
+  it.each([
+    ['billing_price_untold', 'nobody'],
+    ['billing_price_refused', 'other_terms'],
+  ])('so is %s, once: a price promised to a company', async (rule, code) => {
+    const { id, t, fire } = await priceMissed(code);
+    const [mail, ...more] = await tick(id);
+    expect(more).toEqual([]);
+    const { title, body } = alertText(rule, { tenantId: t, code });
+    expect(mail).toMatchObject({ to: TO, subject: title, platform: true });
+    expect(mail?.text).toContain(body);
+    expect(mail?.text).toContain(`/alerts?id=${id}`);
+    // Tried again an hour later with the same end: it was said.
+    expect(await fire()).toBe(true);
     expect(await tick(id)).toEqual([]);
   });
 

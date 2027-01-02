@@ -760,10 +760,15 @@ async function notifyAlert(
 
 /**
  * The rules whose alerts are written by a function of the database and mailed all the same. The other
- * payment alerts are looked at every working day instead (docs/RUNBOOK.md); this one cannot wait for
- * that, because a plan is not sold while it is open.
+ * payment alerts are looked at every working day instead (docs/RUNBOOK.md); these cannot wait for that: a plan
+ * is not sold while the first is open, and of the others a price was promised to a company that it is not told
+ * of or does not pay, of which the next bill can come before the next working day.
  */
-const MAILED_AS_WRITTEN = ['billing_price_differs'] as const;
+const MAILED_AS_WRITTEN = [
+  'billing_price_differs',
+  'billing_price_untold',
+  'billing_price_refused',
+] as const;
 /** The most one call mails; the next one goes on. */
 const MAILED_AT_ONCE = 20;
 /** One call waits no longer than this for the mail: the rest of the tick has work of its own. */

@@ -28,7 +28,8 @@ alter table platform.tenant_prices
   add column claimed_at timestamptz,
   -- When this price was seen to be paid, by a note that names no subscription: it is looked at.
   add column noted_at timestamptz,
-  -- When the company was told that the price it was told of does not come.
+  -- When the company was told that the price it was told of does not come, or it turned out that it stays on
+  -- the subscription all the same, so that there is nothing to tell.
   add column back_told_at timestamptz;
 
 -- ---------- helpers ----------
@@ -148,21 +149,31 @@ end
 $fn$;
 
 -- The alerts of a row end with what they say: that the company was not told, once it was; that Stripe did not
--- take the price, once it is applied or over, or what holds instead is there and was told. That a price stayed
--- which was taken back (`taken_back_late`) is for a person to close.
+-- take the price, once it is applied or over, or what holds instead is there and was told. Those of the rows
+-- before it end with it too: a newer price that was told speaks for them, and one that is applied takes the
+-- place of whatever was left on the subscription. Two codes are for a person to close: that a price stayed
+-- which was taken back (`taken_back_late`), and that a bill came at the price of before (`billed_before`).
 create function platform.tenant_prices_settled()
 returns pg_catalog.trigger
 language plpgsql
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
+declare
+  v_told pg_catalog.bool := old.told_at is null and new.told_at is not null;
+  v_applied pg_catalog.bool := old.applied_at is null and new.applied_at is not null;
 begin
   update platform.alerts a set resolved_at = now()
    where a.resolved_at is null
-     and (a.key = 'billing_price_untold:' || new.id::pg_catalog.text
-          or (a.key = 'billing_price_refused:' || new.id::pg_catalog.text
-              and ((old.applied_at is null and new.applied_at is not null)
-                   or (old.ended_at is null and new.ended_at is not null)
-                   or (new.back_told_at is not null and a.params ->> 'code' <> 'taken_back_late'))));
+     and a.key in (
+       select kind.rule || ':' || p.id::pg_catalog.text
+         from platform.tenant_prices p
+        cross join (values ('billing_price_untold'), ('billing_price_refused')) kind (rule)
+        where p.tenant_id = new.tenant_id
+          and case when p.id = new.id then kind.rule = 'billing_price_untold' or not v_told
+                   else (p.given_at, p.id) < (new.given_at, new.id)
+                        and (v_applied or (v_told and kind.rule = 'billing_price_untold')) end)
+     and not (a.rule = 'billing_price_refused'
+              and a.params ->> 'code' in ('taken_back_late', 'billed_before'));
   return null;
 end
 $fn$;
@@ -366,7 +377,8 @@ begin
 end
 $fn$;
 
--- The company was told that the price it was told of does not come. False when that was not to be told.
+-- The company was told that the price it was told of does not come, or needs not be told since it stays (see the
+-- column). False when that was not to be told.
 create function platform_api.tenant_price_back_told(p_tenant_id pg_catalog.uuid, p_id pg_catalog.uuid)
 returns pg_catalog.bool
 language plpgsql
