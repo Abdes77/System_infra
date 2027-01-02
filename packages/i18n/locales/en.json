@@ -64,7 +64,7 @@
     },
     "websites": {
       "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform.",
-      "rate_limited": "This website was saved or checked very often in a short time, so nothing was saved and nothing went online now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
+      "rate_limited": "This was done very often in a short time, so nothing was changed now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
     }
   },
   "auth": {

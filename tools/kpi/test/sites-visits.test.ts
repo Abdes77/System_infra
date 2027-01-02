@@ -3,9 +3,10 @@
 // one view is folded again, and the command must end with 1. Before that the pure parts: what a turn
 // of a company is, the verdict with each target missed alone, and what stops a run.
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { repoRoot } from '../lib.mjs';
-import { enoughDisk, parseArgs, verdictOf } from '../sites/kws12.mjs';
+import { enoughDisk, freeOf, parseArgs, verdictOf } from '../sites/kws12.mjs';
 import { type FoldRun, rank, timesOf, turnsOf } from '../sites/kws12-plan.ts';
 import { CEILING, type Judged, mustBeExact, together } from '../sites/kws12-truth.ts';
 
@@ -165,6 +166,18 @@ describe('the verdict', () => {
   it('asks for the disk first', () => {
     expect(enoughDisk(10_000_000, 40 * 1024 ** 3)).toMatch(/need 29\.9 GB of disk, 40\.0 GB are/);
     expect(() => enoughDisk(10_000_000, 20 * 1024 ** 3)).toThrow(/^not enough disk: /);
+  });
+
+  it('goes on where the folder of the database is not on this machine, and says so', async () => {
+    // As on GitHub, where PostgreSQL runs in a container and says "/var/lib/postgresql/data".
+    expect(await freeOf(join(repoRoot, 'no-such-folder', 'data'))).toBeNull();
+    expect(enoughDisk(10_000_000, null)).toMatch(
+      /need 29\.9 GB of disk; how much is free is not known/,
+    );
+    // Where it is there, or cannot be looked at for another reason, nothing is let pass.
+    expect(await freeOf(repoRoot)).toBeGreaterThan(0);
+    await expect(freeOf(join(repoRoot, 'package.json', 'data'))).rejects.toThrow('ENOTDIR');
+    expect(() => enoughDisk(10_000_000, 0)).toThrow(/^not enough disk: /);
   });
 
   it('takes only the plants there are', () => {

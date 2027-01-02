@@ -312,6 +312,9 @@ await running(async (defer: Defer) => {
           where state = 'active' and started_on < now() - interval '4 seconds'`,
         `update pgboss.job set start_after = now()
           where state = 'retry' and start_after > now()`,
+        // An event a killed process had taken and not yet handed to the queue: taken 4 s ago or more.
+        `update jobs.due set run_at = now()
+          where tries > 0 and run_at > now() and run_at < now() + interval '56 seconds'`,
       ]);
       await sleep(1_000);
     }

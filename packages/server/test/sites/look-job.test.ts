@@ -606,9 +606,12 @@ it('the word for a look that was not finished says that nothing is held against 
   expect(word).not.toMatch(/suspicious|fraud|danger/i);
 });
 
-it('the word for a website looked at or saved too often is true for a wait of a minute and of an hour', () => {
+it('the word for what was done too often is true for every cause, and for a wait of a minute and of an hour', () => {
   const { rate_limited: word } = en.common.websites;
-  expect(word).toMatch(/nothing was saved and nothing went online/);
+  expect(word).toMatch(/nothing was changed now/);
+  // The same code comes for saves, for looks, and for 30 approvals or withdrawals in an hour.
+  expect(word).not.toMatch(/saved|checked|approved|taken back/i);
+  expect(word).toMatch(/This says nothing about your website/);
   expect(word).toMatch(/a few minutes; it can take up to an hour/);
   expect(word).not.toMatch(/suspicious|fraud|danger/i);
 });

@@ -16,9 +16,10 @@
 //   longer beside the folding than without it, give or take the half second an idle worker sleeps,
 //   which the reading says. A miss is NOT MET in the log and stops nothing.
 //
-// The whole run takes about half an hour on four cores and needs some 30 GB of disk, which is looked at first. It makes a
-// database of its own and drops it, also after an error and on a signal. What was measured stays in
-// `.tmp/erp_kws12_kpi.json` (of a trial `erp_kws12_trial.json`) until the next run.
+// The whole run takes about half an hour on four cores and needs some 30 GB of disk, which is looked at
+// first where the folder of the database is on this machine. It makes a database of its own and drops
+// it, also after an error and on a signal. What was measured stays in `.tmp/erp_kws12_kpi.json` (of a
+// trial `erp_kws12_trial.json`) until the next run.
 //
 // `--small`: 10,000 page views of 20 companies, in which the queue's waiting times are over at once; a
 // trial, nothing is recorded. `--plant`: after a right count one page view is folded again (`twice`) or
@@ -57,9 +58,27 @@ export function parseArgs(argv) {
 
 const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
-/** Throws in clear words when the disk of the database has less than the run needs. */
+/**
+ * The free bytes of the disk `folder` is on. Null, not known, where there is no such folder on this
+ * machine: the database then runs on another one or in a container, as on GitHub (ci.yml).
+ */
+export async function freeOf(folder) {
+  try {
+    const { bavail, bsize } = await statfs(folder);
+    return bavail * bsize;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+const UNKNOWN_DISK =
+  'how much is free is not known, for the folder of the database is not on this machine';
+
+/** Throws in clear words when the disk of the database (`freeOf`) has less than the run needs. */
 export function enoughDisk(rows, free) {
   const needs = rows * BYTES_EACH + 1024 ** 3;
+  if (free === null) return `${rows} page views need ${gb(needs)} of disk; ${UNKNOWN_DISK}`;
   const words = `${rows} page views need ${gb(needs)} of disk, ${gb(free)} are free`;
   if (free < needs) throw new Error(`not enough disk: ${words}`);
   return words;
@@ -137,9 +156,8 @@ export async function measure({ argv, root }) {
   // A trial of its own each, so that two beside each other do not meet.
   const database = small ? `erp_kws12_trial_${process.pid}` : 'erp_kws12_kpi';
   return running(async (defer) => {
-    const folder = await psqlAsync('show data_directory');
-    const disk = await statfs(folder);
-    console.log(`kws12: ${enoughDisk(rows, disk.bavail * disk.bsize)}`);
+    const disk = enoughDisk(rows, await freeOf(await psqlAsync('show data_directory')));
+    console.log(`kws12: ${disk}`);
     mkdirSync(join(root, '.tmp'), { recursive: true });
     defer(() => dropDatabase(database));
     await ownDatabase(() => {}, root, database);
@@ -165,6 +183,7 @@ export async function measure({ argv, root }) {
       throw new Error(`the run ended with ${how}: ${why}`);
     }
     const verdict = verdictOf(measured);
+    if (disk.includes(UNKNOWN_DISK)) verdict.detail += `; ${disk}`;
     return small || plant ? { ...verdict, pass: true, reading: null } : verdict;
   });
 }

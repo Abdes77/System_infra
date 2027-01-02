@@ -4,7 +4,9 @@
 # The code that has to be proven is the one the next step was built on: the parent of the first commit
 # "<next step>: " (before that commit exists: HEAD). The closing commit of the stack, the merges of main and
 # their reviews after it are all in there. Asked is GitHub itself: a successful run of ci.yml on a commit of
-# this branch whose files outside autobuild/ are exactly the same. Prints run and commit; anything else, no
+# this branch whose files outside autobuild/ are exactly the same, or on a later commit of this branch that
+# contains it (order 1214: a run on the last commit that holds several steps stands for each of them; a fault
+# the run of the state itself showed is repaired in between). Prints run and commit; anything else, no
 # answer of GitHub too, is exit 1.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 R=repos/Abdes77/System_infra B=claude/final-build-tws3
@@ -18,7 +20,8 @@ RUNS=$(gh api "$R/actions/workflows/ci.yml/runs?branch=$B&event=pull_request&per
   --jq '.workflow_runs[]|[.head_sha,(.id|tostring),.status,(.conclusion//"-")]|join(" ")') || { echo 'GitHub gives no answer'; exit 1; }
 while read -r H ID STATUS END; do
   git cat-file -e "$H^{commit}" 2>/dev/null || continue
-  git diff --quiet "$P" "$H" -- ':!autobuild' || continue
+  # The same files, or a later commit of this line that holds that state whole: what is in it was tested there.
+  git diff --quiet "$P" "$H" -- ':!autobuild' || { git merge-base --is-ancestor "$P" "$H" && git merge-base --is-ancestor "$H" HEAD; } || continue
   echo "run $ID on $H: $STATUS $END"
   [ "$END" = success ] && { echo "GREEN: $2 was built on $P ($1 closed by $CLOSED), GitHub run $ID"; exit 0; }
 done <<< "$RUNS"
