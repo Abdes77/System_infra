@@ -1,301 +1,159 @@
 {
   "version": 1,
-  "status": "finished",
-  "started_at": "2026-12-31T22:08:29Z",
-  "runner": "01LiNex2YrTRXXim2RY6dgzk",
+  "status": "paused",
+  "started_at": "2027-01-01T14:27:18Z",
+  "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
   "current": null,
   "steps": {
-    "TWS3S01": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T00:55:28Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S02": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T02:56:05Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S03": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T03:44:26Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S04": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T04:17:20Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S05": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T09:44:10Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S06": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T10:45:00Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S07": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T11:17:10Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TWS3S08": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T13:41:23Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S09": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T15:06:11Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S10": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T16:12:56Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S11": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T19:19:59Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S12": {
+    "T12IS01": {
       "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "3efc8816525f515a6d12f609f9f882750d07f1a7",
-          "at": "2027-01-02T04:43:53Z"
+          "tests_passed_on": "6231bb768381941c84b58360cab4c3f5c09790be",
+          "at": "2027-01-01T16:52:39Z"
         },
         "review": {
           "ran": "whole",
           "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: autobuild/kpi.json (M), docs/KPI_LOG.md (M), packages/server/test/procedures/site-visitors.test.ts (M)",
-          "at": "2027-01-02T05:31:58Z"
+          "because": "changed since: autobuild/handoff/T12I/CONDITIONS.md (M), packages/db/src/audit-chain.ts (M), packages/db/src/logs.ts (M), packages/db/test/audit-chain/hash.test.ts (M), packages/db/test/audit-chain/rows.test.ts (M)",
+          "at": "2027-01-01T19:00:32Z"
         }
       },
-      "done_at": "2027-01-02T05:31:58Z",
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12"
+      ],
+      "done_at": "2027-01-01T19:00:32Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS3S13": {
+    "T12IS02": {
       "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
-          "at": "2027-01-02T10:23:37Z"
+          "tests_passed_on": "e5e61e0fa11636c3607cf76a13e8033d38a68ec2",
+          "at": "2027-01-01T21:59:51Z"
         },
         "review": {
           "ran": "whole",
           "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: apps/client/src/views/websites/ForgetDrawer.tsx (M), apps/client/test/website-visitors.test.tsx (M), autobuild/handoff/TWS3/S19-draft.patch (A), autobuild/handoff/TWS3/S19-notes.md (A), autobuild/kpi.json (M) and 5 more",
-          "at": "2027-01-02T12:47:42Z"
+          "because": "changed since: docs/DECISIONS.md (M), packages/db/src/person-tables.ts (M), packages/db/test/person-tables.test.ts (M)",
+          "at": "2027-01-01T23:43:40Z"
         }
       },
-      "done_at": "2027-01-02T12:47:42Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TWS3S14": {
-      "status": "done",
-      "attempts": 1,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "f39721759612933e708af26bb9e0302fd7656b7a",
-          "at": "2027-01-01T21:58:49Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
-          "because": "this step runs the whole verify, or closes or accepts",
-          "at": "2027-01-01T22:38:06Z"
-        }
-      },
-      "done_at": "2027-01-01T22:38:06Z",
+      "done_at": "2027-01-01T23:43:40Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS3S15": {
-      "status": "done",
-      "attempts": 1,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "d21d9dbbd9e7c8760c038a9d8c65e3cc0bb2ddd4",
-          "at": "2027-01-02T00:30:12Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: autobuild/kpi.json (M), docs/DECISIONS.md (M), docs/KPI_LOG.md (M), packages/site/src/client/consent.ts (M), packages/site/test/client/tabs.test.ts (M) and 7 more",
-          "at": "2027-01-02T01:17:47Z"
-        }
-      },
-      "done_at": "2027-01-02T01:17:47Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S16": {
-      "status": "done",
-      "attempts": 1,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "649a56305e9697c54740677dee3c0e8f8e9ea565",
-          "at": "2027-01-02T06:01:09Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: apps/client/src/views/websites/reason.ts (M), autobuild/handoff/TWS3/github-green.sh (M), docs/DECISIONS.md (M), packages/i18n/locales/ar-XB.json (M), packages/i18n/locales/en.json (M) and 5 more",
-          "at": "2027-01-02T07:10:10Z"
-        }
-      },
-      "done_at": "2027-01-02T07:10:10Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS3S17": {
-      "status": "done",
-      "attempts": 1,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "76e13404dc249e68c13c0b9ec26c253d4fb7fe23",
-          "at": "2027-01-02T08:19:04Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: autobuild/handoff/TWS3/MERGE3.md (A), autobuild/kpi.json (M), docs/DECISIONS.md (M), docs/KPI_LOG.md (M), docs/contracts/tenancy.md (M) and 2 more",
-          "at": "2027-01-02T09:30:04Z"
-        }
-      },
-      "done_at": "2027-01-02T09:30:04Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied",
-      "review_changed_protected": [
-        "docs/contracts/tenancy.md"
-      ]
-    },
-    "TWS3S18": {
-      "status": "done",
-      "attempts": 2,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": null,
-          "no_commit_because": "no command ran tests",
-          "at": "2027-01-02T13:40:37Z"
-        }
-      },
-      "done_at": "2027-01-02T13:40:37Z",
-      "model": "sonnet",
-      "effort": "high",
-      "review": "none"
-    },
-    "TWS3S19": {
-      "status": "done",
-      "attempts": 2,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": null,
-          "no_commit_because": "no command ran tests",
-          "at": "2027-01-02T13:45:43Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": null,
-          "no_commit_because": "no command ran tests",
-          "because": "this step runs the whole verify, or closes or accepts",
-          "at": "2027-01-02T14:27:39Z"
-        }
-      },
-      "done_at": "2027-01-02T14:27:39Z",
-      "model": "sonnet",
-      "effort": "high",
-      "review": "applied",
-      "review_changed_protected": [
-        "e2e/README.md"
-      ]
-    },
-    "TWS3S20": {
+    "T12IS03": {
       "status": "todo",
       "attempts": 0
     },
-    "TWS3S21": {
+    "T12IS03b": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12IS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS03j": {
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "efd43003cd1b0e45bebc6f2f0dd3415bd7654d51",
+          "at": "2027-01-02T00:14:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-02T00:33:04Z"
+        }
+      },
+      "done_at": "2027-01-02T00:33:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
-    "TWS3S01",
-    "TWS3S02",
-    "TWS3S03",
-    "TWS3S04",
-    "TWS3S05",
-    "TWS3S06",
-    "TWS3S07",
-    "TWS3S08",
-    "TWS3S09",
-    "TWS3S10",
-    "TWS3S11",
-    "TWS3S14",
-    "TWS3S15",
-    "TWS3S12",
-    "TWS3S16",
-    "TWS3S17",
-    "TWS3S13",
-    "TWS3S18",
-    "TWS3S19"
+    "T12IS01",
+    "T12IS02",
+    "T12IS03j",
+    "T12IS04",
+    "T12IS05",
+    "T12IS05b",
+    "T12IS06",
+    "T12IS07",
+    "T12IS08",
+    "T12IS08b",
+    "T12IS09",
+    "T12IS10",
+    "T12IS11",
+    "T12IS12",
+    "T12IS13",
+    "T12IS14"
   ],
-  "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z",
-  "finished_at": "2027-01-02T14:28:03Z"
+  "watchdog": null,
+  "runner_started_at": "2027-01-01T14:27:21Z",
+  "reason": "M1 is closed: everything after it waits for T12H in main"
 }

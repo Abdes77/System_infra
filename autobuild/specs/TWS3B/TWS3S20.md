@@ -8,7 +8,7 @@ Every lead a website brought has its origin, with the consent as it is at that m
 
 ## Read
 
-- the spec of track TWS3 as built, `autobuild/archive/TWS3/SPEC.md` once that run is archived, until then its `autobuild/SPEC.md` (not the older `autobuild/specs/TWS3/SPEC.md`): Q45.308 (*With TADI*), Q45.309 (4), "Contracts" (`onTakenBack`, Locks, Lists)
+- the spec of track TWS3 as built, `autobuild/archive/TWS3/SPEC.md`: Q45.308 (*With TADI*), Q45.309 (4), "Contracts" (`onTakenBack`, Locks, Lists)
 - packages/server/src/origins/ record.ts, sources.json, read.ts, and docs/HOWTO.md "Record where a record came from", as they are in the branch now; where they differ from the spec's block on TADI, the code wins and the report says it
 - packages/server/src/sites/ outcomes.ts, visitor.ts, register.ts, consent/ visitors.ts and back.ts, visits/ outcome.ts and jobs.ts
 - packages/server/test/isolation-jobs/sites.ts, packages/server/test/sites/consent/back-races.test.ts, packages/server/test/sites/register.test.ts; e2e/site-visits.spec.ts
@@ -61,6 +61,6 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S20` (the script of track TWS3; the chain session of TWS3B sets its own where it differs). **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/archive/TWS3/handoff/after-review.sh TWS3S20` (the script of track TWS3; the chain session of TWS3B sets its own where it differs). **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm test packages/i18n packages/ui packages/blocks packages/builder packages/runtime packages/server packages/server-admin apps/admin apps/client apps/portal apps/site apps/worker apps/workspace tools`

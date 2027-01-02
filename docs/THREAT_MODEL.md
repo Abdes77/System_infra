@@ -2652,7 +2652,7 @@ A role with `sites.manage` or `sites.mainDomain` but without `sites.read` is ans
 ## Consent and visits on websites (track TWS3, step TWS3S17)
 
 Attacked by an agent that did not build it: `packages/server/test/sites/consent/attack.test.ts`, whose `describe`s carry the
-letters. The law and its limits are in `autobuild/specs/TWS3/SPEC.md`, "Honest weak points".
+letters. The law and its limits are in `autobuild/archive/TWS3/SPEC.md`, "Honest weak points".
 
 | Attack | What stops it |
 | --- | --- |

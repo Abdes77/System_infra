@@ -32,7 +32,7 @@ Until then no origin comes from a website, so the empty list hurts nobody.
 | TWS3S20 | `TWS3S20.md`: origin of an outcome | opus, high | opus, high |
 | TWS3S21 | `TWS3S21.md`: the origins measured and attacked, and the end | opus, high | fable, high |
 
-The step ids stay those of TWS3, so that its reports and decisions are found. The contracts, requirements (Q45.308, Q45.309), KPI KWS11 and the rules for every step are those of the spec of TWS3 as built (`autobuild/archive/TWS3/SPEC.md` once that run is archived; `autobuild/specs/TWS3/SPEC.md` is the older text it began with).
+The step ids stay those of TWS3, so that its reports and decisions are found. The contracts, requirements (Q45.308, Q45.309), KPI KWS11 and the rules for every step are those of the spec of TWS3 as built (`autobuild/archive/TWS3/SPEC.md`).
 
 ## Also open from TWS3 (not steps of this track)
 
