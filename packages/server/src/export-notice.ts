@@ -9,7 +9,8 @@
 // is opened again are told then (`sendWaitingEvents`). The look here is for one closed in between.
 //
 // Every admin is tried; a failed send makes the outbox repeat the event, and the key of the message (event and
-// person) keeps a second copy from those who have theirs.
+// person) keeps a second copy from those who have theirs. An address the provider refuses is passed over, unless
+// that leaves nobody who was told: our own sender may be what it refuses, and the failed job shows it.
 import { getTenantDb, type OutboxDelivery, platformApi } from '@erp/db';
 import { EmailSendError, sendEmail } from './adapters/email.ts';
 import { cleanName } from './email/sender.ts';
@@ -50,6 +51,7 @@ export async function tenantExported(event: OutboxDelivery): Promise<void> {
   });
 
   const failures: unknown[] = [];
+  const refused: EmailSendError[] = [];
   for (const admin of admins) {
     try {
       const message = await tenantExportedMessage(admin.email, {
@@ -71,6 +73,8 @@ export async function tenantExported(event: OutboxDelivery): Promise<void> {
           event: event.id,
           code: error.code,
         });
+        // A key used with another text: that mail is out.
+        if (error.keyConflict !== 'other_payload') refused.push(error);
       } else failures.push(error);
     }
   }
@@ -79,5 +83,10 @@ export async function tenantExported(event: OutboxDelivery): Promise<void> {
       `tenant.exported ${event.id}: ${failures.length} of ${admins.length} emails failed`,
       { cause: failures[0] },
     );
+  }
+  if (refused.length > 0 && refused.length === admins.length) {
+    throw new Error(`tenant.exported ${event.id}: none of ${admins.length} admins was told`, {
+      cause: refused[0],
+    });
   }
 }

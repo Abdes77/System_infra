@@ -172,8 +172,24 @@ describe('the tenant is told of a staff export', () => {
       checkpoint: async () => {},
       checkpointOn: async () => () => {},
     };
-    const ended = await Promise.all([1, 2, 3].map(() => plain.run(operation, slice)));
-    for (const answer of ended) expect(answer).toHaveProperty('done');
+    // Nobody writes a row until both wait, so that both have looked when nothing keeps them apart.
+    const both = await inTenant(x.tenantId, async (q) => {
+      await q('lock table tenant.audit_log, tenant.audit_log_v2 in share mode');
+      const ends = [1, 2].map(() => plain.run(operation, slice));
+      await vi.waitFor(
+        async () => {
+          const [waiting] = await q(
+            `select count(distinct pid)::int as n from pg_locks
+              where not granted
+                and database = (select oid from pg_database where datname = current_database())`,
+          );
+          expect(waiting?.n).toBe(2);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      return { ends };
+    });
+    for (const answer of await Promise.all(both.ends)) expect(answer).toHaveProperty('done');
     expect(await told(x.tenantId)).toEqual([1, 1]);
   });
 

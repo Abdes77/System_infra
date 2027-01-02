@@ -1,7 +1,8 @@
 // The email to a tenant's admins about a staff export (T12HS13; autobuild/SPEC.md Q12.96): the outbox handler
 // `tenant.exported` mails `tenantAdmins`, each in the language of their notification settings, once per event,
 // and names the workspace, the time and where to read more: no file, no link, nobody of the staff. A closed or
-// gone tenant gets none, and the one of a closed tenant waits in the real queue until it is opened again. Who writes the event: packages/server-admin/test/lifecycle/export-notice.test.ts.
+// gone tenant gets none, and the one of a closed tenant waits in the real queue until it is opened again. Who
+// writes the event: packages/server-admin/test/lifecycle/export-notice.test.ts.
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -90,8 +91,8 @@ describe('the email about a staff export', () => {
       ),
     );
 
-  /** The mail provider answers `status(to)`; the addresses it accepted a message for. */
-  const provider = (status: (to: string) => number): string[] => {
+  /** The mail provider answers `status(to)` and the error `name`; the addresses it accepted a message for. */
+  const provider = (status: (to: string) => number, name?: string): string[] => {
     const accepted: string[] = [];
     vi.stubEnv('RESEND_API_KEY', 'test-key-not-real');
     vi.stubGlobal(
@@ -100,7 +101,7 @@ describe('the email about a staff export', () => {
         const to = String([JSON.parse(String(init.body)).to].flat()[0]);
         const answer = status(to);
         if (answer === 200) accepted.push(to);
-        return new Response('{}', { status: answer });
+        return new Response(JSON.stringify({ name }), { status: answer });
       }),
     );
     return accepted;
@@ -177,10 +178,11 @@ describe('the email about a staff export', () => {
 
   it('that reached one of the two goes to the other alone when the event repeats', async () => {
     const one = event();
-    let broken = ws.mover.email;
+    // The first of the two, so that a failure is seen to hold nobody up.
+    let broken = ws.members.admin.email;
     const sent = provider((to) => (to === broken ? 500 : 200));
     await expect(tenantExported(one)).rejects.toThrow(/1 of 2 emails failed/);
-    expect(sent).toEqual([ws.members.admin.email]);
+    expect(sent).toEqual([ws.mover.email]);
     broken = '';
     await tenantExported(one);
     const calls = vi
@@ -202,6 +204,57 @@ describe('the email about a staff export', () => {
     expect(warned).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warned.mock.calls)).toContain('provider_422');
     expect(JSON.stringify(warned.mock.calls)).not.toContain('@');
+  });
+
+  it('whose key the provider holds with another text is over; one under way is tried again', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    provider(() => 409, 'invalid_idempotent_request');
+    await tenantExported(event());
+    expect(warned).toHaveBeenCalledTimes(2);
+    for (const name of ['concurrent_idempotent_requests', undefined]) {
+      provider(() => 409, name);
+      await expect(tenantExported(event())).rejects.toThrow(/2 of 2 emails failed/);
+    }
+  });
+
+  it('refused for every admin is a failure: nobody of the workspace was told', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const status of [400, 422]) {
+      provider(() => status);
+      await expect(tenantExported(event())).rejects.toThrow(/none of 2 admins was told/);
+    }
+    expect(warned).toHaveBeenCalledTimes(4);
+  });
+
+  it('has a clean name in its subject, and counts as an email of the workspace', async () => {
+    const platform = (sql: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(sql, params));
+    const counted = async () =>
+      Number(
+        (
+          await platform(
+            `select coalesce(sum(value), 0)::int as n from platform.usage_daily
+              where tenant_id = $1::uuid and metric = 'emails_sent'`,
+            [ws.tenantId],
+          )
+        )[0]?.n,
+      );
+    const rename = (name: unknown) =>
+      platform('update platform.tenants set name = $2 where id = $1::uuid', [ws.tenantId, name]);
+    const [was] = await platform('select name from platform.tenants where id = $1::uuid', [
+      ws.tenantId,
+    ]);
+    const before = await counted();
+    await rename('Ac\r\nme "<x>"');
+    try {
+      await tenantExported(event());
+    } finally {
+      await rename(was?.name);
+    }
+    expect((await readFakeInbox(ws.members.admin.email)).at(-1)?.subject).toBe(
+      'The data of Ac me x was exported by our staff',
+    );
+    expect(await counted()).toBe(before + 2);
   });
 
   it('refused because of our own key or sender is a failure, not an end', async () => {
