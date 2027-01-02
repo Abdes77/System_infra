@@ -360,6 +360,16 @@ describe('a company whose plan ended', () => {
         [w.id, other],
       );
       expect(await priceOf(w)).toEqual({ id: other, by: 'given' });
+      // Bought again and cancelled again, it is a former customer like any other: the price went with the offer.
+      const back = await company(c, [ended()]);
+      expect(await take(c, back, version)).toMatchObject({ taken: true });
+      expect(await priceOf(back)).toEqual({ id: own, by: 'offer' });
+      await save(c, [[back, sub('active', { periodEnd: days(30) })]]);
+      await c.query(
+        `update auth.subscription set status = 'canceled' where reference_id = $1::uuid`,
+        [back.id],
+      );
+      expect(await priceOf(back)).toBeUndefined();
       // A version without a price of its own names none.
       const plain = await company(c, [ended()]);
       const without = await named(c);
