@@ -27,13 +27,18 @@ export const LEAD_FIELDS = {
   assignee: field('assignee'),
 };
 
-const role = (n: number, key: string, rules: Record<string, unknown>): ConfigObject =>
+const role = (
+  n: number,
+  key: string,
+  rules: Record<string, unknown>,
+  grants: Record<string, boolean> = {},
+): ConfigObject =>
   ({
     id: `0190f300-0000-7000-8000-00000004100${n}`,
     kind: 'role',
     key,
     rev: 1,
-    body: { name: { en: key }, grants: { customize: true }, rules },
+    body: { name: { en: key }, grants: { customize: true, ...grants }, rules },
   }) as unknown as ConfigObject;
 /** May decide and read every lead, and never sees an e-mail address. */
 const HIDER = role(1, 'x_hider', {
@@ -41,6 +46,18 @@ const HIDER = role(1, 'x_hider', {
 });
 /** May decide, and read no lead. */
 const BLIND = role(2, 'x_blind', {});
+/** An administrator who never sees who is responsible for a lead; nobody has it at first. */
+export const UNASSIGNED = role(
+  3,
+  'x_unassigned',
+  { [LEAD]: { read: { allow: true }, fields: { [LEAD_FIELDS.assignee]: 'hidden' } } },
+  { manageMembers: true },
+);
+/** Reads every deal, and of a lead all but its number; nobody has it at first. */
+export const NUMBERLESS = role(4, 'x_numberless', {
+  [LEAD]: { read: { allow: true }, fields: { [LEAD_FIELDS.phone]: 'hidden' } },
+  [objectOf('record_type', 'deal').id]: { read: { allow: true } },
+});
 
 export interface EntriesWorkspace {
   ws: Workspace;
@@ -60,7 +77,7 @@ export const FEATURES = {
 
 /** The jobs must be registered. */
 export async function entriesWorkspace(): Promise<EntriesWorkspace> {
-  const ws = await crmWorkspace('standard', [HIDER, BLIND]);
+  const ws = await crmWorkspace('standard', [HIDER, BLIND, UNASSIGNED, NUMBERLESS]);
   await setFeatures(ws.tenantId, FEATURES);
   const { admin, viewer, limited } = ws.members;
   await setUserRoles(ws.db, actor, limited.userId, [HIDER.id]);

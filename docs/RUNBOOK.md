@@ -2888,8 +2888,9 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   (`tokenUrl` of the connector) or our outgoing calls are blocked. No customer signs in again. It resolves with the
   first renewal that works.
 - `site_entries_stuck` (info): enquiries of a customer's website became no lead: no record type is chosen
-  for them (the setting `sites.binding`), the record type refuses what was sent, or the search for
-  the lead did not finish. The number is the newer one of today and yesterday. The customer's
+  for them (the setting `sites.binding`), the record type refuses what was sent, the search for
+  the lead did not finish, or the job of an entry failed for good (`job_failed`: look for `sites.entry`
+  among the failed jobs; it is tried again once a day by itself). The number is the newer one of today and yesterday. The customer's
   administrators were told once that day (`sites.entries_waiting`), with the reason. Nothing is lost:
   when the cause is repaired, `sites.entries.accept` tries an entry again. We see numbers only,
   never what was sent. It resolves when none is stuck.

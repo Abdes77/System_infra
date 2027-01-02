@@ -19,9 +19,11 @@ import { runAction } from '../../../src/assistant/index.ts';
 import { registerServerJobs } from '../../../src/index.ts';
 import { localTime, NOTIFICATIONS_DIGEST_JOB } from '../../../src/jobs/notifications-digest.ts';
 import { notify } from '../../../src/notifications/notify.ts';
+import { entryHooks } from '../../../src/sites/entries/job.ts';
 import {
   STUCK_METRIC,
   TELL_EVERY_MS,
+  TELL_EVERY_OVER_MS,
   tellEntries,
   WAITING_METRIC,
 } from '../../../src/sites/entries/tell.ts';
@@ -30,7 +32,8 @@ import { contextOf } from '../../assistant/support.ts';
 import { ROLE_IDS } from '../../procedures/support.ts';
 import { inChange } from '../seams-support.ts';
 import { rowsOf } from '../store-support.ts';
-import { platformSql, setFeatures } from '../support.ts';
+import { platformSql, setFeatures, tenantSql } from '../support.ts';
+import { EntryRunner } from './entry-runner.ts';
 import { erase, jobContext, plant } from './erase-support.ts';
 import {
   actor,
@@ -51,6 +54,8 @@ import {
   given,
   LEAD,
   LEAD_FIELDS,
+  setLimits,
+  UNASSIGNED,
 } from './workspace-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -179,6 +184,16 @@ describe('what became a lead', () => {
     expect((await notices(NEW)).map(({ user }) => user)).toEqual([admin.userId, admin.userId]);
   });
 
+  it('the responsible person also when the first administrator does not see who that is', async () => {
+    const { admin, viewer, blind } = it1.people;
+    await setUserRoles(it1.ws.db, actor, admin.userId, [UNASSIGNED.id]);
+    await setUserRoles(it1.ws.db, actor, blind.userId, [ROLE_IDS.admin]);
+    const { who } = await assigned(viewer.userId);
+    await send(side(), { person: who });
+    await work(side());
+    expect((await notices(NEW)).map(({ user }) => user)).toEqual([viewer.userId]);
+  });
+
   it('a hundred within five minutes: one notice now, and one afterwards with their number', async () => {
     await send(side());
     await work(side());
@@ -219,7 +234,213 @@ describe('what became a lead', () => {
   });
 });
 
+describe('on a day over its limit', () => {
+  // A day nobody else of this file writes on, in the middle of it, so that no hour here ends it.
+  const TEN = Date.parse(`${today(later(10 * DAY))}T10:00:00.000Z`);
+  const MINUTE = 60_000;
+  const at = (minutes: number) => new Date(TEN + minutes * MINUTE);
+  const MIDNIGHT = 14 * 60;
+  const came = async (n: number, minutes: number, recordId = newId()) =>
+    plant(
+      side(),
+      Array.from({ length: n }, () => ({
+        state: 'done' as const,
+        recordId,
+        at: at(minutes).toISOString(),
+      })),
+    );
+  /** One run at that minute; a notice it writes is of that minute too. Its wait in seconds. */
+  const tellAt = async (minutes: number): Promise<number | null> => {
+    const before = (await notices()).length;
+    const result = (await tell(at(minutes))) as { again?: { afterSeconds: number } } | undefined;
+    if ((await notices()).length > before) {
+      await tenantSql(side().t, 'migrator', [
+        [
+          `update tenant.notifications set created_at = $2::timestamptz
+            where tenant_id = $1::uuid and created_at < $3::timestamptz`,
+          [it1.ws.tenantId, at(minutes).toISOString(), at(-60 * 24).toISOString()],
+        ],
+      ]);
+    }
+    return result?.again?.afterSeconds ?? null;
+  };
+  const counts = async (userId = it1.people.admin.userId) =>
+    (await notices(NEW)).filter(({ user }) => user === userId).map(({ subject }) => subject.count);
+
+  it('a hundred more: one notice an hour with their number; the next day five minutes again', async () => {
+    await setLimits(it1.ws.tenantId, { 'sites.entries_day': 3 });
+    await came(3, 0);
+    // At the limit and not over it: a normal day.
+    expect(await tellAt(1)).toBeNull();
+    expect(await counts()).toEqual([3]);
+    await came(1, 2);
+    // Over it now: the notice just before counts for the hour too.
+    expect(await tellAt(2)).toBe(59 * 60);
+    expect(await tellAt(7)).toBe(54 * 60);
+    await came(99, 30);
+    expect(await tellAt(60)).toBe(60);
+    expect(await counts()).toEqual([3]);
+    expect(await tellAt(61)).toBeNull();
+    expect(await counts()).toEqual([3, 100]);
+
+    await came(2, MIDNIGHT - 10);
+    expect(await tellAt(MIDNIGHT - 10)).toBeNull();
+    await came(1, MIDNIGHT - 9);
+    // Not past the day's end.
+    expect(await tellAt(MIDNIGHT - 8)).toBe(8 * 60);
+    expect(await tellAt(MIDNIGHT)).toBeNull();
+    await came(2, MIDNIGHT + 1);
+    expect(await tellAt(MIDNIGHT + 1)).toBe(4 * 60);
+    expect(await tellAt(MIDNIGHT + 5)).toBeNull();
+    expect(await counts()).toEqual([3, 100, 2, 1, 2]);
+  }, 60_000);
+
+  it('just before midnight the five minutes are kept all the same', async () => {
+    await setLimits(it1.ws.tenantId, { 'sites.entries_day': 0 });
+    await came(1, MIDNIGHT - 2);
+    expect(await tellAt(MIDNIGHT - 2)).toBeNull();
+    await came(1, MIDNIGHT - 1);
+    expect(await tellAt(MIDNIGHT - 1)).toBe(4 * 60);
+  });
+
+  it('it stays over when its entries are discarded, and a booking does not make it so', async () => {
+    await setLimits(it1.ws.tenantId, { 'sites.entries_day': 2 });
+    const ids = await came(3, 0);
+    await tellAt(0);
+    await tell(at(0), { over: today(at(0)) });
+    await tenantSql(side().t, 'migrator', [
+      [
+        'delete from tenant.site_entries where tenant_id = $1::uuid and id = any($2::uuid[])',
+        [it1.ws.tenantId, ids.slice(0, 2)],
+      ],
+    ]);
+    await came(1, 1);
+    expect(await tellAt(6)).toBe(54 * 60);
+
+    // Another day, with three entries of which one is of a form.
+    const next = 24 * 60;
+    for (const kind of ['form', 'booking', 'booking'] as const) {
+      await plant(side(), [{ kind, state: 'done', recordId: newId(), at: at(next).toISOString() }]);
+    }
+    expect(await tellAt(next)).toBeNull();
+    await came(1, next + 1);
+    expect(await tellAt(next + 1)).toBe(4 * 60);
+  }, 30_000);
+
+  it('who shares entries waits for nobody longer than the hour', async () => {
+    await setLimits(it1.ws.tenantId, { 'sites.entries_day': 0 });
+    const { admin } = it1.people;
+    const sales = it1.ws.members.sales;
+    await setUserRoles(it1.ws.db, actor, sales.userId, [ROLE_IDS.admin]);
+    const { recordId } = await assigned(sales.userId);
+    await came(1, 0);
+    await tellAt(0);
+    // One for both, at once after they were told; then, all the time, more for one of them alone.
+    await came(1, 1);
+    for (const minute of [10, 30, 50]) {
+      await came(1, minute, recordId);
+      expect(await tellAt(minute)).toBe((60 - minute) * 60);
+    }
+    expect(await tellAt(60)).toBeNull();
+    expect(await counts(admin.userId)).toEqual([1, 1]);
+    expect(await counts(sales.userId)).toEqual([1, 4]);
+
+    // One was told before the other: the entry for both waits for the later one.
+    await came(1, 90, recordId);
+    await tellAt(120);
+    await came(1, 121);
+    expect(await tellAt(121)).toBe(59 * 60);
+    expect(await tellAt(180)).toBeNull();
+    expect(await counts(admin.userId)).toEqual([1, 1, 1]);
+
+    // With nothing in common each is told when the own hour is over, the first one first.
+    const own = (await assigned(admin.userId)).recordId;
+    await came(1, 300, own);
+    await tellAt(300);
+    await came(1, 330, recordId);
+    await tellAt(330);
+    await came(1, 331, own);
+    await came(1, 331, recordId);
+    expect(await tellAt(331)).toBe(29 * 60);
+    expect(await tellAt(360)).toBe(30 * 60);
+    expect(await counts(admin.userId)).toEqual([1, 1, 1, 1, 1]);
+    expect(await tellAt(390)).toBeNull();
+  }, 30_000);
+
+  it('two processes at once: one notice, and the hour holds for both', async () => {
+    // Always over, so that no midnight ends the day here.
+    await setLimits(it1.ws.tenantId, { 'sites.entries_day': 0 });
+    const other = await EntryRunner.start();
+    try {
+      const both = async () => {
+        await inChange(side().t, (tx) => enqueueJob(tx, 'sites.entries.tell', {}));
+        await inChange(side().t, (tx) => enqueueJob(tx, 'sites.entries.tell', {}));
+        await Promise.all([other.run(side()), work(side())]);
+      };
+      const now = new Date().toISOString();
+      const done = (n: number) =>
+        plant(
+          side(),
+          Array.from({ length: n }, () => ({ state: 'done' as const, recordId: newId(), at: now })),
+        );
+      await done(40);
+      await both();
+      expect(await counts()).toEqual([40]);
+      await done(60);
+      await both();
+      await tell(later(TELL_EVERY_MS + 60_000));
+      expect(await counts()).toEqual([40]);
+      // And runs at the very same moment, each over a connection of its own.
+      const late = new Date(Date.now() + TELL_EVERY_OVER_MS + 1_000);
+      await Promise.all([tell(late), tell(late), tell(late)]);
+      expect(await counts()).toEqual([40, 60]);
+    } finally {
+      await other.kill();
+    }
+  }, 60_000);
+});
+
 describe('what waits', () => {
+  it.each([
+    ['before its lead was looked for', 'a'],
+    ['when its lead was there', 'c'],
+  ] as const)(
+    'one whose job failed for good %s: counted, and it can be accepted',
+    async (_when, where) => {
+      const id = await send(side());
+      entryHooks.at = async (seam) => {
+        if (seam === where) throw new Error('broken');
+      };
+      try {
+        await work(side());
+        const entry = await entryOf(side(), id);
+        expect(entry).toMatchObject({ state: 'received', error_code: 'job_failed' });
+        // The lead that is there is not lost sight of.
+        expect(entry.record_id === null).toBe(where === 'a');
+        expect((await notices(WAITING)).map(({ subject }) => subject)).toEqual([
+          { count: 1, suspect: 0, unbound: 0, refused: 0 },
+        ]);
+        // It fails once more: the code is there, and nothing is said a second time.
+        await given(as(it1.people.admin, 'sites.entries.accept', { entryId: id }));
+        await work(side());
+        expect((await entryOf(side(), id)).error_code).toBe('job_failed');
+      } finally {
+        delete entryHooks.at;
+      }
+      const answer = await given(
+        as<{ queued: boolean }>(it1.people.admin, 'sites.entries.accept', { entryId: id }),
+      );
+      expect(answer).toEqual({ queued: true });
+      await work(side());
+      expect(await entryOf(side(), id)).toMatchObject({ state: 'done', error_code: null });
+      const figures = (await platformApi().usage_now(it1.ws.tenantId))
+        .filter(({ metric }) => metric === STUCK_METRIC)
+        .map(({ latest }) => latest);
+      expect(figures).toEqual([0]);
+    },
+    30_000,
+  );
+
   it('a hundred doubtful ones in a day are one notice, one more the next day another', async () => {
     const { admin } = it1.people;
     for (let i = 0; i < 100; i += 1) await send(side(), { suspect: true });

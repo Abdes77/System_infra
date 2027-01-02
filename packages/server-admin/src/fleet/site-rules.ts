@@ -3,8 +3,8 @@
 //   site_entries_stuck  info, tenant  3600 s  entries of a website cannot become leads
 //
 // It reads `platform.usage_daily`, where the job `sites.entries.tell` writes how many entries of the
-// tenant wait with an error code: no record type is chosen, the lead was refused, or the search for it
-// did not finish. The figure is how many there are and not how many were added, so the newer one of
+// tenant wait with an error code: no record type is chosen, the lead was refused, the search for it
+// did not finish, or the job of the entry failed for good. The figure is how many there are and not how many were added, so the newer one of
 // today and yesterday (UTC) counts and not their sum. The params are the tenant id and that number.
 import { authDb } from '@erp/db';
 import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';

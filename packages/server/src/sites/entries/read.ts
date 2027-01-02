@@ -245,11 +245,15 @@ export async function getEntry(
  * every form a record may hold it in. Two rows are enough: at most one of them is `own`.
  */
 async function othersWith(
-  { store }: EntryReader,
+  reader: EntryReader,
   binding: EntryBinding,
   phone: string,
   own: string | null,
 ): Promise<boolean> {
+  // The entry may be of a type bound before: what the caller may see of the leads is asked anew, for
+  // the store refuses a filter on a field that is hidden from him, and a type he may not read.
+  const closed = closedTo(reader, binding, binding.typeId);
+  if (closed === 'all' || closed.has('phone')) return false;
   const forms = phoneForms(phone);
   if (forms === null) return false;
   const filter: Expr = {
@@ -261,7 +265,7 @@ async function othersWith(
     },
   };
   try {
-    const { rows } = await store.list({ typeId: binding.typeId, filter, limit: 2 });
+    const { rows } = await reader.store.list({ typeId: binding.typeId, filter, limit: 2 });
     return rows.some(({ id, values }) => {
       const value = values[binding.phone];
       return id !== own && typeof value === 'string' && phoneForms(value)?.key === forms.key;

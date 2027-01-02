@@ -5,7 +5,8 @@
 // run that comes twice, or too late, tells nothing twice and forgets nothing:
 //
 //   sites.entry_new       what became a lead: who is responsible for the lead, else the administrators;
-//                         each at most once in `TELL_EVERY_MS`, what came meanwhile in one notice after it
+//                         each at most once in `TELL_EVERY_MS`, what came meanwhile in one notice after
+//                         it; on a day over its limit at most once in `TELL_EVERY_OVER_MS` until it ends
 //   sites.entries_waiting what waits for a person: the administrators, once a UTC day
 //   sites.entries_over    the day's limit was passed: the administrators, once for that day
 //
@@ -13,6 +14,7 @@
 // administrator, not with the system's. The parts are changes of their own (`commitChange`, not
 // `ctx.commit`, which would end the event after the first), and a part with nothing to do writes
 // nothing.
+import { siteLimitsOf } from '@erp/config';
 import {
   commitChange,
   type Json,
@@ -36,8 +38,14 @@ import { ask, SITES_TELL_JOB } from './store.ts';
 
 /** A person hears of new entries at most once in this time. */
 export const TELL_EVERY_MS = 5 * 60_000;
-/** The most new entries one run tells of. */
-const SLICE = 500;
+/** The same on a UTC day that is over the limit of the workspace's forms, until that day ends. */
+export const TELL_EVERY_OVER_MS = 60 * 60_000;
+const DAY_MS = 86_400_000;
+/**
+ * The most new entries one run tells of: what the door takes in an hour from three sites before all
+ * is suspect, so that the one notice of an hour has the whole number.
+ */
+const SLICE = 6_000;
 /** The most administrators whose rights are tried for reading who is responsible. */
 const READERS_MAX = 5;
 
@@ -148,6 +156,9 @@ async function recipientsOf(
     const binding = await readEntryBinding(ctx.db, reader.access.schema);
     const assignee = binding?.assignee;
     if (!binding || !assignee) break;
+    // To this one the field is not shown: that nobody stands there says nothing. The next may see it.
+    const rule = reader.access.policy.types[binding.typeId] ?? reader.access.policy.all;
+    if (rule?.hidden.includes(assignee)) continue;
     left = left.filter(({ typeId }) => typeId === binding.typeId);
     const values = await readAs(reader, binding.typeId, [
       ...new Set(left.map(({ recordId }) => recordId)),
@@ -196,16 +207,29 @@ function tellable(
   }
 }
 
-/** Tells of what became a lead; the seconds after which the rest can be told, or null. */
+/**
+ * Until when somebody who was told at `told` is told nothing more. On a day that is over its limit
+ * that is an hour, but not past the day's end: from then on the five minutes hold again.
+ */
+function quietUntil(told: number, now: Date, isOver: boolean): number {
+  if (!isOver) return told + TELL_EVERY_MS;
+  const nextDay = (Math.floor(now.getTime() / DAY_MS) + 1) * DAY_MS;
+  return Math.min(told + TELL_EVERY_OVER_MS, Math.max(nextDay, told + TELL_EVERY_MS));
+}
+
+/**
+ * Tells of `found`, what became a lead; the seconds after which the rest can be told, or null.
+ * `isOver`: the day of `now` is over its limit.
+ */
 async function tellNew(
   ctx: JobContext,
   now: Date,
+  isOver: boolean,
+  found: readonly NewEntry[],
   admins: readonly string[],
   features: readonly string[],
   memberOf: MemberOf,
 ): Promise<number | null> {
-  const found = await ctx.db.read(untold);
-  if (found.length === 0) return null;
   const to = await recipientsOf(ctx, found, admins, memberOf);
   const reachable = found.filter(({ id }) => (to.get(id) ?? []).length > 0);
   if (reachable.length === 0) return null;
@@ -222,7 +246,7 @@ async function tellNew(
         [tx.tenantId, reachable.map(({ id }) => id)],
       );
       const people = [...new Set(entries.flatMap(({ id }) => to.get(id) ?? []))];
-      const since = new Date(now.getTime() - TELL_EVERY_MS).toISOString();
+      const since = new Date(now.getTime() - TELL_EVERY_OVER_MS).toISOString();
       const told = await ask<{ userId: string; at: string }>(
         tx,
         `select n.user_id::text as "userId", max(n.created_at)::text as at
@@ -232,11 +256,18 @@ async function tellNew(
           group by n.user_id`,
         [tx.tenantId, people, SITES_ENTRY_NEW.key, since],
       );
-      if (told.length > 0) {
-        const last = Math.max(...told.map(({ at }) => new Date(at).getTime()));
-        wait = Math.max(1, Math.ceil((last + TELL_EVERY_MS - now.getTime()) / 1000));
+      const quiet = told
+        .map(({ userId, at }) => ({
+          userId,
+          until: quietUntil(new Date(at).getTime(), now, isOver),
+        }))
+        .filter(({ until }) => until > now.getTime());
+      if (quiet.length > 0) {
+        // The first of them: with the last one a person would wait for somebody else's time too.
+        const first = Math.min(...quiet.map(({ until }) => until));
+        wait = Math.max(1, Math.ceil((first - now.getTime()) / 1000));
       }
-      const open = tellable(entries, to, new Set(told.map(({ userId }) => userId)));
+      const open = tellable(entries, to, new Set(quiet.map(({ userId }) => userId)));
       if (open.length === 0) throw new NothingToTell();
 
       // Those with the same entries get the same notice.
@@ -352,6 +383,35 @@ async function cameOn(tx: TenantReadTx, day: string): Promise<number> {
   return row?.n ?? 0;
 }
 
+/**
+ * Whether the UTC day `day` is over the limit of the workspace's forms, as the database has it: more
+ * of their entries than the limit are there, or the administrators were told so. What a process
+ * of the websites remembers (`day.ts`) is not asked; and the notice keeps the day over its limit when
+ * entries of it are discarded.
+ */
+async function isOverLimit(
+  ctx: JobContext,
+  day: string,
+  max: number,
+  admins: readonly string[],
+): Promise<boolean> {
+  if (max <= 0) return true;
+  const [row] = await ctx.db.read((tx) =>
+    ask<{ over: boolean }>(
+      tx,
+      `select (select count(*) from tenant.site_entries e
+                where e.tenant_id = $1::uuid and e.kind = 'form'
+                  and e.created_at >= ($2::date)::timestamp at time zone 'UTC'
+                  and e.created_at < ($2::date + 1)::timestamp at time zone 'UTC') > $3::bigint
+              or exists (select 1 from tenant.notifications n
+                where n.tenant_id = $1::uuid and n.user_id = any($4::uuid[])
+                  and n.dedupe_key = $5) as over`,
+      [tx.tenantId, day, max, admins, `${SITES_ENTRIES_OVER.key}:${day}`],
+    ),
+  );
+  return row?.over === true;
+}
+
 /** Today's figures for staff; a zero only where the newest one was none, to end an alarm. */
 async function measure(ctx: JobContext, day: string, now: Waiting): Promise<void> {
   const before = await platformApi().usage_now(ctx.tenantId);
@@ -378,10 +438,16 @@ export async function tellEntries(
 
   const some = await ctx.db.read(untold);
   if (some.length === 0 && stand.count === 0 && over === null) return;
-  const features = (await platformApi().tenant_runtime(ctx.tenantId))?.features ?? [];
+  const runtime = await platformApi().tenant_runtime(ctx.tenantId);
+  const features = runtime?.features ?? [];
   const admins = (await tenantAdmins(ctx.tenantId)).map(({ userId }) => userId.toLowerCase());
 
-  const wait = some.length > 0 ? await tellNew(ctx, now, admins, features, members(ctx)) : null;
+  let wait: number | null = null;
+  if (some.length > 0) {
+    const max = siteLimitsOf(runtime?.limits ?? {}).entriesDay;
+    const isOver = await isOverLimit(ctx, day, max, admins);
+    wait = await tellNew(ctx, now, isOver, some, admins, features, members(ctx));
+  }
   if (stand.count > 0) {
     const { stuck: _stuck, ...subject } = stand;
     await tellAdminsOnce(ctx, { kind: SITES_ENTRIES_WAITING.key, day, subject }, admins, features);

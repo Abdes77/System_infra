@@ -10,12 +10,13 @@
 // only the change that ends the work uses it; every other goes through `commitChange`.
 //
 // `sites.entries.resume` queues again what waits: for a binding, for values the type takes, or because
-// its job failed for good. Nobody is written to by either, and no audit row, event or error holds a
+// its job failed for good. That one gets the code `job_failed`, so that a person sees it. Nobody is written to by either, and no audit row, event or error holds a
 // word of the sender.
 import { type Change, commitChange, type Json } from '@erp/db';
 import {
   defineJob,
   defineSchedule,
+  type FailedContext,
   type JobContext,
   jobByName,
   jobEvent,
@@ -65,7 +66,7 @@ export const entryHooks: {
  * to hear of it, by the job `sites.entries.tell`.
  */
 function changeOf<T>(
-  ctx: JobContext,
+  ctx: Pick<JobContext, 'actor'>,
   entryId: string,
   action: string,
   apply: Change<T>['apply'],
@@ -343,6 +344,45 @@ export async function workOnEntry(ctx: JobContext): Promise<void> {
   throw new EntryBusyError();
 }
 
+/** There is nothing to write: thrown inside the change, which then writes nothing. */
+class NothingToNote extends Error {}
+
+/**
+ * The job of an entry failed for good: it waits with the code `job_failed`, so that it is counted and
+ * shown among those that wait, and can be accepted, until `sites.entries.resume` has it worked on. Its
+ * lead's ids stay, for the lead may be there. One with a code says already why it waits.
+ */
+export async function noteFailedEntry(ctx: FailedContext): Promise<void> {
+  const { entryId } = (ctx.event?.payload ?? {}) as { entryId?: unknown };
+  if (typeof entryId !== 'string' || !UUID.test(entryId)) return;
+  const id = entryId.toLowerCase();
+  const code = 'job_failed';
+  try {
+    await commitChange(
+      ctx.db,
+      changeOf(
+        ctx,
+        id,
+        'site.entry.waits',
+        async (tx) => {
+          const entry = await readEntry(tx, id, { lock: true });
+          if (!isWaiting(entry) || entry.error_code !== null) throw new NothingToNote();
+          await ask(
+            tx,
+            `update tenant.site_entries set error_code = $3
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [tx.tenantId, id, code],
+          );
+        },
+        { code },
+        true,
+      ),
+    );
+  } catch (error) {
+    if (!(error instanceof NothingToNote)) throw error;
+  }
+}
+
 /** Queues again every entry that waits. */
 export const SITES_RESUME_JOB = 'sites.entries.resume';
 /** The entries one change queues. */
@@ -438,6 +478,7 @@ export function registerSiteEntryJobs(): void {
     // Forms go on while an account is restricted, and so does what follows of them (Q45.810).
     account: 'records',
     handler: workOnEntry,
+    failed: noteFailedEntry,
   });
   const resume = defineJob({
     name: SITES_RESUME_JOB,

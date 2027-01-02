@@ -7,6 +7,7 @@ import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cardOf, runAction } from '../../src/assistant/index.ts';
 import { offeredAction } from '../../src/assistant/run.ts';
@@ -19,6 +20,7 @@ import { supportSession } from '../device/support.ts';
 import { unique } from '../request-path/support.ts';
 import { plant } from '../sites/entries/erase-support.ts';
 import {
+  actor,
   entriesOf,
   leadStore,
   leadsOf,
@@ -37,13 +39,14 @@ import {
   entriesWorkspace,
   given,
   LEAD,
+  NUMBERLESS,
   refused,
   type View,
 } from '../sites/entries/workspace-support.ts';
 import { rowsOf } from '../sites/store-support.ts';
 import { makeSite, setFeatures, setOverdue } from '../sites/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
-import { DEAL, ROLE_IDS } from './support.ts';
+import { DEAL, NAME, ROLE_IDS, STAGE } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -153,7 +156,8 @@ describe('reading', () => {
     const shown = { ...head, lead: null, hidden: true };
     expect(await get(id, blind)).toEqual(shown);
     expect((await list(blind)).entries.find((one) => one.id === id)).toEqual(shown);
-    // The same answer as for a record nobody has, and for one of a type nobody has.
+    // The same answer, to the last sign, as for a record nobody has, and for one of a type nobody has.
+    const bodies = new Set<string>();
     for (const input of [
       { typeId: LEAD, recordId },
       { typeId: LEAD, recordId: newId() },
@@ -161,7 +165,9 @@ describe('reading', () => {
       { typeId: DEAL, recordId },
     ]) {
       expect(await refused(as(blind, 'sites.entries.forRecord', input))).toEqual(MISSING);
+      bodies.add(JSON.stringify((await as(blind, 'sites.entries.forRecord', input)).data));
     }
+    expect([...bodies]).toHaveLength(1);
     // A deleted one is nobody's to read.
     await (await leadStore(a.side)).remove(LEAD, recordId, { expectedVersion: 1 });
     expect(await get(id)).toMatchObject({ lead: null, hidden: true });
@@ -283,6 +289,26 @@ describe('reading', () => {
     // Its own lead is none of the others, and a deleted one is none.
     await (await leadStore(a.side)).remove(LEAD, lead.id, { expectedVersion: lead.version });
     expect(Object.keys(await get(id))).not.toContain('samePhone');
+  });
+
+  it('an entry of a type bound before says nothing of a number that is hidden at the leads', async () => {
+    const one = someone();
+    await staffLead(a.side, one);
+    const deal = await (await leadStore(a.side)).create(DEAL, {
+      id: newId(),
+      values: { [NAME]: 'Roof', [STAGE]: 'lead' },
+    });
+    const ids = { ...a.side.ids, typeId: DEAL };
+    const [id] = (await plant({ ...a.side, ids }, [
+      { state: 'done', recordId: deal.id, person: { phone: one.phone } },
+    ])) as [string];
+    expect(await get(id)).toMatchObject({ person: { phone: one.phone }, samePhone: true });
+    const { sales } = a.ws.members;
+    await setUserRoles(a.ws.db, actor, sales.userId, [NUMBERLESS.id]);
+    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    const shown = await get(id, sales);
+    expect(shown).toMatchObject({ lead: { recordId: deal.id }, person: { phone: one.phone } });
+    expect(Object.keys(shown)).not.toContain('samePhone');
   });
 });
 

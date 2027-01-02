@@ -110,6 +110,7 @@ const KNOWN_RULES: ReadonlySet<string> = new Set([
   'credits_pending',
   'finder_canary_missing',
   'ads_wrong_account',
+  'site_entries_stuck',
   'rollout_paused',
   'lifecycle_failed',
   'archive_refused',
