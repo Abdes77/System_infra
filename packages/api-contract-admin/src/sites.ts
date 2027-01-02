@@ -117,8 +117,8 @@ export const staffSiteDetailSchema = staffSiteSchema.extend({
     /** All three kinds, also with 0. */
     outcomes: z.array(outcomeSumSchema),
     /**
-     * Always null: visits are not counted yet (track TWS3), and no figure is guessed. Null is "not
-     * known", never "none".
+     * The visits of those who are counted (track TWS3). Null when none was counted in these days: no
+     * figure is guessed, so it is "not known", never "none".
      */
     visits: count.nullable(),
   }),

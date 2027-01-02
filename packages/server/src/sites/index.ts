@@ -164,6 +164,7 @@ export {
   visitorNow,
   visitorOf,
 } from './visitor.ts';
+export { visitsOfSites } from './visits/figures.ts';
 export { type FoldedView, type OnVisitsFolded, onVisitsFolded } from './visits/folded.ts';
 export { visitRoutes } from './visits/route.ts';
 export {

@@ -82,7 +82,7 @@ export async function siteAnswer<T>(
 }
 
 /** Refuses who is no person of the tenant at its own screen. */
-function onlyThePerson(t: TenantContext): void {
+export function onlyThePerson(t: TenantContext): void {
   if (t.session.supportStaffId || previewAsked(t.headers)) throw new ForbiddenError();
 }
 

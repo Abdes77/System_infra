@@ -516,8 +516,9 @@ export const jobs: JobInputs = {
     produced: async ({ a }) => {
       const rows = await inTenant(
         a.tenantId,
+        // On the page of `seed`: the world gives A's own website an outcome too (TWS3S12).
         `select type_id, record_id, lead_type_id, lead_record_id from tenant.site_outcomes
-          where tenant_id = $1::uuid`,
+          where tenant_id = $1::uuid and page_key = 'home'`,
         [a.tenantId],
       );
       const emptied = rows.filter((r) => Object.values(r).every((v) => v === null));
