@@ -51,3 +51,6 @@ closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
 | T12HS09a | b23dad6fc35304fc8210281c4de3d4572f9f7a62 | 53220847987 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |
 | T12HS16a | b23dad6fc35304fc8210281c4de3d4572f9f7a62 | 53220847987 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |
 | T12HS09b | 71db630816584786f82d132ca4d3caacbfefac09 | 53256771821 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |
+| T12HS10 | 2b7560b68fbcff9642a048cc448dec2dd5c55cf0 | 53299570458 | success | yes | 9b0cbaafe01fd0a67d55007ecf26ebcd89133cd9 |
+| T12HS13 | 2b7560b68fbcff9642a048cc448dec2dd5c55cf0 | 53299570458 | success | yes | 9b0cbaafe01fd0a67d55007ecf26ebcd89133cd9 |
+| T12HS15b | 2b7560b68fbcff9642a048cc448dec2dd5c55cf0 | 53299570458 | success | yes | 9b0cbaafe01fd0a67d55007ecf26ebcd89133cd9 |
