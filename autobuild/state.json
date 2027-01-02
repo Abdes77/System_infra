@@ -1,32 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S13",
-    "phase": "review",
-    "attempt": 1,
-    "base": "562d7bbac2f5826edd7ebff5a459c4c19e4efc1a",
-    "issued": true,
-    "issued_at": "2027-01-02T11:19:17Z",
-    "idle": 0,
-    "review_try": 2,
-    "built": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
-    "tested": {
-      "commit": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
-      "cmds": [
-        "head -n 1 autobuild/reports/TWS3S13.md | grep -qx 'STATUS: DONE'",
-        "[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S13",
-        "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S13.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S13.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S13.review.md\"; tail -n 60 .tmp/after-TWS3S13.out 2>/dev/null; exit 1; }",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
-        "node tools/verify.mjs --only typecheck",
-        "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
-      ]
-    }
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -138,15 +116,25 @@
       "review": "applied"
     },
     "TWS3S13": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
           "tests_passed_on": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
           "at": "2027-01-02T10:23:37Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: apps/client/src/views/websites/ForgetDrawer.tsx (M), apps/client/test/website-visitors.test.tsx (M), autobuild/handoff/TWS3/S19-draft.patch (A), autobuild/handoff/TWS3/S19-notes.md (A), autobuild/kpi.json (M) and 5 more",
+          "at": "2027-01-02T12:47:42Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T12:47:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWS3S14": {
       "status": "done",
@@ -277,14 +265,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "last_failure": {
-    "id": "TWS3S13",
-    "phase": "review",
-    "attempt": 1,
-    "review_try": 1,
-    "summary": "\"[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S13\" exited with code 1 (twice in a row). Last output:\nrun 53285373695 on c1847c493c76c1cb54de329b4c1c3bc5a4139714: in_progress -\nrun 53284217179 on 0ba5c1554e9daac5e810ccae38a7c807583dc10b: completed cancelled\nno green run yet for 9751f78ce899d2120f7f3f41fe8be97c073a4e1f, on which TWS3S13 was built",
-    "log": "autobuild/logs/TWS3S13.review.1.r1.log",
-    "no_report": false,
-    "at": "2027-01-02T10:45:58Z"
-  }
+  "reason": "S13 closes, then S18"
 }
