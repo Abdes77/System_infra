@@ -20,13 +20,11 @@ No pull request is open. `sites.forms` is off and stays off.
 
 1. `git checkout claude/final-build-tws8-f`; `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`.
 2. `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
-3. **If S06n is still open** (its row above, and autobuild/state.json): `git apply autobuild/handoff/TWS8/S06n-open.patch` before the builder starts, and tell the builder that what is there is its predecessor's work, to be read, finished and proved, not built again. The patch belongs to e321c69015; it holds code alone, no report. If S06n is closed, the patch is gone or of no use.
+3. **If S06n is still open** (its row above, and autobuild/state.json): `git apply autobuild/handoff/TWS8/S06n-open.patch` and go on with the whole verify; start no new builder. The patch belongs to e321c69015; it holds the code and the builder's report. If S06n is closed, the patch is gone or of no use.
 
 ### What S06n still needs
 
-- The report autobuild/reports/TWS8S06n.md (the brief names its lines), with the full path docs/contracts/permissions.md, whose §2.18 the step changes.
-- Three runs of `pnpm test:e2e e2e/sites.spec.ts` in a row, and the time the addition costs (under 10 s).
-- KWS8 green with both seeds on the code as it is at the end (seeds 20270101 and 424242, about 7 and a half minutes each; readings of 2 January are in docs/KPI_LOG.md of the patch).
+- (03:50 UTC) Built: the report is in the patch, KWS8 is green with both seeds on the final code (440 and 441 s), the browser test passed three times and costs about 0.5 s. What follows is open.
 - The whole verify between build and gate: `bash autobuild/handoff/TWS8/verify-run.sh S06`, detached, nothing beside it, not across midnight UTC, about 90 minutes. It is the first whole verify on the merge of main cd920b8bac. Then `node autobuild/ab.mjs gate --wait 540`, again and again until it answers.
 - The review (opus, high). Tell the reviewer that the step begins after e321c69015 (`git diff e321c69015 <built>`), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
 - **Before the closing gate of S06n: `node autobuild/ab.mjs pause "plan of S07n and S08n"`.** The gate then closes S06n without issuing S07n, and the plan can be changed: see the next part; then `replan`, `resume`, `next`.
