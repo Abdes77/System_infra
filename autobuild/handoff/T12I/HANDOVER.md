@@ -1,3 +1,5 @@
+**Read autobuild/handoff/T12I/STANDSTILL.md first: M1 is done, the rest waits for T12H.**
+
 # T12I: how the building starts
 
 The plan is `autobuild/plan.json`, the design `docs/design/part-12-t12i.md`, what every step keeps to `COMMON.md`, what must be read again `CONDITIONS.md`, the tables `INVENTORY.md`, the questions for the owner `QUESTIONS.md`.
