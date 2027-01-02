@@ -202,6 +202,34 @@ export async function shownPrice(
   return price && view && { ...view, tax: taxOf(price), seller: sellerOf(line) };
 }
 
+/** How long a page is told "no price" from memory: it asks every few seconds. A sale always asks anew. */
+const NONE_TTL_MS = 30_000;
+const nones = new WeakMap<Stripe, Map<string, number>>();
+
+/**
+ * `shownPrice`, and whether there is no price at all: none was chosen, or none has the plan's lookup key. A
+ * price that only cannot be said per user (`priceView`) is not none. Asks the payment service once; its
+ * error is thrown.
+ */
+export async function shownOrNone(
+  choice: PriceChoice | null,
+  deps: BillingDeps = {},
+): Promise<{ price: ShownPrice | null; none: boolean }> {
+  if (!choice) return { price: null, none: true };
+  if (choice.by !== 'lookup') return { price: await shownPrice(choice, deps), none: false };
+  const stripe = deps.stripe ?? stripeClient();
+  const known = nones.get(stripe) ?? new Map<string, number>();
+  nones.set(stripe, known);
+  const since = known.get(choice.planKey);
+  if (since !== undefined && Date.now() - since < NONE_TTL_MS) return { price: null, none: true };
+  if ((await priceObjectOf(stripe, choice.planKey)) === null) {
+    known.set(choice.planKey, Date.now());
+    return { price: null, none: true };
+  }
+  // Kept by `priceObjectOf` now: no second question.
+  return { price: await shownPrice(choice, { ...deps, stripe }), none: false };
+}
+
 /** The line's amount in Stripe's units; NaN, which equals nothing, in a currency Stripe does not have. */
 function stripeAmountOf(line: PlanPrice): number {
   try {

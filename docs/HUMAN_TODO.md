@@ -587,14 +587,50 @@ itself.
    It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
-7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
-   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner, and only when the
+   release that brings TOF1S08b is live and **no older server runs any more**: an older staff app cannot
+   list a draft) **Add the first trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
    without it):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
-   records. It adds only what is missing, so running it again changes nothing.
-   - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
-     app shows the offer on `/trials`; staff change the values there.
+   records. It also adds the plan "Limited", which no visitor is shown, and the free version as a
+   draft, which nobody gets until you publish it (7.TOF1-2). It adds only what is missing, so running
+   it again changes nothing. (If staff give the draft another code, the next run adds the first draft
+   anew; end the one you do not want.)
+   - Confirm: it prints `seed:platform start values: trial of plan standard added`, `plan limited
+     added` and `offer start-free of plan limited added as a draft`, and the admin app shows both
+     offers on `/trials`, the second with the word "Draft"; staff change the values there.
+7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
+   **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
+   tasks, no AI and no mail to outside addresses. Whoever pays for such a company sees your public
+   plans with their prices on `/billing` and can buy one without asking you. It can be published once the release with "offers
+   without an end" is live; until then the page refuses an offer without a number of days.
+   1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
+      what you like, and press "Publish". Its link can then be copied from its row.
+   2. So that a company can go on with it after the trial: open the plan Standard on `/plans` and switch
+      on `billing.offers`. If it is not in the list, the release that brings it is not live, or
+      `pnpm seed:platform` has not run after it. Without it the signup does not name the free version as
+      what follows, and nobody can take it.
+   3. Open the trial of the plan Standard. Under
+      "Limit to add" choose "Enforce amounts such as records and storage (1 yes)", press "Add limit" and
+      type 1 in its field. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
+      slow down whoever works fast. Choose the free version under "What follows", and save. Companies
+      that are in a trial keep what they have; new ones get this.
+   - Confirm: open the copied link in a private window. The page names the offer, says that it has no
+     end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
+     ends, and a third user is refused with a sentence that says why.
+   - To stop it: end the offer on `/trials`. Nobody new gets it, and the companies on it keep it.
+7.TOF1-3 (Claude Code, once, **before** the release that brings TOF1S09a, where offers exist already)
+   **Look at the offers that ask for a card.** From that release on, such an offer never allows more
+   people than the seats the customer pays for. An offer that allows more refuses whoever signs up
+   with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:
+   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
+   - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
+     `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
+     the offer allows users. Where the offer allows more users than `seat_max`, only a new version
+     helps: no number of seats is enough for it. An offer that is left as it is can still be ended, and
+     its last day and number of uses changed; any change of what it gives, and offering an earlier
+     version like it again, asks for at most `seat_min` users.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)

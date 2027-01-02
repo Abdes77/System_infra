@@ -22,6 +22,7 @@ export {
   buildAccessPolicy,
   grantsOf,
   intersectPolicies,
+  limitWrites,
   namedRule,
   readOnlyPolicy,
 } from './policy.ts';

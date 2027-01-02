@@ -1,0 +1,2381 @@
+diff --git a/autobuild/handoff/TOF1/second/early-landing.json b/autobuild/handoff/TOF1/second/early-landing.json
+index 1f8f000e..40f49069 100644
+--- a/autobuild/handoff/TOF1/second/early-landing.json
++++ b/autobuild/handoff/TOF1/second/early-landing.json
+@@ -42,7 +42,7 @@
+           "timeout_s": 30
+         },
+         {
+-          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06a TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
++          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06aa TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
+           "timeout_s": 60
+         },
+         {
+diff --git a/autobuild/handoff/TOF1/second/steps/TOF1S08c.md b/autobuild/handoff/TOF1/second/steps/TOF1S08c.md
+index 63003e96..c962e882 100644
+--- a/autobuild/handoff/TOF1/second/steps/TOF1S08c.md
++++ b/autobuild/handoff/TOF1/second/steps/TOF1S08c.md
+@@ -1,8 +1,8 @@
+ # TOF1S08c · Acceptance of the part that lands early: versions, kinds and amounts
+ 
+-**Used only when S09b would wait for TOF2 for more than about two days.** It is not in `plan.json`; `NOTES.md`, "Landing S06a to S08b first", says how it is put in. S09a to S10 then follow in a pull request of their own.
++**Used only when S09b would wait for TOF2 for more than about two days.** It is not in `plan.json`; `NOTES.md`, "Landing S06aa to S08b first", says how it is put in. S09a to S10 then follow in a pull request of their own.
+ 
+-Depends on: TOF1S08b, and with it S06a to S08a. Requirements Q42.104, Q42.108, Q42.113, Q42.114.
++Depends on: TOF1S08b, and with it S06aa to S08a. Requirements Q42.104, Q42.108, Q42.113, Q42.114.
+ 
+ ## Outcome
+ 
+@@ -20,7 +20,7 @@ It is proven that staff can make offers with versions, kinds and amounts that ho
+ 
+ ## Read
+ 
+-- `autobuild/SPEC.md` (Q42.104, Q42.108, Q42.113, Q42.114, KPIs, frozen clauses); `docs/design/part-42.md` 7, 8; the closing blocks and reviews of S06a to S08b; `autobuild/archive/TOF1A/reports/TOF1S05.md`
++- `autobuild/SPEC.md` (Q42.104, Q42.108, Q42.113, Q42.114, KPIs, frozen clauses); `docs/design/part-42.md` 7, 8; the closing blocks and reviews of S06aa to S08b; `autobuild/archive/TOF1A/reports/TOF1S05.md`
+ - `autobuild/CHAIN.md`: "Rules that keep parallel tracks from colliding", "A track is finished when"; `docs/HOWTO.md:915-930`
+ - `e2e/offers.spec.ts`; what track TOF1 already has in `docs/{ARCHITECTURE,RUNBOOK,BUILD_REPORT,THREAT_MODEL,HUMAN_TODO}.md`; `git diff --stat origin/main...HEAD`
+ 
+@@ -46,13 +46,13 @@ It is proven that staff can make offers with versions, kinds and amounts that ho
+ - an offer without an end is refused at a save and at publishing (`not_yet`), and no document, page or mail promises one
+ - `Browser time: <seconds> s` is the time of `e2e/offers.spec.ts`, at most 25
+ - `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` pass
+-- every document above has its part, and every command, path and name in it was tried; the diff against `origin/main` holds no file outside the briefs of S06a to S08b without a reason
++- every document above has its part, and every command, path and name in it was tried; the diff against `origin/main` holds no file outside the briefs of S06aa to S08b without a reason
+ - the report `autobuild/reports/TOF1S08c.md` holds the lines `Whole runs:`, `Verify:`, `Browser suite:`, `Browser time:`, `Floor:`, `K4:`, `KPIs:`, `Deploy:`, `Deleted files:`, `Not verified:`, `For the chain session:` and `## Closing block`
+ - every short command of this step in `autobuild/plan.json` exits 0; no server is left running
+ 
+ ## For the reviewer
+ 
+-**This is the one required review of this pull request before the merge**, for permissions (S07a) and the exact number of records (S07b). You did not see the work. Open the `## Closing block` of each step's report and the drawings of the locks in the reviews of S06a and S06b first. Read the specification, then **the whole diff, `git diff origin/main...HEAD`**, then the steps' reviews. Ask above all:
++**This is the one required review of this pull request before the merge**, for permissions (S07a) and the exact number of records (S07b). You did not see the work. Open the `## Closing block` of each step's report and the drawings of the locks in the reviews of S06aa and S06b first. Read the specification, then **the whole diff, `git diff origin/main...HEAD`**, then the steps' reviews. Ask above all:
+ - Every way a record is made or changed: does it go by the narrowed policy and, where a number holds, by the exact one? Is any configuration answered for other kinds than it was made for?
+ - The order of locks: is there a circle between signing up, provisioning, a payment event and staff's changes? Can the numbers of a family come apart?
+ - `tenant_take_offer` is in the database and no procedure calls it yet: is it right for who will?
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index ec3eb0d3..c2f65421 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -263,6 +263,7 @@ is named after its row.
+ | CF-7 (TUI08S12c, second reading) | a payment makes a workspace only for the signup in our own metadata, and a payment of one subscription does not settle the debt of another (migration `5987`; `pg_temp` last): `billing_unmatched_open` opens the alert `billing_unmatched` about a paid Checkout session that was refused; `billing_current_subscriptions` answers the Stripe ids of a tenant's current subscriptions and of their customers | admitted: the billing webhook calls both after the signature check, `signup.status` the first for a session it read from Stripe itself | a caller can write a false alert (ids and a reason of a closed list, no free text; it cannot close one), or, knowing a tenant id, learn the Stripe ids of its current subscriptions and their customers (the customer it could learn before, by `auth_customer_of_tenant`), which open nothing without the platform's Stripe key | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-unmatched.test.ts`, `packages/server/test/billing/signup-purchase.test.ts` |
+ | CF-7 (TUI08S14) | the plan an offer opens (migration `5986`; `pg_temp` last): `plan_by_offer` answers the key and the seat bounds of an active plan with a valid campaign offer for that code or prospect offer for that address; `signup_plan_by_offer` answers the same of the plan of a signup that stored such an offer, while the offer is valid | admitted: `signup.start` calls the first for the signed-in user's own address, at most 20 times a minute per user with a code, 60 from one client address (`clientIp`) with a code and 60 per user without (per server process), `signup.start`, `signup.verify` and `signup.status` the second for the user's own signup | little beside `trial_offer_resolve` and `signup_get`, which the client role holds: a caller that names a plan and an address learns that staff offered that plan to it, and the seat bounds of a plan that is not public; no row for anything that does not open a plan, whatever the reason | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-plan-by-offer.test.ts` |
+ | CF-7 (TOF1S01) | what a visitor may see of an offer (migration `4200`; `pg_temp` last): `offer_get` answers for the id of an active offer the name, the description and the limits on users and records of its plan, the features of that plan the offer leaves out, and the offer's own two limits; null for every other id | admitted: `signup.terms` calls it only with the id `trial_offer_resolve` gave for the signed-in user's own address and the code they sent, after the plan was judged (`judgeSale`), at most 60 times a minute per user; a call with a code also counts in the two limits of `signup.start` for codes; no id a caller sent reaches it | a caller that holds the id of an active offer learns the name and the text of its plan, also of one that is not public; an offer's id is random and `trial_offer_resolve` gives it only for a plan together with its code or address, or for an offer everybody gets; never the code, the address, the uses, who made the offer or a date | `client-functions.test.ts` (SURFACE, the CF-7 chain), `packages/server/test/isolation/platform-api.test.ts` (the swaps and an offer to B's owner), `packages/db/test/platform/offer-get.test.ts`, `packages/server/test/signup/terms.test.ts` |
++| CF-7 (TOF1S06a) | the versions of an offer (migration `4201`; `pg_temp` last): `offer_family_lock` takes the locks a provisioning is about to wait for (the signup's row, the hostname, the family of the signup's offer) and answers nothing; `tenant_offer_kinds` answers the keys of the record types of the offer in force, or null; `tenant_take_offer` puts a company that never had a subscription on the offer its present one names as the next and answers the plan key and the version; `offer_get` also answers the version's title and text, its record types and the title of the offer that follows | admitted: `platformApi().provision_tenant` calls the first in the transaction of the provisioning, for the signup the server provisions; the other two have no caller before TOF1S07a and TOF1S09b, which pass the tenant id of the signed-in user's workspace | a caller that knows a tenant id learns which record types its offer is limited to, never which offer, its code, address or uses; `tenant_take_offer` decides everything but the tenant itself: it refuses a company that ever had a subscription, that is closed, whose offer names none that follows, or that had its share of such an offer, so nothing paid is touched. Recommended: narrow it to the server's own call, as `tenant_set_plan` | `client-functions.test.ts` (SURFACE, the CF-7 chain), `packages/server/test/isolation/platform-api.test.ts` (the swaps and a case of its own), `packages/db/test/platform/offer-versions.test.ts` |
+ | CF-7 (TUI08S14, second reading) | the plan a workspace is on (migration `5988`; `pg_temp` last): `tenant_own_plan` answers its key, whether it is active, its seat bounds and its feature keys | admitted: `billing.plans`, `billing.checkout`, `billing.preview` and `billing.change` call it for the workspace of the signed-in billing user, with the tenant id the server passes, and compare the plan asked for with its answer | a caller that knows a tenant id learns the seat bounds and the feature keys of that tenant's plan, also of one that is not public; the plan key is in `tenant_runtime`, which the client role holds; never a plan by its key, nor a name or description | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-plan-by-offer.test.ts`, `packages/server/test/billing/own-plan.test.ts` |
+ | CF-3 (TUI08, closed workspace) | the closed workspaces of a person (migration `5989`; `pg_temp` last): `closed_tenants_of` answers, for a user id, the id, the name, the closing time and one of two reasons of each closed workspace that user is a member of | admitted: `tenants.mine` calls it with the id of the signed-in user; the membership is read in the function, so an invited person, a former member and a stranger get no row | a caller that knows a user id learns which closed workspaces that user belongs to, since when and why; the membership and the name are in `auth_member_by_user` and `resolve_host`, which the client role holds | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/closed-workspace.test.ts`, `packages/server/test/procedures/tenants-closed.test.ts` |
+ | CF-7 (TAB2S09) | what a company paid (migration `4312`; `pg_temp` last): `revenue_put` stores the lines of an invoice, a refund or a dispute, and finds the company and the person itself, by the subscription id it is passed or by a stored line of the invoice; it answers two counts and names nobody. `revenue_of` and `revenue_workspaces_of` are for the staff's role alone | admitted: the webhook of the client instance calls it with ids it read at Stripe, which the database cannot see | with a Stripe subscription or invoice id of another company (random, in no answer to a tenant): whether a subscription is a company's, and forged rows of revenue, so wrong figures of the platform's tests; no access and no bill depends on them | `isolation/experiment-figures.test.ts` (`TAB2 attack 4` and `5`) |
+diff --git a/docs/contracts/tenancy.md b/docs/contracts/tenancy.md
+index 778b6f04..9a03987c 100644
+--- a/docs/contracts/tenancy.md
++++ b/docs/contracts/tenancy.md
+@@ -77,9 +77,9 @@ A subdomain is valid when it matches `^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`; reserv
+ | `signup_get(id uuid)` | the signup row | Unknown id: no row. |
+ | `signup_mark_paid(id uuid)` | the signup row | `started` becomes `paid`; `paid` and `provisioned` stay as they are. `SIGNUP_NOT_FOUND`. |
+ | `provision_tenant(signup_id uuid, tenant_id uuid, owner_user_id uuid, hostname text)` | `uuid`, the tenant id | For a signup that is `paid`, or `trial` (a trial without card whose address was proven): inserts `tenants` (the given id, name = company name, the signup's subdomain and plan, status `active`, `database_id` from the placement rule of the trigger `platform.tenants_place` (with only `main` accepting, `main`) and the signup's region (`platform.signups.region`), within which that trigger places the tenant; `NO_DATABASE` when no database there accepts it (S7)), `tenant_domains` (`hostname`, kind `subdomain`, status `active`, verified now), `tenant_billing` (`billing_user_id = owner_user_id`); sets the signup to `provisioned` with its `tenant_id`; fills `tenant_id` into the signup's funnel events. When the signup's offer (`trial_offer_id`) needs a card (`card_required`), also sets `tenant_billing.trial_offer_id` to it, inserts one `trial_uses` row (`card_required` true, `email_hash` the lower-case hex SHA-256 of the lower-cased address, `ip_hash` null, the tenant id) and adds 1 to the offer's `uses`; an offer without card on a `paid` signup uses up nothing and is not set on the tenant. For a `trial` signup it sets `tenant_billing.trial_offer_id` to the signup's offer and `trial_ends_at` to now plus the offer's `days`, uses up nothing more (`signup_mark_trial` counted the use) and fills the tenant id into that signup's card-less `trial_uses` row (the newest of the offer and the address without a tenant). Idempotent per signup: for a `provisioned` signup it returns the existing tenant id and changes nothing, whatever the other arguments. `SIGNUP_NOT_FOUND`; `SIGNUP_NOT_PAID` (any other status, `started` included); `RESERVED_SUBDOMAIN`; `SUBDOMAIN_TAKEN` (also for a `hostname` that `portal_domains` holds: after the hostname checks it takes the transaction lock on `hostname` that `domain_request` and `portal_domain_request` take, then reads `portal_domains`); `INVALID_HOSTNAME` (not lower case, or not starting with `<subdomain>.`). |
+-| `trial_offer_resolve(plan_key text, code text, email text)` | row `id uuid, days int, card_required boolean` | The first offer of `trial_offers` for that plan that is `active`, not past `valid_until` and has `uses < max_uses` (or no maximum), in this order: the campaign whose code is the lower-cased `code` (a null `code` skips it), the prospect offer for the lower-cased `email`, the plan's offer; the newest first within one kind. No row: no trial. |
+-| `signup_set_offer(signup_id uuid, offer_id uuid)` | the signup row | For a `started` signup, stores `trial_offer_id` when the offer is `active`, not past `valid_until`, has uses left, is for the signup's plan and, for a prospect offer, for the signup's (lower-cased) address. `SIGNUP_NOT_FOUND`; `SIGNUP_NOT_STARTED`; `OFFER_NOT_VALID` (no such offer, or any of those conditions fails). |
+-| `signup_mark_trial(signup_id uuid, ip_hash text)` | `boolean` | For a `started` signup whose offer (`trial_offer_id`) needs no card and is `active`, not past `valid_until` and has uses left: sets the status to `trial`, inserts one `trial_uses` row (`card_required` false, `email_hash` the lower-case hex SHA-256 of the lower-cased address, `ip_hash`, no tenant), adds 1 to the offer's `uses` and returns `true`. Returns `false` and changes nothing for an unknown signup, any other status, no offer or an offer that needs a card or fails those conditions, a null or empty `ip_hash`, an address that has a card-less `trial_uses` row already (unless the offer is a `prospect` offer), or 3 card-less `trial_uses` rows with the same `ip_hash` in the last 24 hours. The signup row is locked first: of concurrent calls for one signup, one returns `true`. |
++| `trial_offer_resolve(plan_key text, code text, email text)` | row `id uuid, days int, card_required boolean` | A row of `trial_offers` is one version of an offer; the versions of one offer share `family` and, kept so by a trigger, `uses`, `max_uses`, `valid_until` and the status `ended`. The first offer for that plan whose version is `offered` and `active`, not past `valid_until` and has `uses < max_uses` (or no maximum), in this order: the campaign whose code is the lower-cased `code` (a null `code` skips it), the prospect offer for the lower-cased `email`, the plan's offer; the newest first within one kind. `days` null: the offer has no end (it needs no card then, and `provision_tenant` sets no `trial_ends_at`). No row: no trial. |
++| `signup_set_offer(signup_id uuid, offer_id uuid)` | the signup row | For a `started` signup, stores `trial_offer_id` when the offer is `active`, not past `valid_until`, has uses left, is for the signup's plan and, for a prospect offer, for the signup's (lower-cased) address; an older version, no longer `offered` but still `active`, too, and never a `draft`. `SIGNUP_NOT_FOUND`; `SIGNUP_NOT_STARTED`; `OFFER_NOT_VALID` (no such offer, or any of those conditions fails). |
++| `signup_mark_trial(signup_id uuid, ip_hash text)` | `boolean` | For a `started` signup whose offer (`trial_offer_id`) needs no card and is `active`, not past `valid_until` and has uses left: sets the status to `trial`, inserts one `trial_uses` row (`card_required` false, `email_hash` the lower-case hex SHA-256 of the lower-cased address, `ip_hash`, no tenant, `no_end` true when the offer has no `days`), adds 1 to the `uses` of every version of the offer and returns `true`. Returns `false` and changes nothing for an unknown signup, any other status, no offer or an offer that needs a card or fails those conditions, a null or empty `ip_hash`, for an offer with an end an address that has a card-less `trial_uses` row without `no_end` already (unless the offer is a `prospect` offer), for an offer without an end an address that has `per_person` open workspaces on any version of it (its `no_end` rows whose tenant is not made yet or not `closed`; a `prospect` offer too), or 3 card-less `trial_uses` rows with the same `ip_hash` in the last 24 hours. The signup row is locked first, then the family of the offer: of concurrent calls for one signup, one returns `true`. |
+ | `regions_open()` | rows `id text` | The regions a new workspace may choose: the rows of `platform.regions` that are `open` and serve themselves (`serving_region = id`), `eu` first, then by id. Takes no id and reads no tenant. `erp_client` has no grant on the table; `erp_admin` may only read it. |
+ | `signup_set_region(signup_id uuid, region text)` | `void` | Sets `signups.region` (`eu` by default) of a signup that is not provisioned (`started`, `paid` or `trial`). The signup row is locked first, so a call during a `provision_tenant` of it waits and is then refused. `SIGNUP_NOT_FOUND`; `SIGNUP_PROVISIONED`; `REGION_CLOSED` (not one of `regions_open`: closed, served by another region, unknown or null). A refusal changes nothing. |
+ | `billing_set_past_due(tenant_id uuid, since timestamptz)` | `void` | `null` clears the clock. A non-null value starts it; while a clock runs, a second call leaves the earlier value. Sets `updated_at`. `TENANT_NOT_FOUND`. |
+diff --git a/packages/db/migrations/platform/4201_offers.sql b/packages/db/migrations/platform/4201_offers.sql
+new file mode 100644
+index 00000000..73e1006d
+--- /dev/null
++++ b/packages/db/migrations/platform/4201_offers.sql
+@@ -0,0 +1,587 @@
++-- An offer has versions (track TOF1, step TOF1S06a, docs/design/part-42.md 3.4 and 4.5, requirement
++-- Q42.113). Additive; it uses no table or function of 59xx and replaces none of them, so it runs before
++-- them on a new database and after them on one that exists.
++--
++-- A row of `platform.trial_offers` is one VERSION of an offer; the versions of one offer share `family`,
++-- at first the row's own id, so every offer of before is a family with one version.
++--   days          null: no end, only without a card
++--   record_types  the keys of the record types the company may add to and change; null: all
++--   offered       the version a new visitor gets, at most one in a family. An older one stays `active`
++--                 with `offered` false: a signup that was shown it finishes on it
++--   next_family   the offer a company may go on with after this one; null: none
++--   per_person    of an offer without an end: how many open workspaces one address may have on it
++--   title, description   language maps
++--   status `draft`       made, and given to nobody
++-- `trial_uses.no_end`: the use of an offer without an end; the two rules against repetition count apart.
++-- `tenant_billing.offer_taken_at`: when the company went on with another offer.
++--
++-- EQUAL OVER A FAMILY, by the two triggers below and not by their callers: `uses`, `max_uses`,
++-- `valid_until` and the status `ended`. `provision_tenant` (3111), `plan_by_offer` and
++-- `signup_plan_by_offer` (5986) know one row only, so each row says what is true of the offer. A new
++-- version starts with the numbers of its family, whatever the insert says, and is `ended` in a family
++-- that has ended. Whoever ends one version ends all, a draft too; whoever opens an ended one again opens
++-- all. `family` is never changed on a row.
++--
++-- THE ORDER OF LOCKS. A transaction takes only what it needs of this list, from the top down, and never
++-- something above what it holds.
++--    1. the row of `platform.signups`, `for update`
++--    2. `platform.hostname:<hostname>` (2002, 3111)
++--    3. `auth.seats:<tenant>` (packages/server/src/auth/seats.ts)
++--    4. `auth.subscription:attach:<tenant>` (0645, 5980, 5981)
++--    5. the row of `platform.tenants`, `for no key update`; staff: `lockTenant`
++--    6. the rows of `auth.subscription` (only payments lock them)
++--    7. the row of `platform.tenant_billing`, then that of `platform.tenant_overrides`, `for update`
++--    8. the row of `platform.plans`: `for share` by staff's procedures, `for key share` by who gives a
++--       company the plan
++--    9. `trial_offer_plan:<plan>`, then `trial_offer_code:<code>`
++--   10. THE FAMILY (`platform.trial_offer_family_lock`), one family in a transaction
++--   11. the rows of `platform.trial_offers` of that family, in the order of their ids
++--   12. `platform.trial_uses:email:<hash>`, then `platform.trial_uses:ip:<hash>`; then the counts and
++--       the row of `trial_uses`
++--   13. last, `tenants.plan_key` and `tenant_billing.trial_ends_at` are written: their triggers take the
++--       one lock of the token meter (0670), after which nothing is waited for
++-- Who takes what: `signup_mark_trial` 1, 10, 11, 12. Provisioning 1, 2, 10 by `offer_family_lock`, then
++-- `provision_tenant` itself. `tenant_take_offer` 4, 5, 7, 8, 10 to 13, and a caller that counts people 3
++-- before it. Staff's changes of an offer 8 to 11. The start values 9. A payment 4 to 8, 13.
++-- Out of this order, and harmless as long as the reason holds:
++--   - `provision_tenant`, which is not replaced: the foreign key of the new company takes 8 after 10.
++--     Nobody who holds a plan `for update` waits for anything but the meter.
++--   - the same: the meter may be taken (13) before the use is written (11). Those rows are free by then,
++--     since whoever writes them holds 10.
++--   - a payment takes 8 before 6 and 7: the same reason as the first.
++--   - the deletion of a company takes its signup rows after 5. They are `provisioned`, and whoever finds
++--     a signup so waits for nothing more.
++--   - a change of an offer with ONE version holds its row (11) and takes no family lock: the trigger
++--     asks for it only when there is another version. So staff's procedures of before S06b, which lock
++--     the row first, wait for nobody who waits for them. What makes that safe is the row itself: a new
++--     version locks the rows of its family before it reads their numbers.
++--
++-- Every function: `pg_temp` last in its search_path, every table and type named with its schema, no
++-- dynamic SQL, executable by name only. Those of `platform_api` are security definer, those of `platform`
++-- run with the rights of their caller. The unique indexes that go with this are in the files
++-- `4201_offers_*.sql`, built beside the traffic; the last of them takes the old ones away.
++
++alter table platform.trial_offers
++  add column record_types text[],
++  -- The nil id stands for "none was named": the trigger puts the row's own id there.
++  add column family uuid not null default '00000000-0000-0000-0000-000000000000',
++  add column offered boolean not null default true,
++  add column next_family uuid,
++  add column per_person smallint not null default 1,
++  add column title jsonb,
++  add column description jsonb,
++  alter column days drop not null,
++  drop constraint trial_offers_days_check,
++  drop constraint trial_offers_status_check;
++
++update platform.trial_offers set family = id;
++
++alter table platform.trial_offers
++  add constraint trial_offers_days_check
++    check (case when days is null then not card_required else days between 1 and 90 end),
++  add constraint trial_offers_status_check check (status in ('draft', 'active', 'ended')),
++  add constraint trial_offers_family_check check (family <> '00000000-0000-0000-0000-000000000000'),
++  add constraint trial_offers_record_types_check
++    check (record_types is null
++           or (cardinality(record_types) > 0 and array_position(record_types, null) is null)),
++  add constraint trial_offers_per_person_check check (per_person >= 1),
++  add constraint trial_offers_title_check check (jsonb_typeof(title) = 'object'),
++  add constraint trial_offers_description_check check (jsonb_typeof(description) = 'object');
++
++alter table platform.trial_uses add column no_end boolean not null default false;
++alter table platform.tenant_billing add column offer_taken_at timestamptz;
++
++-- The lock of a family (10 in the list above), until the transaction ends. Also for staff's procedures.
++create function platform.trial_offer_family_lock(p_family pg_catalog.uuid)
++returns pg_catalog.void
++language sql
++volatile
++security invoker
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select pg_advisory_xact_lock(hashtextextended('platform.trial_offers:family:' || p_family, 0))
++$fn$;
++
++revoke all on function platform.trial_offer_family_lock(pg_catalog.uuid) from public;
++grant execute on function platform.trial_offer_family_lock(pg_catalog.uuid) to erp_admin;
++
++-- A new row: its own family when it names none, else the numbers of the one it names. The rows of the
++-- family are locked before they are read, so a change that is not committed yet is waited for.
++create function platform.trial_offer_version_new()
++returns pg_catalog.trigger
++language plpgsql
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_known platform.trial_offers;
++begin
++  if new.family is null or new.family = '00000000-0000-0000-0000-000000000000'::pg_catalog.uuid then
++    new.family := new.id;
++    return new;
++  end if;
++  perform platform.trial_offer_family_lock(new.family);
++  perform 1 from platform.trial_offers o
++    where o.family = new.family order by o.id for no key update;
++  select * into v_known from platform.trial_offers o
++   where o.family = new.family order by o.id limit 1;
++  if found then
++    new.uses := v_known.uses;
++    new.max_uses := v_known.max_uses;
++    new.valid_until := v_known.valid_until;
++    if v_known.status = 'ended' then
++      new.status := 'ended';
++    end if;
++  end if;
++  return new;
++end
++$fn$;
++
++revoke all on function platform.trial_offer_version_new() from public;
++
++create trigger trial_offers_version_new
++  before insert on platform.trial_offers
++  for each row execute function platform.trial_offer_version_new();
++
++-- What was written to one version is written to the others in the same transaction.
++create function platform.trial_offer_family_equal()
++returns pg_catalog.trigger
++language plpgsql
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++begin
++  if not exists (select 1 from platform.trial_offers o
++                  where o.family = new.family and o.id <> new.id) then
++    return null;
++  end if;
++  perform platform.trial_offer_family_lock(new.family);
++  perform 1 from platform.trial_offers o
++    where o.family = new.family order by o.id for no key update;
++  -- Only rows that differ, so the same trigger on those finds nothing more to do.
++  update platform.trial_offers o
++     set uses = new.uses,
++         max_uses = new.max_uses,
++         valid_until = new.valid_until,
++         status = case when new.status = 'ended' or o.status = 'ended' then new.status
++                       else o.status end
++   where o.family = new.family
++     and o.id <> new.id
++     and (o.uses is distinct from new.uses
++          or o.max_uses is distinct from new.max_uses
++          or o.valid_until is distinct from new.valid_until
++          or (o.status = 'ended') is distinct from (new.status = 'ended'));
++  return null;
++end
++$fn$;
++
++revoke all on function platform.trial_offer_family_equal() from public;
++
++create trigger trial_offers_family_equal
++  after update of uses, max_uses, valid_until, status on platform.trial_offers
++  for each row
++  when (old.uses is distinct from new.uses
++        or old.max_uses is distinct from new.max_uses
++        or old.valid_until is distinct from new.valid_until
++        or (old.status = 'ended') is distinct from (new.status = 'ended'))
++  execute function platform.trial_offer_family_equal();
++
++-- The open workspaces of an address on an offer without an end, over its versions, without those of
++-- `p_except` (null: none is left out). A use whose workspace is not made yet counts; one whose workspace
++-- is closed or gone does not.
++create function platform.trial_open_workspaces(
++  p_email_hash pg_catalog.text,
++  p_family pg_catalog.uuid,
++  p_except pg_catalog.uuid
++) returns pg_catalog.int8
++language sql
++stable
++security invoker
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select count(distinct coalesce(u.tenant_id, u.id))
++    from platform.trial_uses u
++    join platform.trial_offers o on o.id = u.offer_id
++   where u.email_hash = p_email_hash
++     and u.no_end
++     and o.family = p_family
++     and (p_except is null or u.tenant_id is distinct from p_except)
++     and (u.tenant_id is null
++          or exists (select 1 from platform.tenants t
++                      where t.id = u.tenant_id and t.status <> 'closed'))
++$fn$;
++
++revoke all on function platform.trial_open_workspaces(
++  pg_catalog.text, pg_catalog.uuid, pg_catalog.uuid) from public;
++
++-- A company went on with another offer: a date to shut that staff gave goes when it is not after the new
++-- end, as `trials.extend` does; it would close the company before. Without an end no date is after it.
++-- Nothing else of `tenant_overrides` changes. A trigger, as `billing_clock_turned` (5985): no function the
++-- client role may run writes `tenant_overrides` itself (TSET attack 3 in
++-- packages/server/test/isolation/settings-module.test.ts). `tenant_take_offer` holds the row already.
++create function platform.tenant_offer_taken()
++returns pg_catalog.trigger
++language plpgsql
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_days pg_catalog.int4;
++begin
++  select f.days into v_days from platform.trial_offers f where f.id = new.trial_offer_id;
++  update platform.tenant_overrides o set shut_until = null
++   where o.tenant_id = new.tenant_id
++     and o.shut_until <= coalesce(new.offer_taken_at + pg_catalog.make_interval(days => v_days),
++                                  'infinity'::pg_catalog.timestamptz);
++  return null;
++end
++$fn$;
++
++revoke all on function platform.tenant_offer_taken() from public;
++
++create trigger tenant_billing_offer_taken
++  after update of offer_taken_at on platform.tenant_billing
++  for each row
++  when (new.offer_taken_at is not null and old.offer_taken_at is distinct from new.offer_taken_at)
++  execute function platform.tenant_offer_taken();
++
++-- The offer a new signup gets (body of 0642): among the offered versions; `days` null: it has no end.
++create or replace function platform_api.trial_offer_resolve(
++  p_plan_key pg_catalog.text,
++  p_code pg_catalog.text,
++  p_email pg_catalog.text
++) returns table (
++  id pg_catalog.uuid,
++  days pg_catalog.int4,
++  card_required pg_catalog.bool
++)
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $$
++  select o.id, o.days, o.card_required
++    from platform.trial_offers o
++   where o.plan_key = p_plan_key
++     and o.status = 'active'
++     and o.offered
++     and (o.valid_until is null or o.valid_until > now())
++     and (o.max_uses is null or o.uses < o.max_uses)
++     and ((o.scope = 'campaign' and p_code is not null and o.code = lower(p_code))
++          or (o.scope = 'prospect' and o.email = lower(p_email))
++          or o.scope = 'plan')
++   order by case o.scope when 'campaign' then 0 when 'prospect' then 1 else 2 end,
++            o.created_at desc, o.id
++   limit 1
++$$;
++
++revoke all on function platform_api.trial_offer_resolve(pg_catalog.text, pg_catalog.text, pg_catalog.text)
++  from public;
++grant execute on function platform_api.trial_offer_resolve(pg_catalog.text, pg_catalog.text, pg_catalog.text)
++  to erp_client, erp_admin;
++
++-- `signup_set_offer` (0642) stays as it is: it asks for an `active` version and not whether it is the
++-- offered one, so it takes an older version and never a draft.
++
++-- A proven started signup with a card-less offer becomes a trial, once (body of 0643). New: the lock of
++-- the family before the offer's row, and the rule for an offer without an end. With an end: one trial of
++-- an address ever, a prospect offer excepted. Without one: fewer open workspaces of the address on this
++-- offer than `per_person`. Neither counts the uses of the other. At most 3 from one network address in 24
++-- hours holds for both together.
++create or replace function platform_api.signup_mark_trial(
++  p_signup_id pg_catalog.uuid,
++  p_ip_hash pg_catalog.text
++) returns pg_catalog.bool
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $$
++declare
++  v_signup platform.signups;
++  v_offer platform.trial_offers;
++  v_email_hash pg_catalog.text;
++  v_from_ip pg_catalog.int8;
++begin
++  -- The signup row first: of two concurrent calls the second waits and then sees `trial`.
++  select * into v_signup from platform.signups s where s.id = p_signup_id for update;
++  if not found or v_signup.status <> 'started' or v_signup.trial_offer_id is null then
++    return false;
++  end if;
++  if p_ip_hash is null or p_ip_hash = '' then
++    return false;
++  end if;
++  -- The family, then the offer's row: the uses of all versions are counted one signup at a time.
++  perform platform.trial_offer_family_lock(o.family)
++     from platform.trial_offers o where o.id = v_signup.trial_offer_id;
++  select * into v_offer from platform.trial_offers o
++   where o.id = v_signup.trial_offer_id
++     for update;
++  if not found
++     or v_offer.card_required
++     or v_offer.status <> 'active'
++     or (v_offer.valid_until is not null and v_offer.valid_until <= now())
++     or (v_offer.max_uses is not null and v_offer.uses >= v_offer.max_uses) then
++    return false;
++  end if;
++  v_email_hash := encode(sha256(convert_to(lower(v_signup.email), 'UTF8')), 'hex');
++  -- One address and one network address at a time, whatever the offer, so two signups of one
++  -- address (or network address) through two offers cannot both pass the counts below.
++  perform pg_advisory_xact_lock(hashtextextended('platform.trial_uses:email:' || v_email_hash, 0));
++  perform pg_advisory_xact_lock(hashtextextended('platform.trial_uses:ip:' || p_ip_hash, 0));
++  if v_offer.days is null then
++    if platform.trial_open_workspaces(v_email_hash, v_offer.family, null) >= v_offer.per_person then
++      return false;
++    end if;
++  elsif v_offer.scope <> 'prospect' and exists (
++    select 1 from platform.trial_uses u
++     where u.email_hash = v_email_hash and not u.card_required and not u.no_end
++  ) then
++    return false;
++  end if;
++  select count(*) into v_from_ip from platform.trial_uses u
++   where u.ip_hash = p_ip_hash
++     and not u.card_required
++     and u.created_at > now() - '24 hours'::pg_catalog.interval;
++  if v_from_ip >= 3 then
++    return false;
++  end if;
++  insert into platform.trial_uses
++    (id, offer_id, email_hash, ip_hash, card_required, tenant_id, no_end)
++  values (gen_random_uuid(), v_offer.id, v_email_hash, p_ip_hash, false, null, v_offer.days is null);
++  update platform.trial_offers o set uses = o.uses + 1 where o.id = v_offer.id;
++  update platform.signups s set status = 'trial' where s.id = p_signup_id;
++  return true;
++end;
++$$;
++
++revoke all on function platform_api.signup_mark_trial(pg_catalog.uuid, pg_catalog.text) from public;
++grant execute on function platform_api.signup_mark_trial(pg_catalog.uuid, pg_catalog.text)
++  to erp_client, erp_admin;
++
++-- What `provision_tenant` is about to wait for, in the order above: the signup's row, the hostname, and
++-- the family of the signup's offer. `platformApi().provision_tenant` (packages/db/src/platform-api.ts)
++-- calls it first, as a statement of its own, in one read-committed transaction with `provision_tenant`:
++-- that one locks one version and then adds to its uses, so two of them on two versions must not run side
++-- by side. It refuses nothing and answers nothing; what is wrong with a signup `provision_tenant` says.
++create function platform_api.offer_family_lock(
++  p_signup_id pg_catalog.uuid,
++  p_hostname pg_catalog.text
++) returns pg_catalog.void
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_status pg_catalog.text;
++  v_offer pg_catalog.uuid;
++begin
++  select s.status, s.trial_offer_id into v_status, v_offer
++    from platform.signups s where s.id = p_signup_id for update;
++  if not found or v_status = 'provisioned' then
++    return;
++  end if;
++  if p_hostname is not null then
++    perform pg_advisory_xact_lock(hashtextextended('platform.hostname:' || p_hostname, 0));
++  end if;
++  perform platform.trial_offer_family_lock(o.family)
++     from platform.trial_offers o where o.id = v_offer;
++end;
++$fn$;
++
++revoke all on function platform_api.offer_family_lock(pg_catalog.uuid, pg_catalog.text) from public;
++grant execute on function platform_api.offer_family_lock(pg_catalog.uuid, pg_catalog.text)
++  to erp_client, erp_admin;
++
++-- What a visitor may see of a version (body of 4200), offered or not, as long as it is `active`; never a
++-- draft. Beside what 4200 answers:
++--   title, description  of the version, language maps or null
++--   recordTypes         the keys of the record types it is limited to; null: all
++--   next                the title of the offer that follows it (the offered version of `next_family`), only
++--                       while that one is active; else null, and null too when it has no title
++-- Never in the answer: the code, the address, the uses, who made the offer, any date.
++create or replace function platform_api.offer_get(p_offer_id pg_catalog.uuid)
++returns pg_catalog.jsonb
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select jsonb_build_object(
++           'plan', jsonb_build_object(
++             'name', p.name,
++             'description', p.description,
++             'limits', (
++               select coalesce(jsonb_object_agg(k.key, p.limits -> k.key), jsonb_build_object())
++                 from unnest(array['seats', 'records.count']) as k (key)
++                where jsonb_typeof(p.limits) = 'object' and p.limits ? k.key)),
++           'featuresOff', to_jsonb(array(
++             select pf.feature_key
++               from platform.plan_features pf
++              where pf.plan_key = p.key and pf.feature_key = any (o.features_off)
++              order by pf.feature_key)),
++           'limits', (
++             select coalesce(jsonb_object_agg(k.key, o.limits -> k.key), jsonb_build_object())
++               from unnest(array['seats', 'records.count']) as k (key)
++              where jsonb_typeof(o.limits) = 'object' and o.limits ? k.key),
++           'title', o.title,
++           'description', o.description,
++           'recordTypes', to_jsonb(o.record_types),
++           'next', (
++             select n.title
++               from platform.trial_offers n
++              where n.family = o.next_family and n.offered and n.status = 'active'
++              limit 1))
++    from platform.trial_offers o
++    join platform.plans p on p.key = o.plan_key
++   where o.id = p_offer_id
++     and o.status = 'active'
++$fn$;
++
++revoke all on function platform_api.offer_get(pg_catalog.uuid) from public;
++grant execute on function platform_api.offer_get(pg_catalog.uuid) to erp_client, erp_admin;
++
++-- The record types a company may add to and change by its offer; null: no offer is in force, or it has
++-- all. In force is an offer whose limits `billing_state` answers, and nothing is worked out here: that
++-- function says it in whatever version it has. `trial_offers.limits` is never null, so an offer without a
++-- single limit is answered as an empty map and holds too. `TENANT_NOT_FOUND`, as `billing_state`.
++create function platform_api.tenant_offer_kinds(p_tenant_id pg_catalog.uuid)
++returns pg_catalog.text[]
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select o.record_types
++    from platform_api.billing_state(p_tenant_id) s
++    left join platform.tenant_billing b on b.tenant_id = p_tenant_id and s.trial_limits is not null
++    left join platform.trial_offers o on o.id = b.trial_offer_id
++$fn$;
++
++revoke all on function platform_api.tenant_offer_kinds(pg_catalog.uuid) from public;
++grant execute on function platform_api.tenant_offer_kinds(pg_catalog.uuid) to erp_client, erp_admin;
++
++-- A company that never had a subscription goes on with the offer its present one names as the next. The
++-- caller says which version was read; this function decides whether it is the one that may be taken. It
++-- does NOT count the people of the company: the caller does, under the lock of the seats (3 in the list
++-- above), which it takes before it calls this.
++-- Answers { taken, planKey, offerId }: `taken` false when the company is on that version already, and then
++-- nothing is changed. Refused by name, the first that fits, and nothing is written:
++--   TENANT_NOT_FOUND
++--   HAS_SUBSCRIPTION   it ever had one, by the rule of `billing_state` (rule 3 of 0641)
++--   NOT_OPEN           it is closed, or `billing_state` answers none of: `trialing`; `restricted` by the
++--                      end of a trial; `active` on an offer without a card and without an end
++--   NO_OFFER           the present offer names none that follows, or no use names this company
++--   OFFER_CHANGED      the version is not the offered, active one of the family that follows, or that is
++--                      out of time or used up
++--   OFFER_NEEDS_CARD
++--   ALREADY_USED       the address of the company's newest use has as many OTHER companies on such an
++--                      offer as `signup_mark_trial` allows; or the company itself had this offer, and it
++--                      is one with an end
++create function platform_api.tenant_take_offer(
++  p_tenant_id pg_catalog.uuid,
++  p_version_id pg_catalog.uuid
++) returns pg_catalog.jsonb
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_tenant platform.tenants;
++  v_billing platform.tenant_billing;
++  v_present platform.trial_offers;
++  v_next platform.trial_offers;
++  v_state pg_catalog.text;
++  v_email_hash pg_catalog.text;
++  v_plan_key pg_catalog.text;
++  v_ends_at pg_catalog.timestamptz;
++begin
++  perform pg_advisory_xact_lock(
++    hashtextextended('auth.subscription:attach:' || p_tenant_id::pg_catalog.text, 0));
++  select * into v_tenant from platform.tenants t where t.id = p_tenant_id for no key update;
++  if not found then
++    raise exception 'TENANT_NOT_FOUND';
++  end if;
++  -- A statement after the two locks, so a payment that was just written is seen.
++  if exists (select 1 from auth.subscription s
++              where s.reference_id = p_tenant_id
++                and s.status not in ('incomplete', 'incomplete_expired', 'paused')) then
++    raise exception 'HAS_SUBSCRIPTION';
++  end if;
++  select * into v_billing from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
++  perform 1 from platform.tenant_overrides o where o.tenant_id = p_tenant_id for update;
++  select * into v_present from platform.trial_offers o where o.id = v_billing.trial_offer_id;
++  select s.state into v_state from platform_api.billing_state(p_tenant_id) s;
++  if v_tenant.status <> 'active' or not coalesce(
++       v_state = 'trialing'
++       or (v_state = 'restricted'
++           and v_billing.trial_ends_at is not null and v_billing.past_due_since is null)
++       or (v_state = 'active' and not v_present.card_required and v_present.days is null), false) then
++    raise exception 'NOT_OPEN';
++  end if;
++  if p_version_id = v_present.id then
++    return jsonb_build_object('taken', false, 'planKey', v_tenant.plan_key, 'offerId', v_present.id);
++  end if;
++  select u.email_hash into v_email_hash from platform.trial_uses u
++   where u.tenant_id = p_tenant_id order by u.created_at desc, u.id desc limit 1;
++  if v_present.next_family is null or v_email_hash is null then
++    raise exception 'NO_OFFER';
++  end if;
++
++  -- The plan's row comes before the family, so its key is read first and compared again below.
++  select o.plan_key into v_plan_key from platform.trial_offers o
++   where o.id = p_version_id and o.family = v_present.next_family;
++  if not found then
++    raise exception 'OFFER_CHANGED';
++  end if;
++  perform 1 from platform.plans p where p.key = v_plan_key for key share;
++  perform platform.trial_offer_family_lock(v_present.next_family);
++  perform 1 from platform.trial_offers o
++    where o.family = v_present.next_family order by o.id for update;
++  select * into v_next from platform.trial_offers o
++   where o.id = p_version_id and o.family = v_present.next_family;
++  if not found
++     or v_next.plan_key <> v_plan_key
++     or not v_next.offered
++     or v_next.status <> 'active'
++     or (v_next.valid_until is not null and v_next.valid_until <= now())
++     or (v_next.max_uses is not null and v_next.uses >= v_next.max_uses) then
++    raise exception 'OFFER_CHANGED';
++  end if;
++  if v_next.card_required then
++    raise exception 'OFFER_NEEDS_CARD';
++  end if;
++  perform pg_advisory_xact_lock(hashtextextended('platform.trial_uses:email:' || v_email_hash, 0));
++  if v_next.days is null then
++    if platform.trial_open_workspaces(v_email_hash, v_next.family, p_tenant_id)
++       >= v_next.per_person then
++      raise exception 'ALREADY_USED';
++    end if;
++  elsif exists (
++      select 1 from platform.trial_uses u
++        join platform.trial_offers o on o.id = u.offer_id
++       where u.tenant_id = p_tenant_id and o.family = v_next.family and not u.no_end)
++     or (v_next.scope <> 'prospect' and exists (
++      select 1 from platform.trial_uses u
++       where u.email_hash = v_email_hash and not u.card_required and not u.no_end
++         and u.tenant_id is distinct from p_tenant_id)) then
++    raise exception 'ALREADY_USED';
++  end if;
++
++  -- Null without an end.
++  v_ends_at := now() + pg_catalog.make_interval(days => v_next.days);
++  insert into platform.trial_uses
++    (id, offer_id, email_hash, ip_hash, card_required, tenant_id, no_end)
++  values (gen_random_uuid(), v_next.id, v_email_hash, null, false, p_tenant_id, v_next.days is null);
++  update platform.trial_offers o set uses = o.uses + 1 where o.id = v_next.id;
++  -- The trigger `tenant_billing_offer_taken` clears a date to shut that is not after the new end.
++  update platform.tenant_billing b
++     set trial_offer_id = v_next.id, offer_taken_at = now(), updated_at = now()
++   where b.tenant_id = p_tenant_id;
++  -- Last: the triggers of these two take the lock of the token meter (0670).
++  update platform.tenants t set plan_key = v_next.plan_key
++   where t.id = p_tenant_id and t.plan_key <> v_next.plan_key;
++  update platform.tenant_billing b set trial_ends_at = v_ends_at where b.tenant_id = p_tenant_id;
++  return jsonb_build_object('taken', true, 'planKey', v_next.plan_key, 'offerId', v_next.id);
++end;
++$fn$;
++
++revoke all on function platform_api.tenant_take_offer(pg_catalog.uuid, pg_catalog.uuid) from public;
++grant execute on function platform_api.tenant_take_offer(pg_catalog.uuid, pg_catalog.uuid)
++  to erp_client, erp_admin;
+diff --git a/packages/db/migrations/platform/4201_offers_code_idx.sql b/packages/db/migrations/platform/4201_offers_code_idx.sql
+new file mode 100644
+index 00000000..7652abf4
+--- /dev/null
++++ b/packages/db/migrations/platform/4201_offers_code_idx.sql
+@@ -0,0 +1,3 @@
++-- erp:no-transaction
++-- A code belongs to one offer: unique among the versions a new visitor gets (4201_offers.sql).
++create unique index concurrently if not exists trial_offers_code_offered_key on platform.trial_offers (code) where status = 'active' and offered;
+diff --git a/packages/db/migrations/platform/4201_offers_family_idx.sql b/packages/db/migrations/platform/4201_offers_family_idx.sql
+new file mode 100644
+index 00000000..48757448
+--- /dev/null
++++ b/packages/db/migrations/platform/4201_offers_family_idx.sql
+@@ -0,0 +1,3 @@
++-- erp:no-transaction
++-- At most one version of an offer is the offered one, whatever its status (4201_offers.sql).
++create unique index concurrently if not exists trial_offers_family_offered_key on platform.trial_offers (family) where offered;
+diff --git a/packages/db/migrations/platform/4201_offers_plan_idx.sql b/packages/db/migrations/platform/4201_offers_plan_idx.sql
+new file mode 100644
+index 00000000..658a436a
+--- /dev/null
++++ b/packages/db/migrations/platform/4201_offers_plan_idx.sql
+@@ -0,0 +1,4 @@
++-- erp:no-transaction
++-- A plan has one offer for whoever names no code: unique among the versions a new visitor gets
++-- (4201_offers.sql).
++create unique index concurrently if not exists trial_offers_plan_offered_key on platform.trial_offers (plan_key) where scope = 'plan' and status = 'active' and offered;
+diff --git a/packages/db/migrations/platform/4201_offers_unique_old.sql b/packages/db/migrations/platform/4201_offers_unique_old.sql
+new file mode 100644
+index 00000000..aee44e0f
+--- /dev/null
++++ b/packages/db/migrations/platform/4201_offers_unique_old.sql
+@@ -0,0 +1,4 @@
++-- The uniqueness of before (0640) goes, now that `trial_offers_code_offered_key` and
++-- `trial_offers_plan_offered_key` are there: an older version of an offer keeps its code and its plan.
++alter table platform.trial_offers drop constraint trial_offers_code_key;
++drop index platform.trial_offers_plan_active_key;
+diff --git a/packages/db/migrations/platform/4201_offers_uses_idx.sql b/packages/db/migrations/platform/4201_offers_uses_idx.sql
+new file mode 100644
+index 00000000..8702fc43
+--- /dev/null
++++ b/packages/db/migrations/platform/4201_offers_uses_idx.sql
+@@ -0,0 +1,3 @@
++-- erp:no-transaction
++-- The uses of one company, which `tenant_take_offer` (4201_offers.sql) looks up while it holds locks.
++create index concurrently if not exists trial_uses_tenant_id_idx on platform.trial_uses (tenant_id);
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index f876812b..bfe3ee17 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -374,14 +374,14 @@ export interface Signup extends SignupInput {
+ /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
+ export interface TrialOfferMatch {
+   id: string;
+-  /** The trial's length in days (1 to 90). */
+-  days: number;
++  /** The trial's length in days (1 to 90); null: it has no end, and then it needs no card. */
++  days: number | null;
+   /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
+   cardRequired: boolean;
+ }
+ /**
+- * What a visitor may see of an active offer (`platform_api.offer_get`, migration 4200). Both `limits`
+- * hold `seats` and `records.count` only, each only when it is stored.
++ * What a visitor may see of an active version of an offer (`platform_api.offer_get`, migration 4201).
++ * Both `limits` hold `seats` and `records.count` only, each only when it is stored.
+  */
+ export interface ShownOffer {
+   /** The offer's plan, public or not; `description` is a language map. */
+@@ -390,6 +390,20 @@ export interface ShownOffer {
+   featuresOff: string[];
+   /** The offer's own limits; they lie over the plan's. */
+   limits: Record<string, number>;
++  /** The title and the text of the version, language maps. */
++  title: Record<string, string> | null;
++  description: Record<string, string> | null;
++  /** The keys of the record types it is limited to; null: all. */
++  recordTypes: string[] | null;
++  /** The title of the offer that follows it, while that one is offered; null too when it has no title. */
++  next: Record<string, string> | null;
++}
++/** The offer a company went on with (`platform_api.tenant_take_offer`, migration 4201). */
++export interface TakenOffer {
++  /** False: the company was on this version already, and nothing was changed. */
++  taken: boolean;
++  planKey: string;
++  offerId: string;
+ }
+ export interface HandoffTicket {
+   id: string;
+@@ -515,6 +529,19 @@ export interface PlatformApi {
+   plans_public(): Promise<PublicPlan[]>;
+   /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
+   tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
++  /**
++   * The keys of the record types the tenant may add to and change by the offer in force: the one whose
++   * limits `billing_state` answers (migration 4201). Null: no offer is in force, or it has all.
++   * `TENANT_NOT_FOUND`.
++   */
++  tenant_offer_kinds(tenantId: string): Promise<string[] | null>;
++  /**
++   * Goes on with the offer that follows the tenant's present one, from the version the caller read, and
++   * counts its use; the tenant's people are not counted here (migration 4201). `TENANT_NOT_FOUND`,
++   * `HAS_SUBSCRIPTION`, `NOT_OPEN`, `NO_OFFER`, `OFFER_CHANGED`, `OFFER_NEEDS_CARD`, `ALREADY_USED`:
++   * nothing was written.
++   */
++  tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
+   /**
+    * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
+    * no member, an invited person included.
+@@ -580,15 +607,15 @@ export interface PlatformApi {
+   signup_get(id: string): Promise<Signup | null>;
+   signup_mark_paid(id: string): Promise<Signup>;
+   /**
+-   * The first active offer with uses left for the plan: the campaign of `code` (null skips it),
+-   * the prospect offer of `email`, the plan's offer. Null: no trial.
++   * The first active offer with uses left for the plan, in the version that is offered: the campaign of
++   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial.
+    */
+   trial_offer_resolve(
+     planKey: string,
+     code: string | null,
+     email: string,
+   ): Promise<TrialOfferMatch | null>;
+-  /** What a visitor may see of an active offer (migration 4200); null for any other id. */
++  /** What a visitor may see of an active version, offered or not (migration 4201); null for any other id. */
+   offer_get(offerId: string): Promise<ShownOffer | null>;
+   /**
+    * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
+@@ -600,8 +627,8 @@ export interface PlatformApi {
+   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
+   /**
+    * Stores the offer on a started signup after checking it again (active, in time, uses left,
+-   * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
+-   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
++   * the signup's plan and, for a prospect offer, its address); an older version that is still active
++   * too. `SIGNUP_NOT_FOUND`, `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+    */
+   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+   /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
+@@ -614,10 +641,12 @@ export interface PlatformApi {
+   /**
+    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
+    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
+-   * longer active, in time or with uses left, the address had a card-less trial before (a
+-   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours.
++   * longer active, in time or with uses left, the address had a card-less trial with an end before (a
++   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours. For an
++   * offer without an end the address may have fewer open workspaces on it than its `per_person`.
+    */
+   signup_mark_trial(signupId: string, ipHash: string): Promise<boolean>;
++  /** One transaction: `offer_family_lock` first (migration 4201), so the uses of an offer are counted in turn. */
+   provision_tenant(
+     signupId: string,
+     tenantId: string,
+@@ -1976,6 +2005,13 @@ export type PlatformErrorCode =
+   | 'SIGNUP_PROVISIONED'
+   | 'REGION_CLOSED'
+   | 'OFFER_NOT_VALID'
++  /** `tenant_take_offer` and why it wrote nothing. */
++  | 'HAS_SUBSCRIPTION'
++  | 'NOT_OPEN'
++  | 'NO_OFFER'
++  | 'OFFER_CHANGED'
++  | 'OFFER_NEEDS_CARD'
++  | 'ALREADY_USED'
+   | 'SIGNIN_POLICY_INVALID'
+   | 'OAUTH_STATE_LIMIT'
+   | 'INVALID_METER'
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index f5d30bb9..c3265f8c 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -62,6 +62,7 @@ import type {
+   SqlRunner,
+   StoredCheckout,
+   SubscriptionSaved,
++  TakenOffer,
+   TemplateVersion,
+   TenantRef,
+   TenantRuntime,
+@@ -102,6 +103,12 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
+   'SIGNUP_PROVISIONED',
+   'REGION_CLOSED',
+   'OFFER_NOT_VALID',
++  'HAS_SUBSCRIPTION',
++  'NOT_OPEN',
++  'NO_OFFER',
++  'OFFER_CHANGED',
++  'OFFER_NEEDS_CARD',
++  'ALREADY_USED',
+   'SIGNIN_POLICY_INVALID',
+   'OAUTH_STATE_LIMIT',
+   'INVALID_METER',
+@@ -724,7 +731,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       if (!r) return null;
+       const offer: TrialOfferMatch = {
+         id: r.id as string,
+-        days: r.days as number,
++        days: r.days as number | null,
+         cardRequired: r.card_required as boolean,
+       };
+       return offer;
+@@ -771,14 +778,44 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       return (r as Row).marked as boolean;
+     },
+     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
++      // Two statements of one read committed transaction. `provision_tenant` locks one version of the
++      // signup's offer and adds to its uses, which a trigger writes to the other versions: two of them on
++      // two versions would wait for each other. So the offer's family is locked before (the order of locks
++      // is in the header of migration 4201), and the second statement sees what the one before committed.
+       return changingHosts(async () => {
+-        const r = await first(
+-          'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
+-          [signupId, tenantId, ownerUserId, hostname],
+-        );
+-        return (r as Row).id as string;
++        try {
++          return await poolOf(role ?? currentDbRole(), env).begin(
++            'isolation level read committed',
++            async (tx) => {
++              await tx.unsafe('select platform_api.offer_family_lock($1::uuid, $2::text)', [
++                signupId,
++                hostname,
++              ]);
++              const [r] = await tx.unsafe(
++                'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
++                [signupId, tenantId, ownerUserId, hostname],
++              );
++              return (r as Row).id as string;
++            },
++          );
++        } catch (error) {
++          throw toPlatformError(error);
++        }
+       });
+     },
++    async tenant_offer_kinds(tenantId) {
++      const r = await first('select platform_api.tenant_offer_kinds($1::uuid) as kinds', [
++        tenantId,
++      ]);
++      return ((r as Row).kinds as string[] | null) ?? null;
++    },
++    async tenant_take_offer(tenantId, versionId) {
++      const r = await first('select platform_api.tenant_take_offer($1::uuid, $2::uuid) as offer', [
++        tenantId,
++        versionId,
++      ]);
++      return (r as Row).offer as TakenOffer;
++    },
+     async billing_set_past_due(tenantId, since) {
+       await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
+         tenantId,
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index 5130084d..a8fac6e6 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -197,6 +197,9 @@
+   "EXECUTE on platform_api.billing_notice_sent",
+   "EXECUTE on platform_api.trial_offer_resolve",
+   "EXECUTE on platform_api.offer_get",
++  "EXECUTE on platform_api.offer_family_lock",
++  "EXECUTE on platform_api.tenant_offer_kinds",
++  "EXECUTE on platform_api.tenant_take_offer",
+   "EXECUTE on platform_api.plan_by_offer",
+   "EXECUTE on platform_api.signup_plan_by_offer",
+   "EXECUTE on platform_api.tenant_own_plan",
+diff --git a/packages/db/test/platform/billing-plans.test.ts b/packages/db/test/platform/billing-plans.test.ts
+index 94e9a67b..ee4fbde5 100644
+--- a/packages/db/test/platform/billing-plans.test.ts
++++ b/packages/db/test/platform/billing-plans.test.ts
+@@ -268,7 +268,8 @@ describe('platform.trial_offers (migration 0640)', () => {
+       ['code', 'text', 'YES'],
+       ['created_at', 'timestamp with time zone', 'NO'],
+       ['created_by', 'uuid', 'NO'],
+-      ['days', 'integer', 'NO'],
++      // Null since 4201: an offer without an end.
++      ['days', 'integer', 'YES'],
+       ['email', 'text', 'YES'],
+       ['features_off', 'ARRAY', 'NO'],
+       ['id', 'uuid', 'NO'],
+@@ -389,7 +390,7 @@ describe('platform.trial_offers (migration 0640)', () => {
+ });
+ 
+ describe('platform.trial_uses (migration 0640)', () => {
+-  it('has the columns, keeps no foreign key on tenant_id and has both indexes', async () => {
++  it('has the columns, keeps no foreign key on tenant_id and has its indexes', async () => {
+     const cols = await columns('trial_uses', [
+       'id',
+       'offer_id',
+@@ -425,6 +426,8 @@ describe('platform.trial_uses (migration 0640)', () => {
+     expect(idx.map((r) => String(r.indexdef).replace(/^.*USING btree /, ''))).toEqual([
+       '(email_hash)',
+       '(ip_hash, created_at)',
++      // 4201: the use of a company is found by the company.
++      '(tenant_id)',
+     ]);
+   });
+ 
+diff --git a/packages/db/test/platform/offer-get.test.ts b/packages/db/test/platform/offer-get.test.ts
+index 2c63ff92..415a7b1b 100644
+--- a/packages/db/test/platform/offer-get.test.ts
++++ b/packages/db/test/platform/offer-get.test.ts
+@@ -87,6 +87,9 @@ afterAll(async () => {
+   ]);
+ });
+ 
++/** What 4201 adds, of an offer without any of it; its cases are in offer-versions.test.ts. */
++const BLANK = { title: null, description: null, recordTypes: null, next: null };
++
+ describe('offer_get (4200)', () => {
+   it("every key: the plan's text and two limits, what the plan has and the offer leaves out, the offer's own two limits", async () => {
+     const id = await offer({
+@@ -101,6 +104,7 @@ describe('offer_get (4200)', () => {
+       },
+       featuresOff: [A, C],
+       limits: { seats: 10, 'records.count': 10_000 },
++      ...BLANK,
+     };
+     expect(await raw(id)).toEqual(want);
+     expect(await platformApi('client').offer_get(id)).toEqual(want);
+@@ -112,6 +116,7 @@ describe('offer_get (4200)', () => {
+       plan: { name: 'Bare', description: {}, limits: {} },
+       featuresOff: [],
+       limits: { seats: 3 },
++      ...BLANK,
+     });
+     expect(await raw(await offer({ limits: '{"rate.key":60}' }))).toMatchObject({ limits: {} });
+   });
+@@ -161,7 +166,9 @@ describe('offer_get (4200)', () => {
+     async (scope) => {
+       const id = await offer({ scope });
+       const found = await raw(id);
+-      expect(Object.keys(found as object).sort()).toEqual(['featuresOff', 'limits', 'plan']);
++      expect(Object.keys(found as object).sort()).toEqual(
++        ['featuresOff', 'limits', 'plan', ...Object.keys(BLANK)].sort(),
++      );
+       expect(Object.keys((found as { plan: object }).plan).sort()).toEqual([
+         'description',
+         'limits',
+diff --git a/packages/db/test/platform/offer-versions.slow.test.ts b/packages/db/test/platform/offer-versions.slow.test.ts
+new file mode 100644
+index 00000000..14d5e099
+--- /dev/null
++++ b/packages/db/test/platform/offer-versions.slow.test.ts
+@@ -0,0 +1,144 @@
++// Migration platform/4201 on a database that exists (TOF1S06a): every other platform file is there, those
++// of 59xx too, with offers, uses and a company on an offer. Each offer becomes a family of one version and
++// keeps its numbers, the company keeps its offer and its end, and `pnpm db:repair-5984` still repairs. The
++// database is this file's own. Left out of `pnpm verify` (`*.slow.test.ts`); `ERP_SLOW_TESTS=1` collects it.
++import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { authDb, platformApi } from '../../src/index.ts';
++import { defaultMigrationsDir, type MigrateResult, migrate } from '../../src/migrate.ts';
++import { repair5984 } from '../../src/repair-5984.ts';
++import { newTenantId as uuid } from '../../src/testing.ts';
++import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
++
++const dbs = scratchDatabases('erp_offers4201_');
++const NEW = /^4201_offers.*\.sql$/;
++const PLAN = 'standard';
++let db: ScratchDb;
++let before = '';
++let applied: MigrateResult['applied'] = [];
++
++const run = (text: string, params: unknown[] = []) =>
++  authDb('migrator', db.env).query(text, params);
++const ids = { campaign: uuid(), plan: uuid(), ended: uuid(), text: uuid() };
++const tenantId = uuid();
++const stateOf = async () =>
++  (
++    await run(
++      `select b.trial_offer_id::text as offer, b.trial_ends_at, s.state, s.trial_limits as limits
++         from platform.tenant_billing b, platform_api.billing_state(b.tenant_id) s
++        where b.tenant_id = $1::uuid`,
++      [tenantId],
++    )
++  )[0];
++let was: unknown;
++
++beforeAll(async () => {
++  before = mkdtempSync(join(tmpdir(), 'erp-offers-'));
++  symlinkSync(join(defaultMigrationsDir, 'tenant'), join(before, 'tenant'));
++  mkdirSync(join(before, 'platform'));
++  for (const f of readdirSync(join(defaultMigrationsDir, 'platform'))) {
++    if (f.endsWith('.sql') && !NEW.test(f)) {
++      copyFileSync(join(defaultMigrationsDir, 'platform', f), join(before, 'platform', f));
++    }
++  }
++  db = dbs.create();
++  await migrate({ env: db.env, migrationsDir: before, log: () => {} });
++  await run(`insert into platform.plans (key, name) values ($1, 'S') on conflict do nothing`, [
++    PLAN,
++  ]);
++  const offer = (id: string, scope: string, code: string | null, status: string, limits: string) =>
++    run(
++      `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, status,
++         max_uses, uses, valid_until, limits, created_by)
++       values ($1::uuid, $2, $3, $4, 14, false, $5, 9, 4, '2099-05-06T00:00:00Z', $6::text::jsonb, $1::uuid)`,
++      [id, scope, code, PLAN, status, limits],
++    );
++  await offer(ids.campaign, 'campaign', 'of-before', 'active', '{"seats":3}');
++  await offer(ids.plan, 'plan', null, 'active', '{"seats":4}');
++  await offer(ids.ended, 'plan', null, 'ended', '{}');
++  await offer(ids.text, 'campaign', 'of-before-text', 'active', JSON.stringify('{"seats":5}'));
++  await run(
++    `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
++     values ($1::uuid, 'Before', 'of-before', 'active', 'eu', 'main', $2)`,
++    [tenantId, PLAN],
++  );
++  await run(
++    `insert into platform.tenant_billing (tenant_id, trial_offer_id, trial_ends_at)
++     values ($1::uuid, $2::uuid, now() + interval '5 days')`,
++    [tenantId, ids.campaign],
++  );
++  await run(
++    `insert into platform.trial_uses (id, offer_id, email_hash, card_required, tenant_id)
++     values ($1::uuid, $2::uuid, 'hash', false, $3::uuid)`,
++    [uuid(), ids.campaign, tenantId],
++  );
++  was = await stateOf();
++  ({ applied } = await migrate({ env: db.env, log: () => {} }));
++}, SCRATCH_TIMEOUT_MS);
++afterAll(() => rmSync(before, { recursive: true, force: true }));
++
++describe('4201 on a database with offers and the files of 59xx', () => {
++  it('applies its files alone, in their order', () => {
++    expect(applied.map((a) => a.name)).toEqual(
++      readdirSync(join(defaultMigrationsDir, 'platform'))
++        .filter((f) => NEW.test(f))
++        .sort(),
++    );
++    expect(applied[0]?.name).toBe('4201_offers.sql');
++  });
++
++  it('every offer is a family with one version, offered, and keeps its numbers and its time', async () => {
++    const rows = await run(
++      `select count(*)::int as offers, bool_and(family = id and offered and per_person = 1) as own,
++              array_agg(distinct uses) as uses, array_agg(distinct max_uses) as most,
++              array_agg(distinct valid_until::date::text) as until,
++              count(*) filter (where status = 'ended')::int as ended
++         from platform.trial_offers`,
++    );
++    expect(rows).toEqual([
++      { offers: 4, own: true, uses: [4], most: [9], until: ['2099-05-06'], ended: 1 },
++    ]);
++    expect(await run('select no_end from platform.trial_uses')).toEqual([{ no_end: false }]);
++  });
++
++  it('a company keeps its offer, its end and its limits; the next visitor gets the same offer', async () => {
++    expect(was).toMatchObject({ offer: ids.campaign, state: 'trialing', limits: { seats: 3 } });
++    expect(await stateOf()).toEqual(was);
++    const api = platformApi('client', db.env);
++    expect((await api.trial_offer_resolve(PLAN, 'of-before', 'a@example.test'))?.id).toBe(
++      ids.campaign,
++    );
++    expect((await api.trial_offer_resolve(PLAN, null, 'a@example.test'))?.id).toBe(ids.plan);
++    expect(await api.tenant_offer_kinds(tenantId)).toBeNull();
++  });
++
++  it('the indexes of before are gone and the new ones valid', async () => {
++    const rows = await run(
++      `select c.relname::text as name, i.indisvalid as valid, i.indisunique as one
++         from pg_index i join pg_class c on c.oid = i.indexrelid
++        where i.indrelid in ('platform.trial_offers'::regclass, 'platform.trial_uses'::regclass)
++        order by 1`,
++    );
++    expect(rows).toEqual([
++      { name: 'trial_offers_code_offered_key', valid: true, one: true },
++      { name: 'trial_offers_family_offered_key', valid: true, one: true },
++      { name: 'trial_offers_pkey', valid: true, one: true },
++      { name: 'trial_offers_plan_offered_key', valid: true, one: true },
++      { name: 'trial_uses_email_hash_idx', valid: true, one: false },
++      { name: 'trial_uses_ip_hash_idx', valid: true, one: false },
++      { name: 'trial_uses_pkey', valid: true, one: true },
++      { name: 'trial_uses_tenant_id_idx', valid: true, one: false },
++    ]);
++  });
++
++  it('db:repair-5984 repairs limits that are the text of a map, as before', async () => {
++    const result = await repair5984({ env: db.env, log: () => {} });
++    expect(result).toMatchObject({ state: 'ran', repaired: { offers: 1 } });
++    const [row] = await run('select limits from platform.trial_offers where id = $1::uuid', [
++      ids.text,
++    ]);
++    expect(row?.limits).toMatchObject({ seats: 5, 'rate.key': 60 });
++  });
++});
+diff --git a/packages/db/test/platform/offer-versions.test.ts b/packages/db/test/platform/offer-versions.test.ts
+new file mode 100644
+index 00000000..3c84562a
+--- /dev/null
++++ b/packages/db/test/platform/offer-versions.test.ts
+@@ -0,0 +1,1008 @@
++// Migration platform/4201 (TOF1S06a): the versions of an offer. What a visitor and a signup get of them,
++// the numbers a family shares while signups run at once, an offer without an end, and the two functions of
++// a company: the record types of its offer (`tenant_offer_kinds`) and going on with the next one
++// (`tenant_take_offer`). The calls run as `erp_client` through `platformApi()` on connections of their
++// own, so the rows are committed; they are this file's own plans, offers and companies, removed at the end.
++import { createHash } from 'node:crypto';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { SqlRunner } from '../../src/contract.ts';
++import { commandEnv, platformUrlOf } from '../../src/env.ts';
++import { platformApi } from '../../src/index.ts';
++import { dbUrlEnv, pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
++
++const RUN = uuid().replaceAll('-', '').slice(-10);
++const PLAN = `ofv_${RUN}`;
++const NEXT_PLAN = `ofv_${RUN}_n`;
++const PLANS = [PLAN, NEXT_PLAN];
++const DAY = 86_400;
++const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
++const address = (): string => `ofv.${uuid().slice(-12)}@example.test`;
++const network = (): string => sha256(`ofv-${uuid()}`);
++const code = (): string => `ofv-${uuid().slice(-12)}`;
++
++const api = () => platformApi('client');
++const sql = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++/** The same API over five pools of four connections, so that twenty calls are under way at once. */
++const apis = Array.from({ length: 5 }, (_, n) => {
++  const env = commandEnv(undefined);
++  const url = new URL(platformUrlOf('client', env));
++  url.searchParams.set('application_name', `ofv${n}`);
++  return platformApi('client', {
++    ...env,
++    ...dbUrlEnv('platform', { url: url.toString() }, 'client'),
++  });
++});
++const apiOf = (n: number) => apis[n % apis.length] as ReturnType<typeof api>;
++
++/** What a call came to: its answer, or the message of its error. */
++const outcome = <T>(call: Promise<T>): Promise<T | string> =>
++  call.catch((error: unknown) => String((error as { message?: unknown }).message));
++const sqlState = (call: Promise<unknown>): Promise<string> =>
++  call.then(
++    () => 'ok',
++    (error: unknown) => String((error as { code?: unknown }).code),
++  );
++
++interface Version {
++  scope?: 'campaign' | 'plan' | 'prospect';
++  plan?: string;
++  code?: string;
++  email?: string;
++  days?: number | null;
++  card?: boolean;
++  status?: 'draft' | 'active' | 'ended';
++  family?: string;
++  offered?: boolean;
++  nextFamily?: string;
++  perPerson?: number;
++  kinds?: string[] | null;
++  title?: Record<string, string> | null;
++  description?: Record<string, string> | null;
++  limits?: Record<string, number>;
++  maxUses?: number | null;
++  uses?: number;
++  /** Seconds from now; negative is past. */
++  validFor?: number;
++}
++
++/** Stores one version, a card-less campaign of 14 days unless said otherwise; answers its id. */
++async function version(v: Version = {}): Promise<string> {
++  const id = uuid();
++  const scope = v.scope ?? 'campaign';
++  await sql(
++    `insert into platform.trial_offers
++       (id, scope, code, plan_key, email, days, card_required, status, family, offered, next_family,
++        per_person, record_types, title, description, limits, max_uses, uses, valid_until, created_by)
++     values ($1::uuid, $2, $3, $4, $5, $6::int, $7, $8, $9::uuid, $10, $11::uuid, $12::int,
++             case when $13::text is null then null
++                  else array(select jsonb_array_elements_text($13::text::jsonb)) end,
++             $14::text::jsonb, $15::text::jsonb, $16::text::jsonb, $17::int, $18::int,
++             now() + $19::int * interval '1 second', $20::uuid)`,
++    [
++      id,
++      scope,
++      scope === 'campaign' ? (v.code ?? code()) : null,
++      v.plan ?? PLAN,
++      scope === 'prospect' ? (v.email ?? address()) : null,
++      v.days === undefined ? 14 : v.days,
++      v.card ?? false,
++      v.status ?? 'active',
++      v.family ?? '00000000-0000-0000-0000-000000000000',
++      v.offered ?? true,
++      v.nextFamily ?? null,
++      v.perPerson ?? 1,
++      v.kinds ? JSON.stringify(v.kinds) : null,
++      v.title ? JSON.stringify(v.title) : null,
++      v.description ? JSON.stringify(v.description) : null,
++      JSON.stringify(v.limits ?? { seats: 3 }),
++      v.maxUses ?? null,
++      v.uses ?? 0,
++      v.validFor ?? null,
++      uuid(),
++    ],
++  );
++  return id;
++}
++/** Two versions of one offer: the older one, no longer offered, and the one a new visitor gets. */
++async function twoVersions(v: Version = {}, older: Version = {}, newer: Version = {}) {
++  const same = { ...v, code: v.code ?? code() };
++  const old = await version({ ...same, ...older, offered: false });
++  const now = await version({ ...same, ...newer, family: old });
++  return { old, now, code: same.code };
++}
++const usesOf = async (...ids: string[]): Promise<unknown[]> =>
++  (
++    await sql(
++      `select o.uses from unnest($1::uuid[]) with ordinality i (id, n)
++         join platform.trial_offers o on o.id = i.id order by i.n`,
++      [ids],
++    )
++  ).map((r) => r.uses);
++
++interface Signup {
++  id: string;
++  subdomain: string;
++  email: string;
++}
++async function signup(
++  offerId: string | null,
++  s: { email?: string; status?: 'started' | 'paid'; plan?: string } = {},
++): Promise<Signup> {
++  const id = uuid();
++  const made = {
++    id,
++    subdomain: `ofv${id.replaceAll('-', '').slice(-14)}`,
++    email: s.email ?? address(),
++  };
++  await sql(
++    `insert into platform.signups
++       (id, email, user_id, company_name, subdomain, plan_key, seats, status, trial_offer_id, created_at)
++     values ($1::uuid, $2, $3::uuid, 'OFV', $4, $5, 1, $6, $7::uuid, now())`,
++    [id, made.email, uuid(), made.subdomain, s.plan ?? PLAN, s.status ?? 'started', offerId],
++  );
++  return made;
++}
++const mark = (s: Signup, ip = network()) => api().signup_mark_trial(s.id, ip);
++const provision = async (s: Signup, by = api()): Promise<string> =>
++  by.provision_tenant(s.id, uuid(), uuid(), `${s.subdomain}.ofv.test`);
++
++/** A company that signed up on the version without a card. */
++async function company(offerId: string, email = address()): Promise<string> {
++  const s = await signup(offerId, { email });
++  expect(await mark(s), 'the signup gets the offer').toBe(true);
++  return provision(s);
++}
++const subscribe = async (tenantId: string, status: string): Promise<void> => {
++  await organization(tenantId);
++  await sql(
++    `insert into auth.subscription (id, plan, reference_id, status, stripe_subscription_id)
++     values ($1::uuid, $2, $3::uuid, $4, $5)`,
++    [uuid(), PLAN, tenantId, status, `sub_ofv_${uuid()}`],
++  );
++};
++const organization = (tenantId: string) =>
++  sql(
++    `insert into auth.organization (id, name, slug, created_at)
++     values ($1::uuid, 'OFV', $2, now()) on conflict (id) do nothing`,
++    [tenantId, `ofv-${tenantId}`],
++  );
++const close = (tenantId: string) =>
++  sql(`update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`, [
++    tenantId,
++  ]);
++/** Ends the company's trial `days` days ago. */
++const endTrial = (tenantId: string, days = 1) =>
++  sql(
++    `update platform.tenant_billing set trial_ends_at = now() - $2::int * interval '1 day'
++      where tenant_id = $1::uuid`,
++    [tenantId, days],
++  );
++
++/** Everything `tenant_take_offer` may write, as JSON text. */
++const rowsOf = async (tenantId: string): Promise<unknown> =>
++  (
++    await sql(
++      `select (select to_jsonb(t) from platform.tenants t where t.id = $1::uuid)::text as tenant,
++              (select to_jsonb(b) from platform.tenant_billing b where b.tenant_id = $1::uuid)::text as billing,
++              (select to_jsonb(o) from platform.tenant_overrides o where o.tenant_id = $1::uuid)::text as dates,
++              (select jsonb_agg(u order by u.id) from platform.trial_uses u where u.tenant_id = $1::uuid)::text as used,
++              (select jsonb_agg(jsonb_build_array(o.id, o.uses) order by o.id)
++                 from platform.trial_offers o where o.plan_key = any($2::text[]))::text as uses`,
++      [tenantId, PLANS],
++    )
++  )[0];
++/** The refusal of `tenant_take_offer`, which must leave every row as it was. */
++async function refused(tenantId: string, versionId: string): Promise<unknown> {
++  const before = await rowsOf(tenantId);
++  const answer = await outcome(api().tenant_take_offer(tenantId, versionId));
++  expect(await rowsOf(tenantId)).toEqual(before);
++  return answer;
++}
++const billingOf = async (tenantId: string) =>
++  (
++    await sql(
++      `select t.plan_key as plan, b.trial_offer_id::text as offer, b.offer_taken_at is not null as taken,
++              extract(epoch from b.trial_ends_at - now())::int as ends,
++              (select s.state from platform_api.billing_state(t.id) s) as state
++         from platform.tenants t join platform.tenant_billing b on b.tenant_id = t.id
++        where t.id = $1::uuid`,
++      [tenantId],
++    )
++  )[0];
++
++/** Waits until a connection of this database waits for a lock that `pid` holds. */
++const blockedBy = (c: SqlRunner) =>
++  pollUntil(
++    async () =>
++      (
++        await sql(
++          `select count(*)::int as n from pg_stat_activity a
++            where (select $1::int) = any (pg_blocking_pids(a.pid))`,
++          [(await c.query('select pg_backend_pid() as pid'))[0]?.pid],
++        )
++      )[0]?.n,
++    (n) => Number(n) > 0,
++  );
++/** `first` in a transaction of its own that is still open when `second` waits for it; both answers. */
++async function whileOpen<T>(
++  first: (c: SqlRunner) => Promise<unknown>,
++  second: () => Promise<T>,
++): Promise<T | string> {
++  return withConn('migrator', 'platform', async (c) => {
++    await c.query('begin');
++    await first(c);
++    const answer = outcome(second());
++    await blockedBy(c);
++    await c.query('commit');
++    return answer;
++  });
++}
++
++beforeAll(async () => {
++  await sql(
++    `insert into platform.plans (key, name, public) values ($1, 'OFV', false), ($2, 'OFV next', false)`,
++    PLANS,
++  );
++});
++afterAll(async () => {
++  await withConn('migrator', 'platform', async (c) => {
++    const ids = (
++      await c.query(
++        'select id::text as id from platform.tenants where plan_key = any($1::text[])',
++        [PLANS],
++      )
++    ).map((r) => r.id);
++    await c.query('delete from auth.subscription where reference_id = any($1::uuid[])', [ids]);
++    await c.query('delete from auth.organization where id = any($1::uuid[])', [ids]);
++    await c.query(
++      `delete from platform.trial_uses where offer_id in
++         (select id from platform.trial_offers where plan_key = any($1::text[]))`,
++      [PLANS],
++    );
++    await c.query('delete from platform.signups where plan_key = any($1::text[])', [PLANS]);
++    for (const table of ['tenant_billing', 'tenant_overrides', 'tenant_domains']) {
++      await c.query(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
++    }
++    await c.query('delete from platform.tenants where id = any($1::uuid[])', [ids]);
++    await c.query('delete from platform.trial_offers where plan_key = any($1::text[])', [PLANS]);
++    await c.query('delete from platform.plans where key = any($1::text[])', [PLANS]);
++  });
++});
++
++describe('the versions of an offer (4201)', () => {
++  it('a row that names no family is the one version of its own, offered, as every offer of before', async () => {
++    const id = uuid();
++    await sql(
++      `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
++       values ($1::uuid, 'campaign', $2, $3, 14, true, $1::uuid)`,
++      [id, code(), PLAN],
++    );
++    const [row] = await sql(
++      `select family::text, offered, next_family, per_person, record_types, title, description, status
++         from platform.trial_offers where id = $1::uuid`,
++      [id],
++    );
++    expect(row).toEqual({
++      family: id,
++      offered: true,
++      next_family: null,
++      per_person: 1,
++      record_types: null,
++      title: null,
++      description: null,
++      status: 'active',
++    });
++  });
++
++  it.each(['campaign', 'prospect', 'plan'] as const)(
++    'a %s offer: a new visitor gets the offered version; a signup on the older one is set, marked and provisioned on it',
++    async (scope) => {
++      const email = address();
++      const offer = await twoVersions({ scope, email }, { days: 30 }, { days: 7 });
++      const asked = scope === 'campaign' ? offer.code : null;
++      expect(await api().trial_offer_resolve(PLAN, asked, email)).toEqual({
++        id: offer.now,
++        days: 7,
++        cardRequired: false,
++      });
++      const s = await signup(null, { email });
++      await api().signup_set_offer(s.id, offer.old);
++      expect(await mark(s)).toBe(true);
++      const tenantId = await provision(s);
++      const billing = await billingOf(tenantId);
++      expect(billing).toMatchObject({ offer: offer.old, state: 'trialing' });
++      expect(Number(billing?.ends)).toBeGreaterThan(29 * DAY);
++      expect(await usesOf(offer.old, offer.now)).toEqual([1, 1]);
++      await sql(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [
++        offer.now,
++      ]);
++    },
++  );
++
++  it('a draft is given to nobody: not by its code, its address, its plan or its id', async () => {
++    const email = address();
++    const drafts = {
++      campaign: await version({ status: 'draft', code: `ofv-draft-${RUN}` }),
++      prospect: await version({ status: 'draft', scope: 'prospect', email }),
++      plan: await version({ status: 'draft', scope: 'plan' }),
++    };
++    expect(await api().trial_offer_resolve(PLAN, `ofv-draft-${RUN}`, email)).toBeNull();
++    expect(await api().plan_by_offer(PLAN, `ofv-draft-${RUN}`, email)).toBeNull();
++    for (const [scope, id] of Object.entries(drafts)) {
++      const s = await signup(null, { email });
++      expect(await outcome(api().signup_set_offer(s.id, id)), scope).toBe('OFFER_NOT_VALID');
++      expect(await api().offer_get(id), scope).toBeNull();
++      const named = await signup(id, { email });
++      expect(await mark(named), scope).toBe(false);
++      expect(await api().signup_plan_by_offer(named.id), scope).toBeNull();
++    }
++    expect(await usesOf(...Object.values(drafts))).toEqual([0, 0, 0]);
++  });
++
++  it('a code and a plan belong to one offer among the offered, active versions, and a family offers one', async () => {
++    const own = code();
++    const first = await version({ code: own });
++    expect(await sqlState(version({ code: own }))).toBe('23505');
++    expect(await sqlState(version({ code: own, family: first }))).toBe('23505');
++    expect(await sqlState(version({ family: first }))).toBe('23505');
++    expect(await sqlState(version({ family: first, status: 'draft' }))).toBe('23505');
++    // An older version, a draft and an ended offer keep the code.
++    expect(await sqlState(version({ code: own, family: first, offered: false }))).toBe('ok');
++    expect(await sqlState(version({ code: own, status: 'draft' }))).toBe('ok');
++    expect(await sqlState(version({ code: own, status: 'ended' }))).toBe('ok');
++    const plan = await version({ scope: 'plan', plan: NEXT_PLAN });
++    expect(await sqlState(version({ scope: 'plan', plan: NEXT_PLAN }))).toBe('23505');
++    expect(
++      await sqlState(version({ scope: 'plan', plan: NEXT_PLAN, family: plan, offered: false })),
++    ).toBe('ok');
++    await sql(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [plan]);
++    expect(await sqlState(version({ scope: 'plan', plan: NEXT_PLAN, status: 'ended' }))).toBe('ok');
++  });
++
++  it('refuses what an offer cannot be', async () => {
++    expect(await sqlState(version({ days: null }))).toBe('ok');
++    expect(await sqlState(version({ days: null, card: true }))).toBe('23514');
++    expect(await sqlState(version({ kinds: [] }))).toBe('23514');
++    expect(await sqlState(version({ perPerson: 0 }))).toBe('23514');
++    const id = await version();
++    for (const set of [
++      `title = '"text"'`,
++      `description = '[]'`,
++      'record_types = array[null]::text[]',
++      `family = '00000000-0000-0000-0000-000000000000'`,
++    ]) {
++      const call = sql(`update platform.trial_offers set ${set} where id = $1::uuid`, [id]);
++      expect(await sqlState(call), set).toBe('23514');
++    }
++  });
++
++  it('uses, the most uses, the time and the end are the same on every version, whichever is written', async () => {
++    const offer = await twoVersions();
++    const third = await version({ code: offer.code, family: offer.old, offered: false });
++    const ids = [offer.old, offer.now, third];
++    const set = (id: string, what: string) =>
++      sql(`update platform.trial_offers set ${what} where id = $1::uuid`, [id]);
++    const read = async () =>
++      (
++        await sql(
++          `select distinct uses, max_uses, valid_until::date::text as valid, status
++             from platform.trial_offers where id = any($1::uuid[])`,
++          [ids],
++        )
++      ).map((r) => Object.values(r));
++    await set(offer.old, 'uses = uses + 2');
++    await set(third, 'uses = uses + 1, max_uses = 9');
++    await set(offer.now, `valid_until = '2099-05-06T00:00:00Z'`);
++    expect(await read()).toEqual([[3, 9, '2099-05-06', 'active']]);
++    // A new version starts with them, whatever it says itself.
++    const own = { uses: 50, maxUses: 1 };
++    ids.push(await version({ code: offer.code, family: offer.old, offered: false, ...own }));
++    expect(await read()).toEqual([[3, 9, '2099-05-06', 'active']]);
++    await set(offer.old, `status = 'ended'`);
++    expect(await read()).toEqual([[3, 9, '2099-05-06', 'ended']]);
++    ids.push(await version({ code: offer.code, family: offer.old, offered: false }));
++    expect(await read()).toEqual([[3, 9, '2099-05-06', 'ended']]);
++    await set(offer.now, `status = 'active'`);
++    expect(await read()).toEqual([[3, 9, '2099-05-06', 'active']]);
++  });
++
++  it('the plan an offer opens (5986) is open through no version once the offer is used up', async () => {
++    const offer = await twoVersions({ maxUses: 1 });
++    const s = await signup(offer.old);
++    expect(await api().signup_plan_by_offer(s.id)).toMatchObject({ key: PLAN });
++    expect(await api().plan_by_offer(PLAN, offer.code, 'x@example.test')).toMatchObject({
++      key: PLAN,
++    });
++    expect(await mark(await signup(offer.now))).toBe(true);
++    expect(await api().signup_plan_by_offer(s.id)).toBeNull();
++    expect(await api().plan_by_offer(PLAN, offer.code, 'x@example.test')).toBeNull();
++    expect(await api().trial_offer_resolve(PLAN, offer.code, 'x@example.test')).toBeNull();
++  });
++
++  it('offer_get: title, text and kinds of the version asked for, offered or not, and the title of what follows', async () => {
++    const next = await twoVersions(
++      { days: null },
++      { title: { en: 'Before' } },
++      { title: { en: 'After' } },
++    );
++    const offer = await twoVersions(
++      { nextFamily: next.old },
++      { title: { en: 'First', de: 'Erste' }, description: { en: 'Text' }, kinds: ['a', 'b'] },
++    );
++    expect(await api().offer_get(offer.old)).toMatchObject({
++      title: { en: 'First', de: 'Erste' },
++      description: { en: 'Text' },
++      recordTypes: ['a', 'b'],
++      next: { en: 'After' },
++    });
++    expect(await api().offer_get(offer.now)).toMatchObject({
++      title: null,
++      description: null,
++      recordTypes: null,
++      next: { en: 'After' },
++    });
++    await sql(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [next.old]);
++    expect((await api().offer_get(offer.now))?.next).toBeNull();
++    expect(await api().offer_get(next.now)).toBeNull();
++  });
++});
++
++describe('the numbers of an offer while signups run at once', () => {
++  const TWENTY = Array.from({ length: 20 }, (_, n) => n);
++
++  it('20 without a card over two versions with room for 10: exactly 10 get it, both rows say 10', async () => {
++    const offer = await twoVersions({ maxUses: 10 });
++    const signups = await Promise.all(TWENTY.map((n) => signup(n % 2 ? offer.old : offer.now)));
++    const marked = await Promise.all(
++      signups.map((s, n) => outcome(apiOf(n).signup_mark_trial(s.id, network()))),
++    );
++    expect(marked.filter((m) => m === true)).toHaveLength(10);
++    expect(marked.filter((m) => m === false)).toHaveLength(10);
++    expect(await usesOf(offer.old, offer.now)).toEqual([10, 10]);
++    const made = await Promise.all(
++      signups.filter((_, n) => marked[n]).map((s, n) => outcome(provision(s, apiOf(n)))),
++    );
++    expect(made.filter((id) => !/^[0-9a-f-]{36}$/.test(id))).toEqual([]);
++    expect(await usesOf(offer.old, offer.now)).toEqual([10, 10]);
++  });
++
++  it('20 with a card, who have paid: all get their workspace, both rows say 20, and the next signup does not get the offer', async () => {
++    const offer = await twoVersions({ card: true, maxUses: 10 });
++    const signups = await Promise.all(
++      TWENTY.map((n) => signup(n % 2 ? offer.old : offer.now, { status: 'paid' })),
++    );
++    const made = await Promise.all(signups.map((s, n) => outcome(provision(s, apiOf(n)))));
++    expect(made.filter((id) => !/^[0-9a-f-]{36}$/.test(id))).toEqual([]);
++    expect(new Set(made).size).toBe(20);
++    expect(await usesOf(offer.old, offer.now)).toEqual([20, 20]);
++    for (const id of [offer.old, offer.now]) {
++      const s = await signup(null);
++      expect(await outcome(api().signup_set_offer(s.id, id))).toBe('OFFER_NOT_VALID');
++    }
++  });
++
++  it('paid and card-less together: whoever paid is served, whoever did not only while there is room', async () => {
++    const offer = await twoVersions({ maxUses: 12 }, { card: true }, { card: false });
++    const signups = await Promise.all(
++      TWENTY.map((n) => (n % 2 ? signup(offer.old, { status: 'paid' }) : signup(offer.now))),
++    );
++    const answers = await Promise.all(
++      signups.map((s, n) =>
++        outcome<unknown>(
++          n % 2 ? provision(s, apiOf(n)) : apiOf(n).signup_mark_trial(s.id, network()),
++        ),
++      ),
++    );
++    const paid = answers.filter((_, n) => n % 2);
++    const free = answers.filter((_, n) => n % 2 === 0);
++    expect(paid.filter((id) => !/^[0-9a-f-]{36}$/.test(String(id)))).toEqual([]);
++    expect(free.filter((m) => typeof m !== 'boolean')).toEqual([]);
++    const marked = free.filter((m) => m === true).length;
++    // 10 paid and 10 free with room for 12: two free ones fit in whatever the order was.
++    expect(marked).toBeGreaterThanOrEqual(2);
++    expect(await usesOf(offer.old, offer.now)).toEqual([10 + marked, 10 + marked]);
++    // Full now: one more free signup is refused, one more who paid is served.
++    expect(await mark(await signup(offer.now))).toBe(false);
++    await provision(await signup(offer.old, { status: 'paid' }));
++    expect(await usesOf(offer.old, offer.now)).toEqual([11 + marked, 11 + marked]);
++  });
++
++  it('provisioning waits for the family before it locks a version, and counts what was committed', async () => {
++    const offer = await twoVersions({ card: true });
++    const s = await signup(offer.old, { status: 'paid' });
++    const made = await whileOpen(
++      async (c) => {
++        await c.query('select platform.trial_offer_family_lock($1::uuid)', [offer.old]);
++        await c.query('update platform.trial_offers set uses = uses + 4 where id = $1::uuid', [
++          offer.now,
++        ]);
++      },
++      () => provision(s),
++    );
++    expect(made).toMatch(/^[0-9a-f-]{36}$/);
++    expect(await usesOf(offer.old, offer.now)).toEqual([5, 5]);
++  });
++
++  it('an offer with one version is ended by whoever locks its row first, while a signup waits for it', async () => {
++    const id = await version();
++    const s = await signup(id);
++    const marked = await withConn('migrator', 'platform', async (c) => {
++      await c.query('begin');
++      await c.query('select 1 from platform.trial_offers where id = $1::uuid for update', [id]);
++      const answer = outcome(mark(s));
++      await blockedBy(c);
++      // The signup holds the family by now and waits for the row: this must not wait for the signup.
++      await c.query(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [id]);
++      await c.query('commit');
++      return answer;
++    });
++    expect(marked).toBe(false);
++    expect(await usesOf(id)).toEqual([0]);
++  });
++
++  it('a new version waits for a use that is not committed yet and starts with it', async () => {
++    const own = code();
++    const id = await version({ code: own });
++    const added = await whileOpen(
++      (c) => c.query('update platform.trial_offers set uses = 7 where id = $1::uuid', [id]),
++      () => version({ code: own, family: id, offered: false }),
++    );
++    expect(await usesOf(id, added)).toEqual([7, 7]);
++  });
++});
++
++describe('provision_tenant beside the lock of the family', () => {
++  it('on an offer without an end: the workspace has the offer and no end, and its use is its own', async () => {
++    const id = await version({ days: null });
++    const tenantId = await company(id);
++    expect(await billingOf(tenantId)).toEqual({
++      plan: PLAN,
++      offer: id,
++      taken: false,
++      ends: null,
++      state: 'active',
++    });
++    expect(
++      await sql(
++        'select no_end, card_required from platform.trial_uses where tenant_id = $1::uuid',
++        [tenantId],
++      ),
++    ).toEqual([{ no_end: true, card_required: false }]);
++  });
++
++  it('tells its errors as before and leaves nothing behind; a signup that has its workspace keeps it', async () => {
++    const id = await version({ card: true });
++    const call = (signupId: string, host: string) =>
++      outcome(api().provision_tenant(signupId, uuid(), uuid(), host));
++    expect(await call(uuid(), 'nobody.ofv.test')).toBe('SIGNUP_NOT_FOUND');
++    const started = await signup(id);
++    expect(await call(started.id, `${started.subdomain}.ofv.test`)).toBe('SIGNUP_NOT_PAID');
++    const paid = await signup(id, { status: 'paid' });
++    expect(await call(paid.id, 'other.ofv.test')).toBe('INVALID_HOSTNAME');
++    expect(await usesOf(id)).toEqual([0]);
++    const tenantId = await provision(paid);
++    expect(await provision(paid)).toBe(tenantId);
++    expect(await usesOf(id)).toEqual([1]);
++  });
++});
++
++describe('how often one address may have an offer', () => {
++  it.each([
++    [1, [true, false]],
++    [2, [true, true, false]],
++  ] as const)(
++    'without an end and %i for a person: open workspaces over all versions, one that is not made yet too',
++    async (perPerson, answers) => {
++      const offer = await twoVersions({ days: null, perPerson });
++      const email = address();
++      for (const [n, answer] of answers.entries()) {
++        const s = await signup(n % 2 ? offer.old : offer.now, {
++          email: n ? email.toUpperCase() : email,
++        });
++        expect(await mark(s), `signup ${n + 1}`).toBe(answer);
++      }
++      expect(await mark(await signup(offer.now))).toBe(true);
++    },
++  );
++
++  it('without an end: once the first workspace is closed the address may have one again', async () => {
++    const id = await version({ days: null });
++    const email = address();
++    const first = await company(id, email);
++    const again = await signup(id, { email });
++    expect(await mark(again)).toBe(false);
++    await close(first);
++    expect(await mark(again)).toBe(true);
++  });
++
++  it('a trial with an end and an offer without one do not count for each other, either way round', async () => {
++    const [ends, goesOn] = [await version(), await version({ days: null })];
++    for (const order of [
++      [ends, goesOn],
++      [goesOn, ends],
++    ]) {
++      const email = address();
++      for (const id of order) expect(await mark(await signup(id, { email }))).toBe(true);
++      // Each rule still holds for its own kind.
++      for (const id of order) expect(await mark(await signup(id, { email }))).toBe(false);
++    }
++  });
++
++  it('a prospect offer with an end is free of the rule for an address; its number for a person holds without one', async () => {
++    const email = address();
++    expect(await mark(await signup(await version(), { email }))).toBe(true);
++    const ends = await version({ scope: 'prospect', email });
++    expect(await mark(await signup(ends, { email }))).toBe(true);
++    expect(await mark(await signup(ends, { email }))).toBe(true);
++    const goesOn = await version({ scope: 'prospect', email, days: null });
++    expect(await mark(await signup(goesOn, { email }))).toBe(true);
++    expect(await mark(await signup(goesOn, { email }))).toBe(false);
++  });
++
++  it('at most 3 from one network address in 24 hours, with and without an end together', async () => {
++    const ids = [await version(), await version({ days: null })];
++    const ip = network();
++    for (let n = 0; n < 3; n++) expect(await mark(await signup(ids[n % 2] ?? ''), ip)).toBe(true);
++    for (const id of ids) expect(await mark(await signup(id), ip)).toBe(false);
++  });
++});
++
++describe('tenant_offer_kinds', () => {
++  it('the kinds of the offer during a trial, null after it, with a paid plan and without an offer', async () => {
++    const id = await version({ kinds: ['task', 'note'] });
++    const tenantId = await company(id);
++    expect(await api().tenant_offer_kinds(tenantId)).toEqual(['task', 'note']);
++    await endTrial(tenantId);
++    expect(await api().tenant_offer_kinds(tenantId)).toBeNull();
++    const paying = await company(id);
++    await subscribe(paying, 'active');
++    expect(await api().tenant_offer_kinds(paying)).toBeNull();
++    const none = await provision(await signup(null, { status: 'paid' }));
++    expect(await api().tenant_offer_kinds(none)).toBeNull();
++    expect(await outcome(api().tenant_offer_kinds(uuid()))).toBe('TENANT_NOT_FOUND');
++  });
++
++  it('null for an offer with all kinds; an offer without a single limit holds too', async () => {
++    expect(await api().tenant_offer_kinds(await company(await version()))).toBeNull();
++    const bare = await company(await version({ kinds: ['task'], limits: {} }));
++    expect(await api().tenant_offer_kinds(bare)).toEqual(['task']);
++  });
++
++  it('is the offer whose limits `billing_state` answers, whatever that function says of it', async () => {
++    // An offer without an end: today `billing_state` answers no limits for it, later it will.
++    const tenantId = await company(await version({ days: null, kinds: ['task'] }));
++    const state = await api().billing_state(tenantId);
++    expect(await api().tenant_offer_kinds(tenantId)).toEqual(state.trialLimits ? ['task'] : null);
++  });
++});
++
++describe('tenant_take_offer', () => {
++  /** A trial of 14 days that names an offer as the next one. */
++  async function pair(next: Version = {}, present: Version = {}) {
++    const after = await version({ plan: NEXT_PLAN, days: null, ...next });
++    const now = await version({ nextFamily: after, ...present });
++    return { now, after };
++  }
++
++  it('from a running trial and after its end: the offer, its plan, no end, one use; a date to shut goes', async () => {
++    for (const ended of [false, true]) {
++      const { now, after } = await pair();
++      const tenantId = await company(now);
++      if (ended) await endTrial(tenantId);
++      await sql(
++        `insert into platform.tenant_overrides (tenant_id, shut_until)
++         values ($1::uuid, now() + interval '90 days')`,
++        [tenantId],
++      );
++      expect((await billingOf(tenantId))?.state).toBe(ended ? 'restricted' : 'trialing');
++      expect(await api().tenant_take_offer(tenantId, after)).toEqual({
++        taken: true,
++        planKey: NEXT_PLAN,
++        offerId: after,
++      });
++      expect(await billingOf(tenantId)).toEqual({
++        plan: NEXT_PLAN,
++        offer: after,
++        taken: true,
++        ends: null,
++        state: 'active',
++      });
++      expect(await usesOf(now, after)).toEqual([1, 1]);
++      const [row] = await sql(
++        `select (select shut_until from platform.tenant_overrides where tenant_id = $1::uuid) as shut,
++                (select jsonb_agg(jsonb_build_array(u.no_end, u.card_required, u.ip_hash) order by u.created_at)
++                   from platform.trial_uses u where u.tenant_id = $1::uuid) as used,
++                (select count(distinct u.email_hash)::int
++                   from platform.trial_uses u where u.tenant_id = $1::uuid) as addresses`,
++        [tenantId],
++      );
++      const signedUp = [false, false, expect.any(String)];
++      expect(row).toEqual({ shut: null, addresses: 1, used: [signedUp, [true, false, null]] });
++    }
++  });
++
++  it('a next offer with days: its end is counted from now, and a date to shut after it stays', async () => {
++    const { now, after } = await pair({ days: 30 });
++    const tenantId = await company(now);
++    await endTrial(tenantId);
++    await sql(
++      `insert into platform.tenant_overrides (tenant_id, shut_until)
++       values ($1::uuid, now() + interval '90 days')`,
++      [tenantId],
++    );
++    expect(await api().tenant_take_offer(tenantId, after)).toMatchObject({ taken: true });
++    const billing = await billingOf(tenantId);
++    expect(billing).toMatchObject({ offer: after, state: 'trialing' });
++    expect(Math.round(Number(billing?.ends) / DAY)).toBe(30);
++    const [dates] = await sql(
++      'select shut_until is not null as stays from platform.tenant_overrides where tenant_id = $1::uuid',
++      [tenantId],
++    );
++    expect(dates).toEqual({ stays: true });
++  });
++
++  it('of what staff gave a company only a date to shut before the new end goes, all else stays', async () => {
++    const { now, after } = await pair({ days: 30 });
++    const tenantId = await company(now);
++    await sql(
++      `insert into platform.tenant_overrides
++         (tenant_id, features, limits, grace_days, grace_until, shut_days, shut_until, override_reason,
++          override_at, setting_preset)
++       values ($1::uuid, '{"a.b":true}', '{"seats":7}', 3, now() + interval '5 days', 9,
++               now() + interval '20 days', 'a reason', now(), 'named')`,
++      [tenantId],
++    );
++    const given = async () =>
++      (
++        await sql(
++          `select (to_jsonb(o) - 'shut_until')::text as rest, o.shut_until
++             from platform.tenant_overrides o where o.tenant_id = $1::uuid`,
++          [tenantId],
++        )
++      )[0];
++    const before = await given();
++    expect(before?.shut_until).not.toBeNull();
++    expect(await api().tenant_take_offer(tenantId, after)).toMatchObject({ taken: true });
++    expect(await given()).toEqual({ rest: before?.rest, shut_until: null });
++  });
++
++  it('from an offer without an end to the next one', async () => {
++    const { now, after } = await pair({}, { days: null });
++    const tenantId = await company(now);
++    expect(await api().tenant_take_offer(tenantId, after)).toMatchObject({ taken: true });
++    expect(await billingOf(tenantId)).toMatchObject({ plan: NEXT_PLAN, offer: after, ends: null });
++  });
++
++  it('asked again, and ten times at once: done once, one use, every answer names the same offer', async () => {
++    const { now, after } = await pair();
++    const tenantId = await company(now);
++    const answers = await Promise.all(
++      Array.from({ length: 10 }, (_, n) => outcome(apiOf(n).tenant_take_offer(tenantId, after))),
++    );
++    const done = (taken: boolean) => ({ taken, planKey: NEXT_PLAN, offerId: after });
++    expect(answers.filter((a) => typeof a !== 'object')).toEqual([]);
++    expect(answers.filter((a) => (a as { taken: boolean }).taken)).toEqual([done(true)]);
++    const before = await rowsOf(tenantId);
++    expect(await api().tenant_take_offer(tenantId, after)).toEqual(done(false));
++    expect(await rowsOf(tenantId)).toEqual(before);
++    expect(await usesOf(after)).toEqual([1]);
++  });
++
++  it.each([
++    ['active', true],
++    ['trialing', true],
++    ['past_due', true],
++    ['canceled', true],
++    ['unpaid', true],
++    ['incomplete', false],
++    ['incomplete_expired', false],
++    ['paused', false],
++  ])('a subscription that is %s: had one %s', async (status, had) => {
++    const { now, after } = await pair();
++    const tenantId = await company(now);
++    await subscribe(tenantId, status);
++    if (had) expect(await refused(tenantId, after)).toBe('HAS_SUBSCRIPTION');
++    else expect(await api().tenant_take_offer(tenantId, after)).toMatchObject({ taken: true });
++  });
++
++  it('NOT_OPEN: closed, past the time after the end, with a debt, or paid with no subscription here yet', async () => {
++    const { now, after } = await pair();
++    const closed = await company(now);
++    await close(closed);
++    expect(await refused(closed, after)).toBe('NOT_OPEN');
++    const over = await company(now);
++    await endTrial(over, 400);
++    expect(await refused(over, after)).toBe('NOT_OPEN');
++    for (const days of [1, 20]) {
++      const owes = await company(now);
++      await sql(
++        `update platform.tenant_billing set past_due_since = now() - $2::int * interval '1 day'
++          where tenant_id = $1::uuid`,
++        [owes, days],
++      );
++      expect(await refused(owes, after), `${days} days`).toBe('NOT_OPEN');
++    }
++    const card = await version({ card: true, nextFamily: after });
++    for (const id of [card, now, null]) {
++      const paid = await provision(await signup(id, { status: 'paid' }));
++      expect(await refused(paid, after)).toBe('NOT_OPEN');
++    }
++    expect(await outcome(api().tenant_take_offer(uuid(), after))).toBe('TENANT_NOT_FOUND');
++  });
++
++  it('NO_OFFER: the present offer names none, or no use names the company', async () => {
++    const { now, after } = await pair();
++    const without = await company(await version());
++    expect(await refused(without, after)).toBe('NO_OFFER');
++    const unnamed = await company(now);
++    await sql('update platform.trial_uses set tenant_id = null where tenant_id = $1::uuid', [
++      unnamed,
++    ]);
++    expect(await refused(unnamed, after)).toBe('NO_OFFER');
++  });
++
++  it('OFFER_CHANGED: another offer, an older version, a draft, ended, late or used up', async () => {
++    const next = await twoVersions({ plan: NEXT_PLAN, days: null });
++    const now = await version({ nextFamily: next.old });
++    const tenantId = await company(now);
++    expect(await refused(tenantId, uuid())).toBe('OFFER_CHANGED');
++    expect(await refused(tenantId, await version({ days: null }))).toBe('OFFER_CHANGED');
++    expect(await refused(tenantId, next.old)).toBe('OFFER_CHANGED');
++    for (const [gone, back] of [
++      [`status = 'draft'`, `status = 'active'`],
++      [`status = 'ended'`, `status = 'active'`],
++      [`valid_until = now() - interval '1 second'`, 'valid_until = null'],
++      ['uses = 2, max_uses = 2', 'uses = 0, max_uses = null'],
++    ]) {
++      await sql(`update platform.trial_offers set ${gone} where id = $1::uuid`, [next.now]);
++      expect(await refused(tenantId, next.now), gone).toBe('OFFER_CHANGED');
++      await sql(`update platform.trial_offers set ${back} where id = $1::uuid`, [next.now]);
++    }
++    expect(await api().tenant_take_offer(tenantId, next.now)).toMatchObject({ taken: true });
++    expect(await usesOf(next.old, next.now)).toEqual([1, 1]);
++  });
++
++  it('OFFER_NEEDS_CARD', async () => {
++    const { now, after } = await pair({ days: 14, card: true });
++    expect(await refused(await company(now), after)).toBe('OFFER_NEEDS_CARD');
++  });
++
++  it('ALREADY_USED without an end: as many other open companies of the address as one person may have', async () => {
++    const { now, after } = await pair();
++    const email = address();
++    const other = await company(after, email);
++    const tenantId = await company(now, email);
++    expect(await refused(tenantId, after)).toBe('ALREADY_USED');
++    await sql('update platform.trial_offers set per_person = 2 where id = $1::uuid', [after]);
++    expect(await outcome(api().tenant_take_offer(tenantId, after))).toMatchObject({ taken: true });
++    await sql('update platform.trial_offers set per_person = 1 where id = $1::uuid', [after]);
++    await close(other);
++    await close(tenantId);
++  });
++
++  it('two companies of one address, both at once: one of them gets the offer', async () => {
++    const { now, after } = await pair();
++    const email = address();
++    const prospect = await version({ scope: 'prospect', email, nextFamily: after });
++    const both = [await company(now, email), await company(prospect, email)];
++    const answers = await Promise.all(
++      both.map((id, n) => outcome(apiOf(n).tenant_take_offer(id, after))),
++    );
++    expect(answers.filter((a) => a === 'ALREADY_USED')).toHaveLength(1);
++    expect(answers.filter((a) => typeof a === 'object')).toHaveLength(1);
++    expect(await usesOf(after)).toEqual([1]);
++    // Once that company is closed the other may take it.
++    const first = typeof answers[0] === 'object' ? 0 : 1;
++    await close(both[first] ?? '');
++    expect(await api().tenant_take_offer(both[1 - first] ?? '', after)).toMatchObject({
++      taken: true,
++    });
++  });
++
++  it('ALREADY_USED with an end: another company of the address had one, or this one had this offer', async () => {
++    const { now, after } = await pair({ days: 30 });
++    const email = address();
++    const tenantId = await company(now, email);
++    const prospect = await version({ scope: 'prospect', email });
++    const other = await company(prospect, email);
++    expect(await refused(tenantId, after)).toBe('ALREADY_USED');
++    // Once ever: closing the other changes nothing.
++    await close(other);
++    expect(await refused(tenantId, after)).toBe('ALREADY_USED');
++
++    // Two offers that name each other: each is taken once.
++    const back = await version();
++    const ring = await version({ days: 7, nextFamily: back });
++    await sql('update platform.trial_offers set next_family = $2::uuid where id = $1::uuid', [
++      back,
++      ring,
++    ]);
++    const around = await company(back);
++    expect(await api().tenant_take_offer(around, ring)).toMatchObject({ taken: true });
++    expect(await refused(around, back)).toBe('ALREADY_USED');
++  });
++
++  it.each(['the payment', 'the offer'])(
++    'beside billing_subscription_save, %s first: the paid plan stands',
++    async (first) => {
++      const { now, after } = await pair();
++      const tenantId = await company(now);
++      await organization(tenantId);
++      const sub = `sub_ofv_${uuid()}`;
++      const { token } = await api().billing_event_state('', sub, new Date());
++      const row = {
++        id: uuid(),
++        plan: PLAN,
++        reference_id: tenantId,
++        stripe_subscription_id: sub,
++        status: 'active',
++        seats: 1,
++      };
++      const take = () => api().tenant_take_offer(tenantId, after);
++      const pay = () =>
++        api().billing_subscription_save(row, { planKey: PLAN, token, asOf: null, beside: false });
++      if (first === 'the payment') {
++        const answer = await whileOpen(
++          (c) =>
++            c.query(
++              `select platform_api.billing_subscription_save($1::text::jsonb, $2, $3, null, false)`,
++              [JSON.stringify(row), PLAN, token],
++            ),
++          take,
++        );
++        expect(answer).toBe('HAS_SUBSCRIPTION');
++        expect(await usesOf(after)).toEqual([0]);
++      } else {
++        const answer = await whileOpen(
++          (c) =>
++            c.query('select platform_api.tenant_take_offer($1::uuid, $2::uuid)', [tenantId, after]),
++          pay,
++        );
++        expect(answer).toBe('saved');
++      }
++      expect(await billingOf(tenantId)).toMatchObject({ plan: PLAN, state: 'active' });
++      expect(await refused(tenantId, after)).toBe('HAS_SUBSCRIPTION');
++    },
++  );
++});
++
++describe('the functions of 4201', () => {
++  it('are security definer with a fixed search_path, for the two API roles by name; the tables stay closed', async () => {
++    const rows = await sql(
++      `select p.oid::regprocedure::text as name, p.prosecdef as definer,
++              array_to_string(p.proconfig, ';') as config,
++              (select string_agg(a.grantee::regrole::text, ',' order by a.grantee::regrole::text)
++                 from aclexplode(p.proacl) a where a.grantee <> p.proowner) as grantees
++         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
++        where n.nspname in ('platform_api', 'platform')
++          and p.proname in ('offer_family_lock', 'tenant_offer_kinds', 'tenant_take_offer',
++            'signup_mark_trial', 'trial_offer_resolve', 'offer_get', 'trial_offer_family_lock',
++            'trial_open_workspaces', 'trial_offer_version_new', 'trial_offer_family_equal',
++            'tenant_offer_taken')
++        order by 1`,
++    );
++    const config = 'search_path=pg_catalog, platform, pg_temp';
++    const ofApi = { definer: true, config, grantees: 'erp_admin,erp_client' };
++    const own = { definer: false, config, grantees: null };
++    expect(Object.fromEntries(rows.map(({ name, ...rest }) => [name, rest]))).toEqual({
++      'platform.tenant_offer_taken()': own,
++      'platform.trial_offer_family_equal()': own,
++      'platform.trial_offer_family_lock(uuid)': { ...own, grantees: 'erp_admin' },
++      'platform.trial_offer_version_new()': own,
++      'platform.trial_open_workspaces(text,uuid,uuid)': own,
++      'platform_api.offer_family_lock(uuid,text)': ofApi,
++      'platform_api.offer_get(uuid)': ofApi,
++      'platform_api.signup_mark_trial(uuid,text)': ofApi,
++      'platform_api.tenant_offer_kinds(uuid)': ofApi,
++      'platform_api.tenant_take_offer(uuid,uuid)': ofApi,
++      'platform_api.trial_offer_resolve(text,text,text)': ofApi,
++    });
++    for (const table of ['trial_offers', 'trial_uses', 'tenant_billing']) {
++      const call = withConn('client', 'platform', (c) =>
++        c.query(`select 1 from platform.${table} limit 1`),
++      );
++      expect(await sqlState(call), table).toBe('42501');
++    }
++  });
++});
+diff --git a/packages/server/src/procedures/signup.ts b/packages/server/src/procedures/signup.ts
+index 908dce37..6798f834 100644
+--- a/packages/server/src/procedures/signup.ts
++++ b/packages/server/src/procedures/signup.ts
+@@ -181,9 +181,12 @@ interface Sold {
+   planKey: string;
+   plan: PublicPlan | OfferedPlan;
+   /** Null: no trial. */
+-  offer: TrialOfferMatch | null;
++  offer: EndingOffer | null;
+ }
+ 
++/** An offer with an end, the only kind a signup gets so far. */
++type EndingOffer = TrialOfferMatch & { days: number };
++
+ /**
+  * The plan and the seats a visitor asks for, judged as every sale is, and the offer they get with it;
+  * or the one issue. It writes nothing.
+@@ -203,7 +206,9 @@ async function soldTo(
+   if ('refused' in judged)
+     return { refused: saleIssue(judged.refused, asked.planKey !== undefined) };
+   // Always asked: a plan offer and a prospect offer apply without a code.
+-  const offer = await platform.trial_offer_resolve(planKey, code, email);
++  const found = await platform.trial_offer_resolve(planKey, code, email);
++  // An offer without an end is given to nobody at signup yet: `start` has no way to say it.
++  const offer = found?.days == null ? null : { ...found, days: found.days };
+   return { planKey, plan: judged.plan, offer };
+ }
+ 
+@@ -334,7 +339,7 @@ async function placeOf(found: { tenantId: string | null }, host: string): Promis
+ async function storeOffer(
+   platform: PlatformApi,
+   signupId: string,
+-  offer: TrialOfferMatch,
++  offer: EndingOffer,
+ ): Promise<{ days: number; cardRequired: boolean } | null> {
+   try {
+     await platform.signup_set_offer(signupId, offer.id);
+diff --git a/packages/server/test/isolation-inputs/platform-api.ts b/packages/server/test/isolation-inputs/platform-api.ts
+index 5f52fdc6..fba87136 100644
+--- a/packages/server/test/isolation-inputs/platform-api.ts
++++ b/packages/server/test/isolation-inputs/platform-api.ts
+@@ -136,13 +136,39 @@ export const functions: PlatformInputs = {
+       },
+     ],
+   },
+-  // What a visitor may see of an offer (migration 4200): by an offer's id, which names no tenant; B's
+-  // ids of any kind name no offer, so the answer is null.
++  // What a visitor may see of an offer (migrations 4200 and 4201): by an offer's id, which names no
++  // tenant; B's ids of any kind name no offer, so the answer is null.
+   offer_get: {
+     args: [
+       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+     ],
+   },
++  // The locks before a provisioning (migration 4201): of B's signup or of none, held until the call
++  // ends. It answers nothing and changes nothing. The hostname names no tenant.
++  offer_family_lock: {
++    args: [
++      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
++      { type: 'text', value: () => `k1l${newId().slice(-12)}.erp.test` },
++    ],
++  },
++  // The record types of the offer in force (migration 4201): B's own id answers keys of record types
++  // and no id, as `billing_state` answers the rules of B's trial; B's ids of another kind name no
++  // tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
++  tenant_offer_kinds: {
++    args: [
++      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
++    ],
++    trusted: ['tenantId'],
++  },
++  // Going on with the next offer (migration 4201): the tenant id is the one the server passes, as for
++  // `tenant_set_plan`. B pays, so B's own id is refused (HAS_SUBSCRIPTION), B's ids of another kind
++  // name no tenant (TENANT_NOT_FOUND); nothing changes. The id of a version names no tenant.
++  tenant_take_offer: {
++    args: [
++      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
++      { type: 'uuid', value: () => newId() },
++    ],
++  },
+   // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its
+   // plan's key and seat bounds; the client app passes the signup of its own signed-in user.
+   signup_plan_by_offer: {
+diff --git a/packages/server/test/isolation/client-functions.test.ts b/packages/server/test/isolation/client-functions.test.ts
+index e529bfbb..0f6580dc 100644
+--- a/packages/server/test/isolation/client-functions.test.ts
++++ b/packages/server/test/isolation/client-functions.test.ts
+@@ -146,8 +146,16 @@ const SURFACE: Record<string, Surface> = {
+   trial_offer_resolve: at('CF-7'),
+   signup_set_offer: at('CF-7', 'recommended'),
+   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
+-  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two.
++  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
++  // since 4201 its own title, text and record types and the title of what follows.
+   offer_get: at('CF-7'),
++  // CF-7 too: the versions of an offer, of step TOF1S06a (migration 4201; pg_temp last): the locks
++  // before a provisioning, by signup id and hostname, answering nothing; the record types of the offer
++  // in force, by tenant id; going on with the next offer by the tenant id the server passes, which the
++  // row recommends narrowing.
++  offer_family_lock: at('CF-7'),
++  tenant_offer_kinds: at('CF-7'),
++  tenant_take_offer: at('CF-7', 'recommended'),
+   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
+   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
+   plan_by_offer: at('CF-7'),
+@@ -1276,6 +1284,18 @@ describe('the chain, as erp_client, from no id at all', () => {
+       expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([
+         { offer_get: null },
+       ]);
++      // The versions of an offer (migration 4201): the locks of any signup, with no answer; the record
++      // types of B's offer, null for B, who pays; and B goes on with no offer, because B pays.
++      expect(
++        await rowsOf(q, 'offer_family_lock', ['uuid', 'text'], [signupId, 'cf.erp.test']),
++      ).toEqual([{ offer_family_lock: '' }]);
++      expect(await rowsOf(q, 'tenant_offer_kinds', ['uuid'], [w.b.ids.tenantId])).toEqual([
++        { tenant_offer_kinds: null },
++      ]);
++      const take = [w.b.ids.tenantId, newId()];
++      expect((await q(callText('tenant_take_offer', ['uuid', 'uuid']), take)).message).toBe(
++        'HAS_SUBSCRIPTION',
++      );
+       // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
+       // offer bound to them there is no row.
+       const none = ['isolation', null, w.b.ids.ownerEmail];
+diff --git a/packages/server/test/isolation/platform-api.test.ts b/packages/server/test/isolation/platform-api.test.ts
+index faa222ed..acbaa6ce 100644
+--- a/packages/server/test/isolation/platform-api.test.ts
++++ b/packages/server/test/isolation/platform-api.test.ts
+@@ -748,7 +748,7 @@ describe('the platform functions, as erp_client', () => {
+       await bUnchanged();
+     });
+ 
+-    it("platform function offer_get: of an offer made to B's owner learns the plan's text, what is left out and two limits, never the address, and writes nothing", async () => {
++    it("platform function offer_get: of an offer made to B's owner learns the texts, what is left out, two limits and the kinds, never the address, and writes nothing", async () => {
+       const offerId = newId();
+       await withConn('migrator', 'platform', (c) =>
+         c.query(
+@@ -765,7 +765,15 @@ describe('the platform functions, as erp_client', () => {
+           ]);
+           expect(written(was, await writesOf(c))).toEqual([]);
+           const offer = row?.offer as { plan: object };
+-          expect(Object.keys(offer).sort()).toEqual(['featuresOff', 'limits', 'plan']);
++          expect(Object.keys(offer).sort()).toEqual([
++            'description',
++            'featuresOff',
++            'limits',
++            'next',
++            'plan',
++            'recordTypes',
++            'title',
++          ]);
+           expect(Object.keys(offer.plan).sort()).toEqual(['description', 'limits', 'name']);
+           expect(JSON.stringify(offer).toLowerCase()).not.toContain(
+             w.b.ids.ownerEmail.toLowerCase(),
+@@ -780,6 +788,32 @@ describe('the platform functions, as erp_client', () => {
+       await bUnchanged();
+     });
+ 
++    it("platform functions of 4201: with B's ids learn nothing of an offer B does not have, cannot take one for B, who pays, and write nothing", async () => {
++      await rolledBack('client', async (c) => {
++        const was = await writesOf(c);
++        expect(
++          await c.query('select platform_api.offer_family_lock($1::uuid, $2::text)::text as r', [
++            w.b.ids.signupId,
++            w.b.ids.host,
++          ]),
++        ).toEqual([{ r: '' }]);
++        expect(
++          await c.query('select platform_api.tenant_offer_kinds($1::uuid) as r', [
++            w.b.ids.tenantId,
++          ]),
++        ).toEqual([{ r: null }]);
++        const take = 'select platform_api.tenant_take_offer($1::uuid, $2::uuid)';
++        for (const [tenantId, code] of [
++          [w.b.ids.tenantId, 'HAS_SUBSCRIPTION'],
++          [w.b.ids.signupId, 'TENANT_NOT_FOUND'],
++        ]) {
++          expect(await tryCall(c, take, [tenantId, newId()])).toEqual({ rows: [], code });
++        }
++        expect(written(was, await writesOf(c))).toEqual([]);
++      });
++      await bUnchanged();
++    });
++
+     it("platform function signup_set_offer: with B's started signup and an offer of its plan learns B's signup row (as signup_get does) and writes only that signup's offer", async () => {
+       const offerId = newId();
+       await withConn('migrator', 'platform', (c) =>
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 574d9da2..02389012 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -5,7 +5,7 @@
+     "docs/contracts/configuration.md": "051b78b8061fe4634aebcbe64b8ba1fcdf2ebc736bab07c1412da2d251ccbb39",
+     "docs/contracts/permissions.md": "e9b143bd8cf664b8cfd4c0cc6da454f779d2a89f4cdf1ee5d93ab3c9b9ca9c32",
+     "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
+-    "docs/contracts/tenancy.md": "142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0",
++    "docs/contracts/tenancy.md": "63bb33294ab151d368d69f1b83a3e9cbd4441e946221140c9d59e417f3e148fe",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",

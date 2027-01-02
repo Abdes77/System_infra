@@ -161,6 +161,8 @@ type Me = NonNullable<ReturnType<typeof useMe>['data']>;
 const PERSONAL_SUBJECT = 'personal';
 /** What the feature keys of the personal layer start with. */
 const PERSONAL_FEATURES = 'personal.';
+/** Longer than a server process keeps the kinds of an offer and the features of a company: 30 s. */
+const KINDS_HELD_MS = 35_000;
 
 /** Reads the configuration again where it is shown; `join` is content with a reading under way. */
 function readConfigAgain({ join = false } = {}): void {
@@ -175,9 +177,10 @@ function readConfigAgain({ join = false } = {}): void {
  *
  * - `me` carries another `permissionsVersion` (another role, another published version): buttons and
  *   fields follow within a poll; another non-payment stage (in `restricted` the server sends the
- *   configuration as read-only, so the save buttons go, and come back when paid); or other features
+ *   configuration as read-only, so the save buttons go, and come back when paid); other kinds of
+ *   record that the offer allows to change, or all of them once a plan is paid; or other features
  *   of the personal layer (a feature taken away or given, the stop for everyone). Several of them in
- *   one answer lead to one reading.
+ *   one answer lead to one reading; after other kinds it is made once more, 35 s later.
  * - The change feed names the subject of the personal layer: a setting of it changed.
  * - A call of the personal layer was refused.
  */
@@ -189,18 +192,33 @@ function useConfigFollows(me: Me | undefined): void {
     .filter((key) => key.startsWith(PERSONAL_FEATURES))
     .sort()
     .join(' ');
-  const seen = useRef({ userId, permissionsVersion, stage, personal });
+  // None is an answer too: all kinds.
+  const kindsKey = me?.kindsKey;
+  const seen = useRef({ userId, permissionsVersion, stage, personal, kindsKey });
   useEffect(() => {
     if (userId === undefined) return;
     const was = seen.current;
-    seen.current = { userId, permissionsVersion, stage: stage ?? was.stage, personal };
+    seen.current = { userId, permissionsVersion, stage: stage ?? was.stage, personal, kindsKey };
     // The first `me`, or another user's: `meQuery` dropped the configuration held before it.
     if (was.userId !== userId) return;
     const otherStage = stage !== undefined && was.stage !== undefined && was.stage !== stage;
-    if (was.permissionsVersion !== permissionsVersion || otherStage || was.personal !== personal) {
-      readConfigAgain();
-    }
-  }, [userId, permissionsVersion, stage, personal]);
+    const other =
+      was.permissionsVersion !== permissionsVersion ||
+      was.personal !== personal ||
+      was.kindsKey !== kindsKey;
+    if (other || otherStage) readConfigAgain();
+  }, [userId, permissionsVersion, stage, personal, kindsKey]);
+
+  // The reading just made may have been answered by a server that still holds the kinds of before; later
+  // answers of `me` say nothing new then. So it is made once more when no server can hold them.
+  const seenKinds = useRef({ userId, kindsKey });
+  useEffect(() => {
+    const was = seenKinds.current;
+    seenKinds.current = { userId, kindsKey };
+    if (userId === undefined || was.userId !== userId || was.kindsKey === kindsKey) return;
+    const timer = setTimeout(readConfigAgain, KINDS_HELD_MS);
+    return () => clearTimeout(timer);
+  }, [userId, kindsKey]);
 
   // Without a feature of the personal layer its settings change nothing here, and an answer of the
   // feed that re-reads everything costs such a workspace no request more.

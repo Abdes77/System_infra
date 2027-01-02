@@ -20,6 +20,7 @@ import {
 import { fromFValue } from '@erp/records/formula';
 import type { Formula, Step } from '@erp/workflow';
 import { quotaRefusal } from '../../limits/quota.ts';
+import { liveRecordsOf } from '../../limits/record-count.ts';
 import { RunFailure } from '../errors.ts';
 import { evaluatorOf } from '../plans.ts';
 import type { StepContext, StepOutcome } from './index.ts';
@@ -94,7 +95,8 @@ export function storeFailure(error: unknown): StepOutcome {
  * observed). A step whose command committed before its job was cut off has its record already.
  */
 async function recordsUsedUp(ctx: StepContext): Promise<boolean> {
-  const quota = { tenantId: ctx.job.tenantId, limits: ctx.limits };
+  const { tenantId } = ctx.job;
+  const quota = { tenantId, limits: ctx.limits, count: liveRecordsOf(tenantId) };
   if (!(await quotaRefusal(quota, 'records.count'))) return false;
   const before = await ctx.job.db.read((tx) =>
     tx.query(

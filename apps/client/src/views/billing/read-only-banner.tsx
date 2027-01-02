@@ -2,7 +2,7 @@
 // docs/design/part-01.md 2.5): why (an ended trial or a failed payment), that changes cannot be
 // saved, when the workspace closes, and who is responsible for the payment. Only that person gets
 // the link to `/billing`; everyone else is told whom to ask (`billing.status` gives them `payer`).
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, AlertTitle, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -46,6 +46,9 @@ export function ReadOnlyBanner({
             email: payer.email,
           })
         : t(ended ? 'page.payerUnknownTrial' : 'page.payerUnknown');
+  // Told only the person who pays, who can also go on with it (`/billing`).
+  const title = status.data?.nextOffer?.title;
+  const next = title ? text(title, i18n.language) : '';
   // Not atomic: when the status arrives, only what is new is announced, not the title again.
   return (
     <Alert variant="destructive" data-slot="read-only-banner" className="mb-4" aria-atomic="false">
@@ -53,6 +56,11 @@ export function ReadOnlyBanner({
       <AlertDescription>
         {waiting ? null : <p>{t(day ? words.text : words.noDate, { date: day })}</p>}
         {who ? <p data-slot="read-only-payer">{who}</p> : null}
+        {status.data?.nextOffer ? (
+          <p data-slot="read-only-next">
+            {next ? t('readOnly.next', { title: next }) : t('readOnly.nextPlain')}
+          </p>
+        ) : null}
         {status.data?.billingUser && !onBillingPage ? (
           <div className="mt-2 flex gap-2">
             <Button asChild size="sm" className="max-md:min-h-11">

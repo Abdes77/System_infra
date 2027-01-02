@@ -539,6 +539,7 @@ export async function mergeLeads(
   run.expired = () => Date.now() >= until || options.signal?.aborted === true;
   try {
     const records = await openRecords(run, options);
+    if (records === 'left out') return { state: 'merging', code: 'inbox_leads_not_bound' };
     if (!records) {
       if ((run.cursor.step ?? 1) > 1) return { state: 'merging', code: 'inbox_leads_not_bound' };
       await endRun(run, 'open');
@@ -666,17 +667,25 @@ async function holdRun(tx: TenantWriteTx, run: MergeRun): Promise<void> {
   if (row?.merge_cursor.run !== run.id) throw new TakenOver();
 }
 
-async function openRecords(run: MergeRun, options: MergeOptions): Promise<MergeRecords | null> {
+/**
+ * Null without a usable binding. `left out` while the tenant's offer leaves out a kind of record a
+ * merge writes: it stays where it is, with what a member decided, and the sweep goes on with it once
+ * the tenant has the kinds (`../sweep.ts`).
+ */
+async function openRecords(
+  run: MergeRun,
+  options: MergeOptions,
+): Promise<MergeRecords | 'left out' | null> {
   // Read once for both bindings and the store.
   const schema = await (options.schemaOf ?? publishedSchema)(run.db.tenantId);
   const { binding } = await readLeadBinding(run.db, schema);
   if (!binding) return null;
   try {
-    const { store, bindings } = await inboxRecords(run.db.tenantId, {
+    const { store, bindings, offered } = await inboxRecords(run.db.tenantId, {
       requestId: run.actor.requestId,
       schemaOf: async () => schema,
     });
-    return { store, bindings, lead: binding };
+    return offered ? { store, bindings, lead: binding } : 'left out';
   } catch (error) {
     if (error instanceof InboxBindingError) return null;
     throw error;

@@ -1,8 +1,8 @@
 # TOF1S08c · Acceptance of the part that lands early: versions, kinds and amounts
 
-**Used only when S09b would wait for TOF2 for more than about two days.** It is not in `plan.json`; `NOTES.md`, "Landing S06a to S08b first", says how it is put in. S09a to S10 then follow in a pull request of their own.
+**Used only when S09b would wait for TOF2 for more than about two days.** It is not in `plan.json`; `NOTES.md`, "Landing S06aa to S08b first", says how it is put in. S09a to S10 then follow in a pull request of their own.
 
-Depends on: TOF1S08b, and with it S06a to S08a. Requirements Q42.104, Q42.108, Q42.113, Q42.114.
+Depends on: TOF1S08b, and with it S06aa to S08a. Requirements Q42.104, Q42.108, Q42.113, Q42.114.
 
 ## Outcome
 
@@ -20,7 +20,7 @@ It is proven that staff can make offers with versions, kinds and amounts that ho
 
 ## Read
 
-- `autobuild/SPEC.md` (Q42.104, Q42.108, Q42.113, Q42.114, KPIs, frozen clauses); `docs/design/part-42.md` 7, 8; the closing blocks and reviews of S06a to S08b; `autobuild/archive/TOF1A/reports/TOF1S05.md`
+- `autobuild/SPEC.md` (Q42.104, Q42.108, Q42.113, Q42.114, KPIs, frozen clauses); `docs/design/part-42.md` 7, 8; the closing blocks and reviews of S06aa to S08b; `autobuild/archive/TOF1A/reports/TOF1S05.md`
 - `autobuild/CHAIN.md`: "Rules that keep parallel tracks from colliding", "A track is finished when"; `docs/HOWTO.md:915-930`
 - `e2e/offers.spec.ts`; what track TOF1 already has in `docs/{ARCHITECTURE,RUNBOOK,BUILD_REPORT,THREAT_MODEL,HUMAN_TODO}.md`; `git diff --stat origin/main...HEAD`
 
@@ -46,13 +46,13 @@ It is proven that staff can make offers with versions, kinds and amounts that ho
 - an offer without an end is refused at a save and at publishing (`not_yet`), and no document, page or mail promises one
 - `Browser time: <seconds> s` is the time of `e2e/offers.spec.ts`, at most 25
 - `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` pass
-- every document above has its part, and every command, path and name in it was tried; the diff against `origin/main` holds no file outside the briefs of S06a to S08b without a reason
+- every document above has its part, and every command, path and name in it was tried; the diff against `origin/main` holds no file outside the briefs of S06aa to S08b without a reason
 - the report `autobuild/reports/TOF1S08c.md` holds the lines `Whole runs:`, `Verify:`, `Browser suite:`, `Browser time:`, `Floor:`, `K4:`, `KPIs:`, `Deploy:`, `Deleted files:`, `Not verified:`, `For the chain session:` and `## Closing block`
 - every short command of this step in `autobuild/plan.json` exits 0; no server is left running
 
 ## For the reviewer
 
-**This is the one required review of this pull request before the merge**, for permissions (S07a) and the exact number of records (S07b). You did not see the work. Open the `## Closing block` of each step's report and the drawings of the locks in the reviews of S06a and S06b first. Read the specification, then **the whole diff, `git diff origin/main...HEAD`**, then the steps' reviews. Ask above all:
+**This is the one required review of this pull request before the merge**, for permissions (S07a) and the exact number of records (S07b). You did not see the work. Open the `## Closing block` of each step's report and the drawings of the locks in the reviews of S06aa and S06b first. Read the specification, then **the whole diff, `git diff origin/main...HEAD`**, then the steps' reviews. Ask above all:
 - Every way a record is made or changed: does it go by the narrowed policy and, where a number holds, by the exact one? Is any configuration answered for other kinds than it was made for?
 - The order of locks: is there a circle between signing up, provisioning, a payment event and staff's changes? Can the numbers of a family come apart?
 - `tenant_take_offer` is in the database and no procedure calls it yet: is it right for who will?

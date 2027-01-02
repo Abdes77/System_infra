@@ -195,6 +195,29 @@ describe('the usage page', () => {
     expect(card('db.concurrent').textContent).not.toContain('next minute');
   });
 
+  it('a full workspace with an inbox reads that its messages wait, and only then', async () => {
+    const waits = en.limits.usage.messagesWait as string;
+    const features = stub.me.features;
+    try {
+      for (const [mode, used, held, says] of [
+        ['enforce', 100, ['core', 'inbox.core'], true],
+        ['enforce', 99, ['core', 'inbox.core'], false],
+        ['observe', 100, ['core', 'inbox.core'], false],
+        ['enforce', 100, ['core'], false],
+      ] as const) {
+        stub.me.features = [...held];
+        stub.client?.clear();
+        stub.status.mockResolvedValue(statusOf([item('records.count', used, 100)], mode));
+        await open();
+        const said = card('records.count').textContent?.includes(waits);
+        expect(said, `${mode} ${used} ${held}`).toBe(says);
+        page?.unmount();
+      }
+    } finally {
+      stub.me.features = features;
+    }
+  });
+
   it('takes the order and the signs between two sentences from the catalog', async () => {
     // A copy: the store changes the object it was given.
     const own = { ...en.limits.usage };

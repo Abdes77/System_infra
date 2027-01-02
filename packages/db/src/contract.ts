@@ -156,11 +156,15 @@ export interface BillingState {
   reminderDays: number[];
   /** Feature keys that stay on in `restricted`; null means all of them. */
   readonlyFeatures: string[] | null;
-  /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
+  /**
+   * The features the offer in force switches off; null: none is in force. In force is the offer of a
+   * running trial (`trialing`), and one without an end of a company that never had a subscription, which
+   * is `active` without a date (migration 5998). `offerInForce` asks for it, never the state alone.
+   */
   trialFeaturesOff: string[] | null;
   /**
-   * In state `trialing` with a trial offer: the offer's limits, as they are stored; else null. Read
-   * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
+   * The limits of the offer in force, as they are stored; null: none is in force. Read them through
+   * `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
    */
   trialLimits: Record<string, number> | null;
 }
@@ -493,14 +497,14 @@ export interface Signup extends SignupInput {
 /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
 export interface TrialOfferMatch {
   id: string;
-  /** The trial's length in days (1 to 90). */
-  days: number;
+  /** The trial's length in days (1 to 90); null: it has no end, and then it needs no card. */
+  days: number | null;
   /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
   cardRequired: boolean;
 }
 /**
- * What a visitor may see of an active offer (`platform_api.offer_get`, migration 4200). Both `limits`
- * hold `seats` and `records.count` only, each only when it is stored.
+ * What a visitor may see of an active version of an offer (`platform_api.offer_get`, migration 4201).
+ * Both `limits` hold `seats` and `records.count` only, each only when it is stored.
  */
 export interface ShownOffer {
   /** The offer's plan, public or not; `description` is a language map. */
@@ -509,6 +513,54 @@ export interface ShownOffer {
   featuresOff: string[];
   /** The offer's own limits; they lie over the plan's. */
   limits: Record<string, number>;
+  /** The title and the text of the version, language maps. */
+  title: Record<string, string> | null;
+  description: Record<string, string> | null;
+  /** The keys of the record types it is limited to; null: all. */
+  recordTypes: string[] | null;
+  /** The title of the offer that follows it, while that one is offered; null too when it has no title. */
+  next: Record<string, string> | null;
+}
+/** The offer a company went on with (`platform_api.tenant_take_offer`, migration 4201). */
+export interface TakenOffer {
+  /** False: the company was on this version already, and nothing was changed. */
+  taken: boolean;
+  planKey: string;
+  offerId: string;
+}
+/**
+ * The offer a company could go on with now (`platform_api.tenant_next_offer`, migration 4203), by the rules
+ * of `tenant_take_offer`; the people of the company are not counted and no payment is asked for.
+ */
+export interface NextOffer {
+  /** The version `tenant_take_offer` is asked for. */
+  id: string;
+  planKey: string;
+  /** Language maps. */
+  title: Record<string, string> | null;
+  description: Record<string, string> | null;
+  /** Null: no end. */
+  days: number | null;
+  /** The keys of the record types it is limited to; null: all. */
+  recordTypes: string[] | null;
+  /** What it leaves out, and its own limits as they are stored (`storedMap` reads them). */
+  featuresOff: string[];
+  limits: Record<string, number> | null;
+  /** Of its plan with what staff gave this company, as `tenant_runtime` puts them together. */
+  features: string[];
+  planLimits: Record<string, number>;
+}
+/** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
+export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
+/** How a company came to an offer it went on with (`platform_api.tenant_offer_change`, migration 4203). */
+export interface OfferChange {
+  offerId: string;
+  planKey: string;
+  /** When, in the words of the database: the same text in every answer about this change. */
+  at: string;
+  /** The version it was on before, and that version's plan. */
+  beforeOfferId: string | null;
+  beforePlanKey: string | null;
 }
 export interface HandoffTicket {
   id: string;
@@ -653,6 +705,28 @@ export interface PlatformApi {
   plans_public(): Promise<PublicPlan[]>;
   /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
   tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
+  /**
+   * The keys of the record types the tenant may add to and change by the offer in force: the one whose
+   * limits `billing_state` answers (migration 4201). Null: no offer is in force, or it has all.
+   * `TENANT_NOT_FOUND`.
+   */
+  tenant_offer_kinds(tenantId: string): Promise<string[] | null>;
+  /**
+   * Goes on with the offer that follows the tenant's present one, from the version the caller read, and
+   * counts its use; the tenant's people are not counted here (migration 4201). `TENANT_NOT_FOUND`,
+   * `HAS_SUBSCRIPTION`, `NOT_OPEN`, `NO_OFFER`, `OFFER_CHANGED`, `OFFER_NEEDS_CARD`, `ALREADY_USED`:
+   * nothing was written.
+   */
+  tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
+  /**
+   * The offer `tenant_take_offer` would give the tenant now, or null (migration 4203). It takes no lock.
+   * `TENANT_NOT_FOUND`.
+   */
+  tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
+  /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
+  tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
+  /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */
+  tenant_present_offer(tenantId: string): Promise<PresentOffer | null>;
   /**
    * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
    * seller. Whether the plan may be sold at all is not said here.
@@ -810,15 +884,15 @@ export interface PlatformApi {
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
   /**
-   * The first active offer with uses left for the plan: the campaign of `code` (null skips it),
-   * the prospect offer of `email`, the plan's offer. Null: no trial.
+   * The first active offer with uses left for the plan, in the version that is offered: the campaign of
+   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial.
    */
   trial_offer_resolve(
     planKey: string,
     code: string | null,
     email: string,
   ): Promise<TrialOfferMatch | null>;
-  /** What a visitor may see of an active offer (migration 4200); null for any other id. */
+  /** What a visitor may see of an active version, offered or not (migration 4201); null for any other id. */
   offer_get(offerId: string): Promise<ShownOffer | null>;
   /**
    * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
@@ -830,8 +904,8 @@ export interface PlatformApi {
   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
    * Stores the offer on a started signup after checking it again (active, in time, uses left,
-   * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
-   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   * the signup's plan and, for a prospect offer, its address); an older version that is still active
+   * too. `SIGNUP_NOT_FOUND`, `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
   /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
@@ -844,10 +918,12 @@ export interface PlatformApi {
   /**
    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
-   * longer active, in time or with uses left, the address had a card-less trial before (a
-   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours.
+   * longer active, in time or with uses left, the address had a card-less trial with an end before (a
+   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours. For an
+   * offer without an end the address may have fewer open workspaces on it than its `per_person`.
    */
   signup_mark_trial(signupId: string, ipHash: string): Promise<boolean>;
+  /** One transaction: `offer_family_lock` first (migration 4201), so the uses of an offer are counted in turn. */
   provision_tenant(
     signupId: string,
     tenantId: string,
@@ -2529,6 +2605,13 @@ export type PlatformErrorCode =
   | 'SIGNUP_PROVISIONED'
   | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
+  /** `tenant_take_offer` and why it wrote nothing. */
+  | 'HAS_SUBSCRIPTION'
+  | 'NOT_OPEN'
+  | 'NO_OFFER'
+  | 'OFFER_CHANGED'
+  | 'OFFER_NEEDS_CARD'
+  | 'ALREADY_USED'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
   | 'INVALID_METER'
