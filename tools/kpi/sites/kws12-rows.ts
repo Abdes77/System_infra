@@ -228,6 +228,15 @@ export function seedSql(plan: Plan): string[] {
            from kws12.company c where c.tenant_id = new.tenant_id;
          return null;
        end $$`,
+    // Each tick of a schedule: when it was due and when a worker claimed it.
+    `create table kws12.tick (name text, due timestamptz, claimed timestamptz)`,
+    `create function kws12.tick() returns trigger language plpgsql security definer as $$
+       begin
+         insert into kws12.tick values (new.name, new.last_run_at, now());
+         return null;
+       end $$`,
+    `create trigger kws12_tick after update of last_run_at on jobs.schedules
+       for each row execute function kws12.tick()`,
     `create trigger kws12_keep after insert on tenant.site_beacons for each row execute function kws12.keep()`,
   ];
 }

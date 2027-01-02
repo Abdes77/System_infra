@@ -11,6 +11,8 @@ import { AUDIT_ALL } from '../lib.mjs';
 import { PAGES, SOURCES } from './kws12-rows.ts';
 
 const LIMITS = { perMinute: 60, views: 200, clicks: 20, once: 200, minutes: 60 } as const;
+/** The links a page, version and day keeps, in SQL over its parts: room is left for all else it can have. */
+const LINKS_KEPT = '200 - 13 - 3 * count(*)';
 /** The rows of a page, version and day: 200 refs, `other`, and the two kinds without a ref. */
 export const CEILING = 203;
 
@@ -26,6 +28,8 @@ export interface Judged {
   examples: string[];
   /** The most rows of a page, version and day. */
   most: number;
+  /** Pages, versions and days with more links than there is room for. */
+  full: number;
 }
 
 const text = (value: string | null): string =>
@@ -152,7 +156,8 @@ function truthSql(from: number, to: number): string[] {
                               row_number() over (partition by visitor_id, visit order by minute desc) as newest
                          from kept group by 1, 2, 3) a
                 where newest <= ${LIMITS.minutes} group by 1, 2) m using (visitor_id, visit)`,
-    // At a flooded site the links beyond the ceiling become `other`: there only how many there are counts.
+    // At a flooded site the links beyond the ceiling become `other`, and which ones depends on the order of
+    // folding: here only how many clicks there are; `clicked` below looks at the links.
     `create temp table want_sum as
        select x.tenant_id, x.site_id, (x.at at time zone 'UTC')::date as day, x.version_id, x.page_key, x.kind,
               case when x.kind = 'click' and c.flooded then '*' else x.ref end as ref, count(*) as n
@@ -165,7 +170,25 @@ function truthSql(from: number, to: number): string[] {
        select d.tenant_id, d.site_id, d.day, d.version_id, d.page_key, d.kind,
               case when d.kind = 'click' and c.flooded then '*' else d.ref end as ref, sum(d.n) as n
          from tenant.site_days d join kws12.company c using (tenant_id)
-        where d.tenant_id in (${mine}) and d.n > 0 group by 1, 2, 3, 4, 5, 6, 7`,
+        where d.tenant_id in (${mine}) and d.n <> 0 group by 1, 2, 3, 4, 5, 6, 7`,
+    // Each link of a flooded site, what was clicked beside what is in the sums, and how many of a page are kept.
+    `create temp table clicked as
+       select coalesce(w.tenant_id, g.tenant_id) as tenant_id, coalesce(w.day, g.day) as day,
+              coalesce(w.version_id, g.version_id) as version_id, coalesce(w.page_key, g.page_key) as page_key,
+              coalesce(w.ref, g.ref) as ref, w.n as want, g.n as got
+         from (select tenant_id, (at at time zone 'UTC')::date as day, version_id, page_key, ref, count(*) as n
+                 from event join kws12.company using (tenant_id) where flooded and kind = 'click'
+                group by 1, 2, 3, 4, 5) w
+         full join (select d.* from tenant.site_days d join kws12.company using (tenant_id)
+                     where flooded and kind = 'click' and d.tenant_id in (${mine})) g
+           using (tenant_id, day, version_id, page_key, ref)`,
+    `create temp table filled as
+       select c.tenant_id, c.day, c.version_id, c.page_key, count(c.want) as links,
+              count(c.got) filter (where c.ref <> 'other') as kept, count(*) filter (where c.ref = 'other') as other,
+              (select ${LINKS_KEPT} from kws12.part q where q.page = c.page_key
+                  and q.kind = (select case when k.a = c.version_id then 'a' else 'b' end
+                                  from kws12.company k where k.tenant_id = c.tenant_id)) as room
+         from clicked c group by 1, 2, 3, 4`,
     `create temp table got_visit as
        select s.*, (select sum((m ->> 1)::int)::int from jsonb_array_elements(s.counted -> 'minutes') m)
                 as messages
@@ -178,14 +201,17 @@ function truthSql(from: number, to: number): string[] {
               count(*) filter (where reason = 'section') as section,
               count(*) filter (where reason = 'rate') as rate,
               (select count(*) from visit v where v.tenant_id = m.tenant_id) as visits,
-              (select count(*) from event e where e.tenant_id = m.tenant_id and e.kind = 'view') as views
+              (select count(*) from event e where e.tenant_id = m.tenant_id and e.kind = 'view') as views,
+              (select count(*) from told t join message o using (id)
+                where o.tenant_id = m.tenant_id and not t.good) as strange
          from message m group by tenant_id`,
     `create temp table got_audit as
        select tenant_id, sum((detail ->> 'beacons')::bigint) as beacons,
               ${['gone', 'old', 'version', 'page', 'section', 'rate']
                 .map((r) => `coalesce(sum((detail -> 'dropped' ->> '${r}')::bigint), 0) as ${r}`)
                 .join(', ')},
-              sum((detail ->> 'visits')::bigint) as visits, sum((detail ->> 'views')::bigint) as views
+              sum((detail ->> 'visits')::bigint) as visits, sum((detail ->> 'views')::bigint) as views,
+              sum((detail ->> 'strange')::bigint) as strange
          from ${AUDIT_ALL} a where action = 'site.visits.fold' and tenant_id in (${mine}) group by tenant_id`,
     `create temp table wrong (what text, example text)`,
     `insert into wrong select 'visits', concat_ws(' ', 'visit of', coalesce(w.visitor_id, g.visitor_id),
@@ -204,6 +230,12 @@ function truthSql(from: number, to: number): string[] {
            'wanted', coalesce(w.n, 0), 'found', coalesce(g.n, 0), 'in', coalesce(w.tenant_id, g.tenant_id))
        from want_sum w full join got_sum g using (tenant_id, site_id, day, version_id, page_key, kind, ref)
       where w.n is distinct from g.n`,
+    `insert into wrong select 'sums', concat_ws(' ', 'link', ref, 'of', page_key, day, 'clicked', coalesce(want, 0),
+           'found', got, 'in', tenant_id)
+       from clicked where ref <> 'other' and got > coalesce(want, 0)`,
+    `insert into wrong select 'sums', concat_ws(' ', 'links of', page_key, day, links, 'with room for', room,
+           'kept', kept, 'other', other, 'in', tenant_id)
+       from filled where kept <> least(links, room) or (other > 0) <> (links > room)`,
     `insert into wrong select 'audit', concat_ws(' ', 'audit wanted', to_jsonb(w), 'found', to_jsonb(g))
        from want_audit w full join got_audit g using (tenant_id)
       where to_jsonb(w) is distinct from to_jsonb(g)`,
@@ -219,8 +251,9 @@ const ANSWER = `select json_build_object(
      'sums', count(*) filter (where what = 'sums'), 'audit', count(*) filter (where what = 'audit')) from wrong),
   'examples', (select coalesce(json_agg(example), '[]') from (select example from wrong limit 5) e),
   'most', (select coalesce(max(n), 0) from (select count(*) as n from tenant.site_days
-     where tenant_id in (select tenant_id from want_audit) and n > 0
-     group by tenant_id, site_id, day, version_id, page_key) d))`;
+     where tenant_id in (select tenant_id from want_audit)
+     group by tenant_id, site_id, day, version_id, page_key) d),
+  'full', (select count(*) from filled where links > room))`;
 
 /** The truth of the companies `from` to `to`, compared; for one session. */
 export const judgeSql = (from: number, to: number): string[] => [...truthSql(from, to), ANSWER];
@@ -236,9 +269,10 @@ export function together(parts: readonly Judged[]): Judged {
     wrong: { visits: 0, sums: 0, audit: 0 },
     examples: [],
     most: 0,
+    full: 0,
   };
   for (const part of parts) {
-    for (const key of ['input', 'visits', 'sums', 'views'] as const) all[key] += part[key];
+    for (const key of ['input', 'visits', 'sums', 'views', 'full'] as const) all[key] += part[key];
     for (const key of ['visits', 'sums', 'audit'] as const) all.wrong[key] += part.wrong[key];
     for (const [reason, n] of Object.entries(part.dropped)) {
       all.dropped[reason] = (all.dropped[reason] ?? 0) + n;

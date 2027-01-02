@@ -9,14 +9,16 @@
 //   once in the sums, no page, version and day has more rows than the ceiling, and beside a flood at the
 //   route every message of a stranger is written. Counted a second, simple way by SQL over the saved
 //   input (./kws12-truth.ts). A miss **throws**: exit 1, also without `--gate`.
-// - **Recorded**: how long a company waits from the tick that queued its job (the pass of the schedule,
-//   which first asks who has page views and then queues a job for each) until nothing of it is left, and how long the work itself takes; the target of 5 s is for the 95th percentile of both.
-//   And an automation job waits no longer beside the folding than without it, give or take the half
-//   second an idle worker sleeps. A miss is NOT MET in the log and stops nothing.
+// - **Recorded**: how long a company waits from the tick that queued its job until nothing of it is left,
+//   and how long the work itself takes; the target of 5 s is for the 95th percentile of both. The tick
+//   is the time the schedule is due: a worker notices it within 10 s, reads the companies, asks who has
+//   page views and queues a job for each, and all of that is waiting. And an automation job waits no
+//   longer beside the folding than without it, give or take the half second an idle worker sleeps,
+//   which the reading says. A miss is NOT MET in the log and stops nothing.
 //
-// The whole run takes about an hour and needs some 31 GB of disk, which is looked at first. It makes a
+// The whole run takes about half an hour on four cores and needs some 30 GB of disk, which is looked at first. It makes a
 // database of its own and drops it, also after an error and on a signal. What was measured stays in
-// `.tmp/<database>.json` until the next run.
+// `.tmp/erp_kws12_kpi.json` (of a trial `erp_kws12_trial.json`) until the next run.
 //
 // `--small`: 10,000 page views of 20 companies, in which the queue's waiting times are over at once; a
 // trial, nothing is recorded. `--plant`: after a right count one page view is folded again (`twice`) or
@@ -32,6 +34,8 @@ import { envOf, ownDatabase, startNode } from './server-base.mjs';
 const P95_MAX_MS = 5_000;
 /** An idle worker asks for an automation job this often, so two readings differ by it for no reason. */
 const NOISE_MS = 500;
+/** After this long the question who has page views names whoever is left (`among.ts`). */
+const ASKING_MS = 20_000;
 /** With its copy, indexes, dead rows and the log of the database a page view needs about this much. */
 const BYTES_EACH = 3_100;
 const ROWS = { whole: 10_000_000, small: 10_000 };
@@ -74,6 +78,7 @@ export function verdictOf(measured) {
     kills,
     door,
     changes,
+    fsync,
     asked,
     hourly,
     seconds: took,
@@ -87,6 +92,9 @@ export function verdictOf(measured) {
     worked: worked.p95 !== null && worked.p95 <= P95_MAX_MS,
     automation: beside !== null && without !== null && beside <= without + NOISE_MS,
   };
+  /** The question by itself, the slowest of three; and how many companies fit in its time. */
+  const alone = Math.max(1, ...asked.alone.took);
+  const inTime = Math.floor((asked.alone.tenants * ASKING_MS) / alone);
   const word = (yes) => (yes ? 'met' : 'NOT MET');
   const dropped = Object.entries(judged.dropped)
     .map(([reason, n]) => `${reason} ${n}`)
@@ -105,18 +113,21 @@ export function verdictOf(measured) {
       `from the tick (${word(met.waited)}), ${seconds(worked.p95)} of work (${word(met.worked)})`,
     detail:
       `${judged.visits} visits, ${judged.sums} sums, dropped: ${dropped}; most rows of a page, version and day ` +
-      `${judged.most}; ${kills.jobs} running jobs killed (${kills.inside} inside their transaction); ` +
-      `from the tick until nothing is left: all ${times(waited)}, of it until its job was queued ` +
+      `${judged.most}, ${judged.full} of them with more links than there is room for; ${kills.jobs} running jobs killed (${kills.inside} inside their transaction); ` +
+      `from the time the tick was due until nothing is left: all ${times(waited)}, of it until its job was queued ` +
       `${times(turns.all.queueing)}, then until the job began ${times(turns.all.began)}; at the speed of life ` +
       `${times(turns.steady.waited)}, beside the flood ${times(turns.besideFlood.waited)}; work: all ` +
       `${times(worked)}, other companies at the speed of life ${times(turns.othersSteady)}, beside the flood ` +
       `${times(turns.othersBesideFlood)}; one change ${times(changes)}; automation jobs beside the folding ` +
-      `${times(probes.steady)}, in the storm ${times(probes.storm)}, without it ${times(probes.without)}: ` +
-      `${word(met.automation)}; strangers beside the flood ${door.strangers.written} of ` +
-      `${door.strangers.sent} written; ${measured.passes.n} ticks for which the workers asked ` +
-      `${measured.passes.questions} times who has page views, each ${times(asked.beside)}, at the speed of life ${times(asked.steady)}; the hourly pass ` +
+      `${times(probes.steady)}, in the storm ${times(probes.storm)}, while jobs were killed ${times(probes.killing)}, without it ${times(probes.without)}: ` +
+      `${word(met.automation)}, where half a second more is let pass; strangers beside the flood ${door.strangers.written} of ` +
+      `${door.strangers.sent} written; ${measured.ticks.n} ticks, each claimed ` +
+      `${times(measured.ticks.claimed)} after it was due; for them the workers asked ${measured.ticks.questions} ` +
+      `times who has page views, each ${times(asked.beside)}, at the speed of life ${times(asked.steady)}, alone ` +
+      `${seconds(alone)} for ${asked.alone.tenants} companies, so ${inTime} can be asked before the rest get ` +
+      `a job without a question; the hourly pass ` +
       `${times(hourly.runs)}; ${measured.jobsPerSecond.storm.toFixed(1)} jobs a second with ${busy.storm} % of the ` +
-      `processors busy; the storm took ${took.storm} s, all of it ${took.all} s on ${cpus().length} cores`,
+      `processors busy; the storm took ${took.storm} s, all of it ${took.all} s on ${cpus().length} cores, fsync ${fsync}`,
   };
 }
 

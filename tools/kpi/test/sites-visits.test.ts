@@ -18,6 +18,7 @@ const judged = (over: Partial<Judged> = {}): Judged => ({
   wrong: { visits: 0, sums: 0, audit: 0 },
   examples: [],
   most: 3,
+  full: 1,
   ...over,
 });
 
@@ -34,7 +35,7 @@ describe('the count', () => {
   it('adds the parts of the companies and keeps what is wrong in any of them', () => {
     const bad = { wrong: { visits: 1, sums: 0, audit: 2 }, examples: ['visit of a'], most: 7 };
     const all = together([judged(), judged({ ...bad, dropped: { rate: 2, old: 1 } })]);
-    expect(all).toMatchObject({ input: 20, visits: 8, sums: 12, views: 18, most: 7 });
+    expect(all).toMatchObject({ input: 20, visits: 8, sums: 12, views: 18, most: 7, full: 2 });
     expect(all.dropped).toEqual({ rate: 3, old: 1 });
     expect(all.wrong).toEqual(bad.wrong);
     expect(all.examples).toEqual(['visit of a']);
@@ -56,13 +57,13 @@ describe('a company and tick', () => {
       [
         run({ queued: 250, start: 300, end: 450, again: true }),
         run({ start: 100, end: null }),
-        run({ tenant: 'b', tick: 20, queued: 50, start: 120, end: 130 }),
+        run({ tenant: 'b', queued: 50, start: 120, end: 130 }),
         run({ queued: 500, start: 510, end: 600 }),
         run({ queued: 1_000, start: 1_100, end: 1_150 }),
       ],
       [
-        { from: 20, asked: 40, to: 60 },
-        { from: 900, asked: 990, to: 1_010 },
+        { due: 900, claimed: 990 },
+        { due: 20, claimed: 40 },
       ],
     );
     expect(open).toEqual([]);
@@ -91,6 +92,19 @@ describe('a company and tick', () => {
     ]);
   });
 
+  it('goes on while another job of the company finds it at work, and is not cut short by that one', () => {
+    const long = [
+      run({ start: 100, end: 1_000, again: true }),
+      run({ queued: 300, start: 310, end: 312 }),
+      run({ queued: 1_001, start: 1_010, end: 1_500 }),
+      run({ queued: 1_400, start: 1_450, end: 1_900 }),
+    ];
+    const { turns, open } = turnsOf(long, [{ due: 0, claimed: 0 }]);
+    expect(open).toEqual([]);
+    expect(turns).toMatchObject([{ tick: 0, start: 100, end: 1_900, runs: 4 }]);
+    expect(turnsOf(long.slice(0, 2), []).open).toEqual(['a']);
+  });
+
   it('is open when its last run was killed or asked for another', () => {
     expect(turnsOf([run({ end: null }), run({ tenant: 'b', again: true })], [])).toEqual({
       turns: [],
@@ -115,14 +129,19 @@ describe('the verdict', () => {
       othersSteady: times(1),
       othersBesideFlood: times(1),
     },
-    probes: { steady: times(beside), storm: times(1), without: times(400) },
+    probes: { steady: times(beside), storm: times(1), killing: times(1), without: times(400) },
     judged: judged(),
     kills: { jobs: 200, inside: 90 },
     door: { strangers: { written: 5, sent: 5 } },
     changes: times(1),
-    asked: { beside: times(1), steady: times(1) },
+    asked: {
+      beside: times(1),
+      steady: times(1),
+      alone: { tenants: 5_000, took: [900, 2_000, 1_000] },
+    },
     hourly: { runs: times(1) },
-    passes: { n: 1, questions: 4 },
+    ticks: { n: 1, questions: 4, claimed: times(1) },
+    fsync: 'off',
     jobsPerSecond: { storm: 4 },
     busy: { storm: 20 },
     seconds: { storm: 1, all: 2 },
@@ -130,6 +149,7 @@ describe('the verdict', () => {
 
   it('passes at the limits and misses each alone', () => {
     expect(verdictOf(measured())).toMatchObject({ pass: true, value: { waitedP95Ms: 5_000 } });
+    expect(verdictOf(measured()).detail).toContain('so 50000 can be asked before');
     const waited = verdictOf(measured(5_001));
     expect(waited.pass).toBe(false);
     expect(waited.reading).toMatch(/from the tick \(NOT MET\), .* of work \(met\)/);
@@ -169,7 +189,9 @@ describe('the run in small', () => {
       });
     }
     const code = await new Promise((resolve) => child.once('close', resolve));
-    expect(said).toMatch(/2 running jobs killed with \d processes, [12] inside their transaction/);
+    expect(said).toMatch(
+      /(?:[89]|1\d) running jobs killed with \d+ processes, [1-9]\d* inside their transaction/,
+    );
     const right = / (\d+) page views, (\d+) visits and (\d+) sums are right/.exec(said);
     expect(Number(right?.[1]), said).toBeGreaterThan(10_000);
     expect(Number(right?.[2])).toBeGreaterThan(1_000);

@@ -73,9 +73,10 @@ export const SMALL: Plan = {
   companies: 20,
   least: 10_000,
   flooded: [6, 7, 8, 9, 10],
-  flood: { visitors: 4, minutes: 4 },
+  // Enough that their links fill a page of the day, and that some send too much wherever a minute ends.
+  flood: { visitors: 12, minutes: 2 },
   workers: 2,
-  kills: 2,
+  kills: 8,
   storm: 4,
   waveMs: 3_000,
   steady: 2,
@@ -126,65 +127,74 @@ export interface FoldRun {
 /** A company from the tick that queued its job until nothing is left of what it had. */
 export interface Turn {
   tenant: string;
-  /** When the pass of the schedule began that queued its job: the question of `among` comes first. */
+  /** When the schedule was due that queued its job: a worker has to notice it, and asks `among` first. */
   tick: number;
   queued: number;
   /** Its first run; until then it waited for the queue. */
   start: number;
   end: number;
-  /** The time its runs took, without the waiting between them. */
+  /** The time its runs took, without the waiting between them and without the runs that were killed. */
   worked: number;
   runs: number;
   killed: boolean;
 }
 
-/**
- * A pass of the schedule that queued jobs: from its question of `among` until its last job was there.
- * Every worker asks for the same tick, and one of them queues: the others' questions are no pass.
- */
-export interface Pass {
-  from: number;
-  /** Its question was answered. */
-  asked: number;
-  to: number;
+/** A tick of the schedule as the database has it: when it was due, and when a worker claimed it. */
+export interface Tick {
+  due: number;
+  claimed: number;
 }
 
 /**
- * The turns in a list of runs. A turn begins with the tick that queued its job, which is the start of
- * that pass, and ends with the run that asks for no other one; a run that was killed or that asked for
- * another goes on with the next of its company. What never ended is in `open`. A job of no known pass
- * (its process was killed while it queued) begins when it was queued.
+ * The turns in a list of runs. A turn begins with the tick that queued its job, and ends with the run
+ * that asks for no other one; a run that was killed or that asked for another goes on with the next of
+ * its company. Two jobs of a company can be at work at once, and one of them then finds the other
+ * there and leaves: such runs are one turn, and the one that ends last says whether it is over. What
+ * never ended is in `open`. A job of no known tick begins when it was queued.
  */
 export function turnsOf(
   runs: readonly FoldRun[],
-  passes: readonly Pass[],
+  ticks: readonly Tick[],
 ): { turns: Turn[]; open: string[] } {
+  const claims = [...ticks].sort((a, b) => b.claimed - a.claimed);
   const tickOf = (queued: number): number =>
-    passes.find(({ asked, to }) => asked <= queued && queued <= to)?.from ?? queued;
-  const under = new Map<string, Turn>();
+    claims.find(({ claimed }) => claimed <= queued)?.due ?? queued;
   const turns: Turn[] = [];
+  /** The newest turn of each company, and whether something of it is still to come. */
+  const newest = new Map<string, { turn: Turn; open: boolean }>();
   for (const run of [...runs].sort((a, b) => a.start - b.start)) {
-    const turn = under.get(run.tenant) ?? {
-      tenant: run.tenant,
-      tick: tickOf(run.queued),
-      queued: run.queued,
-      start: run.start,
-      end: run.start,
-      worked: 0,
-      runs: 0,
-      killed: false,
-    };
-    turn.runs += 1;
-    if (run.end === null) turn.killed = true;
-    else {
-      turn.worked += run.end - run.start;
-      turn.end = run.end;
-    }
-    if (run.end === null || run.again) under.set(run.tenant, turn);
-    else {
-      under.delete(run.tenant);
+    let at = newest.get(run.tenant);
+    if (!at || (!at.open && run.start >= at.turn.end)) {
+      const turn: Turn = {
+        tenant: run.tenant,
+        tick: tickOf(run.queued),
+        queued: run.queued,
+        start: run.start,
+        end: run.start,
+        worked: 0,
+        runs: 0,
+        killed: false,
+      };
+      at = { turn, open: false };
+      newest.set(run.tenant, at);
       turns.push(turn);
     }
+    const { turn } = at;
+    turn.runs += 1;
+    if (run.end === null) {
+      turn.killed = true;
+      at.open = true;
+      continue;
+    }
+    turn.worked += run.end - run.start;
+    if (run.end < turn.end) continue;
+    turn.end = run.end;
+    at.open = run.again;
   }
-  return { turns, open: [...under.keys()] };
+  const open = [...newest].filter(([, one]) => one.open);
+  const unfinished = new Set(open.map(([, { turn }]) => turn));
+  return {
+    turns: turns.filter((turn) => !unfinished.has(turn)).sort((a, b) => a.end - b.end),
+    open: open.map(([tenant]) => tenant),
+  };
 }

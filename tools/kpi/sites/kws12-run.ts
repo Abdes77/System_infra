@@ -25,9 +25,9 @@ import { repoRoot } from '../lib.mjs';
 import {
   type FoldRun,
   lastWave,
-  type Pass,
   type Plan,
   SMALL,
+  type Tick,
   timesOf,
   turnsOf,
   WHOLE,
@@ -101,7 +101,6 @@ const told = {
   changes: [] as { at: number; ms: number; job: string }[],
   asked: [] as { at: number; ms: number; tenants: number; named: number; schedule: string }[],
   probes: [] as { at: number; waited: number }[],
-  passes: [] as Pass[],
 };
 /** Called when a transaction began. */
 const onChange = new Set<() => void>();
@@ -112,8 +111,6 @@ class Process {
   #ended: Promise<unknown>;
   #pid: number;
   gone = false;
-  /** Its last question, which no pass has used yet. */
-  #asked: Omit<Pass, 'to'> | null = null;
   constructor(defer: Defer, schedules: string[], holdMs = 0) {
     let up: () => void = () => {};
     const isUp = new Promise<void>((resolve) => {
@@ -128,7 +125,6 @@ class Process {
       ],
       line: (text = '') => {
         if (text.startsWith('KWS12 ')) this.#take(JSON.parse(text.slice(6)) as Line, up);
-        else if (text.startsWith('schedules.run ')) this.#queued(JSON.parse(text.slice(14)));
         else if (/error|failed|refuses/i.test(text))
           console.log(`  [worker] ${text.slice(0, 300)}`);
       },
@@ -169,18 +165,8 @@ class Process {
       run.end = at;
       run.again = line.again as boolean;
       this.open.delete(line.run as number);
-    } else if (on === 'asked') {
-      told.asked.push(line as never);
-      if (line.schedule === SITES_VISITS_JOB)
-        this.#asked = { from: at - (line.ms as number), asked: at };
-    } else if (on === 'probe') told.probes.push({ at, waited: line.waited as number });
-  }
-  /** The worker says that a pass of the schedules ended: this process claimed the tick it had asked for. */
-  #queued({ schedules }: { schedules: string[] }): void {
-    if (this.#asked && schedules.includes(SITES_VISITS_JOB)) {
-      told.passes.push({ ...this.#asked, to: Date.now() });
-    }
-    this.#asked = null;
+    } else if (on === 'asked') told.asked.push(line as never);
+    else if (on === 'probe') told.probes.push({ at, waited: line.waited as number });
   }
   /** Ends it as a lost machine does; what it was doing stays in `open`. */
   async kill(): Promise<void> {
@@ -350,9 +336,11 @@ await running(async (defer: Defer) => {
     () => {},
   );
 
-  while (kills.jobs < plan.kills) {
+  // So many, and at least a tenth of them inside a transaction.
+  while (kills.jobs < plan.kills || kills.inside < plan.kills / 10) {
     if (small) {
-      // There is little to do here: a moment shortly after a transaction began.
+      // There is little to do here: a moment from the beginning of a transaction until well after its end,
+      // so that a job with a second change, or work after its first, can die there too.
       let wake = () => {};
       const begun = new Promise<void>((resolve) => {
         wake = resolve;
@@ -360,7 +348,7 @@ await running(async (defer: Defer) => {
       });
       await Promise.race([begun, sleep(2_000)]);
       onChange.delete(wake);
-      await sleep(Math.random() * HOLD_MS);
+      await sleep(Math.random() * 2 * HOLD_MS);
     } else await sleep(Math.random() * 1_500);
     // At that moment one of those at work: the others, which wait for their queue, lose nothing.
     const atWork = processes.flatMap((one, i) =>
@@ -504,8 +492,7 @@ await running(async (defer: Defer) => {
   if (judged.input !== made.rows + Object.values(written).reduce((a, b) => a + b, 0)) {
     throw new Error(`${judged.input} page views were judged, others were made`);
   }
-  if (kills.inside < plan.kills / 10)
-    throw new Error(`only ${kills.inside} jobs died inside a transaction`);
+  if (judged.full === 0) throw new Error('the flood never filled a page with links');
   say(`${judged.input} page views, ${judged.visits} visits and ${judged.sums} sums are right`);
 
   if (plant) {
@@ -559,14 +546,19 @@ await running(async (defer: Defer) => {
   // ---------- what was measured ----------
   const visitsAsked = told.asked.filter(({ schedule }) => schedule === SITES_VISITS_JOB);
   const flooded = new Set(companies.filter((one) => one.flooded).map(({ id }) => id));
+  const ticks = await json<Tick[]>(
+    `select coalesce(json_agg(json_build_object('due', extract(epoch from due) * 1000,
+       'claimed', extract(epoch from date_trunc('milliseconds', claimed)) * 1000)), '[]')
+       from kws12.tick where name = '${SITES_VISITS_JOB}'`,
+  );
   const { turns, open } = turnsOf(
     told.runs.filter(({ job }) => job === SITES_VISITS_JOB),
-    told.passes,
+    ticks,
   );
   if (open.length > 0) throw new Error(`${open.length} companies never came to an end`);
   const waited = (of: typeof turns) => timesOf(of.map(({ tick, end }) => end - tick));
   const worked = (of: typeof turns) => timesOf(of.map((turn) => turn.worked));
-  /** Where a turn waited before its first run: the question with the queueing, and then the queue. */
+  /** Where a turn waited before its first run: until its job was there, and then in the queue. */
   const queueing = (of: typeof turns) => timesOf(of.map((turn) => turn.queued - turn.tick));
   const began = (of: typeof turns) => timesOf(of.map((turn) => turn.start - turn.queued));
   const perSecond = (from: number, to: number) =>
@@ -616,10 +608,11 @@ await running(async (defer: Defer) => {
       othersSteady: worked(others(calm)),
       othersBesideFlood: worked(others(beside)),
     },
-    passes: {
-      n: told.passes.length,
+    ticks: {
+      n: ticks.length,
       questions: visitsAsked.length,
-      without: turns.filter(({ tick, queued }) => tick === queued).length,
+      /** From the time it was due until the question was answered and a worker claimed it. */
+      claimed: timesOf(ticks.map(({ due, claimed }) => claimed - due)),
     },
     jobsPerSecond: { storm: perSecond(stormAt, stormEnd), steady: perSecond(steadyAt, steadyEnd) },
     longestTurn: Math.max(...turns.map((t) => t.worked)),
@@ -648,13 +641,15 @@ await running(async (defer: Defer) => {
       ),
       twoDaysOn: later,
     },
+    fsync: await sql('show fsync'),
     statements: [...seen].sort(([, a], [, b]) => b - a).slice(0, 25),
     size: await size(),
     lastWave: lastWave(plan),
   };
   writeFileSync(
-    join(repoRoot, '.tmp', `${database}.json`),
-    JSON.stringify({ result, turns, asked: told.asked, passes: told.passes }, null, 1),
+    // A trial's database has a name of its own each time; its readings do not pile up.
+    join(repoRoot, '.tmp', small ? 'erp_kws12_trial.json' : `${database}.json`),
+    JSON.stringify({ result, turns, asked: told.asked, ticks }, null, 1),
   );
   console.log(`KWS12 ${JSON.stringify(result)}`);
 });
