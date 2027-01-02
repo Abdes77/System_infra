@@ -554,6 +554,11 @@ describe('what the page and the mails say', () => {
       });
       const { from } = before.offerAfterEnd as { from: string };
       expect(Date.parse(from)).toBe(Date.parse(String(before.cancelEndsAt)));
+      // A later day that staff gave is the day access would end, and the one the offer can be taken from.
+      await staffGive(at(60));
+      const later = ((await statusOf()).offerAfterEnd as { from: string }).from;
+      expect(Math.abs(Date.parse(later) - at(60).getTime())).toBeLessThan(60_000);
+      await staffGive(null);
       expect(await statusOf(as(ws, 'sales'))).not.toHaveProperty('offerAfterEnd');
       await staffSay(ws.tenantId, false);
       expect(await statusOf()).not.toHaveProperty('offerAfterEnd');

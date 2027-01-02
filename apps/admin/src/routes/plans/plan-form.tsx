@@ -26,6 +26,7 @@ import {
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { policiesQuery } from '../billing-policies/queries';
+import { OFFERS } from '../trials/queries';
 import { lacksFeature, useAfterCancellation } from './after-cancellation';
 import { LiveQuestion, type QuestionKind } from './live-question';
 import {
@@ -112,6 +113,10 @@ export function PlanForm({
         .fetchQuery({ ...planQuery(input.key), staleTime: 0 })
         .catch(() => null);
       if (!newest) return;
+      // They may have named an offer that was made since: the offers are read anew before anything is said of it.
+      if (newest.nextFamily) {
+        await queryClient.invalidateQueries({ queryKey: OFFERS }).catch(noop);
+      }
       storePlan(queryClient, newest);
       const next = valuesOf(newest);
       setValues((typed) => mergeNewest(typed, from.values, next, mine));
@@ -141,6 +146,10 @@ export function PlanForm({
       return undefined;
     }
     setIssues(NO_ISSUES);
+    // An older server did not say what follows, and the form does not say for it that nothing does.
+    if (plan && plan.nextFamily === undefined && values.nextFamily === '') {
+      delete read.input.nextFamily;
+    }
     const question = questionFor(values, from.values, plan);
     if (!question) return send(read.input);
     setKind(question);

@@ -939,8 +939,8 @@ export const overridesSchema = z.object({
     subscription: subscriptionEndSchema.optional(),
     keep: keptDataSchema.optional(),
     /**
-     * Its plan had ended, and it went on by itself with the offer staff named for that plan: it is open by that offer,
-     * without an end, and pays nothing. Absent: it is on no such offer, or is closed.
+     * Its plan had ended, and it went on by itself with the offer staff named for that plan, which has no end and is
+     * not charged for; a debt of before can still restrict or shut it. Absent: it is on no such offer, or is closed.
      */
     offerAfterPlan: z
       .object({

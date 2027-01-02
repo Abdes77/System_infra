@@ -48,6 +48,8 @@ interface OfferOfTest {
   offered?: boolean;
   /** Days from now until it can no longer be taken. */
   valid?: number;
+  /** The plan it is on; the one of this file unless said otherwise. */
+  plan?: string;
 }
 /** One version of an offer, without an end and without a card unless said otherwise: its family, which is its id. */
 async function offer({
@@ -56,6 +58,7 @@ async function offer({
   status = 'active',
   offered = true,
   valid,
+  plan = base,
 }: OfferOfTest = {}): Promise<string> {
   const id = newId();
   offers.push(id);
@@ -63,7 +66,7 @@ async function offer({
     `insert into platform.trial_offers
        (id, scope, code, plan_key, days, card_required, status, offered, valid_until, created_by)
      values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6, $7, now() + $8::int * interval '1 day', $1::uuid)`,
-    [id, `nxf-${id.slice(-12)}`, base, days, card, status, offered, valid ?? null],
+    [id, `nxf-${id.slice(-12)}`, plan, days, card, status, offered, valid ?? null],
   );
   return id;
 }
@@ -113,6 +116,16 @@ describe('the offer after a plan', () => {
     const res = await call('plans.save', input(key, { name: 'Changed', nextFamily: await make() }));
     expect(issuesOf(res)).toEqual([{ path: 'nextFamily', code }]);
     expect(await get(key)).toEqual(before);
+  });
+
+  it('one whose own plan is retired is refused: nobody could take it', async () => {
+    const [retired, key] = [newKey(), newKey()];
+    await save(input(retired));
+    await save(input(key));
+    const family = await offer({ plan: retired });
+    await save(input(retired, { status: 'retired' }));
+    const res = await call('plans.save', input(key, { nextFamily: family }));
+    expect(issuesOf(res)).toEqual([{ path: 'nextFamily', code: 'offer_not_offered' }]);
   });
 
   it('two that make the plan at once, one of which leaves it out: it stays', async () => {

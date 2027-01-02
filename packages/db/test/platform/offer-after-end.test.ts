@@ -169,11 +169,7 @@ describe('tenant_offer_after_end', () => {
           // One it is told at once is none of these.
           expect(await next(c, w)).toBeNull();
           await save(c, [[w, { ...on, atPeriodEnd: true }]]);
-          const then = await next(c, w);
-          if (more.shut !== undefined) {
-            // A day that staff gave stands beside the last paid day; what is asked before names the last paid day.
-            expect({ ...said, from: null }).toEqual({ ...then, from: null });
-          } else expect(said, JSON.stringify(w)).toEqual(then);
+          expect(said, JSON.stringify(w)).toEqual(await next(c, w));
           if (said) told += 1;
         }
       }
@@ -207,6 +203,29 @@ describe('tenant_offer_after_end', () => {
         );
         expect(await from(), String(valid)).toEqual(answer);
       }
+    });
+  });
+
+  it('a later day that staff gave is the day access would end: that one is named, and no offer that runs out before it', async () => {
+    await rolledBack(async (c) => {
+      await ground(c);
+      const version = await named(c);
+      const w = await company(c, [runs()], { shut: days(60) });
+      const valid = (at: number | null) =>
+        c.query(
+          `update platform.trial_offers set valid_until = now() + $2::int * interval '1 second' where id = $1::uuid`,
+          [version, at],
+        );
+      const said = await afterEnd(c, w);
+      const [row] = await c.query(
+        'select round(extract(epoch from ($1::timestamptz - now())))::int as at',
+        [said?.from],
+      );
+      expect([said?.id, row?.at]).toEqual([version, days(60)]);
+      await valid(days(20));
+      expect(await afterEnd(c, w)).toBeNull();
+      await valid(days(61));
+      expect(await afterEnd(c, w)).toMatchObject({ id: version });
     });
   });
 

@@ -13,11 +13,13 @@ import { plansListQuery } from './queries';
 /** The feature without which no company is told of an offer, nor can take one. */
 const FEATURE = 'billing.offers';
 
-/** `gone`: nobody can take it. `full`: nobody new can. Null: it can be taken. */
-function problemOf(offer: TrialOffer | undefined): 'gone' | 'full' | null {
+/** `gone`: nobody can take it, its own plan may be retired too. `full`: nobody new can. Null: it can be taken. */
+function problemOf(offer: TrialOffer | undefined, plans: readonly Plan[]): 'gone' | 'full' | null {
   if (!offer || offer.offered === false || offer.cardRequired || offer.days !== undefined) {
     return 'gone';
   }
+  // (One that is not known is not judged: the list may still be on its way.)
+  if (plans.some((plan) => plan.key === offer.planKey && plan.status !== 'active')) return 'gone';
   const state = offerState(offer, Date.now());
   return state === 'usedUp' ? 'full' : state === 'active' ? null : 'gone';
 }
@@ -27,7 +29,7 @@ export function useAfterCancellation(enabled: boolean) {
   const { t } = useTranslation('admin');
   const nameOf = useOfferName();
   const offers = useQuery({ ...offersQuery({}), enabled, refetchOnMount: 'always' });
-  // Only for the name of an offer that has neither a title nor a code.
+  // For the plans the offers are on, which may be retired.
   const plans = useQuery({ ...plansListQuery(), enabled, refetchOnMount: false }).data?.plans ?? [];
   const listed = rowsOf(offers.data?.offers ?? []).map((row) => row.offer);
   const find = (family: string) => listed.find((offer) => familyOf(offer) === family);
@@ -37,13 +39,15 @@ export function useAfterCancellation(enabled: boolean) {
     known,
     failed: !known && offers.isError,
     choices: listed
-      .filter((offer) => problemOf(offer) !== 'gone')
+      .filter((offer) => problemOf(offer, plans) !== 'gone')
       .map((offer) => ({ family: familyOf(offer), name: nameOf(offer, plans) })),
+    /** Without the list nothing is known of it, and nothing is said against it. */
     nameOf: (family: string): string => {
+      if (!known) return t('plansPage.after.chosen');
       const offer = find(family);
       return offer ? nameOf(offer, plans) : t('trialsPage.unknownOffer');
     },
-    problem: (family: string) => (known ? problemOf(find(family)) : null),
+    problem: (family: string) => (known ? problemOf(find(family), plans) : null),
   };
 }
 
@@ -57,8 +61,10 @@ export function AfterCancellation({ plan }: { plan: Plan }) {
     if (family === null) return [t('plansPage.after.saysNone')];
     if (!after.known) return after.failed ? [t('plansPage.after.saysUnread')] : [];
     const problem = after.problem(family);
+    const offer = after.nameOf(family);
+    if (problem === 'gone') return [t('plansPage.after.saysGone', { offer })];
     return [
-      t('plansPage.after.says', { offer: after.nameOf(family) }),
+      t('plansPage.after.says', { offer }),
       ...(problem ? [t(`plansPage.after.${problem}`)] : []),
       ...(lacksFeature(plan) ? [t('plansPage.after.noFeature')] : []),
     ];

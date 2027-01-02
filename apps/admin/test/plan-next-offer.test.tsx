@@ -19,6 +19,8 @@ import {
 
 const fake = vi.hoisted(() => ({
   permissions: [] as string[],
+  /** The plans of the list: those the offers are on. */
+  plans: [] as { key: string; name: string; status: string }[],
   get: vi.fn(),
   save: vi.fn(),
   offers: vi.fn(),
@@ -27,7 +29,7 @@ vi.mock('../src/api', async (original) => ({
   ...(await original<typeof import('../src/api')>()),
   api: {
     plans: {
-      list: async () => ({ plans: [] }),
+      list: async () => ({ plans: fake.plans }),
       get: fake.get,
       save: fake.save,
       prices: async ({ key }: { key: string }) => ({
@@ -104,6 +106,10 @@ beforeEach(() => {
     version: 'v1',
   };
   offers = [offer('a'), offer('b')];
+  fake.plans = [
+    { key: 'small', name: 'Small', status: 'active' },
+    { key: 'old', name: 'Old', status: 'retired' },
+  ];
   fake.permissions = ['tenants.read', 'plans.write'];
   fake.get.mockReset().mockImplementation(async () => structuredClone(plan));
   fake.offers.mockReset().mockImplementation(async () => structuredClone({ offers }));
@@ -222,12 +228,17 @@ describe('a named offer that cannot be taken now', () => {
     ['run out', { validUntil: PAST }, 'gone'],
     ['with an end in its newest version', { days: 14 }, 'gone'],
     ['with a card in its newest version', { cardRequired: true }, 'gone'],
+    ['on a plan that is retired', { planKey: 'old' }, 'gone'],
     ['with all its places taken', { maxUses: 2, uses: 2 }, 'full'],
   ])('%s: marked, with what happens now', async (_name, over, key) => {
     plan.nextFamily = 'a';
     offers = [offer('a', over), offer('b')];
     await open();
-    expect(line()).toBe(`${label('after.says', { offer: named('a') })} ${label(`after.${key}`)}`);
+    expect(line()).toBe(
+      key === 'gone'
+        ? label('after.saysGone', { offer: named('a') })
+        : `${label('after.says', { offer: named('a') })} ${label('after.full')}`,
+    );
     expect(select().value).toBe('a');
     const own = [...select().options].filter((o) => o.value === 'a');
     expect(own).toHaveLength(1);
@@ -249,15 +260,26 @@ describe('a named offer that cannot be taken now', () => {
     plan.nextFamily = 'x';
     await open();
     expect(select().value).toBe('x');
-    expect(line()).toContain(label('after.gone'));
+    expect(line()).toBe(label('after.saysGone', { offer: tx('trialsPage.unknownOffer') }));
     await page.unmount();
     plan.nextFamily = 'a';
     fake.offers.mockRejectedValue(refusal('INTERNAL_SERVER_ERROR'));
     await open();
     expect(select().value).toBe('a');
+    expect(select().selectedOptions[0]?.textContent).toBe(label('after.chosen'));
     expect(help()).toContain(label('after.failed'));
     expect(line()).toBe(label('after.saysUnread'));
-    expect(line()).not.toContain(label('after.gone'));
+    expect(help()).not.toContain(label('after.gone'));
+  });
+
+  it('while the offers are on their way nothing is said against the one that is chosen', async () => {
+    plan.nextFamily = 'a';
+    fake.offers.mockReturnValue(new Promise(() => {}));
+    await open();
+    expect(select().value).toBe('a');
+    expect(select().selectedOptions[0]?.textContent).toBe(label('after.chosen'));
+    expect(help()).toBe(label('after.help'));
+    expect(line()).toBe('');
   });
 });
 
@@ -289,6 +311,21 @@ describe('what the server answers', () => {
     expect(sent()).toMatchObject({ nextFamily: 'b', expectedVersion: 'v2' });
   });
 
+  it('somebody else made a new offer and named it: it is called by its name, and nothing is said against it', async () => {
+    plan.nextFamily = 'a';
+    await open();
+    await choose('b');
+    offers = [...offers, offer('new')];
+    plan = { ...plan, nextFamily: 'new', version: 'v2' };
+    await save();
+    expect(help()).toContain(tx('pageParts.newest', { value: named('new') }));
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    expect(select().value).toBe('new');
+    expect(select().selectedOptions[0]?.textContent).toBe(named('new'));
+    expect(help()).toBe(label('after.help'));
+    expect(line()).toBe(label('after.says', { offer: named('new') }));
+  });
+
   it('who may not write plans reads it and changes nothing', async () => {
     fake.permissions = ['tenants.read'];
     plan.nextFamily = 'a';
@@ -302,8 +339,19 @@ describe('what the server answers', () => {
 
   it('an older server that does not know the field: nothing is claimed', async () => {
     delete (plan as Partial<Plan>).nextFamily;
-    await draw();
+    await open();
     expect(line()).toBe('');
+    await choose('b');
+    await choose('');
+    const name = dialog().querySelector<HTMLInputElement>('#plan-name') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(name, 'New');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await save();
+    // Left out, so that what is stored stays.
+    expect(sent()).toMatchObject({ name: 'New' });
+    expect(sent()).not.toHaveProperty('nextFamily');
   });
 });
 

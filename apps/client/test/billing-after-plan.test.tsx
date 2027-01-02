@@ -171,7 +171,8 @@ describe('before the subscription is ended', () => {
     expect(points()).toEqual(['day', 'access', 'data', 'back', 'next']);
     const said = point('next') ?? '';
     for (const part of [
-      `As things stand now, you can go on with ${TITLE} after that day, without paying.`,
+      // By itself, for the line before it names the day the data is kept until.
+      `As things stand now, you can choose here to go on with ${TITLE}, without paying: once access has ended, and before the data is deleted. It does not happen by itself.`,
       'At most 2 users.',
       'At most 50 records.',
       'Kinds of record you can add and change: Contacts.',
@@ -195,7 +196,7 @@ describe('before the subscription is ended', () => {
     });
     await openEnd();
     expect(point('next')).toContain(
-      'People here, open invitations included: 4. This offer allows 2.',
+      `People here, open invitations included: 4. This offer allows 2. ${en.billing.next.roomBefore}`,
     );
   });
 
@@ -255,7 +256,9 @@ describe('after the last day', () => {
     expect(said).toContain('It has no end. No card is needed, and nothing is charged.');
     expect(said).toContain(en.billing.next.opens);
     // The app of a shut workspace tells no names of kinds, and is not asked for them.
-    expect(said).toContain(en.billing.signup.limitKinds);
+    expect(said).toContain(en.billing.next.stopSomeKinds);
+    // What it leaves out is said before the press here too.
+    expect(said).toContain('CSV export and import');
     expect(stub.config).not.toHaveBeenCalled();
     // Buying stays the main action, and stands first.
     const filled = [...host().querySelectorAll<HTMLElement>('button[data-variant="default"]')];
@@ -282,6 +285,39 @@ describe('after the last day', () => {
     expect(slot('billing-state')?.textContent).toBe(`You are on ${TITLE}. It has no end.`);
     expect(slot('billing-data')).toBeNull();
     expect(stub.client?.getQueryData(['me'])).toMatchObject({ locked: false });
+  });
+
+  it('a server that still calls it shut: the page says all the same that it was done, until it is open', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue(1);
+    stub.takeOffer.mockResolvedValue({ planKey: 'small', offerId: OFFER.id });
+    await show(shut);
+    await click(goOn());
+    await click(buttonIn(dialog(), GO_ON));
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(slot('billing-state')?.textContent).toContain('ended');
+    expect(slot('next-offer-said')?.textContent).toBe(`You are now on ${TITLE}.`);
+    expect(slot('next-offer-said')?.getAttribute('role')).toBe('status');
+    await act(async () => stub.client?.setQueryData(['billing-status'], onOffer));
+    await settle();
+    expect(slot('next-offer-said')).toBeNull();
+  });
+
+  it('an answer that was lost, and it was taken: said by the app; not taken: nothing is claimed', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue(1);
+    for (const taken of [true, false]) {
+      said.mockClear();
+      stub.takeOffer.mockImplementation(async () => {
+        if (taken) stub.status.mockResolvedValue(onOffer);
+        throw new TypeError('Failed to fetch');
+      });
+      await show(shut);
+      await click(goOn());
+      await click(buttonIn(dialog(), GO_ON));
+      expect(said).toHaveBeenCalledTimes(taken ? 1 : 0);
+      expect(slot('next-offer-said')?.textContent).toBe(
+        taken ? en.billing.end.lostRead : en.billing.next.lostAgain,
+      );
+    }
   });
 
   it('too many people: both numbers, and the people to make room', async () => {

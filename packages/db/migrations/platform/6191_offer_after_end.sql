@@ -11,7 +11,7 @@
 -- by then. It only leaves out what is known now: an offer that runs out before the day access would end, a debt.
 
 -- `p_if_cancelled` false: what the company can go on with now, or from the day on that stands. True: what it could go
--- on with if its subscription were cancelled now, `from` being the last paid day it would then have; null unless a
+-- on with if its subscription were cancelled now, `from` being the day its access would then end; null unless a
 -- subscription runs on. Runs with the rights of who asks, and nobody asks but the two functions below.
 create function platform.tenant_offer_told(p_tenant_id pg_catalog.uuid, p_if_cancelled pg_catalog.bool)
 returns pg_catalog.jsonb
@@ -62,8 +62,12 @@ begin
       return null;
     end if;
     if p_if_cancelled then
-      -- (Null while none runs on: cancelled already, or over.)
-      select e.would_end_at into v_from from platform_api.workspace_end(p_tenant_id) e;
+      -- The day access would end, which a date of staff may put after the last paid day. (Null while none runs on:
+      -- cancelled already, or over; and while it would stay open without a day.)
+      select nullif(s.open_until, 'infinity') into v_from
+        from platform_api.workspace_end(p_tenant_id) e
+       cross join platform.subscription_end(p_tenant_id) s
+       where e.would_end_at is not null;
       if v_from is null then
         return null;
       end if;

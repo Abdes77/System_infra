@@ -193,16 +193,18 @@ const FAMILY = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /**
  * Why a plan cannot name this family as what follows its end: it has to have an offered version that can still be
- * taken, has no end and needs no card. Places that are all taken refuse nothing: staff can add some. Read without a
- * lock: an offer can be ended at any later moment too, and then nobody is given it (`tenant_take_offer`), whatever
- * the plan names.
+ * taken, on a plan that is not retired, has no end and needs no card. Places that are all taken refuse nothing: staff
+ * can add some. Read without a lock: an offer can be ended at any later moment too, and then nobody is given it
+ * (`tenant_take_offer`), whatever the plan names.
  */
 async function nextFamilyIssues(tx: SqlRunner, family: string): Promise<Issue[]> {
   const versions = FAMILY.test(family)
     ? await tx.query<{ given: boolean; days: number | null; card_required: boolean }>(
-        `select offered and status = 'active' and coalesce(valid_until > now(), true) as given,
-                days, card_required
-           from platform.trial_offers where family = $1::uuid
+        `select o.offered and o.status = 'active' and coalesce(o.valid_until > now(), true)
+                  and p.status = 'active' as given,
+                o.days, o.card_required
+           from platform.trial_offers o join platform.plans p on p.key = o.plan_key
+          where o.family = $1::uuid
           order by given desc`,
         [family],
       )

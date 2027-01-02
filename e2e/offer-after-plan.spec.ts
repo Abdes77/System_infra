@@ -129,7 +129,7 @@ test('a plan is cancelled, and the company goes on with the offer after it', asy
       const dialog = page.getByRole('dialog');
       await expect(dialog.locator('[data-point="data"]')).toContainText('is kept until');
       await expect(dialog.locator('[data-point="next"]')).toContainText(
-        `As things stand now, you can go on with ${title} after that day, without paying.`,
+        `As things stand now, you can choose here to go on with ${title}, without paying: once access has ended,`,
       );
       await expect(dialog.locator('[data-point="next"]')).toContainText('At most 1 user.');
       await dialog.getByRole('button', { name: /^End the subscription on/ }).click();

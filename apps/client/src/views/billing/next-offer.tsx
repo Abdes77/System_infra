@@ -105,7 +105,7 @@ export function OfferHolds({
       )}
       {offer.kinds ? (
         <li>
-          {kinds ? t(all ? 'next.kinds' : 'next.kindsSeen', { kinds }) : t('signup.limitKinds')}
+          {kinds ? t(all ? 'next.kinds' : 'next.kindsSeen', { kinds }) : t('next.stopSomeKinds')}
         </li>
       ) : null}
       {lacks.length > 0 ? (
@@ -135,7 +135,9 @@ export function AfterEnd({ offer, used }: { offer: NextOffer; used: number }) {
     <>
       {title ? t('end.next', { title }) : t('end.nextPlain')}
       <OfferHolds offer={offer} lacks={lacksOf(me?.features, offer, t)} />
-      {!offer.fits && seats !== null ? t('next.tooMany', { used, limit: seats }) : null}
+      {!offer.fits && seats !== null
+        ? `${t('next.tooMany', { used, limit: seats })} ${t('next.roomBefore')}`
+        : null}
     </>
   );
 }
@@ -301,23 +303,27 @@ function useTakeOffer(plansKey: readonly string[]) {
     await readStatus();
   };
 
+  const statusNow = () => work.cache.getQueryData<BillingStatus>(billingStatusQuery().queryKey);
   /**
    * `opens`: the workspace is shut, and the shell goes to its first page as soon as it is open, so this page cannot
-   * say that it was done; the app does.
+   * say that it was done; the app does. This page says it too while the server still calls the workspace shut, which
+   * it may for half a minute: nobody is to buy a plan because of that.
    */
   const take = async (offer: NextOffer, title: string, opens: boolean, answered: () => void) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setOutcome(undefined);
+    const sayDone = () =>
+      opens && work.cache.mine()
+        ? toast.success(title ? t('next.done', { title }) : t('next.donePlain'))
+        : null;
     try {
       await work.api.billing.takeOffer({ offerId: offer.id });
-      if (opens && work.cache.mine()) {
-        toast.success(title ? t('next.done', { title }) : t('next.donePlain'));
-      }
+      sayDone();
       await readAll();
       answered();
-      if (opens) return;
+      if (opens && statusNow()?.locked === false) return;
       const told: Outcome = { state: 'done', title };
       setOutcome(told);
       holdTo(told);
@@ -332,6 +338,8 @@ function useTakeOffer(plansKey: readonly string[]) {
       // Without an answer it may have been taken: then the shell's own is read too, and asking again
       // does it once.
       await (refused ? readStatus() : readAll());
+      const now = statusNow();
+      if (!refused && now?.locked === false && now.offer) sayDone();
       holdTo(told);
     } finally {
       sending.current = false;

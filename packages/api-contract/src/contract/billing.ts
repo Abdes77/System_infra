@@ -139,9 +139,10 @@ export const billingStatusSchema = z.object({
   offer: presentOfferSchema.optional(),
   nextOffer: nextOfferSchema.optional(),
   /**
-   * What the company could go on with if `billing.cancel` were called now, with `from`, the last paid day it would
-   * then have (`cancelEndsAt`): as things stand, for the offer can be ended, used up or changed before that day.
-   * Given as `nextOffer` is, and only while the subscription runs on, uncancelled and with nothing owed.
+   * What the company could go on with if `billing.cancel` were called now, with `from`, the day access would then
+   * end (`cancelEndsAt`, or a later day that staff gave): as things stand, for the offer can be ended, used up or
+   * changed before that day. Given as `nextOffer` is, and only while the subscription runs on, uncancelled and with
+   * nothing owed.
    */
   offerAfterEnd: nextOfferSchema.optional(),
   /**
