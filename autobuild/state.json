@@ -6,16 +6,25 @@
   "lean": true,
   "current": {
     "id": "TWS15S01",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "427eddc9955650f1479fc7699fa4810b6627f09d",
-    "issued": true,
-    "issued_at": "2027-01-02T08:48:01Z"
+    "issued": false,
+    "issued_at": "2027-01-02T10:43:51Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS15S01": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T10:56:13Z"
+        }
+      }
     },
     "TWS15S02": {
       "status": "todo",
@@ -47,5 +56,13 @@
     "TWS15S06"
   ],
   "watchdog": "trig_01R7Gs9a7avkDpr4opmShKvi",
-  "runner_started_at": "2027-01-02T08:47:59Z"
+  "runner_started_at": "2027-01-02T08:47:59Z",
+  "last_failure": {
+    "id": "TWS15S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"head -n 1 autobuild/reports/TWS15S01.md | grep -qx 'STATUS: DONE' && grep -q '^Deviations:' autobuild/reports/TWS15S01.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TWS15S01.build.1.log",
+    "at": "2027-01-02T10:43:51Z"
+  }
 }
