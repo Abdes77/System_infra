@@ -239,6 +239,12 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
         action: 'staff_access.config_read',
         detail: { procedure: 'tenantConfig.draftGet', staffName: ROLE },
       },
+      // What the export tells once its file is whole (T12HS13): by the same staff member.
+      {
+        ...byStaff,
+        action: 'tenant.exported',
+        detail: { operationId: expect.any(String) },
+      },
       {
         ...byStaff,
         action: 'staff_access.export',

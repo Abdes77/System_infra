@@ -317,6 +317,12 @@ const ENTRIES: readonly Entry[] = [
     reason: 'the log row of an export that staff asked for, by its first slice, before it reads',
   },
   {
+    file: 'lifecycle/export.ts',
+    expression: 'await commitChange(getTenantDb(tenantId), {',
+    kind: 'own-change',
+    reason: 'the row `tenant.exported` at the end of an export that staff asked for (T12HS13)',
+  },
+  {
     file: 'restore/engine.ts',
     expression: 'commitChange(getTenantDb(run.tenantId), {',
     kind: 'own-change',
