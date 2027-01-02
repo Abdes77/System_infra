@@ -11,17 +11,23 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | Main cd920b8bac merged | done | the merge commit after it |
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
 | S06n Measured, and once through a browser | closed: whole verify green (197,756 passed), reviewed (no fault), both gates | 115d80bae1 |
-| Main 9b0cbaafe0 with keepers 81 to 83 merged | done | 3db2ddf9cc |
-| **S07t One waiting run stands for all** | **next** (new on 2 January; split off from S07n by order of the chain session) | |
-| S07n The attack and the review over the whole range | after S07t | |
+| Main 9b0cbaafe0 with keepers 81 to 83 merged | done; whole GitHub run green on 9ca952ac93 (run 53305916746) | 3db2ddf9cc, 9ca952ac93 |
+| **S07t One waiting run stands for all** | **built, build gate passed; review under way (15:10 UTC on 2 January)**; see "S07t, what is missing" | 9ef034b73c |
+| S07n The attack and the review over the whole range | next after S07t | |
 | S08n Acceptance and documents | last | |
 
-A draft pull request is open for the GitHub runs only; it is not for the lane. `sites.forms` is off and stays off.
+The account of chain F rests from 2 January, 15:10 UTC, to 5 January. Draft pull request 400 is open for the GitHub runs only; it is not for the lane. `sites.forms` is off and stays off.
 
 ### Another session or chain goes on here
 
 1. `git checkout claude/final-build-tws8-f`; `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`.
-2. `node autobuild/ab.mjs takeover`, then (if it says paused) `resume`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
+2. `node autobuild/ab.mjs takeover`, then (if it says paused) what the part below on S07n says, `resume`, `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
+
+### S07t, what is missing
+
+1. The review (opus, high). `S07t-open.patch` in this folder, if it is there, is what the first reviewer had changed and not committed: `git apply` it, read it, and let a reviewer go on with it. Prompt: the one `next` prints, and besides: may the outbox row of the waiting run be written, replaced and cleaned that way; the three delays the builder left open; the cost of a run when everybody has switched the notices off; the plan and run-check.sh, tried with a wrong run.
+2. Take in 6450c5cce9 (claude/chain-f-keeper-85: a repaired chance red of part-15-invoicing.test.ts, and more shared memory for the databases of CI), or the newest main when it holds that. Typecheck, lint, check, the tests of packages/server/test/sites. Commit, push: the draft's run begins.
+3. Run green: `run: <number>` into `run-TWS8S07t.txt` here; **`node autobuild/ab.mjs pause "S07n: brief"`**; then the closing gate `node autobuild/ab.mjs gate --wait 540`.
 
 ### How a step closes now (order 1574)
 
@@ -34,15 +40,21 @@ A green GitHub run on exactly the code that closes stands in place of the local 
 
 The reviewer of S07t also reads this change of the plan, for the track session wrote its own gate.
 
-### S07t and S07n
+### S07n: its brief gets these parts before it is issued (run paused, then `replan`, `resume`, `next`)
 
-- S07t: its brief says all. It is a condition before `sites.forms`.
-- S07n: the brief, with its part "Changed on 2 January 2027". The review reads the whole range of the track (from 213ab6694f) on opus at high. The Fable review is owed: add the row to autobuild/FABLE_OWED.md.
-- Details of what is not repaired yet are not written here, for the repository is public; the chain session has them, and the attack finds them anew.
+1. First the join with the newest main, TWS3 inside, as the next two parts say; the attack runs on the joined code.
+2. Forgetting a visitor by the record (order 1666, below).
+3. The list of what a form may not ask for, tried with other wordings and ways of spelling in both languages, with harmless sentences beside them; widened at the cause (stands in the brief).
+4. The review over the whole range of the track, from 213ab6694f, on opus at high by somebody who saw nothing of it. The Fable review is owed: the row in autobuild/FABLE_OWED.md.
+5. Points that are not repaired yet are not written here, for the repository is public: they come by message from chain F's chain session.
+
+### Shared pieces of TWS2 (order 1674)
+
+TWS2 is built on 9ca952ac93 by chain E. Its step TWS2S01 (dfdc153c4a) took small pieces out of our answer page, place and form files and changed packages/server/src/limits/record-room.ts. A repair of S07n in those files is told to chain E, and whoever lands second keeps both sides; S07n's attack also runs on the pieces as TWS2 has them, once it is in main.
 
 ### The join with TWS3 and T12H (order 1657)
 
-**3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 lands first. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that the chain session gives at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
+**3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 lands first. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that is asked for on the board at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
 
 ### Forgetting a visitor by the record (order 1666; a part of S07n, after the join with TWS3)
 

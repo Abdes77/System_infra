@@ -68,3 +68,5 @@ How it is built (track session): the row of a notification holds identifiers onl
 - 13:00 UTC, the plan changed while the run was paused: S07t is new, the eleven shards of S07n and the verify-check of S08n gave way to run-check.sh. A run of a pull request tests its head merged with main, so run-check.sh also asks that the head holds the main of the moment the run began.
 - 13:41 UTC, run 53300198289 of the draft (400): one red of all, our own erase-race.test.ts, "a booking released at the same time as the erasure": that both orders came up was left to milliseconds. Repaired in 9ca952ac93; the code was right.
 - Order 1666 (chain E): see "Forgetting a visitor by the record" in HANDOVER.md. Goes into S07n's brief between S07t's closing gate and S07n (pause first).
+- S07t built (9ef034b73c), review since 14:25 UTC. Run 53309590264 on it: all green but part-15-invoicing.test.ts, a chance red of main (repaired in keeper-84): it asked the change feed once while another file had a transaction open.
+- 15:10 UTC: the account is at 95 percent: S07t is finished if its review and one run allow it, nothing new begins, no join with TWS3.
