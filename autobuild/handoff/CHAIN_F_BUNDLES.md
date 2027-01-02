@@ -298,3 +298,14 @@ In `main` since 22:15: TOF1's second half (386, chain E, b752dd3993), T12I's fir
 - **TWS3S16** (KWS12) is being built on claude/final-build-tws3-f-2 for chain E's TWS3.
 - **Keeper**: keeper-76 repairs stack.slow.test.ts and lists slow tests that nothing runs.
 - **Follow-up for websites**: packages/server/src/sites/tell-job.ts line 85 reads the features of the plan, not those an offer in force leaves out (low).
+
+## 2 January 2027, 09:25 UTC
+
+In `main` since 01:30: bundle 28 (396, the slow tests run every night), TOF3 (384, chain E, e6064ba9b2), bundle 29 (397, keepers 78 and 79, 1d94f40546), bundle 30 (398, keeper-80, platform migration 6012, 9b0cbaafe0).
+
+- **keeper-81** (1b0df99c2d, tests only, the chance reds of billing-meter.test.ts) rides with TWS3; if not, it lands alone.
+- **Done for chain E:** TWS3S16 (f5e0f95ca1), TWS3S13 (2e5693e875, the screen 'Website visitors'), T12HS15b, T12HS16a, T12HS13 (a39d39838c).
+- **TWS8:** S06n reviewed, its last whole verify runs; then the newest main, the changed plan, a draft pull request. Left: S07n, S08n. Read autobuild/handoff/TWS8/HANDOVER.md; further points by message from chain F's chain session.
+- **Nightly run** `slow-tests`: green by hand (53242372291); its first start by the clock had not come by 09:10 UTC on 2 January: look on 3 January.
+- **KWS9 part e** is NOT MEASURED twice; the real servers decide (HUMAN_TODO 12.TWS1-3).
+- **For later, small:** RecordPicker shows the name alone (two people of one name when one is to be forgotten); the scrolling box of Table in @erp/ui takes no keyboard focus in some browsers.
