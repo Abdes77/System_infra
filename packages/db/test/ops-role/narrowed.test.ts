@@ -9,7 +9,8 @@
 // tenant/4582_experiments_and_stage_narrowed.sql (T12H repair 8) does what 4535 does for 3810, 4301 and
 // 4305, and tenant/4585_invoicing_payments_narrowed.sql for 1520. 4583_restore_rule_payments.sql makes the
 // rule once more as 4581, because main's 3816 had made it from 3815. 4587_experiment_applies_narrowed.sql and
-// 4699_assistant_turns_narrowed.sql do what 4535 does for 4322 and 4610. 4582's last case compares a database that was in state B before every later file with a new one.
+// 4699_assistant_turns_narrowed.sql do what 4535 does for 4322 and 4610. 4588_restore_rule_visits.sql makes
+// the rule once more as 4583, behind main's 3818. 4582's last case compares a database that was in state B before every later file with a new one.
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/id.ts';
 import { flipToOps, giveBack, lostRights, reachState } from '../../src/ops-reach.ts';
@@ -222,6 +223,68 @@ describe('4585 and 4583: what came with the payments of invoices', () => {
   );
 });
 
+describe('4588: the rule of the restore functions, behind what came with the visitors of websites', () => {
+  const RULE = '4588_restore_rule_visits.sql';
+  const CAME = /^(?:3818|452[0-5])_/;
+  const withIt = (name: string) => name <= RULE;
+  const rules = (url: string) =>
+    on(url, async (sql) => {
+      const rows = await sql.unsafe(
+        `select t as name, tenant_fn.rule_of_restore(t) as rule
+           from unnest(array['site_beacons', 'site_consents', 'site_visitors', 'invoicing_payments', 'user_roles']) t`,
+      );
+      return Object.fromEntries(rows.map((r) => [r.name, r.rule]));
+    });
+  const MEANT = {
+    site_beacons: 'refuse',
+    site_consents: 'refuse',
+    site_visitors: 'replace',
+    invoicing_payments: 'compare',
+    user_roles: 'replace',
+  };
+  const rights = (url: string) =>
+    on(url, async (sql) => [await reachOf(sql, 'erp_admin'), await reachOf(sql, 'erp_ops')]);
+
+  it(
+    'in a new database no restore takes the answers and the page views, whose guard lets its owner pass',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => name < RULE);
+      const url = tenantUrl(db.env);
+      // The gap: 4583 runs behind 3818 and lost the two names.
+      expect(await rules(url)).toMatchObject({ site_beacons: 'replace', site_consents: 'replace' });
+      const was = await rights(url);
+      expect(await applyTenant(db.env, withIt)).toEqual([RULE]);
+      expect(await rules(url)).toEqual(MEANT);
+      expect(await rights(url)).toEqual(was);
+      await on(url, async (sql) => expect(await cleanState(sql)).toBe('A'));
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'where 3818 arrives behind 4583 in state B restores go on, and after a give-back too',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => name < RULE && !CAME.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      await applyTenant(db.env, (name) => name < RULE);
+      // The gap: the rule asks erp_admin, which holds nothing here.
+      expect(await rules(url)).toMatchObject({ user_roles: 'refuse', site_visitors: 'refuse' });
+      expect(await applyTenant(db.env, withIt)).toEqual([RULE]);
+      expect(await rules(url)).toEqual(MEANT);
+      await on(url, async (sql) => {
+        expect(await cleanState(sql)).toBe('B');
+        expect(await sql.begin((tx) => lostRights(tx))).toEqual({ rights: [], policies: [] });
+        await giveBack(sql, 'main');
+      });
+      expect(await rules(url)).toEqual(MEANT);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
 describe.each([
   {
     file: '4587_experiment_applies_narrowed.sql',
@@ -296,10 +359,10 @@ describe('4581: whose rights the rule of the restore functions asks for', () => 
   const RULE = '4581_restore_rule_staff_role.sql';
   /** 3811 to 3815, which make the rule and the two functions that ask it. */
   const MADE = /^381[1-5]_/;
-  /** Main's, merged later, with a rule of its own: the case of 4583. */
-  const PAYMENTS = /^(?:1520|1521|3816)_/;
-  const before = (name: string) => name < RULE && !PAYMENTS.test(name);
-  const withIt = (name: string) => name <= RULE && !PAYMENTS.test(name);
+  /** Main's, merged later, with a rule of their own: the cases of 4583 and 4588. */
+  const LATER = /^(?:1520|1521|3816|3818)_/;
+  const before = (name: string) => name < RULE && !LATER.test(name);
+  const withIt = (name: string) => name <= RULE && !LATER.test(name);
   const FUNCTIONS = ['restore_stage_put', 'restore_swap'];
 
   /** What the rule says of every table of schema tenant, by its name. */

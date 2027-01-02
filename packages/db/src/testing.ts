@@ -833,6 +833,14 @@ export function scratchTemplateNameOf(root: string): string {
 const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 const quoteLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
+/** Gives the copy `name` of `template` the settings of the database, as superuser. */
+const settingsOfCopy = (template: string, name: string): string =>
+  `insert into pg_db_role_setting (setdatabase, setrole, setconfig)
+   select made.oid, s.setrole, s.setconfig
+     from pg_db_role_setting s
+     join pg_database t on t.oid = s.setdatabase and t.datname = ${quoteLiteral(template)}
+     join pg_database made on made.datname = ${quoteLiteral(name)}`;
+
 /**
  * Creates the database `name` (owner erp_migrator) as a copy of the scratch template, with the
  * template's database privileges and settings (a copy takes neither over by itself): the same as creating
@@ -860,13 +868,7 @@ export function createFromScratchTemplate(
       where datname = ${quoteLiteral(name)}`,
   );
   // The settings of the database (`jit`, migration 6192) are no more part of a copy than its privileges.
-  superuserSql(
-    `insert into pg_db_role_setting (setdatabase, setrole, setconfig)
-     select made.oid, s.setrole, s.setconfig
-       from pg_db_role_setting s
-       join pg_database t on t.oid = s.setdatabase and t.datname = ${quoteLiteral(template)}
-       join pg_database made on made.datname = ${quoteLiteral(name)}`,
-  );
+  superuserSql(settingsOfCopy(template, name));
   return true;
 }
 
@@ -937,11 +939,12 @@ export async function scratchInState(state: ReachState): Promise<ScratchInState>
   try {
     const { connect, migrate } = await import('./migrate.ts');
     if (present) {
-      // A copy does not take over the privileges of the database (`createFromScratchTemplate`).
+      // A copy takes over neither the privileges nor the settings of the database (`createFromScratchTemplate`).
       await asSuperuser(
         `update pg_database set datacl =
            (select datacl from pg_database where datname = ${quoteLiteral(template)})
           where datname = ${quoteLiteral(name)}`,
+        settingsOfCopy(template, name),
       );
     } else await migrate({ env, log: () => {}, retryPauseMs: 50 });
     const sql = connect(env.MIGRATOR_TENANT_DATABASE_URL as string);

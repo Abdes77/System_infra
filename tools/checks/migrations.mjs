@@ -159,13 +159,15 @@ const namedStaffRole = new Set([
   '4584_queue_figures_ops.sql',
   // The rule of the restore functions (order 259) asks what erp_admin may write; 3811 also grants the
   // two functions to it, which state B hands on. 4581_restore_rule_staff_role.sql asks for the role
-  // of the staff side instead, and 4583_restore_rule_payments.sql does after 3816 (track T15I).
+  // of the staff side instead, 4583_restore_rule_payments.sql does after 3816 (track T15I) and
+  // 4588_restore_rule_visits.sql after 3818 (track TWS3).
   '3811_restore_rule.sql',
   '3812_restore_rule_placements.sql',
   '3813_restore_rule_country_packs.sql',
   '3814_restore_rule_sites.sql',
   '3815_restore_rule_documents.sql',
   '3816_restore_rule_payments.sql',
+  '3818_restore_rule_visits.sql',
   // The proof of a deletion (chain F): it grants three functions to erp_admin, which state B hands on.
   // Who may pass its look by is a member of the owner, which erp_ops is not either.
   '3002_deletion_proof.sql',
@@ -173,13 +175,16 @@ const namedStaffRole = new Set([
   // The three verbs it grants state B hands on.
   '4322_tenant_experiment_applies.sql',
   // Two guards of the websites (track TWS1) compare the role that writes with erp_admin.
-  // 4586_site_guards_staff_side.sql makes both anew for either role of the staff side.
+  // 4586_site_guards_staff_side.sql makes both anew for either role of the staff side, and
+  // 4589_sites_guard_staff_side.sql the one that 4509 had made again.
   '4502_sites.sql',
   '4504_site_approvals.sql',
+  '4509_sites_guard.sql',
   // tenant.assistant_turns: everything (track TAS1); 4699_assistant_turns_narrowed.sql takes it in state B.
   '4610_assistant_turns.sql',
 ]);
-// The tenant files that made `tenant_fn.rule_of_restore` before 4581 asked the staff role of the database.
+// The tenant files that made `tenant_fn.rule_of_restore` and came into main before 4581 was there. 3816 and
+// 3818 came with a merge of main; 4583 and 4588 make the function once more behind them.
 // Never add a file: a new one makes the function from its newest file, behind it.
 const ruleBeforeStaffRole = new Set([
   '3811_restore_rule.sql',
@@ -188,6 +193,7 @@ const ruleBeforeStaffRole = new Set([
   '3814_restore_rule_sites.sql',
   '3815_restore_rule_documents.sql',
   '3816_restore_rule_payments.sql',
+  '3818_restore_rule_visits.sql',
 ]);
 const RULE_ASKS_SINCE = '4581_restore_rule_staff_role.sql';
 const makesRule =

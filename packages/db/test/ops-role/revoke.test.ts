@@ -870,7 +870,7 @@ describe('what a run in state B says of the files that name erp_admin', () => {
     "main's files as they are, in a database that lacks them: no line, for none of them is true at the end",
     async () => {
       // The files of main that came after the track's own, and what of the track stands behind them.
-      const LATE = /^(?:3002|3816|4322|4328|45[0-3]\d|458[1-7]|4610|4699)_/;
+      const LATE = /^(?:3002|381[68]|4322|4328|45[0-3]\d|458[1-9]|4610|4699)_/;
       const db = await own().empty('rv_late');
       await some(db, (name) => !LATE.test(name));
       await on(tenantUrl(db), (sql) => flipToOps(sql, 'main'));

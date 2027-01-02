@@ -28,7 +28,7 @@ import {
   tellUnsafeOps,
 } from '../../src/role-safety.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
-import { endTenantPools, getTenantDb } from '../../src/tenant-db.ts';
+import { endTenantPools, getTenantDb, openTenantPool } from '../../src/tenant-db.ts';
 import { closeConnections } from '../../src/testing.ts';
 import { psql } from '../dated/scratch.ts';
 import { on } from '../ops-role/support.ts';
@@ -1257,6 +1257,39 @@ describe('a database in state B whose erp_admin still holds a right', () => {
       expect(await outcome('admin')).toBe('tenant-privilege');
     } finally {
       await set('shared', 'null');
+    }
+  });
+
+  it('a dedicated one where this process works as erp_ops alone is looked at while it does', async () => {
+    const set = (kind: string) =>
+      regions.sql(
+        'platform',
+        `update platform.databases set kind = '${kind}', touched_at = null where id = 'na1'`,
+      );
+    await planted('grant');
+    await seal('na1', localUrl('ops', regions.naDatabase), 'ops');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // Away from whatever an earlier case did there.
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await set('dedicated');
+      resetRegistryCaches();
+      expect(await outcome('admin')).toBe('safe');
+      await openTenantPool('na1', 'ops');
+      await endTenantPools();
+      expect(await outcome('admin')).toBe('tenant-privilege');
+      // Once it was seen safe and nobody works there any more it may sleep.
+      await planted('revoke');
+      expect(await outcome('admin')).toBe('safe');
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      resetRegistryCaches();
+      resetRecorded();
+      expect(await outcome('admin')).toBe('safe');
+      expect(clientsOf(regions.naDatabase)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      await endTenantPools();
+      await set('shared');
     }
   });
 

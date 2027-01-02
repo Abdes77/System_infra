@@ -101,9 +101,10 @@ describe('migrations check: the rule of the restore functions', () => {
   const ASKS = `  return pg_catalog.has_table_privilege(staff_reach.staff_role(), 'tenant.a', 'INSERT')::text;`;
   const ALWAYS = `  return 'replace';`;
 
-  it('passes the five files before 4581, 4581 itself and a later file that asks staff_role()', () => {
+  it('passes the seven files before 4581, 4581 itself and a later file that asks staff_role()', () => {
     put('tenant/3811_restore_rule.sql', rule(ALWAYS, 'create function tenant_fn.rule_of_restore'));
     put('tenant/3815_restore_rule_documents.sql', rule(ALWAYS));
+    put('tenant/3818_restore_rule_visits.sql', rule(ALWAYS));
     put('tenant/4581_restore_rule_staff_role.sql', rule(ASKS));
     put('tenant/4583_restore_rule_more.sql', rule(ASKS));
     put('tenant/9001_other.sql', rule(ALWAYS, 'create function tenant_fn.rule_of_restore_of'));
@@ -143,13 +144,14 @@ describe('migrations check: the rule of the restore functions', () => {
     expect(r.stderr).toContain('in a file before 4581');
   });
 
-  // The five are listed for naming a staff role, not for making the function: none did before 4581.
+  // The six are listed for naming a staff role, not for making the function: none did before 4581.
   it('fails one under the name of a file of main that only names a role', () => {
     const names = [
       '3002_deletion_proof.sql',
       '4322_tenant_experiment_applies.sql',
       '4502_sites.sql',
       '4504_site_approvals.sql',
+      '4509_sites_guard.sql',
       '4610_assistant_turns.sql',
     ];
     for (const name of names) put(`tenant/${name}`, rule(ALWAYS));

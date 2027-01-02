@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { DbTarget } from '../../src/contract.ts';
 import { defaultMigrationsDir } from '../../src/migrate.ts';
-import { tenantDatabases, withConn } from '../../src/testing.ts';
+import { scratchInState, tenantDatabases, withConn } from '../../src/testing.ts';
 import { scratchDatabases } from '../dated/scratch.ts';
+import { on, tenantUrl } from '../ops-role/support.ts';
 
 const FILE = '6192_no_jit.sql';
 const textOf = (kind: 'platform' | 'tenant') =>
@@ -26,6 +27,7 @@ describe('the setting `jit` of the databases (6192)', () => {
       const roles = [
         'client',
         'admin',
+        'ops',
         ...(target === 'platform' ? [] : ['dispatch' as const]),
       ] as const;
       for (const role of roles) {
@@ -36,6 +38,17 @@ describe('the setting `jit` of the databases (6192)', () => {
       expect(row?.jit, 'migrator').toBe('on');
     });
   }
+
+  it('the background role of the staff side has it in state B too', async () => {
+    const db = await scratchInState('B');
+    try {
+      await on(tenantUrl(db.env, 'OPS'), async (sql) => {
+        expect((await sql.unsafe(ASK))[0]?.jit).toBe('off');
+      });
+    } finally {
+      await db.drop();
+    }
+  });
 
   it('a new database has it, and a transaction can still choose otherwise', async () => {
     const db = await databases.createMigrated();
