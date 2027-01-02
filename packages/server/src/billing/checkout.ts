@@ -32,7 +32,9 @@ export type BillingRefusal =
   /** The signup was paid a moment ago; the payment is not in effect yet. */
   | 'payment_processing'
   /** The signup is paid (or a trial): there is nothing to pay. */
-  | 'already_paid';
+  | 'already_paid'
+  /** The signup holds its place of an offer no longer: another one of the same person took it over. */
+  | 'place_lost';
 
 /** Stripe's bounds of `subscription_data[trial_period_days]`. */
 export const TRIAL_DAYS_MAX = 730;
@@ -156,6 +158,21 @@ const paidRefusal = (refused: CheckoutRefused): BillingRefusal =>
   refused === 'payment_processing' ? 'payment_processing' : 'already_paid';
 
 /**
+ * The line a signup stored, as `storedPrice`; null as well for one that was never in use on a signup whose
+ * offer does not name it: only an offer gives such a line, and it is sold together with that offer alone.
+ */
+async function keptPrice(
+  api: PlatformApi,
+  signup: Pick<Signup, 'id' | 'planKey'>,
+  priceId: string,
+  deps: BillingDeps,
+): Promise<PriceChoice | null> {
+  const kept = await storedPrice(signup.planKey, priceId, deps);
+  if (kept?.by !== 'line' || kept.line.usedFrom) return kept;
+  return (await api.signup_offer_price(signup.id)) ? kept : null;
+}
+
+/**
  * The price a signup pays: the one it stored when it began, in use or not (Q42.206); without one (the
  * plan was sold by its lookup key then, or it began before prices were stored) the price of now. When that
  * is a line, the signup is read once more: whoever took the plan's price over since it was read gave it
@@ -166,11 +183,11 @@ async function priceOfSignup(
   signup: Pick<Signup, 'id' | 'planKey' | 'priceId'>,
   deps: BillingDeps,
 ): Promise<PriceChoice | null> {
-  if (signup.priceId) return storedPrice(signup.planKey, signup.priceId, deps);
+  if (signup.priceId) return keptPrice(api, signup, signup.priceId, deps);
   const now = await salePrice(signup.planKey, deps);
   if (now?.by === 'lookup') return now;
   const priceId = (await api.signup_get(signup.id))?.priceId;
-  return priceId ? storedPrice(signup.planKey, priceId, deps) : now;
+  return priceId ? keptPrice(api, signup, priceId, deps) : now;
 }
 
 /**
@@ -179,7 +196,7 @@ async function priceOfSignup(
  * the same it gets the same one; once it was paid, `BillingError` `payment_processing`, then
  * `already_paid`. The price is the signup's own (`priceOfSignup`), asked of Stripe each time and refused
  * (`no_price`) when it is not what our line says; with another one the session before is expired. Before a new session is made the plan and the seats are judged again
- * (`SaleError`), never for a signup that was paid.
+ * (`SaleError`), never for a signup that was paid, and one that gave its place of an offer back gets none (`place_lost`).
  */
 export async function createCheckout(
   input: CheckoutInput,
@@ -205,7 +222,10 @@ export async function createCheckout(
     signup.id,
     checkoutParams({ ...input, email: signup.email, priceId: price.id }),
     { ...deps, stripe },
-    () => assertSignupSale(api, { ...signup, seats: input.seats }),
+    async () => {
+      await assertSignupSale(api, { ...signup, seats: input.seats });
+      if (await api.signup_place_lost(signup.id)) throw new BillingError('place_lost');
+    },
   );
   if ('session' in opened) return opened.session;
   throw new BillingError(paidRefusal(opened.refused));

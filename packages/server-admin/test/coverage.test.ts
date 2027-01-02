@@ -19,6 +19,7 @@ import { setIsolationCheckForTests } from '../src/fleet/isolation.ts';
 import { implemented } from '../src/procedures/index.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { fakeIsolationSeam } from './fleet/isolation-seam.ts';
+import { SECOND_RIGHT } from './gate/second-right.ts';
 import { REFUSED_SETTINGS } from './record-type-moves/inputs.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
@@ -165,6 +166,12 @@ describe('support is held to its permissions', () => {
     });
     for (const p of insideSupport) {
       const status = (await app.call(p.path, p.input)).status;
+      const second = SECOND_RIGHT[p.path];
+      // It passes the gate, and the handler refuses it for the second right it lacks.
+      if (second && !supportHolds(second)) {
+        expect(status, p.path).toBe(403);
+        continue;
+      }
       expect(status, p.path).not.toBe(401);
       expect(status, p.path).not.toBe(403);
       expect(status, p.path).not.toBe(501);

@@ -100,6 +100,7 @@ describe('plans.save, plans.get and plans.list', () => {
       seatMin: 1,
       seatMax: 10,
       billingPolicy: 'default',
+      nextFamily: null,
       features: [],
       limits: {},
       tenantCount: 0,

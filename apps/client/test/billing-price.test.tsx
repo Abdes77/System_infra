@@ -447,3 +447,87 @@ describe('beside "Add payment", without the choice of plans', () => {
     expect(text()).not.toContain('€');
   });
 });
+
+// TOF3S08 (Q42.304): the price staff gave the company, from the mail on: one line under the plan.
+describe('a price that is still to come', () => {
+  const DAY_NAMED = '2027-03-09T00:00:00.000Z';
+  const page8 = en.billing.page as Record<string, string>;
+  const next = (over: object = {}) => ({
+    unitAmount: 700,
+    currency: 'eur',
+    interval: 'month',
+    tax: 'exclusive',
+    from: DAY_NAMED,
+    ...over,
+  });
+  const line = () => slot('billing-next-price')?.textContent;
+  const said = (key: string, values: Record<string, string> = {}) =>
+    Object.entries({ price: money(700), ...values }).reduce(
+      (to, [name, value]) => to.replace(`{{${name}}}`, value),
+      page8[key] as string,
+    );
+  /** The day of the mail, which names a day in UTC, whatever the reader's zone is. */
+  const day = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(DAY_NAMED),
+  );
+
+  it('before the mail, once it is paid, and from a server without the field: no line', async () => {
+    await open();
+    expect(slot('billing-next-price')).toBeNull();
+    expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('a higher one: the first period from the day of the mail, and the tax', async () => {
+    stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next() });
+    await open();
+    expect(line()).toBe(`${said('nextPriceDayMonth', { date: day })} ${page8.nextPriceTaxAdded}`);
+    expect(day).toBe('Mar 9, 2027');
+    // Under the plan and its users, before what is said of the subscription.
+    expect(before(slot('seats'), slot('billing-next-price'))).toBe(true);
+    expect(before(slot('billing-next-price'), slot('billing-state'))).toBe(true);
+    expect(accessProblems(host())).toEqual([]);
+  });
+
+  it.each([
+    ['from the next bill', { from: null }, 'nextPriceBillMonth'],
+    ['a year, from a day', { interval: 'year' }, 'nextPriceDayYear'],
+    ['a year, from the next bill', { interval: 'year', from: null }, 'nextPriceBillYear'],
+  ])('%s', async (_, over, key) => {
+    stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next(over) });
+    await open();
+    expect(line()).toBe(`${said(key, { date: day })} ${page8.nextPriceTaxAdded}`);
+  });
+
+  it('west of UTC it is the same day as in the mail', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    try {
+      expect(new Date(DAY_NAMED).getDate()).toBe(8);
+      stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next() });
+      await open();
+      expect(line()).toContain('Mar 9, 2027');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('says tax is included, and nothing of tax that is not known', async () => {
+    stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next({ tax: 'inclusive' }) });
+    await open();
+    expect(line()).toBe(
+      `${said('nextPriceDayMonth', { date: day })} ${page8.nextPriceTaxIncluded}`,
+    );
+    page?.unmount();
+    queryClient.clear();
+    stub['billing.status'].mockResolvedValue({ ...paid, nextPrice: next({ tax: 'unspecified' }) });
+    await open();
+    expect(line()).toBe(said('nextPriceDayMonth', { date: day }));
+  });
+
+  it('a member who is not the billing user sees no amount', async () => {
+    // The server gives them none; one that did would not be shown.
+    stub['billing.status'].mockResolvedValue({ ...paid, billingUser: false, nextPrice: next() });
+    await open();
+    expect(slot('billing-next-price')).toBeNull();
+    expect(text()).not.toContain(money(700));
+  });
+});

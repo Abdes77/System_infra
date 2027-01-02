@@ -42,6 +42,8 @@ function shownOffer(offer: NextOffer, people: number) {
     limits: { seats, records: numberOf(inForce.limits, 'records.count') },
     ...(offer.recordTypes ? { kinds: offer.recordTypes } : {}),
     fits: seats === null || people <= seats,
+    // Cancelled and still open: it can be taken once access has ended, and not before.
+    ...(offer.from ? { from: offer.from } : {}),
   };
 }
 export type ShownNextOffer = ReturnType<typeof shownOffer>;
@@ -53,6 +55,16 @@ export async function nextOfferOf(
   api: Pick<PlatformApi, 'tenant_next_offer'> = platformApi(),
 ): Promise<ShownNextOffer | null> {
   const offer = await api.tenant_next_offer(tenantId);
+  return offer && shownOffer(offer, people);
+}
+
+/** What the company could go on with if it cancelled now, in the same shape, or null (migration 6191). */
+export async function offerAfterEndOf(
+  tenantId: string,
+  people: number,
+  api: Pick<PlatformApi, 'tenant_offer_after_end'> = platformApi(),
+): Promise<ShownNextOffer | null> {
+  const offer = await api.tenant_offer_after_end(tenantId);
   return offer && shownOffer(offer, people);
 }
 

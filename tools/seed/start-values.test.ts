@@ -256,6 +256,7 @@ describe('seed:platform --start-values', () => {
         per_person: 1,
         title: null,
         description: null,
+        price_id: null,
       });
 
       const again = await seed('--start-values');
@@ -409,6 +410,7 @@ describe('seed:platform --start-values', () => {
           'rate.key': 60,
         },
         max_uses: null,
+        price_id: null,
         uses: 0,
         valid_until: null,
         status: 'draft',

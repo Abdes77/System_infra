@@ -1269,6 +1269,9 @@ async function dayStands(
 ): Promise<boolean> {
   // (`past_due`: Stripe charges it again, so with this event the workspace is not over any more.)
   if (sub.status !== 'unpaid' && sub.status !== 'canceled') return false;
+  // Over by our row already, and its company is on an offer since (migration 6190): that has no end and so no day,
+  // and what stood when it was taken stands. A failure that is told of an invoice starts the clock all the same.
+  if (await api.subscription_left_behind(tenantId, sub.id)) return true;
   const end = await api.workspace_end(tenantId);
   // (`endsAt`: one still runs and is cancelled to a day; its debt counts as any other.)
   if (end.endsAt) return false;

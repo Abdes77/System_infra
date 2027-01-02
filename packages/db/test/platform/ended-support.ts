@@ -35,6 +35,11 @@ export function onDatabase<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> {
   if (!env) throw new Error('call ownDatabase() at the top of the file');
   return withConn('migrator', 'platform', fn, env);
 }
+/** The same as the client's server, with its rights. */
+export function asClient<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> {
+  if (!env) throw new Error('call ownDatabase() at the top of the file');
+  return withConn('client', 'platform', fn, env);
+}
 
 export type Time = number | null;
 

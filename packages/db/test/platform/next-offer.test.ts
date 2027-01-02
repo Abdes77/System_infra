@@ -197,12 +197,13 @@ describe('tenant_next_offer', () => {
   });
 
   it.each([
-    ['active', true],
-    ['canceled', true],
-    ['unpaid', true],
-    ['incomplete', false],
-    ['paused', false],
-  ])('with a subscription that is %s: none %s', async (status, had) => {
+    ['active', 'HAS_SUBSCRIPTION'],
+    // Over, and no day is known: what its plan names is for after the end (migration 6190, offer-after-plan.test.ts).
+    ['canceled', 'NOT_ENDED'],
+    ['unpaid', 'NOT_ENDED'],
+    ['incomplete', null],
+    ['paused', null],
+  ])('with a subscription that is %s: refused %s', async (status, refused) => {
     const next = await version(NEXT_PLAN, { days: null });
     const tenantId = await company(await version(PLAN, { nextFamily: next }));
     await sql(
@@ -215,7 +216,7 @@ describe('tenant_next_offer', () => {
        values ($1::uuid, $2, $3::uuid, $4, $5)`,
       [uuid(), PLAN, tenantId, status, `sub_nxo_${uuid()}`],
     );
-    if (had) await neither(tenantId, next, 'HAS_SUBSCRIPTION');
+    if (refused) await neither(tenantId, next, refused);
     else await both(tenantId, next);
   });
 

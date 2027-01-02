@@ -8,6 +8,7 @@ import { connectionPlaces, dbLimits, type Places } from '../src/db-limits.ts';
 import {
   assertSafeDbRole,
   authDb,
+  hostChanges,
   isDbUnavailable,
   pingDb,
   platformApi,
@@ -650,6 +651,97 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       rounds.push({ silent: ends(silent), platformBack, tenantBack });
     }
     return { before: ends(before), rounds };
+  },
+
+  /**
+   * A workspace is made within the limits, of a signup that paid for an offer with two versions. Somebody
+   * holds the version's row: once for less than the limit, once for more.
+   */
+  async provision() {
+    setDbLimits({ platformConnections: 2, statementMs: 2000 });
+    const api = platformApi('client');
+    const url = process.env.MIGRATOR_PLATFORM_DATABASE_URL as string;
+    const holder = postgres(url, { max: 1, onnotice: () => {} });
+    const watch = postgres(url, { max: 1, onnotice: () => {} });
+    const run = Date.now().toString(36);
+    const [old, now] = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const [id, offered] of [
+      [old, false],
+      [now, true],
+    ] as const) {
+      await watch.unsafe(
+        `insert into platform.trial_offers
+           (id, scope, code, plan_key, days, card_required, family, offered, created_by)
+         values ($1::uuid, 'campaign', $2, 'testing', 14, true, $3::uuid, $4, $1::uuid)`,
+        [id, `limits-${run}`, old, offered],
+      );
+    }
+    const signup = async (status: string) => {
+      const id = crypto.randomUUID();
+      const subdomain = `p${id.replaceAll('-', '').slice(-20)}`;
+      await watch.unsafe(
+        `insert into platform.signups
+           (id, email, user_id, company_name, subdomain, plan_key, seats, status, trial_offer_id, created_at)
+         values ($1::uuid, $2, $1::uuid, 'Limits', $3, 'testing', 1, $4, $5::uuid, now())`,
+        [id, `${subdomain}@limits.test`, subdomain, status, old],
+      );
+      return { id, host: `${subdomain}.limits.test` };
+    };
+    const make = (s: { id: string; host: string }, tenantId: string = crypto.randomUUID()) =>
+      outcomeOf(() => api.provision_tenant(s.id, tenantId, crypto.randomUUID(), s.host));
+    /** How many connections have the lock of the offer's family. */
+    const locked = async () =>
+      (
+        await watch.unsafe(
+          `select count(*)::int as n from pg_locks l
+            where l.locktype = 'advisory' and l.granted
+              and l.database = (select oid from pg_database where datname = current_database())
+              and ((l.classid::bigint << 32) | l.objid::bigint)
+                  = hashtextextended('platform.trial_offers:family:' || $1::uuid, 0)`,
+          [old],
+        )
+      )[0]?.n as number;
+    const stored = async (s: { id: string }) =>
+      (
+        await watch.unsafe(
+          `select s.status, s.tenant_id is not null as made,
+                  (select array_agg(o.uses order by o.offered)
+                     from platform.trial_offers o where o.family = $2::uuid) as uses
+             from platform.signups s where s.id = $1::uuid`,
+          [s.id, old],
+        )
+      )[0];
+    const whileHeld = async (s: { id: string; host: string }, ms: number) =>
+      holder.begin(async (tx) => {
+        await tx.unsafe('select 1 from platform.trial_offers where id = $1::uuid for update', [
+          old,
+        ]);
+        const making = make(s);
+        await sleep(ms);
+        return { making, held: await locked() };
+      });
+
+    const changes = hostChanges();
+    const unknown = await make({ id: crypto.randomUUID(), host: 'nobody.limits.test' });
+    const unpaid = await make(await signup('started'));
+    const [short, long] = [await signup('paid'), await signup('paid')];
+    const first = await whileHeld(short, 700);
+    const made = await first.making;
+    const afterFirst = await stored(short);
+    const second = await whileHeld(long, 2600);
+    const { ok, unavailable, ms } = await second.making;
+    await sleep(200);
+    const afterSecond = { ...(await stored(long)), locked: await locked() };
+    const again = await make(long);
+    const answer = {
+      refused: [unknown, unpaid].map(({ name, code }) => `${name} ${code}`),
+      short: { ok: made.ok, held: first.held, stored: afterFirst },
+      long: { ok, unavailable, inTime: ms < 2500, held: second.held, stored: afterSecond },
+      again: { ok: again.ok, stored: await stored(long) },
+      changes: hostChanges() - changes,
+    };
+    await Promise.all([holder.end({ timeout: 5 }), watch.end({ timeout: 5 })]);
+    return answer;
   },
 
   /** The door counts two strangers whose rows somebody holds, again and again, while pages ask. */

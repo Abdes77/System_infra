@@ -7,7 +7,7 @@ import { api } from '../../api';
 import { showSwitch } from '../show-switch';
 import { TermsView } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
-import { issuesOf } from './rules';
+import { issuesOf, offerRefused } from './rules';
 import { saysSignupOff } from './signup-off';
 import type { Terms } from './terms';
 import { mustSignIn } from './who';
@@ -79,8 +79,9 @@ export function TrialCode({
     try {
       const { status, checkoutUrl } = await api.signup.status({ signupId });
       return status !== 'started' || checkoutUrl !== undefined;
-    } catch {
-      return false;
+    } catch (error) {
+      // Refused as well, on an offer with a price of its own: `/signup/done` leads on from it.
+      return offerRefused(error);
     }
   }
 

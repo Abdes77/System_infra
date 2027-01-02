@@ -31,6 +31,7 @@ import {
   useMay,
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
+import { AfterCancellation } from './after-cancellation';
 import { LiveQuestion } from './live-question';
 import { PlanForm } from './plan-form';
 import { PlanLimits } from './plan-limits';
@@ -322,6 +323,7 @@ function PlanContent({
           {t('plansPage.readOnly')}
         </p>
       )}
+      <AfterCancellation plan={plan} />
       <PlanPriceSection
         key={plan.key}
         plan={plan}

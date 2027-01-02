@@ -87,6 +87,22 @@ export async function salePrice(
   return line ? { by: 'line', line, held: false } : null;
 }
 
+/**
+ * The price an offer names (`trial_offers.price_id`, Q42.303), in use or not. Undefined: the version names
+ * none, and the plan's price holds. Null: it names one that cannot be sold here, of another plan or of the
+ * other mode: nothing is sold then, never the plan's price instead.
+ */
+export async function offerPrice(
+  planKey: string,
+  offerId: string,
+  deps: BillingDeps = {},
+): Promise<PriceChoice | null | undefined> {
+  const line = await apiOf(deps).offer_price(offerId);
+  if (!line) return undefined;
+  if (line.planKey !== planKey || billingMode()?.livemode !== line.livemode) return null;
+  return { by: 'line', line, held: false };
+}
+
 /** A line somebody holds, as a choice; `held` when it is not the one of now. */
 async function lineHeld(line: PlanPrice, deps: BillingDeps): Promise<PriceChoice> {
   const now = await salePrice(line.planKey, deps);
@@ -125,7 +141,8 @@ async function otherThanNow(
  * 1. It has a subscription (`subscribed`: the price on it, as the caller read it; null without one) and
  *    the plan is its own: that price, whatever is in use, archived or without a lookup key. The plan is
  *    its own by the price (`planOfPrice`) or, when that names another one or none, by `tenant_own_plan`.
- * 2. It has none, and the line of its signup is of this plan: that line, in use or not.
+ * 2. It has none, and the line it holds (given by staff, of its offer or of its signup: migration 4245) is
+ *    of this plan: that line, in use or not.
  * 3. The price of now (`salePrice`).
  */
 export async function priceFor(

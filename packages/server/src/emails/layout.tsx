@@ -24,7 +24,7 @@ export function EmailLayout(props: {
     <Html lang={props.lang} dir={props.dir}>
       <Head />
       <Preview>{props.preview}</Preview>
-      <Body style={body}>
+      <Body lang={props.lang} dir={props.dir} style={body}>
         <Container style={container}>
           <Heading style={heading}>{props.heading}</Heading>
           {props.children}

@@ -15,6 +15,9 @@
 // never changed, and the database refuses it (4202). A save with other content inserts a version, which
 // takes `offered` from the one before it; `reoffer` gives `offered` back to an earlier one. `maxUses`,
 // `validUntil` and the end are written to one row, and the triggers of 4201 write them to the family.
+// The price of an offer (TOF3S04c) is content too. Stripe is asked about it before the transaction, by a save
+// that publishes, changes or opens an offer again and by `reoffer`; either is `stale` when the price under the
+// lock is another than the one asked about. A save of the numbers alone asks nothing.
 //
 // Locks (the header of 4201 is the order): the plan's row, `trial_offer_plan:<plan>`,
 // `trial_offer_code:<code>`, the family, its rows. The input names the first three; the family is read
@@ -26,6 +29,7 @@ import { authDb, platformApi, type SqlRunner, storedMap } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { sameValue } from '@erp/settings-registry';
 import { storableText } from '../audit.ts';
+import { type OfferPriceProblem, offerPriceProblem } from '../prices/index.ts';
 import { type OfferContent, offerContent, offerFields, offerVersion } from '../row-version.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
@@ -81,6 +85,8 @@ type OfferRow = {
   per_person: number;
   title: Record<string, string> | null;
   description: Record<string, string> | null;
+  price_id: string | null;
+  price: TrialOffer['price'];
 };
 /** An offer as it is read here: with the fields an answer may leave out. */
 type Version = TrialOffer & { family: string; offered: boolean };
@@ -89,7 +95,10 @@ const OFFER_SELECT = `
   select id::text as id, scope, code, plan_key, email, days, card_required, features_off, limits,
          max_uses, uses, valid_until, status, created_by::text as created_by, created_at,
          family::text as family, offered, record_types, next_family::text as next_family, per_person,
-         title, description
+         title, description, price_id::text as price_id,
+         (select jsonb_build_object('id', l.id, 'amountMinor', l.amount_minor, 'currency', l.currency,
+                                    'interval', l."interval", 'tax', l.tax, 'inUse', l.in_use)
+            from platform.plan_prices l where l.id = trial_offers.price_id) as price
     from platform.trial_offers`;
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
@@ -125,14 +134,22 @@ const toOffer = (row: OfferRow): Version => {
     perPerson: row.per_person,
     title: row.title,
     description: row.description,
+    priceId: row.price_id,
+    price: row.price ?? null,
   };
   return { ...offer, version: offerVersion(offer) };
 };
 
-async function readOffer(id: string, conn: SqlRunner): Promise<Version> {
+/** The version `id`, read without a lock; null when there is none. */
+async function findOffer(id: string, conn: SqlRunner): Promise<Version | null> {
   const [row] = await conn.query<OfferRow>(`${OFFER_SELECT} where id = $1::uuid`, [id]);
-  if (!row) throw new Error(`trial offer ${id} is gone in its own transaction`);
-  return toOffer(row);
+  return row ? toOffer(row) : null;
+}
+
+async function readOffer(id: string, conn: SqlRunner): Promise<Version> {
+  const offer = await findOffer(id, conn);
+  if (!offer) throw new Error(`trial offer ${id} is gone in its own transaction`);
+  return offer;
 }
 
 /**
@@ -239,6 +256,9 @@ function offerIssues(input: TrialOfferSaveInput): Issue[] {
   if (input.nextFamily != null && !UUID.test(input.nextFamily)) {
     issues.push({ path: 'nextFamily', code: 'invalid_id' });
   }
+  if (input.priceId != null && !UUID.test(input.priceId)) {
+    issues.push({ path: 'priceId', code: 'invalid_id' });
+  }
   if (input.perPerson !== undefined && (input.perPerson < 1 || input.perPerson > PER_PERSON_MAX)) {
     issues.push({ path: 'perPerson', code: 'out_of_range' });
   }
@@ -265,7 +285,7 @@ function cleanWords(words: Record<string, string> | null): Record<string, string
 
 /** What the offer gives after the save: what is left out an edit keeps, and a new offer has the default. */
 function contentOf(input: TrialOfferSaveInput, existing: Version | null): OfferContent {
-  const { recordTypes, nextFamily, title, description } = input;
+  const { recordTypes, nextFamily, title, description, priceId } = input;
   // `[]` is a decision of staff; a missing guard is not.
   const featuresOff = input.featuresOff ?? existing?.featuresOff ?? TRIAL_DEFAULTS.featuresOff;
   const kinds = recordTypes === undefined ? existing?.recordTypes : recordTypes;
@@ -281,6 +301,7 @@ function contentOf(input: TrialOfferSaveInput, existing: Version | null): OfferC
     title: title === undefined ? (existing?.title ?? null) : cleanWords(title),
     description:
       description === undefined ? (existing?.description ?? null) : cleanWords(description),
+    priceId: (priceId === undefined ? existing?.priceId : priceId)?.toLowerCase() ?? null,
   };
 }
 
@@ -296,6 +317,7 @@ const contentColumns = (content: OfferContent): Column[] => [
   ['per_person', content.perPerson ?? 1, 'int'],
   ['title', content.title ? JSON.stringify(content.title) : null, 'text::jsonb'],
   ['description', content.description ? JSON.stringify(content.description) : null, 'text::jsonb'],
+  ['price_id', content.priceId ?? null, 'uuid'],
 ];
 
 async function insertOffer(tx: SqlRunner, columns: Column[]): Promise<void> {
@@ -380,6 +402,49 @@ async function planIssues(
   return issues;
 }
 
+/** What a save makes of the offer it finds. */
+function planned(input: TrialOfferSaveInput, existing: Version | null) {
+  const content = contentOf(input, existing);
+  const status = input.status ?? existing?.status ?? 'active';
+  const published = existing !== null && existing.status !== 'draft';
+  const same = existing !== null && sameValue(offerContent(existing), offerContent(content));
+  // One that had ended is to be given again, on a plan and at a price nobody looked at since.
+  const opened = existing?.status === 'ended' && status === 'active';
+  // What a published version gives already is not looked at again: it stays what it is.
+  const kept = published && same && !opened;
+  const priceDue = kept ? null : (content.priceId ?? null);
+  return { content, status, published, same, opened, kept, priceDue };
+}
+
+/** The price that was asked about before the transaction, and what came of it; null: none was. */
+interface PriceAsked {
+  priceId: string | null;
+  problem: OfferPriceProblem | null;
+}
+
+const askPrice = async (planKey: string, priceId: string | null): Promise<PriceAsked> => ({
+  priceId,
+  problem: priceId === null ? null : await offerPriceProblem(planKey, priceId),
+});
+
+/** The issue of the price that is due under the lock; `stale` when another one was asked about, or none. */
+function priceIssues(
+  errors: unknown,
+  due: string | null,
+  asked: PriceAsked,
+  path: string,
+): Issue[] {
+  if (due === null) return [];
+  if (due !== asked.priceId) conflict(errors, 'stale');
+  return asked.problem ? [{ path, code: asked.problem }] : [];
+}
+
+/** For the log, what the two price ids under `changed` come to; nothing when the price stays. */
+const priceChange = (before: Version | null, after: Version): Record<string, unknown> =>
+  (before?.priceId ?? null) === (after.priceId ?? null)
+    ? {}
+    : { price: { from: before?.price ?? null, to: after.price ?? null } };
+
 export const trialsOffersSave = impl.trials.offers.save.handler(
   async ({ input, context, errors }) => {
     if (input.id !== undefined && !UUID.test(input.id)) {
@@ -394,6 +459,9 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
     const email = input.scope === 'prospect' ? (input.email as string).trim().toLowerCase() : null;
     const validUntil =
       typeof input.validUntil === 'string' ? new Date(input.validUntil).toISOString() : null;
+
+    const before = input.id === undefined ? null : await findOffer(input.id, authDb('admin'));
+    const asked = await askPrice(input.planKey, planned(input, before).priceDue);
 
     return authDb('admin').transaction(async (tx) => {
       // The plan row stays `active` while the offer is saved (a retire waits for this transaction).
@@ -431,8 +499,7 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
           conflict(errors, 'stale');
         }
       }
-      const status = input.status ?? existing?.status ?? 'active';
-      const published = existing !== null && existing.status !== 'draft';
+      const { content, status, published, same, opened, kept, priceDue } = planned(input, existing);
       if (existing && published) {
         const after = { scope: input.scope, code, email, planKey: input.planKey, status };
         refuse(errors, immutableIssues(existing, after));
@@ -452,18 +519,14 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
         if (other) conflict(errors, code === null ? 'plan_offer_exists' : 'code_taken');
       }
 
-      const content = contentOf(input, existing);
-      const same = existing !== null && sameValue(offerContent(existing), offerContent(content));
-      // What a published version gives already is not looked at again: it stays what it is. One that had
-      // ended and is to be given again is.
-      const givenAgain = published && existing?.status !== 'active' && status === 'active';
       // Making one version active makes its whole family so, and new visitors get the offered one: it is
       // that one which is looked at, so no other can be sent for it.
-      if (givenAgain && !existing?.offered) conflict(errors, 'stale');
-      if (!(published && same) || givenAgain) {
-        const family = existing?.family ?? null;
-        refuse(errors, await contentIssues(tx, input.planKey, content, family));
-      }
+      if (opened && !existing?.offered) conflict(errors, 'stale');
+      const ofPrice = priceIssues(errors, priceDue, asked, 'priceId');
+      const ofContent = kept
+        ? []
+        : await contentIssues(tx, input.planKey, content, existing?.family ?? null);
+      refuse(errors, [...ofContent, ...ofPrice]);
       const identity: Column[] = [
         ['scope', input.scope, 'text'],
         ['code', code, 'text'],
@@ -505,6 +568,7 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
           stored: { featuresOff: saved.featuresOff, limits: saved.limits },
           version: { from: existing?.id ?? null, to: offerId },
           ...(existing ? { changed: differences(existing, saved) } : {}),
+          ...priceChange(existing, saved),
         },
       });
       return saved;
@@ -515,6 +579,11 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
 export const trialsOffersReoffer = impl.trials.offers.reoffer.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.id)) refuse(errors, [{ path: 'id', code: 'invalid_id' }]);
+    // The version offered now is sold as it is: nothing is asked about its price.
+    const priceDue = (of: Version | null) =>
+      of?.status === 'active' && !of.offered ? (of.priceId ?? null) : null;
+    const known = await findOffer(input.id, authDb('admin'));
+    const asked = await askPrice(known?.planKey ?? '', priceDue(known));
     return authDb('admin').transaction(async (tx) => {
       // The plan and the code are those of the version offered now, so the locks that keep two saves apart
       // are not needed. The plan's row is held, before the family, for what is asked of it below.
@@ -526,10 +595,12 @@ export const trialsOffersReoffer = impl.trials.offers.reoffer.handler(
       const version = await lockOffer(tx, input.id);
       if (!version) throw errors.NOT_FOUND();
       if (version.status !== 'active') refuse(errors, [{ path: 'id', code: 'not_active' }]);
-      const [before] = await tx.query<OfferRow>(
+      refuse(errors, priceIssues(errors, priceDue(version), asked, 'id'));
+      const [row] = await tx.query<OfferRow>(
         `${OFFER_SELECT} where family = $1::uuid and offered`,
         [version.family],
       );
+      const before = row ? toOffer(row) : null;
       // Its plan may be another than when the version was made. What follows it is not asked for: the
       // signup names a next offer only while somebody can go on with it.
       if (before?.id !== version.id) {
@@ -540,7 +611,8 @@ export const trialsOffersReoffer = impl.trials.offers.reoffer.handler(
         target: `trial_offer:${version.id}`,
         detail: {
           version: { from: before?.id ?? null, to: version.id },
-          changed: before ? differences(toOffer(before), version) : {},
+          changed: before ? differences(before, version) : {},
+          ...priceChange(before, version),
         },
       });
       return readOffer(version.id, tx);

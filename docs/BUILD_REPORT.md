@@ -11187,7 +11187,7 @@ K1 and K2 are read by the step's gate.
 
 ### Second half: offers of any kind
 
-TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/specs/TOF1/SPEC.md`). How it works: `docs/ARCHITECTURE.md`, "Offers: versions, kinds, no end (track TOF1)". **A customer notices nothing until staff publish an offer.**
+TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/archive/TOF1/SPEC.md`). How it works: `docs/ARCHITECTURE.md`, "Offers: versions, kinds, no end (track TOF1)". **A customer notices nothing until staff publish an offer.**
 
 | Step | What it built |
 | --- | --- |
@@ -11203,11 +11203,13 @@ TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/sp
 | TOF1S09c | The same on `/billing`, with making room first |
 | TOF1S10 | Acceptance, the third offer in the browser, the documents and the required review |
 
+Reports and reviews: `autobuild/archive/TOF1/reports/`.
+
 **Measurements** (on this branch with main a87690a442, 1 January 2027):
 
 | What | Reading |
 | --- | --- |
-| `pnpm verify` and the browser suites | GitHub's run on the head of the pull request (`autobuild/reports/TOF1B-whole-runs.md`) |
+| `pnpm verify` and the browser suites | GitHub run 1849 on aa3fd27a38, every job green at the first try (`autobuild/archive/TOF1/reports/TOF1B-whole-runs.md`) |
 | K1, K2 | 0 leaks in 5,807 cases; 28,434 of 28,434 |
 | K4, upgrade under load | 0 failed of 5,115 requests; 1,534 job events, 0 lost, 0 run twice; `4201` to `4203` and `5998` applied under load |
 | K5, signup to a workspace | signup 11.62 s, provisioning 2.18 s |
@@ -11215,11 +11217,11 @@ TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/sp
 | KOF1, a list for a company with an offer of kinds | p95 30.7 ms with kinds, 30.8 ms without |
 | KOF2, the exact number of records | p95 3.9 ms at 5,000 records (target at most 5); 50 creates at once at 499 of 500: 529 records, the bound is 549 |
 | `e2e/offers.spec.ts` | 18.1 s (target at most 25) |
-| `pnpm test:a11y` | not read whole on this machine: stopped at its 566 s twice while the 88th test was done, as in track TUI02; the files behind it, run by themselves, 5 of 5 passed. GitHub's browser jobs hold the whole folder |
+| `pnpm test:a11y` | not read whole on this machine: stopped at its 566 s twice while the 88th test was done, as in track TUI02; the files behind it, run by themselves, 5 of 5 passed. GitHub's browser jobs hold the whole folder, and were green |
 
 **Open:**
 
-- `docs/HUMAN_TODO.md`, items 7.TOF1-1 to 7.TOF1-3; 7.TOF1-3 comes before the release.
+- `docs/HUMAN_TODO.md`, items 7.TOF1-1 to 7.TOF1-3; 7.TOF1-3 comes after the migrations and before the new servers.
 - The findings TOF1-F3 to TOF1-F6 (`autobuild/FINDINGS.md`).
 - A live call at the payment service: only the stand-in was used.
 
@@ -11351,7 +11353,7 @@ Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row
 | KIMP5 speed | load of 100,000 records 19.3 min (86.5 a second), preview 12.6 s, on PostgreSQL with `fsync` off; target met | S13a, on the final code of the load (4 CPUs at 2.1 GHz); S10, before S12a's repairs and at 2.3 GHz, read 15.9 min and 10.4 s |
 | KIMP7 effort, KIMP17 silence | 3 decisions; nothing set off | `load-path.test.ts`, run again by S13a |
 | K1, K2 | 0 leaks in 5,476 cases; 28,434 of 28,434 | measured on the final code at the close of S13, 1 January 2027 |
-| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then. The final code has no whole green run yet: GitHub's run 53125293797 had 12 of 14 jobs green and three red tests, none of this track (`TIMPSS13.md`, "Whole run:"); the run of bundle 7 is to be it |
+| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then. The final code: GitHub's run 53147659894 on 49df4b134f (bundle 7), every job green. The run before it, 53125293797, had 12 of 14 jobs green and three red tests, none of this track (`TIMPSS13.md`, "Whole run:") |
 
 **Independent review:** S12a, by an agent that did not see the work, with a second one on Fable; the repairs were reviewed again. No MUST is open. Open findings are in `autobuild/FINDINGS.md`.
 
@@ -11445,3 +11447,40 @@ TOF2-KOF3, K1 and K2 are read by the step's gate.
 show). By the year or in a second currency a plan is not sold yet. Moving one company to another price is TOF3's, a test
 that gives out a price not in use needs `signup_set_price` to take such a line (TOF3 and TAB5). GitHub's run of the
 whole suite on the head after the review is the proof before the merge.
+
+## Final build, track TOF3
+
+Running trials and the figures of offers, an offer with a price of its own, another price for one company, the last
+place of an offer, and an offer after a cancelled plan (third part of part 42). Requirements Q42.301 to Q42.306 of
+`autobuild/archive/TOF3/SPEC.md`.
+
+| Step | What it built |
+| --- | --- |
+| TOF3S01, S02 | Running trials and the figures, on the server and on `/trials` |
+| TOF3S03a, S03b | The last place of an offer goes to one person (`4242` to `4244`) |
+| TOF3S04a, S04b, S04c, S05 | A price of its own for an offer: database (`4240`), signup, staff's save, page and browser |
+| TOF3S06, S07, S08 | Another price for one company: given and held, mail and change at the next period, the two pages (`4245`, `4246`, `4249`) |
+| TOF3S09, S10 | An offer after a plan that has ended: database, procedure, mails (`4247`, `6190`) |
+| TOF3S11 | Its pages, what is read before a cancellation (`6191`), and the browser journey |
+| TOF3S12 | Acceptance, documents |
+| TOF3JIT | The databases no longer compile the servers' statements (`6192`) |
+
+Reports and reviews: `autobuild/archive/TOF3/reports/TOF3S*.md`.
+
+**Measurements** (more in `autobuild/archive/TOF3/reports/TOF3S12.md`):
+
+| What | Reading |
+| --- | --- |
+| TOF3-KOF4, 5,000 running trials | p95 of the first page 19 ms, of the last 15.4 ms; figures of 50 offers 45.8 ms |
+| TOF3-KOF5, the last place | 20 of 20 rounds with exactly one of 50 people |
+| TOF3-KOF6, a price for one company | 200 of 200 billed right, 0 charges in between |
+| K4, upgrade under load | 0 failed of 5,949 requests, no job lost or run twice |
+| K5, signup to a workspace | signup 11.24 s, provisioning 2.22 s |
+| K6, client size and navigation | navigation p95 105.6 ms; shell 328.39 kB gzip (target at most 350) |
+
+**Release.** Migrations `4240` to `4249`, `6190`, `6191` and `6192` (also on the tenant databases) before the new servers, no variable, no online step; `6190` to
+`6199` are taken. The steps S09 and S10 go out only together. No plan names an offer that follows until the
+servers and pages of S11 are out. No price was changed anywhere, and nothing is switched on by the release itself.
+
+**Open.** Nothing was asked of Stripe itself (`docs/HUMAN_TODO.md` 5.TOF3-1). GitHub's run of the whole suite on the
+head after the review is the proof before the merge.

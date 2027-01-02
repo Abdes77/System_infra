@@ -131,6 +131,7 @@ export const AUDIT_ACTIONS = [
   'payments.tell',
   'billing.change',
   'billing.offer',
+  'billing.price',
   'settings.module.set',
   'settings.module.reset',
   'design.settings_set',

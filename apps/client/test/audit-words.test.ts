@@ -76,6 +76,7 @@ describe('the groups the page must name', () => {
     'payments.refund',
     'payments.accept',
     'payments.refund_cancelled',
+    'billing.price',
     'settings.module.set',
     'portal.domain.removed',
   ])('%s has a text', (code) => {

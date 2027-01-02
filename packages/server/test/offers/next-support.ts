@@ -28,15 +28,17 @@ export interface OfferOfTest {
   kinds?: string[];
   featuresOff?: string[];
   title?: Record<string, string>;
+  /** The line of `plan_prices` it names as its own price. */
+  price?: string;
 }
 export async function offer(o: OfferOfTest): Promise<string> {
   const id = newId();
   await sql(
     `insert into platform.trial_offers
        (id, scope, code, plan_key, days, card_required, features_off, limits, record_types, title,
-        next_family, created_by)
+        next_family, price_id, created_by)
      values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6::text[], $7::jsonb, $8::text[], $9::jsonb,
-             $10::uuid, $1::uuid)`,
+             $10::uuid, $11::uuid, $1::uuid)`,
     [
       id,
       `next-${id.slice(-12)}`,
@@ -48,6 +50,7 @@ export async function offer(o: OfferOfTest): Promise<string> {
       o.kinds ?? null,
       o.title ? JSON.stringify(o.title) : null,
       o.next ?? null,
+      o.price ?? null,
     ],
   );
   return id;

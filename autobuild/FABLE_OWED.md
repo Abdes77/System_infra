@@ -412,19 +412,19 @@ The account's Fable usage stood at 68 percent when the review was due; the chain
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
-| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |
+| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/archive/TOF1/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
+| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/archive/TOF1/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |
 
 ## Track TOF1, second half: an offer without an end
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TOF1 | TOF1S09a (review) | independent review of money: migration 5998 (`billing_state`, `meter_note`), who applies an offer, the signup on an offer without an end, the seats of an offer with a card; done on Opus at high (Fable at its weekly limit, board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09a'; `autobuild/reports/TOF1S09a.review.md` |
-| TOF1 | TOF1S09b (review) | independent review of permissions and money: `billing.takeOffer` and its order of locks, the number of users read under the lock, `members.remove` and `members.revokeInvitation` in a locked workspace, migration 4203; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09b'; `autobuild/reports/TOF1S09b.review.md` |
-| TOF1 | TOF1S09ab (review) | independent review of permissions and money: `kindsKey` of `me.get`, offers without an end and with kinds can be saved, the seats of an offer with a card at save, publish and offering again; done on Opus at high (board order 1438); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09ab'; `autobuild/reports/TOF1S09ab.review.md` |
-| TOF1 | TOF1S09c (review) | independent review of the page that goes on with the next offer: what it says of costs and losses, making room, one call per press, an answer after another person signed in; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c'; `autobuild/reports/TOF1S09c.review.md` |
-| TOF1 | TOF1S09c, after it (`noPrice`) | independent review of one additive value of `billing.status` and of what `/billing` offers on a plan without a price; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c, after it'; `autobuild/reports/TOF1S09c.review.md` |
-| TOF1 | TOF1S10 (review) | the required independent review of the whole second half, up to the join with main 468f041ce8 (permissions and money: offers, limits, imports, the next offer, the free version, how it meets TOF2's prices); three looks, on Opus at high (board order 1438) | `autobuild/reports/TOF1S10.review.md`; git log --oneline --grep '^TOF1S' |
+| TOF1 | TOF1S09a (review) | independent review of money: migration 5998 (`billing_state`, `meter_note`), who applies an offer, the signup on an offer without an end, the seats of an offer with a card; done on Opus at high (Fable at its weekly limit, board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09a'; `autobuild/archive/TOF1/reports/TOF1S09a.review.md` |
+| TOF1 | TOF1S09b (review) | independent review of permissions and money: `billing.takeOffer` and its order of locks, the number of users read under the lock, `members.remove` and `members.revokeInvitation` in a locked workspace, migration 4203; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09b'; `autobuild/archive/TOF1/reports/TOF1S09b.review.md` |
+| TOF1 | TOF1S09ab (review) | independent review of permissions and money: `kindsKey` of `me.get`, offers without an end and with kinds can be saved, the seats of an offer with a card at save, publish and offering again; done on Opus at high (board order 1438); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09ab'; `autobuild/archive/TOF1/reports/TOF1S09ab.review.md` |
+| TOF1 | TOF1S09c (review) | independent review of the page that goes on with the next offer: what it says of costs and losses, making room, one call per press, an answer after another person signed in; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c'; `autobuild/archive/TOF1/reports/TOF1S09c.review.md` |
+| TOF1 | TOF1S09c, after it (`noPrice`) | independent review of one additive value of `billing.status` and of what `/billing` offers on a plan without a price; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c, after it'; `autobuild/archive/TOF1/reports/TOF1S09c.review.md` |
+| TOF1 | TOF1S10 (review) | the required independent review of the whole second half, up to the join with main 468f041ce8 (permissions and money: offers, limits, imports, the next offer, the free version, how it meets TOF2's prices); three looks, on Opus at high (board order 1438) | `autobuild/archive/TOF1/reports/TOF1S10.review.md`; git log --oneline --grep '^TOF1S' |
 
 ## Track T12I: audit chain, erasing and exporting one person, 2 January 2027
 
@@ -433,3 +433,21 @@ One review of the whole track, before the part that puts it to use lands. The fi
 | Track | Step | Review | Commits |
 | --- | --- | --- | --- |
 | T12I | whole track | isolation, permissions and personal data: the chain of the audit log, the list of places where a person is, emptying a record in the record store (hidden fields, other tenants' ids, copies, the search index), what the history and the audit view answer afterwards, and the steps T12IS04 to T12IS14 when they are built | `git log --oneline --grep '^T12IS'` |
+
+## Track TOF3: offers with places and prices
+
+Fable stood above 70 % of the account's week (board orders 1420 and 1455), so these reviews were done by another agent at high effort that did not see the work.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF3 | TOF3S04b (review) | money and sign-up: an offer is shown, stored and paid at its own price, and never without the offer; `withoutOffer`; no payment page after a refused trial of such an offer. `autobuild/archive/TOF3/reports/TOF3S04b.review.md` | git log --oneline --grep '^TOF3S04b' |
+| TOF3 | TOF3S04c (review) | money, a write by staff: which price an offer may name, the question to the payment service before the transaction, opening an offer again. `autobuild/archive/TOF3/reports/TOF3S04c.review.md` | git log --oneline --grep '^TOF3S04c' |
+| TOF3 | TOF3S03b (review) | money and sign-up: the last place of an offer, taking over one's own place, the page that is ended, how many places may be held unpaid. `autobuild/archive/TOF3/reports/TOF3S03b.review.md` | git log --oneline --grep '^TOF3S03b' |
+| TOF3 | TOF3S05 (review) | money and sign-up: the price of an offer as staff choose and save it, `unsold` of `signup.terms`, the way on without the offer after a refused trial. `autobuild/archive/TOF3/reports/TOF3S05.review.md` | git log --oneline --grep '^TOF3S05' |
+| TOF3 | TOF3S09 (review) | money and who may use a workspace: an offer after a plan that has ended; `billing_state`, `workspace_end`, `tenant_take_offer`, `tenant_next_offer`, the token meter and the price held (`4247`, `6190`); done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3S09.review.md` | git log --oneline --grep '^TOF3S09' |
+| TOF3 | TOF3S10 (review) | money and who may use a workspace: who takes an offer after a plan that has ended, from a shut workspace and beside a purchase; `billing.takeOffer`, `billing.status`, `plans.save`, the mails about the end; done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3S10.review.md` | git log --oneline --grep '^TOF3S10' |
+| TOF3 | TOF3S11 (review) | money and who may use a workspace: what a company is told of an offer before it cancels, until the last day and after it (`6191`, `billing.status`, `/billing`, the form of a plan); done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3S11.review.md` | git log --oneline --grep '^TOF3S11' |
+| TOF3 | TOF3S06 (review) | money, a write by staff: another price for one company, when it may count, what ends it, the two rights it needs, the note of a purchase. `autobuild/archive/TOF3/reports/TOF3S06.review.md` | git log --oneline --grep '^TOF3S06' |
+| TOF3 | TOF3S07 (review) | money moved by a job: who is told of another price and when, the change at the payment service for the next period, a run that is stopped or doubled, the two alerts. `autobuild/archive/TOF3/reports/TOF3S07.review.md` | git log --oneline --grep '^TOF3S07' |
+| TOF3 | TOF3S12 (review) | the one required review of the whole diff of S01 to S12 (money and who may use a workspace), with the alert `billed_before` after a price was ended. `autobuild/archive/TOF3/reports/TOF3S12.review.md` | git log --oneline --grep '^TOF3S12' |
+| TOF3 | TOF3JIT (review) | a setting of every database (`6192`, `jit` off): touches every statement of every server; done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3JIT.review.md` | git log --oneline --grep '^TOF3JIT' |

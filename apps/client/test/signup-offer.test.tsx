@@ -723,6 +723,7 @@ describe('refusals of start', () => {
   it.each([
     ['email', 'too_many_codes', 'tooManyCodes'],
     ['signup', 'too_many_tries', 'tooManyTries'],
+    ['signup', 'too_many_unfinished', 'tooManyUnfinished'],
   ])('%s/%s is said in words', async (path, code, key) => {
     stub.start.mockRejectedValue(refused(path, code));
     await open({ offer: 'spring' });

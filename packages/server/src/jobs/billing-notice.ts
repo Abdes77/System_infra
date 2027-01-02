@@ -23,7 +23,9 @@
 //
 // The mail before the end of a card-less offer and the one that says read-only also name the offer the
 // company can go on with (TOF1S09b), when staff named one that can be taken, it has a title, and the company
-// has the feature `billing.offers`. When that cannot be read, the mail goes without it.
+// has the feature `billing.offers`. So do `ending`, with the day it can be taken from, and `ended`, when staff named
+// one for the plan that ends (TOF3S10). When that cannot be read, the mail goes without it; so does the mail of
+// a workspace that is held open without a day, since none can be named for the offer either.
 //
 // The link leads to the billing page on the tenant's host (`tenantLink`). A `closed` notice, and
 // any notice of a tenant whose status is not `active`, is mailed without the link; so is one of
@@ -263,19 +265,33 @@ async function recipientsOf(
   return (await tenantAdmins(tenantId, auth)).filter((a) => a.email);
 }
 
-/** The title of the offer the company can go on with, for the mails that name it; null: they do not. */
-async function nextOfferTitle(
+/** The mails that name the offer the company can go on with: before and after an offer ends, and a plan. */
+const NAMES_OFFER: ReadonlySet<BillingNoticeMailKind> = new Set([
+  'trial_ending',
+  'restricted',
+  'ending',
+  'ending_open',
+  'ended',
+]);
+
+/**
+ * The offer the company can go on with, for the mails that name it: its title and, when it cannot be taken yet, the
+ * day it can be taken from; null: they name none. That day is the one the mail says access stops on (`stops`), which
+ * leaves out a date staff gave (`plannedUntil`): one mail names one day.
+ */
+async function nextOfferNamed(
   tenantId: string,
   kind: BillingNoticeMailKind,
   runtime: TenantRuntime,
   state: BillingState,
+  stops: Date | null,
   platform: PlatformApi,
-): Promise<string | null> {
-  if (kind !== 'trial_ending' && kind !== 'restricted') return null;
-  if (!mayGoOn(runtime.features, state)) return null;
+): Promise<{ title: string; from: Date | null } | null> {
+  if (!NAMES_OFFER.has(kind) || !mayGoOn(runtime.features, state)) return null;
   try {
-    const title = (await platform.tenant_next_offer(tenantId))?.title;
-    return (title && pickText(title, MAIL_LANG)) || null;
+    const offer = await platform.tenant_next_offer(tenantId);
+    const title = offer?.title && pickText(offer.title, MAIL_LANG);
+    return title ? { title, from: offer.from ? (stops ?? new Date(offer.from)) : null } : null;
   } catch (error) {
     console.error('billing.notice: the next offer could not be read', scrubError(error));
     return null;
@@ -365,7 +381,7 @@ export async function sendBillingNotice(
     notice.kind === 'ending' ? await tellsUntil(tenantId, notice, end, platform, now) : null;
   const date = until ?? dateFor(notice.kind, state);
   const kind = await mailKindOf(tenantId, notice, state, end, platform);
-  const nextOffer = await nextOfferTitle(tenantId, kind, runtime, state, platform);
+  const nextOffer = await nextOfferNamed(tenantId, kind, runtime, state, until, platform);
 
   // Every recipient is tried; one failure does not keep the others from their mail.
   const failures: unknown[] = [];
@@ -379,7 +395,9 @@ export async function sendBillingNotice(
         keepUntil: keptUntil(end),
         payOpensDays: end.payOpensDays,
         // Only the billing user can take it; without one these mails go to the administrators.
-        nextOffer: recipient.userId === runtime.billingUserId ? nextOffer : null,
+        ...(nextOffer && recipient.userId === runtime.billingUserId
+          ? { nextOffer: nextOffer.title, nextOfferFrom: nextOffer.from }
+          : {}),
         lang: MAIL_LANG,
       });
       // The owner's billing mail (docs/HOWTO.md "Send email"): platform mail from EMAIL_FROM,

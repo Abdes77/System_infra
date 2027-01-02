@@ -50,13 +50,20 @@ const fake = vi.hoisted(() => ({
   save: vi.fn(),
   end: vi.fn(),
   reoffer: vi.fn(),
+  figures: vi.fn(),
 }));
 
 vi.mock('../src/api', async (original) => ({
   ...(await original<typeof import('../src/api')>()),
   api: {
     trials: {
-      offers: { list: fake.list, save: fake.save, end: fake.end, reoffer: fake.reoffer },
+      offers: {
+        list: fake.list,
+        save: fake.save,
+        end: fake.end,
+        reoffer: fake.reoffer,
+        figures: fake.figures,
+      },
     },
     plans: {
       list: async () => ({
@@ -206,6 +213,7 @@ beforeEach(() => {
   refused = null;
   made = 0;
   fake.permissions = ['tenants.read', 'plans.write'];
+  fake.figures.mockReset().mockResolvedValue({ offers: [] });
   fake.list
     .mockReset()
     .mockImplementation(async (v: { scope?: string; status?: string; planKey?: string }) =>
@@ -1011,4 +1019,50 @@ describe('with the keyboard, and for a screen reader', () => {
     expect(groupRefusal('offer-length')).toBeDefined();
     expect(accessProblems(dialog())).toEqual([]);
   });
+});
+
+it('the drawer has the numbers of each version, and none for an offer with one', async () => {
+  const all = { signups: 9, workspaces: 4, paying: 2 };
+  fake.figures.mockResolvedValue({
+    offers: [
+      {
+        family: 'a1',
+        versions: [
+          { id: 'a1', signups: 5, workspaces: 3, paying: 2 },
+          { id: 'a2', signups: 0, workspaces: 0, paying: 0 },
+          { id: 'a3', signups: 4, workspaces: 1, paying: 0 },
+        ],
+        all,
+      },
+    ],
+  });
+  await draw();
+  // The row has those of the whole offer, whichever version it shows.
+  expect(
+    [...(row('a3')?.querySelectorAll('[data-figure]') ?? [])].map((c) => c.textContent),
+  ).toEqual(['9', '4', '2']);
+  await openOffer('autumn-fair');
+  const shown = [...dialog().querySelectorAll('tr[data-version-figures]')].map((r) => [
+    r.getAttribute('data-version-figures'),
+    ...[...r.querySelectorAll('[data-figure]')].map((cell) => cell.textContent),
+  ]);
+  // Numbered as the running trials name them, the first one made is 1.
+  expect(
+    [...dialog().querySelectorAll('tr[data-version-figures] th')].map((th) =>
+      th.firstChild?.textContent?.trim(),
+    ),
+  ).toEqual(['3', '2', '1'].map((number) => tx('trialsPage.versionNumber', { number })));
+  expect(dialog().textContent).toContain(tx('trialsPage.versionFiguresHelp'));
+  // The list has asked; the drawer shows the same answer.
+  expect(fake.figures).toHaveBeenCalledTimes(1);
+  expect(shown).toEqual([
+    ['a3', '4', '1', '0'],
+    ['a2', '0', '0', '0'],
+    ['a1', '5', '3', '2'],
+  ]);
+  expect(accessProblems(dialog())).toEqual([]);
+  await press('Escape');
+  await settle();
+  await openOffer('winter-fair');
+  expect(dialog().querySelector('[data-slot="version-figures"]')).toBeNull();
 });

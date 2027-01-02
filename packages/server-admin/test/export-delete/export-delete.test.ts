@@ -1586,6 +1586,57 @@ describe('tenant export and deletion', () => {
     expect(await others()).toEqual(before);
   });
 
+  it('deletes the prices staff gave the tenant (TOF3S06), the open one and those that are over, and keeps those of B', async () => {
+    const seeded = async () =>
+      (
+        await seedTenant({
+          subdomain: unique('xp'),
+          plan: 'standard',
+          users: [`${unique('p')}@example.test`],
+        })
+      ).tenantId;
+    const [tenantId, other] = [await seeded(), await seeded()];
+    // A line cannot be removed again, nor its plan: one of its own, which no other file is offered.
+    const [line, plan] = [newId(), unique('xp_')];
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `insert into platform.plans (key, name, public, status) values ($1, 'Prices given', false, 'retired')`,
+        [plan],
+      );
+      await c.query(
+        `select platform_api.plan_price_add(
+           $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+        [line, plan],
+      );
+      await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [line, `price_${line}`]);
+      for (const owner of [tenantId, other]) {
+        await c.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+          owner,
+          plan,
+        ]);
+        for (const why of ['replaced', null]) {
+          const id = newId();
+          await c.query(
+            `insert into platform.tenant_prices (id, tenant_id, price_id, reason, given_by)
+             values ($1::uuid, $2::uuid, $3::uuid, 'Given in a test', $1::uuid)`,
+            [id, owner, line],
+          );
+          await c.query(
+            `update platform.tenant_prices set ended_at = now(), ended_why = $2
+              where id = $1::uuid and $2::text is not null`,
+            [id, why],
+          );
+        }
+      }
+    });
+    const pricesOf = (owner: string) =>
+      platformCount('platform.tenant_prices where tenant_id = $1::uuid', owner);
+    expect([await pricesOf(tenantId), await pricesOf(other)]).toEqual([2, 2]);
+    await deleteTenant(tenantId);
+    expect([await pricesOf(tenantId), await pricesOf(other)]).toEqual([0, 2]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+  });
+
   it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {
     const subdomain = unique('xa');
     const { tenantId } = await seedTenant({
