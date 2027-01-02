@@ -23,10 +23,10 @@ index 630076347d..b2cc9acf73 100644
  }
 diff --git a/autobuild/reports/TWS8S06n.md b/autobuild/reports/TWS8S06n.md
 new file mode 100644
-index 0000000000..df88724bb1
+index 0000000000..91974f29f5
 --- /dev/null
 +++ b/autobuild/reports/TWS8S06n.md
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,83 @@
 +STATUS: DONE
 +
 +Contract file changed: `docs/contracts/permissions.md` (clause 2.18, "Who applies it": three files instead of two; recorded at the end of `docs/DECISIONS.md` and in `tools/contract-frozen.json`). It needs the independent review `autobuild/reports/TWS8S06n.review.md`.
@@ -102,6 +102,14 @@ index 0000000000..df88724bb1
 +For the chain session:
 +- KWS9 (d) misses its target at the endpoint `report`: in the ways press, crash and other none of 500 got through; nothing was done twice. Repeat: `node tools/kpi/sites.mjs --only KWS9 --parts d`. Likely cause, read and not proven: the line of `report` allows 500 an hour for one site, and the measurement sends more than that to each of its sites. Neither the form nor this step touches it (TWS12, TWS18).
 +- One point for the track session, told in the final message.
++
++## After the first whole verify (track session, 2 January, 06:10 UTC)
++
++The first whole verify on the merged code was red in 5 of 197,846 tests, all of them seams of the merge or older. Repaired by the track session, for the reviewer to judge:
++
++- packages/db/src/person-tables.ts: T12I's list asks for a line for each tenant table; `site_entries` has one now (`module:sites`: `eraseSitePerson` empties it).
++- packages/server-admin/test/sites/whole-way.test.ts (TWS12): it lists every job of the websites that runs. Publishing the company's set-up now also runs `sites.entries.resume`; the test takes that run first, by name, and every later list is as strict as before.
++- packages/db/test/workspace-names-held.test.ts (keeper-69): its signups need the plan `standard`, which only other files made, so on a fresh database it was red when it ran before them. It makes the plan itself, as billing-signup-once.test.ts does.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index dec8276779..5e03b4c185 100644
 --- a/docs/DECISIONS.md
@@ -357,6 +365,59 @@ index d572792aac..9445dfdc0e 100644
    await setFeatureOverride(TENANT, 'sites.core', false);
    await becomes(404, FEATURE_MS, 'without the feature there is no website');
    expect(await context.cookies()).toEqual([]);
+diff --git a/packages/db/src/person-tables.ts b/packages/db/src/person-tables.ts
+index bb166fee96..a03b5af69a 100644
+--- a/packages/db/src/person-tables.ts
++++ b/packages/db/src/person-tables.ts
+@@ -201,6 +201,7 @@ export const PERSON_TABLES: Readonly<Record<string, PersonEntry>> = {
+   site_versions: { subject: 'none', member: 'ids', why: 'the website of the workspace; who is named there is named in public' },
+   site_approvals: { subject: 'none', member: 'ids', why: 'feedback is about the website' },
+   site_outcomes: { subject: 'module:sites', member: 'none' },
++  site_entries: { subject: 'module:sites', member: 'none', why: 'what a visitor sent through a form; of a member nothing is in it' },
+   site_images: { subject: 'none', member: 'none' },
+   site_flags: { subject: 'none', member: 'none' },
+   imports: { subject: 'place:imports', member: 'expires:30', why: 'an error may quote a value of a row, also an address of a member; IMPORT_KEEP_DAYS in server/src/jobs/records-import-sweep.ts; the users are ids' },
+diff --git a/packages/db/test/workspace-names-held.test.ts b/packages/db/test/workspace-names-held.test.ts
+index e2b2e3d81a..4728df8161 100644
+--- a/packages/db/test/workspace-names-held.test.ts
++++ b/packages/db/test/workspace-names-held.test.ts
+@@ -1,7 +1,7 @@
+ // The name of a deleted workspace (migration 6011; docs/THREAT_MODEL.md, row PD-10): the certificate
+ // of the deletion holds it, for a signup, for staff and for the making of the workspace, until staff
+ // give it free; a workspace deleted after that holds it again.
+-import { afterAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import type { DbRole, SignupInput } from '../src/contract.ts';
+ import { PlatformApiError, platformApi } from '../src/index.ts';
+ import { createTestTenant, newTenantId as uuid, withConn } from '../src/testing.ts';
+@@ -48,6 +48,13 @@ const signup = (subdomain: string, planKey = 'standard'): SignupInput => ({
+   seats: 1,
+ });
+ 
++// The plan of the signups: on a fresh database this file may be the first to need it.
++beforeAll(async () => {
++  await sql(
++    `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict (key) do nothing`,
++  );
++});
++
+ afterAll(async () => {
+   await sql('delete from platform.deletion_certificates where tenant_id = any($1::uuid[])', [made]);
+ });
+diff --git a/packages/server-admin/test/sites/whole-way.test.ts b/packages/server-admin/test/sites/whole-way.test.ts
+index 610941777c..2263adbbc2 100644
+--- a/packages/server-admin/test/sites/whole-way.test.ts
++++ b/packages/server-admin/test/sites/whole-way.test.ts
+@@ -161,6 +161,9 @@ it('a website through all its events: the copy, the alarms and the notices are r
+     );
+   };
+ 
++  // The set-up of the company was published: what the forms of websites do then is over first.
++  expect(await settle()).toEqual(['sites.entries.resume']);
++
+   // `site.version.saved`, then `site.state.changed` by a yes.
+   const first = await save([]);
+   expect(await settle()).toEqual(['sites.state']);
 diff --git a/packages/server/src/limits/offer-kinds.ts b/packages/server/src/limits/offer-kinds.ts
 index c2caefa2b6..d45b0c71d6 100644
 --- a/packages/server/src/limits/offer-kinds.ts
