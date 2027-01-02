@@ -4,7 +4,16 @@
   "started_at": "2027-01-02T08:47:53Z",
   "runner": "01LiNex46msF3QAJQthrJi8J",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS15S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0b38f0ada767e6cde234ac18a158a19fec1be757",
+    "issued": false,
+    "issued_at": "2027-01-02T12:24:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS15S01": {
       "status": "done",
@@ -52,7 +61,14 @@
     },
     "TWS15S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T12:50:25Z"
+        }
+      }
     },
     "TWS15S04": {
       "status": "todo",

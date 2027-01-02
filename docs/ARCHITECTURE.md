@@ -12115,7 +12115,7 @@ canonical or `hreflang` address.
 | `footerSlot` | what the server adds to the footer |
 
 `SiteData` is section id, then loader key (a name of `PartDef.data`), then the value. The values are foreign and a part reads them
-with a schema. The one loader key so far is `profile.current` (`hours`, `contact`): newer hours, phone, e-mail and address of the
+with a schema. There are two loader keys: `plans.current` (below) and `profile.current` (`hours`, `contact`): newer hours, phone, e-mail and address of the
 tenant, which take the place of values the document shows.
 
 **The part `plans`** (track TWS15, `src/parts/plans/`) shows what the platform sells on the owner's own site. Its document holds a
@@ -12124,6 +12124,18 @@ loader `plans.current` (`PlansCurrent`), read with `plansCurrentSchema`: one car
 and then, as without any card, there are the words around it and the way to signup. The cases are those of the signup page
 (`apps/client/src/views/signup/offer-terms.tsx`): change both together. `STAFF_EXAMPLE` of `@erp/site/examples` shows it; the
 three example sites do not, because the check of any other company refuses it.
+
+**The loader `plans.current`** (track TWS15, `packages/server/src/sites/plans.ts`, registered in `register.ts`, live: its page is
+never kept). `entitlementsOf` (`sites/entitlements.ts`) says which entitlements a company's features give, today `staff` by the
+feature of that name; `saveVersion`, `makePage` (also of a preview) and the loader ask it, the loader before it reads anything of
+the platform. The terms come from `plan-terms` with an empty address and the fewest seats they can be had for, so the card says
+what `signup.terms` answers to its link. Left out: what is not sold now (a plan to be paid at once without a line in use, an
+offer whose own price cannot be sold) and a code that gives nothing. Without a price, with the link: a plan sold by its lookup
+key, no mode, a price that could not be read. The mode is `PLAN_PRICES_MODE` (`live` or `test`; without it test mode in a local
+environment, else none), because this process holds no Stripe key. One reading asks `plans_public` once, works on two cards at a
+time and ends after `PLANS_WAIT_MS` (2.5 s, below `SITE_LOADER_WAIT_MS`) with no cards, which leaves the plain way to signup;
+visits at the same moment share it, and nothing is kept after it. Signup also reads the price at Stripe: a line that was archived
+or changed there is still on the site, and signup sells nothing.
 
 **Style, structured data.** `siteCss(design)` is the style sheet of a site (base, then the `css` of every part), with variables
 for colours, radius, distances and font; `SITE_FONTS` names the font files it asks for under `fonts/`. A part uses colours only
@@ -19269,7 +19281,7 @@ The server of the tenants' websites: which company and site a host means, whethe
 
 ### The app and its variables
 
-`apps/site` is a Hono app that knows neither a workspace nor a session (`createSiteApp` of `sites/app.ts`, behind `siteEntry` of `sites/health.ts`; hosted by `server/hosted.ts` as one function, every path of every host). It runs with the database role `erp_client` under `setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 })`. Its routes are `GET /_s/style/:file`, `/_s/style/fonts/:file`, `/_s/script/:file`, `/_s/i/:id/:file`, `/_s/ticket` and `/_s/preview/:token/*`, then `robots.txt`, `sitemap.xml`, the pages, and a plain 404 for the rest; `/api/health` is answered before the app on every host. The hosting project holds: `SITES_DOMAIN` (the domain of the free addresses, apart from the app's, the workspaces' and the portals'), `APP_ENV`, `APP_REGION`, `PLATFORM_DATABASE_URL` and (EU only) `TENANT_DATABASE_URL` of `erp_client`, `DATABASE_SECRET_KEYS`, `FILES_S3_*`, `SITES_SIGNING_KEY` (with TWS15 also `VISITOR_TOKEN_KEY`). Every other secret is one `foreign_key` in the health answer, its name only in the log, once for a process (`sites/secrets.json`, and `foreignDbUrls` of `@erp/db` for the addresses of other roles). The client app holds `SITES_DOMAIN` and `HOSTING_SITE_PROJECT_ID`; it decodes the pictures, so its function needs 1 GB of memory where `sites.edit` is on.
+`apps/site` is a Hono app that knows neither a workspace nor a session (`createSiteApp` of `sites/app.ts`, behind `siteEntry` of `sites/health.ts`; hosted by `server/hosted.ts` as one function, every path of every host). It runs with the database role `erp_client` under `setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 })`. Its routes are `GET /_s/style/:file`, `/_s/style/fonts/:file`, `/_s/script/:file`, `/_s/i/:id/:file`, `/_s/ticket` and `/_s/preview/:token/*`, then `robots.txt`, `sitemap.xml`, the pages, and a plain 404 for the rest; `/api/health` is answered before the app on every host. The hosting project holds: `SITES_DOMAIN` (the domain of the free addresses, apart from the app's, the workspaces' and the portals'), `APP_ENV`, `APP_REGION`, `PLATFORM_DATABASE_URL` and (EU only) `TENANT_DATABASE_URL` of `erp_client`, `DATABASE_SECRET_KEYS`, `FILES_S3_*`, `SITES_SIGNING_KEY` (with TWS15B also `VISITOR_TOKEN_KEY`), and for the platform's own site `APP_DOMAIN` and `PLAN_PRICES_MODE` (neither is a secret). Every other secret is one `foreign_key` in the health answer, its name only in the log, once for a process (`sites/secrets.json`, and `foreignDbUrls` of `@erp/db` for the addresses of other roles). The client app holds `SITES_DOMAIN` and `HOSTING_SITE_PROJECT_ID`; it decodes the pictures, so its function needs 1 GB of memory where `sites.edit` is on.
 
 ### Tables and functions
 

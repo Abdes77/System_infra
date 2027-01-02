@@ -4,9 +4,10 @@
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
 import { eraseKeys, onSitePersonErased } from './erase.ts';
-import { loaderKeys } from './loaders.ts';
+import { loaderKeys, registerSiteLoader } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
+import { plansLoader } from './plans.ts';
 import { lookTwice, lookWithin } from './risk-look.ts';
 import { passEveryLook, standInAllowed } from './stand-in.ts';
 import { riskCheckSet, setRiskCheck } from './store.ts';
@@ -20,6 +21,7 @@ export function registerSites(): void {
   // In the order of the keys.
   onConsentBack('outcomes', clearOutcomeVisitor);
   onSitePersonErased('outcomes', eraseOutcomePerson);
+  registerSiteLoader('plans.current', plansLoader);
   const standIn = process.env.SITES_RISK_CHECK === 'stand-in';
   if (standIn && !standInAllowed()) {
     // The process goes on, and the real look decides what goes online.

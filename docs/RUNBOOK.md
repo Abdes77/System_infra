@@ -7236,6 +7236,8 @@ Ask `https://<any website address>/api/health`. `200` with `"ok":true` is health
 
 Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY` is missing or shorter than 32 characters, so every public form refuses; pages are served) and `assets.missing` (the script or a font is not in the build: build again).
 
+**The plans on our own site have no price, no link, or are not there.** Health is fine then; the log of the project `site` says why, without values. `PLAN_PRICES_MODE is neither live nor test`: set it (`docs/HUMAN_TODO.md` 12.TWS1-2). `APP_DOMAIN is not set`: there is no link to signup until it is. `the plans were not read (…)`: the platform database failed or took over 2.5 s; the next visit asks again. `the price of a plan was not read (…)`: the same for one price. No line: a plan still sold by its lookup key never has a price here, so take its price over as a line; and a plan without a price in use, or an offer whose own price is of the other mode, is left out. The price differs from that of signup: `PLAN_PRICES_MODE` is not the mode of the client project's Stripe key. The whole section is missing: the company lacks `staff` or `sites.plans`.
+
 **A single page answers 503 while health is fine:** with `Retry-After`, the company had no free database connection or its database is being moved; with `X-Request-Id`, the database did not answer. Nothing keeps such an answer, and the network shows the page it had.
 
 **A website is a 404 and should not be:** that is every "off" at once. Look in this order: the switch above; `sites.core` (and `sites.domains` for an own domain); whether the company is closed, behind with payment or cancelled; whether the site is paused, stopped or was never approved.

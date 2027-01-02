@@ -71,7 +71,13 @@ async function site(...args: Parameters<typeof onlineSite>): Promise<Online> {
   return one;
 }
 const partsWith = (over: Record<string, Partial<SitePart>>): SitePart[] =>
-  PARTS.map(({ key, feature, data }) => ({ key, feature, data, ...over[key] }));
+  PARTS.map(({ key, feature, entitlement, data }) => ({
+    key,
+    feature,
+    entitlement,
+    data,
+    ...over[key],
+  }));
 
 function appOn(parts?: readonly SitePart[]) {
   const { clock, now } = stillClock();

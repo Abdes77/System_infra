@@ -8,15 +8,16 @@
 // The site app (step S08a1), one process with one memory for all, never gives a byte of the other;
 // nor do its files, tickets, maps and private links (step S08a2). What shows a picture to everybody
 // is a yes of its own site and tenant (step S08c). What staff chose for a company that does not pay
-// holds for that company alone (step S08d).
+// holds for that company alone (step S08d). The plans of the platform are on its owner's site alone
+// (TWS15S03).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { siteCss } from '@erp/site';
-import { EXAMPLE_SITES } from '@erp/site/examples';
+import { type SiteDoc, siteCss } from '@erp/site';
+import { EXAMPLE_SITES, STAFF_EXAMPLE } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   listDomainsOn,
@@ -59,6 +60,7 @@ import {
   readSite,
   recordSiteOutcome,
   registerSiteLoader,
+  registerSites,
   releaseSiteSubdomain,
   renameSite,
   resolveSiteHost,
@@ -949,6 +951,74 @@ describe("K1: what staff chose for one company's sites is not another's (S08d)",
     } finally {
       await removeUnpaidChoices();
       for (const { t } of [first, second]) await purgeTenant(t.tenantId);
+    }
+  });
+});
+
+describe('K1: the plans of the platform are on the site of its owner alone (TWS15S03)', () => {
+  // A private link is made after the look.
+  beforeAll(() => {
+    registerSites();
+    passEveryLook();
+  });
+  afterAll(() => setRiskCheck(null));
+
+  it('a company without `staff` whose version names them shows nothing of them, live and in a preview', async () => {
+    vi.stubEnv('APP_DOMAIN', `k5${run}.example.test`);
+    const key = `k5${run}`;
+    const ids = { siteId: newId(), versionId: newId() };
+    const doc = structuredClone(STAFF_EXAMPLE.doc) as SiteDoc;
+    for (const { sections } of doc.pages) {
+      for (const { part, content } of sections) {
+        if (part === 'plans')
+          Object.assign(content as object, { items: [{ plan: key, offer: null }] });
+      }
+    }
+    await platformSql(
+      `insert into platform.plans (key, name, public, description)
+       values ($1, 'Example Plan', true, '{"en":"For the owner of the platform"}')`,
+      [key],
+    );
+    // The same ids, document and features but one: nothing else can tell them apart.
+    const sideOf = async (label: string, staff: boolean) => {
+      const t = await createTestTenant();
+      await setFeatures(t.tenantId, { 'sites.core': true, 'sites.plans': true, staff });
+      await tenantSql(t, 'client', [siteStatement(t.tenantId, ids.siteId)]);
+      await putVersion(t, ids.siteId, doc, { versionId: ids.versionId });
+      const host = await nameSite(t.tenantId, ids.siteId, free(label));
+      return { t, host, staff, link: `${PREVIEW_PATH}${await linkTo(t, ids.versionId)}` };
+    };
+    const sides = [await sideOf('k5a', false), await sideOf('k5b', true)];
+    const app = createSiteApp({ routes: siteRoutes({ assets: () => madeAssets() }) });
+    try {
+      await Promise.all(
+        Array.from({ length: 24 }, async (_, n) => {
+          const { host, link, staff } = sides[n % 2] as (typeof sides)[number];
+          for (const path of ['/plans', '/', `${link}/plans`, link]) {
+            const answer = await ask(app, `https://${host}${path}`);
+            expect(answer.status, path).toBe(200);
+            const html = await answer.text();
+            for (const word of ['part-plans', 'Example Plan', `app.k5${run}.example.test/signup`]) {
+              expect(html.includes(word), `${word} at ${host}${path}`).toBe(staff);
+            }
+          }
+        }),
+      );
+      // Nor can it be saved there.
+      const [other] = sides as [(typeof sides)[number], unknown];
+      await expect(
+        saveVersion(
+          getTenantDb(other.t.tenantId),
+          person(),
+          { siteId: ids.siteId, doc, origin: 'person', basedOn: null },
+          ['sites.core', 'sites.plans'],
+        ),
+      ).rejects.toMatchObject({
+        issues: [{ code: 'entitlement_missing' }, { code: 'entitlement_missing' }],
+      });
+    } finally {
+      for (const { t } of sides) await purgeTenant(t.tenantId);
+      await platformSql('delete from platform.plans where key = $1', [key]);
     }
   });
 });
