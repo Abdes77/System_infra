@@ -371,12 +371,13 @@ describe('the role that holds the rights', () => {
         run(env, {
           extraFiles: files({
             '9542_names.sql': `create table tenant.member_b (a int);
-              grant references on tenant.member_b to erp_admin;`,
+              revoke delete on tenant.member_b from erp_ops;
+              grant delete on tenant.member_b to erp_admin;`,
           }),
         }),
       ).rejects.toThrow(/erp_ops is not a safe role \(member-of-role\)/);
       expect(await list()).toBe(listed);
-      expect(await direct('erp_admin', 'tenant.member_b')).toEqual(['REFERENCES']);
+      expect(await direct('erp_admin', 'tenant.member_b')).toEqual(['DELETE']);
       await own().sql(
         'create database member_back template member owner erp_migrator',
         `update pg_database set datacl = (select datacl from pg_database where datname = 'member')
@@ -403,9 +404,7 @@ describe('the role that holds the rights', () => {
       expect((await on(url, (sql) => reachOf(sql, 'erp_ops'))).sort()).toEqual(
         [
           ...moved,
-          ...['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'UPDATE'].map(
-            (v) => `${v} on tenant.member_b`,
-          ),
+          ...['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((v) => `${v} on tenant.member_b`),
         ].sort(),
       );
       expect(await on(url, cleanState)).toBe('B');

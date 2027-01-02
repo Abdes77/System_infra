@@ -1150,6 +1150,7 @@ and `/api/health` answers `503`. The reason says what to change:
 - `wrong-role`: the project signs in as `erp_ops`, the role of the staff side's background work. Give
   it the URL of its own role; `erp_ops` belongs in the `OPS_*_DATABASE_URL` names of the staff
   project only.
+- (T12HS15b) `tenant-privilege` (staff only): `erp_admin` holds a right in a database whose rights `erp_ops` holds; `pnpm db:ops-reach --check` there names it, revoke it (a right of `PUBLIC` from `PUBLIC`, a membership as such). `replica-mode`: sessions start without the guard triggers; `RESET session_replication_role` where it is set: `ALTER DATABASE <db>`, `ALTER ROLE ALL`, `ALTER ROLE <role>` (also `IN DATABASE <db>`), or `ALTER SYSTEM` and a reload. Of `erp_ops` only, one log line `db.ops_unsafe` and no refusal: `table-privilege` (revoke its `TRUNCATE`, `REFERENCES`, `TRIGGER`), `system-function` (revoke `EXECUTE` on the function of `pg_catalog`), `parameter-privilege` (`REVOKE SET, ALTER SYSTEM ON PARAMETER <name>`).
 
 After the change, redeploy or call `/api/health` again; it answers `200` when the role is safe.
 

@@ -237,6 +237,8 @@ export function lifecycleCronBudgetMs(startedAt: number, now: number = Date.now(
 }
 
 export const HEALTH_TTL_MS = 60_000;
+/** And how long an unsafe one is: what was repaired is seen sooner than that. */
+export const UNSAFE_TTL_MS = 30_000;
 
 /**
  * The input of an oRPC request (`{ json: input }`), read from a copy of its body. oRPC also reads
@@ -392,8 +394,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   });
   app.notFound((c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
 
-  // 2. health: the admin role must not see across tenants (assertSafeDbRole), cached for 60 s;
-  // the database is asked (`select 1`) on every call, and calls that overlap share one ping.
+  // 2. health: the admin role must not see across tenants, nor hold a right where `erp_ops` holds
+  // them (assertSafeDbRole), cached for 60 s from the start of the check, an unsafe one for 30 s; the
+  // database is asked (`select 1`) on every call, and calls that overlap share one ping.
   const ping = deps.ping ?? (() => pingDb('admin'));
   let cached: { key: string; at: number; outcome: Outcome } | undefined;
   let inFlight: Promise<void> | undefined;
@@ -412,16 +415,19 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     const refused = staffSettingsRefusal();
     if (refused !== null) return c.json({ ok: false, reason: refused.reason }, 503);
     const key = connectionKey();
-    if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
+    const keep = cached?.outcome.ok === false ? UNSAFE_TTL_MS : HEALTH_TTL_MS;
+    const at = Date.now();
+    // A clock that was set back counts as expired.
+    if (!cached || cached.key !== key || at < cached.at || at - cached.at >= keep) {
       try {
         await assertSafeDbRole('admin');
-        cached = { key, at: Date.now(), outcome: { ok: true } };
+        cached = { key, at, outcome: { ok: true } };
       } catch (error) {
         if (!(error instanceof UnsafeDbRoleError)) {
           // The database cannot be reached: not cached, so the next call asks again.
           return c.json({ ok: false, reason: 'database-unavailable' }, 503);
         }
-        cached = { key, at: Date.now(), outcome: { ok: false, reason: error.reason } };
+        cached = { key, at, outcome: { ok: false, reason: error.reason } };
       }
     }
     // An unsafe role answers its own reason; no ping is made.

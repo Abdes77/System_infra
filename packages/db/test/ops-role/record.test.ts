@@ -113,9 +113,10 @@ describe('staff_role() in the migrations', () => {
   const probe = (table: string) => `
     create table tenant.${table} (tenant_id uuid primary key);
     select tenant_fn.protect('tenant.${table}');
+    revoke select on tenant.${table} from erp_admin, erp_client, erp_ops;
     do $do$
     begin
-      execute format('grant truncate on tenant.${table} to %I', staff_reach.staff_role());
+      execute format('grant select on tenant.${table} to %I', staff_reach.staff_role());
     end
     $do$;`;
 
@@ -139,13 +140,13 @@ describe('staff_role() in the migrations', () => {
       })
     ).applied.map((f) => `${f.kind}/${f.name}`);
 
-  /** Who may truncate the tables of the two files: nobody has that by a default privilege. */
+  /** Who may read the tables of the two files, which take what the default privileges gave first. */
   const GRANTED = `
     select c.relname::text as name, r.rolname::text as role
       from pg_class c, pg_roles r
      where c.relname like 'staff\\_role\\_probe\\__' and c.relkind = 'r'
        and r.rolname in ('erp_admin', 'erp_client', 'erp_ops')
-       and has_table_privilege(r.oid, c.oid, 'truncate')
+       and has_table_privilege(r.oid, c.oid, 'select')
      order by 1, 2`;
   /** The files grant to erp_admin, the role of state A, and the run gives erp_ops the same. */
   const TO_BOTH = [

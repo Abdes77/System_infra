@@ -13,5 +13,6 @@ setDbRole('admin');
 // runs in a call of the cron route instead.
 startPassesBy(passByCall);
 
-// `hostedFetch` refuses every call while this project holds the tenant secrets key.
+// `hostedFetch` refuses every call while this project holds the tenant secrets key, and every call but
+// the cron route's while its database role is not safe.
 export default getRequestListener(hostedFetch);

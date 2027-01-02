@@ -2557,9 +2557,12 @@ export class PlatformTimeout extends Error {
 }
 /**
  * Why `assertSafeDbRole` refuses a role (tenancy.md §4.3). `wrong-role`, asked of a connection only:
- * one of kind `ops` that is not `erp_ops`, or one of another kind that is. `createrole`, `createdb`,
- * `replication`, `member-of-role`, `has-member`, `owns-table`, `owns-object`, `replica-mode`,
- * `has-setting` and `may-create` are asked of `erp_ops` only.
+ * one of kind `ops` that is not `erp_ops`, or one of another kind that is. `tenant-privilege`, asked of
+ * kind `admin` only: the database is in state B and `erp_admin` still holds a right there. `replica-mode`:
+ * the role's sessions start without the guard triggers, or (`ops`) the role may switch them off.
+ * `createrole`, `createdb`, `replication`, `member-of-role`, `has-member`, `owns-table`, `owns-object`,
+ * `table-privilege`, `system-function`, `parameter-privilege`, `has-setting` and `may-create` are
+ * asked of `erp_ops` only.
  */
 export type UnsafeDbRoleReason =
   | 'superuser'
@@ -2571,10 +2574,14 @@ export type UnsafeDbRoleReason =
   | 'member-of-role'
   | 'has-member'
   | 'owns-tenant-table'
+  | 'tenant-privilege'
   | 'owns-table'
   | 'owns-object'
   | 'platform-privilege'
   | 'replica-mode'
+  | 'table-privilege'
+  | 'system-function'
+  | 'parameter-privilege'
   | 'has-setting'
   | 'may-create';
 export class UnsafeDbRoleError extends Error {

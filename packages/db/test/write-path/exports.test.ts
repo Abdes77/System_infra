@@ -280,6 +280,8 @@ const ENTRY_FUNCTIONS = [
   'takeTenantWorkOver',
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
+  // T12HS15b: runs the role check of kind `ops` and writes one line at most; hands out nothing.
+  'tellUnsafeOps',
   'tenantDatabaseIds',
   // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
   'tenantIsOpen',
