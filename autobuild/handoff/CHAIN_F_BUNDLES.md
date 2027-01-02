@@ -287,3 +287,14 @@ In `main` since the section before: TWS12 (378, chain E, 939ba4dc2c), bundle 26 
 - **T12H, second machine** (claude/final-build-t12h-e-2): T12HS16a reviewed (b5326f1fa5), its last check list runs; its head goes to chain E.
 - **Numbers**: next free platform 6012 (6008 is free too), tenant 6008. 6190 to 6199 are TOF3's. Nobody replaces `workspace_end` after 6009 without asking chain E (board 1561).
 - **Lane**: TOF1's second half (386), then TOF3. 331 is never merged.
+
+## 2 January 2027, 01:30 UTC
+
+In `main` since 22:15: TOF1's second half (386, chain E, b752dd3993), T12I's first part with keepers 73 and 74 (393, 1b59ba7fd4), keeper-75 (394, cd920b8bac).
+
+- **T12I** stands still until T12H is in `main`; go on from claude/final-build-t12i-f (aa0b85ded4), read autobuild/handoff/T12I/STANDSTILL.md. It needs one tenant number behind 4588.
+- **T12H, second machine**: T12HS16a and T12HS15b are done and named to chain E (boards 1576, 1590).
+- **TWS8**: S04n in its closing gate; then main, KWS8 (claude/final-build-tws8-f-2, a702e5a2de), S06n with the repair of a lead doubled by phone, which KWS8 then covers; S07n builds one waiting run for `sites.entries.tell`; S08n.
+- **TWS3S16** (KWS12) is being built on claude/final-build-tws3-f-2 for chain E's TWS3.
+- **Keeper**: keeper-76 repairs stack.slow.test.ts and lists slow tests that nothing runs.
+- **Follow-up for websites**: packages/server/src/sites/tell-job.ts line 85 reads the features of the plan, not those an offer in force leaves out (low).
