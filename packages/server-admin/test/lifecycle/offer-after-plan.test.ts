@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { endOf } from '../../src/auth/subscription-end.ts';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
 import {
@@ -141,6 +142,23 @@ describe('a deletion that has begun', () => {
     expect(await sql('select 1 as one from platform.tenants where id = $1::uuid', [id])).toEqual(
       [],
     );
+  });
+});
+
+describe('what staff are told', () => {
+  it('over, until it takes the offer; then nothing of an end, with a debt neither', async () => {
+    const id = await workspace(40);
+    const said = async () => endOf({ id, status: 'active' });
+    const owes = (since: string | null) =>
+      sql(
+        'update platform.tenant_billing set past_due_since = now() - $2::interval where tenant_id = $1::uuid',
+        [id, since],
+      );
+    expect((await said()).subscription).toMatchObject({ ended: true });
+    await take(id);
+    expect(await said()).toEqual({});
+    await owes('3 days');
+    expect(await said()).toEqual({});
   });
 });
 

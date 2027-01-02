@@ -3395,7 +3395,10 @@
       "offerNotOpen": "This offer cannot be taken at this time. The way to a paid plan is on this page.",
       "offerNone": "There is no offer to go on with any more. The way to a paid plan is on this page.",
       "offerChanged": "The offer has changed. Read what it is now and decide again.",
-      "offerUsed": "You had this offer before or have it in another workspace, so it cannot be taken here. The way to a paid plan is on this page."
+      "offerUsed": "You had this offer before or have it in another workspace, so it cannot be taken here. The way to a paid plan is on this page.",
+      "offerNotEnded": "Your plan has not ended yet. You can take this offer once it has.",
+      "offerDebt": "A payment is still open. Once it is paid, you can take this offer.",
+      "offerDeletion": "The deletion of this workspace has begun, so this offer cannot be taken any more."
     },
     "links": {
       "label": "Plan pages",

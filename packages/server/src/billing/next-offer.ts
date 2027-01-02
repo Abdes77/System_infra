@@ -42,6 +42,8 @@ function shownOffer(offer: NextOffer, people: number) {
     limits: { seats, records: numberOf(inForce.limits, 'records.count') },
     ...(offer.recordTypes ? { kinds: offer.recordTypes } : {}),
     fits: seats === null || people <= seats,
+    // Cancelled and still open: it can be taken once access has ended, and not before.
+    ...(offer.from ? { from: offer.from } : {}),
   };
 }
 export type ShownNextOffer = ReturnType<typeof shownOffer>;

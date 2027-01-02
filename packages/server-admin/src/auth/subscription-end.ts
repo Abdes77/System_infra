@@ -75,7 +75,8 @@ async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData | u
 /**
  * `subscriptionOf` with what the columns do not say: that it is over where a debt decides and nobody asked for its
  * end, so that staff know that a new plan is needed; and of one that is set to end whether that may be the end of a
- * closing which is not taken back yet (../lifecycle/closing.ts).
+ * closing which is not taken back yet (../lifecycle/closing.ts). Nothing of a company that went on with an offer
+ * after its plan (migration 6190): it is open by that offer, and with a debt no new plan is needed but the payment.
  */
 async function standingOf(
   { id, status }: { id: string; status: string },
@@ -84,10 +85,21 @@ async function standingOf(
   const said = subscriptionOf(end);
   if (!said) {
     const over = end.wouldEndAt === null && (await subscriptionsOver(authDb('admin'), id));
-    return over ? { ended: false, at: null, cancelled: false } : undefined;
+    return over && !(await onOfferAfterPlan(id))
+      ? { ended: false, at: null, cancelled: false }
+      : undefined;
   }
   if (said.ended || said.at === null || status !== 'active') return said;
   return { ...said, closing: await takingBackOwed(id) };
+}
+
+/** Whether it took the offer its plan names after that plan had ended, and bought nothing since. */
+async function onOfferAfterPlan(tenantId: string): Promise<boolean> {
+  const [row] = await authDb('admin').query<{ on_offer: boolean | null }>(
+    'select platform.offer_after_plan($1::uuid) as on_offer',
+    [tenantId],
+  );
+  return row?.on_offer === true;
 }
 
 /** Both parts of the billing answer of `tenants.get` and `overrides.get`; a part that says nothing is absent. */

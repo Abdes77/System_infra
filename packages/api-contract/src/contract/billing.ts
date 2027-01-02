@@ -48,6 +48,11 @@ export const nextOfferSchema = z.object({
   kinds: z.array(z.string()).optional(),
   /** False while more people, open invitations included, are in the workspace than it allows. */
   fits: z.boolean(),
+  /**
+   * The day (ISO) access ends, of a workspace that is cancelled and still open: from then on the offer can be
+   * taken, and until then `billing.takeOffer` refuses it. Absent: it can be taken now.
+   */
+  from: z.string().optional(),
 });
 export type BillingNextOffer = z.infer<typeof nextOfferSchema>;
 
@@ -237,7 +242,7 @@ export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
  * shows a general text for a code it does not know; codes are only ever added.
  */
 export const BILLING_TAKE_OFFER_REFUSALS = [
-  /** The workspace has, or once had, a subscription. */
+  /** The workspace has a subscription that runs, also one that is cancelled to a day to come. */
   'has_subscription',
   /** It is not in an offer that runs, nor in the read-only time after one. */
   'not_open',
@@ -249,6 +254,12 @@ export const BILLING_TAKE_OFFER_REFUSALS = [
   'already_used',
   /** A payment was made a moment ago and is on its way: ask again in a moment. */
   'payment_processing',
+  /** Its plan is over and it can still be used: from the day access ends. */
+  'not_ended',
+  /** Its plan is over and something is owed: once that is paid. */
+  'has_debt',
+  /** Its data is being removed. */
+  'deletion_started',
 ] as const;
 export type BillingTakeOfferRefusal = (typeof BILLING_TAKE_OFFER_REFUSALS)[number];
 

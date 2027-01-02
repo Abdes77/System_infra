@@ -36,6 +36,7 @@ export function planVersion(plan: PlanForm): string {
     seatMax: plan.seatMax,
     billingPolicy: plan.billingPolicy,
     status: plan.status,
+    nextFamily: plan.nextFamily ?? null,
   };
   return hashValue(form);
 }
