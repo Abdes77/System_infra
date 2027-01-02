@@ -6,6 +6,7 @@ import { newId } from '@erp/db/id';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
+import { focusLost } from '@erp/ui/page-parts';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
@@ -126,7 +127,7 @@ export function FieldForm({
   useEffect(() => {
     if (!refused || store.saving || !owesFocus.current) return;
     owesFocus.current = false;
-    if (document.activeElement !== document.body) return;
+    if (!focusLost()) return;
     const wrong = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     const target = !submit.current?.disabled
       ? submit.current
