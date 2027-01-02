@@ -478,7 +478,9 @@ describe('the feature, the grant and the input', () => {
   eachProcedure(contract, (path, procedure) => {
     const name = path.join('.');
     const { meta } = (procedure as unknown as { '~orpc': { meta: { feature: string } } })['~orpc'];
-    if (/^(sites|siteImages)\./.test(name)) paths.push({ path: name, feature: meta.feature });
+    // `sites.entries.*` has the same cases in ./site-entries.test.ts (TWS8S04n).
+    if (/^(sites|siteImages)\.(?!entries\.)/.test(name))
+      paths.push({ path: name, feature: meta.feature });
   });
   const ids = { siteId: newId(), versionId: newId(), fileId: newId() };
   /** A valid input of every procedure, about a site that is not there. */

@@ -4,6 +4,7 @@ import { area } from './area/index.tsx';
 import { contact } from './contact/index.tsx';
 import { cta } from './cta/index.tsx';
 import { faq } from './faq/index.tsx';
+import { form } from './form/index.tsx';
 import { gallery } from './gallery/index.tsx';
 import { hero } from './hero/index.tsx';
 import { hours } from './hours/index.tsx';
@@ -18,6 +19,7 @@ export const PARTS: readonly PartDef<unknown>[] = [
   contact,
   cta,
   faq,
+  form,
   gallery,
   hero,
   hours,

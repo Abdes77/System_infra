@@ -346,6 +346,7 @@ describe('feature keys', () => {
       'sites.core',
       'sites.domains',
       'sites.edit',
+      'sites.forms',
       'billing.offers',
     ]);
     for (const f of FEATURES) {

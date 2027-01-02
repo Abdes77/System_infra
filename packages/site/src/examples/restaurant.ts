@@ -523,6 +523,57 @@ export const restaurant: SiteDoc = {
           },
         },
         {
+          id: 'visit-form',
+          part: 'form',
+          variant: 'card',
+          facts: [],
+          content: {
+            title: {
+              ar: 'اطلبوا عرضًا لمناسبتكم',
+              en: 'Ask about catering',
+              sv: 'Fråga om catering',
+            },
+            intro: null,
+            message: false,
+            questions: [
+              {
+                kind: 'date',
+                label: { ar: 'في أي يوم؟', en: 'Which day?', sv: 'Vilken dag?' },
+                required: true,
+                options: null,
+              },
+              {
+                kind: 'text',
+                label: { ar: 'كم عدد الضيوف؟', en: 'How many guests?', sv: 'Hur många gäster?' },
+                required: true,
+                options: null,
+              },
+              {
+                kind: 'yesNo',
+                label: {
+                  ar: 'هل تريدون التوصيل؟',
+                  en: 'Should we deliver?',
+                  sv: 'Ska vi leverera?',
+                },
+                required: false,
+                options: null,
+              },
+              {
+                kind: 'longText',
+                label: {
+                  ar: 'ما المناسبة، وكيف تتخيلونها؟',
+                  en: 'What is the occasion, and how do you picture it?',
+                  sv: 'Vad är det för tillfälle, och hur tänker du dig det?',
+                },
+                required: false,
+                options: null,
+              },
+            ],
+            button: { ar: 'أرسلوا الطلب', en: 'Send the enquiry', sv: 'Skicka förfrågan' },
+            thanks: null,
+          },
+        },
+        {
           id: 'visit-area',
           part: 'area',
           variant: 'tags',

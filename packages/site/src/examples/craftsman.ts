@@ -658,6 +658,46 @@ export const craftsman: SiteDoc = {
             },
           },
         },
+        {
+          id: 'contact-form',
+          part: 'form',
+          variant: 'card',
+          facts: [],
+          content: {
+            title: { sv: 'Be om en offert', en: 'Ask for a quote' },
+            intro: {
+              sv: 'Berätta kort vad som ska göras, så hör vi av oss.',
+              en: 'Tell us briefly what is to be done and we will be in touch.',
+            },
+            message: true,
+            questions: [
+              {
+                kind: 'choice',
+                label: { sv: 'Vad gäller det?', en: 'What is it about?' },
+                required: true,
+                options: [
+                  { sv: 'Kök', en: 'A kitchen' },
+                  { sv: 'Trappa', en: 'A staircase' },
+                  { sv: 'Något annat', en: 'Something else' },
+                ],
+              },
+              {
+                kind: 'text',
+                label: { sv: 'Vilken ort?', en: 'Which town?' },
+                required: false,
+                options: null,
+              },
+              {
+                kind: 'date',
+                label: { sv: 'När vill du ha det klart?', en: 'When should it be ready?' },
+                required: false,
+                options: null,
+              },
+            ],
+            button: { sv: 'Skicka förfrågan', en: 'Send the enquiry' },
+            thanks: null,
+          },
+        },
       ],
     },
     {

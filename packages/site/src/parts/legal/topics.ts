@@ -35,4 +35,14 @@ export const PRIVACY_TOPICS: readonly PrivacyTopic[] = [
       { text: 'legal.base.complaint' },
     ],
   },
+  {
+    key: 'form',
+    when: ({ site }) => site.forms === true,
+    paragraphs: [
+      { text: 'legal.form.stored' },
+      { text: 'legal.form.use' },
+      { text: 'legal.form.keep' },
+      { text: 'legal.form.erase', needs: 'email' },
+    ],
+  },
 ];

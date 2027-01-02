@@ -335,5 +335,74 @@
       }
     },
     "title": "name"
+  },
+  {
+    "name": "sites.acceptEntry",
+    "kind": "operation",
+    "procedure": "sites.entries.accept",
+    "labelKey": "sites:acceptEntry.label",
+    "helpKey": "sites:acceptEntry.help",
+    "feature": "sites.forms",
+    "effect": "change",
+    "scope": "tenant",
+    "grant": "customize",
+    "args": {
+      "entryId": {
+        "field": {
+          "kind": "text",
+          "format": "plain",
+          "multiline": false,
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "labelKey": "sites:args.entry"
+      }
+    },
+    "row": {
+      "idArg": "entryId"
+    },
+    "refresh": [],
+    "doneKey": "sites:acceptEntry.done",
+    "errors": {
+      "NOT_FOUND": "sites:errors.gone"
+    }
+  },
+  {
+    "name": "sites.discardEntry",
+    "kind": "operation",
+    "procedure": "sites.entries.discard",
+    "labelKey": "sites:discardEntry.label",
+    "feature": "sites.forms",
+    "effect": "change",
+    "scope": "tenant",
+    "grant": "customize",
+    "args": {
+      "entryId": {
+        "field": {
+          "kind": "text",
+          "format": "plain",
+          "multiline": false,
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "labelKey": "sites:args.entry"
+      }
+    },
+    "row": {
+      "idArg": "entryId"
+    },
+    "confirm": {
+      "titleKey": "sites:discardEntry.confirm.title",
+      "textKey": "sites:discardEntry.confirm.text",
+      "tone": "danger"
+    },
+    "refresh": [],
+    "doneKey": "sites:discardEntry.done",
+    "errors": {
+      "NOT_FOUND": "sites:errors.gone",
+      "site_entry_in_work": "sites:errors.in_work",
+      "site_entry_done": "sites:errors.done",
+      "site_entry_held": "sites:errors.held"
+    }
   }
 ]

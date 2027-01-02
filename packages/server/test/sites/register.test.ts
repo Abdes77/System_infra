@@ -62,6 +62,9 @@ const WITHOUT_SEAMS: readonly string[] = ['admin', 'portal'];
 const unnamed = (folders: readonly string[], processes: readonly SeamProcess[]): string[] =>
   folders.filter((f) => !WITHOUT_SEAMS.includes(f) && !processes.some((p) => p.app === f));
 
+/** What `registerSites()` adds in every process. */
+const SEAMS = ['consent:entries', 'consent:outcomes', 'erase:entries', 'erase:outcomes', 'look'];
+
 const SPAWN_TIMEOUT = 60_000;
 
 /** What a process prints, its keys and its log, from a child process of its own. */
@@ -122,9 +125,7 @@ describe('the seams of the websites in every process', () => {
       );
       expect(differences(keys)).toEqual([]);
       for (const process of PROCESSES) {
-        expect(keys[process.name], process.name).toEqual(
-          expect.arrayContaining(['consent:outcomes', 'erase:outcomes', 'look']),
-        );
+        expect(keys[process.name], process.name).toEqual(expect.arrayContaining(SEAMS));
       }
 
       // A made-up third process that adds its lines by itself and forgets one.
@@ -134,7 +135,9 @@ describe('the seams of the websites in every process', () => {
         loads: `(await import('./packages/server/src/sites/index.ts')).onSitePersonErased('outcomes', async () => {});`,
       });
       expect(differences({ ...keys, 'made up': third })).toEqual([
+        'made up lacks consent:entries',
         'made up lacks consent:outcomes',
+        'made up lacks erase:entries',
         'made up lacks look',
       ]);
       expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);
@@ -162,12 +165,12 @@ describe('the seams of the websites in every process', () => {
       };
       for (const env of [{ APP_ENV: 'production' }, { APP_ENV: '', VERCEL_ENV: 'production' }]) {
         const { keys, log, look } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
-        expect(keys).toEqual(['consent:outcomes', 'erase:outcomes', 'look']);
+        expect(keys).toEqual(SEAMS);
         expect(look).toBe('real');
         expect(log.match(/SITES_RISK_CHECK/g)).toHaveLength(1);
       }
       const other = runOf(registers, { SITES_RISK_CHECK: 'yes' });
-      expect(other.keys).toEqual(['consent:outcomes', 'erase:outcomes', 'look']);
+      expect(other.keys).toEqual(SEAMS);
       expect(other.look).toBe('real');
     },
     8 * SPAWN_TIMEOUT,

@@ -33,6 +33,8 @@ import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter
 import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
 import { databaseElsewhere } from '../regions/guard.ts';
 import { presetNameOf } from '../settings-module/preset.ts';
+import { wantsPage } from './entries/answer-page.ts';
+import { refusalPage } from './entries/refusal-page.ts';
 import { NETWORK_CACHE, notFound, plainAnswer } from './headers.ts';
 import { YES_HOLDS } from './holds.ts';
 import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
@@ -411,18 +413,21 @@ export interface SiteRoute {
 
 /**
  * The answer to what is sent to a site that takes nothing any more: in the mode `pages` only, never
- * in the mode `presentation`. The code is what the website's script knows it by, so it keeps its name.
+ * in the mode `presentation`. The code is what the website's script knows it by, so it keeps its name;
+ * a person without script gets the same refusal as a page of the site.
  */
-const onlyLookedAt = (): Response =>
-  Response.json(
-    { code: 'site_presentation_only' },
-    { status: 403, headers: { 'Cache-Control': 'no-store' } },
-  );
+const onlyLookedAt = async (request: Request, site: LiveSite | OpenSite): Promise<Response> =>
+  wantsPage(request)
+    ? refusalPage(request, site, 'closed')
+    : Response.json(
+        { code: 'site_presentation_only' },
+        { status: 403, headers: { 'Cache-Control': 'no-store' } },
+      );
 
 /**
  * A route with the order around it, the only way into the app: host, switch, feature, billing stage,
  * status and version as for a page, then the part's own key, then whether the site still takes what
- * is sent (`403`), then the limit (`429`).
+ * is sent (`403`), then the limit (`429`, to a person who sent something a page of the site).
  */
 export function aroundSite(
   route: SiteRoute,
@@ -436,11 +441,14 @@ export function aroundSite(
       if (route.feature !== null && !site.features.has(route.feature)) return notFound();
       const request = c.req.raw;
       if (siteMode(site) === 'pages' && request.method === 'POST' && route.goesOn !== true) {
-        return onlyLookedAt();
+        return onlyLookedAt(request, site);
       }
       const hit = limiter?.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
       if (hit?.allowed === false) {
-        return plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
+        const later = { 'Retry-After': String(hit.retryAfterSeconds) };
+        return request.method === 'POST' && wantsPage(request)
+          ? refusalPage(request, site, 'too_many', later)
+          : plainAnswer(429, later);
       }
       return route.handle(request, site, c.req.param());
     },

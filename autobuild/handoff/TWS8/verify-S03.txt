@@ -1,0 +1,11 @@
+Full pnpm verify: S03, written by verify-run.sh, 2027-01-01 04:42 to 2027-01-01 05:56 UTC
+commit: 10428e0fbbc73a9691fb65bf8c3466bb13b85015 and the working tree
+tree before: b549d9020e9ef6ca0e258dea6f39ed23c5be31b1
+tree after: b549d9020e9ef6ca0e258dea6f39ed23c5be31b1
+exit code: 0
+seconds: 4496
+erp_test built anew before; page-data-settings alone before: Tests 66 passed (66)
+ Test Files  3847 passed | 42 skipped (3889)
+      Tests  174847 passed | 92 skipped (174939)
+verify: pnpm test ok in 4495.0 s
+verify: ok in 4495.1 s

@@ -51,6 +51,10 @@ export interface PartSite {
   languages: readonly string[];
   legal: SiteLegal;
   pages: readonly { key: string; title: Text }[];
+  /** The key of the first page with the privacy text; none when the site has no such page. */
+  privacy?: string | null;
+  /** Whether a page of the site has a form, of which the privacy text then speaks. */
+  forms?: boolean;
 }
 
 /** The addresses of a rendered site. Made by the server, never from the document. */

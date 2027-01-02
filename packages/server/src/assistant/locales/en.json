@@ -452,6 +452,13 @@
         "back": "Put the previous version of a website online",
         "create": "Create a website",
         "endPreviewLinks": "End the private links to a version of a website",
+        "entries": {
+          "accept": "Make a lead of an enquiry from the website",
+          "discard": "Delete an enquiry from the website",
+          "forRecord": "Show what was sent through the website for a record",
+          "get": "Show an enquiry from the website",
+          "list": "List the enquiries from the website"
+        },
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -665,7 +672,8 @@
         "intake": "Import",
         "knowledge": "Knowledge base",
         "personal": "Personal changes",
-        "shell": "Navigation"
+        "shell": "Navigation",
+        "sites": "Websites"
       },
       "settingTexts": {
         "assistant": {
@@ -719,6 +727,17 @@
             },
             "keepVisible": "Always visible",
             "offFor": "Members this is off for"
+          },
+          "siteBinding": {
+            "title": "Where the leads of your websites go",
+            "byKeys": "Found by its keys",
+            "lead": "Lead",
+            "type": "Record type",
+            "name": "Name",
+            "email": "Email",
+            "phone": "Phone",
+            "assignee": "Assignee",
+            "noAssignee": "No such field"
           }
         }
       },
@@ -774,6 +793,7 @@
       "map": "Fields",
       "site": "Website",
       "siteVersion": "Version of the website",
+      "siteEntry": "Enquiry from the website",
       "siteRev": "Revision of the website",
       "file": "File",
       "doc": "Content of the website",

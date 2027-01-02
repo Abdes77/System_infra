@@ -92,6 +92,10 @@
       "title": "A staff member has no authenticator",
       "body": "The staff member {{staffId}} has had no authenticator for more than a day. Until one is set up, whoever reads that person's mail can sign in as them and set one up; three days after they were added this stops by itself. The page Users of the admin app shows who it is. Ask the person to sign in and set it up, open the setup again there if the three days are over, or disable the account."
     },
+    "site_entries_stuck": {
+      "title": "Enquiries from a website do not become leads",
+      "body": "Tenant {{tenantId}}: {{count}} enquiries that visitors sent through its website wait with an error. Most often the workspace has no record type chosen for leads, or a required field of it that a form does not ask for, so the lead is refused; a search for the lead that did not finish is tried again by itself. The tenant's administrators get a daily notice and can accept the enquiries again once the setting is right. Offer help when the number stays."
+    },
     "sites_main_domain": {
       "title": "The main domain is with a company that may not have it: {{reason}}",
       "body": "Tenant {{tenantId}}, website {{siteId}}: this website has the platform's own domain or the www. before it, and only the one active company with the entitlement staff may have that. not_active: the company is closed. staff_lost: its entitlement staff is off. more_than_one: another active company has staff too, so nobody can say which one the owner is. Nothing was taken off: the website is still shown there, unless another rule hides it. If a switch was a mistake, put it right: give staff back to the owner's company, or take it from the other one. If not, take the names off: open Websites in the staff console at its own address, then this website, and press \"Take off the main domain\". Where the page does not open, call staff.sites.giveMainDomain for this tenant and website with on: false. Both need a sign-in of the last 15 minutes and no right of the company. The alert ends at the next look, within 5 minutes."

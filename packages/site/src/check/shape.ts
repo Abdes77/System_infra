@@ -2,7 +2,7 @@
 import type { z } from 'zod';
 import type { Found, Path, ProblemCode } from './problems.ts';
 
-/** The messages the schemas of this package give (`doc.ts`, `fields.ts`); each is a code. */
+/** The messages the schemas of this package give (`doc.ts`, `fields.ts`, a part); each is a code. */
 const MESSAGES = new Set<string>([
   'bad_text',
   'bad_color',
@@ -10,6 +10,7 @@ const MESSAGES = new Set<string>([
   'bad_value',
   'text_too_long',
   'too_many',
+  'form_question_forbidden',
 ] satisfies ProblemCode[]);
 
 const toPath = (path: readonly PropertyKey[]): Path =>

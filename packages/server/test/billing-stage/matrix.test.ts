@@ -160,6 +160,12 @@ describe('the classification of the contract', () => {
       'sites.resume': change,
       'sites.back': change,
       'sites.saveVersion': change,
+      // What strangers sent: no enquiry is lost over a bill (TWS8S04n).
+      'sites.entries.list': read,
+      'sites.entries.get': read,
+      'sites.entries.forRecord': read,
+      'sites.entries.accept': always,
+      'sites.entries.discard': always,
       'siteImages.add': change,
       'siteDomains.list': read,
       'siteDomains.request': change,
@@ -195,6 +201,7 @@ describe('the classification of the contract', () => {
       knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
       sites.list sites.get sites.versions siteDomains.list
+      sites.entries.list sites.entries.get sites.entries.forRecord
       signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list

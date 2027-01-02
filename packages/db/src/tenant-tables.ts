@@ -275,6 +275,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   site_outcomes: { restore: 'keep' },
   site_images: { restore: 'keep' },
   site_flags: { restore: 'keep' },
+  // TWS8: an erased person or a withdrawn consent must not come back with a restore.
+  site_entries: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back

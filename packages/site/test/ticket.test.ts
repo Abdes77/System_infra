@@ -13,7 +13,7 @@ const repeat = (ticket: string) =>
   Response.json({ ticket, repeat: true }, { status: 409, headers: { 'x-door': 'confirm' } });
 
 /** `answers` are those to the sendings, in order; after them every sending is stored. */
-function newClient(answers: Response[] = [], tickets = true) {
+function newClient(answers: (Response | (() => Response))[] = [], tickets = true) {
   const state = {
     clock: 0,
     asked: [] as string[],
@@ -28,7 +28,8 @@ function newClient(answers: Response[] = [], tickets = true) {
     fetch: (async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         state.sent.push(Object.fromEntries(init.body as URLSearchParams));
-        return answers.shift() ?? stored();
+        const answer = answers.shift() ?? stored();
+        return typeof answer === 'function' ? answer() : answer;
       }
       state.asked.push(url);
       return tickets
@@ -108,6 +109,48 @@ describe('the client of the door', () => {
     expect(await page.client.send(words())).toEqual({ state: 'plain' });
     expect(page.asked).toEqual([]);
     expect(page.sent).toEqual([]);
+  });
+
+  it('keeps the ticket over a try without an answer and a 429 of the route: one entry', async () => {
+    // What an endpoint does that keeps one thing for one ticket; the first answer is lost.
+    const entries = new Set<unknown>();
+    const store = (fields: Record<string, string> | undefined) => entries.add(fields?._ticket);
+    const page = newClient([
+      () => {
+        store(page.sent.at(-1));
+        throw new TypeError('the line is gone');
+      },
+      new Response('429', { status: 429 }),
+      () => {
+        store(page.sent.at(-1));
+        return stored();
+      },
+    ]);
+    await expect(page.client.send(words())).rejects.toThrow('the line is gone');
+    expect(await page.client.send(words())).toMatchObject({ response: { status: 429 } });
+    expect(await page.client.send(words())).toMatchObject({ response: { status: 200 } });
+    expect(page.sent.map((fields) => fields._ticket)).toEqual(['t1', 't1', 't1']);
+    expect(page.asked).toHaveLength(1);
+    expect(entries.size).toBe(1);
+  });
+
+  it.each([
+    [200, 't2'],
+    [400, 't2'],
+    [403, 't2'],
+    [404, 't2'],
+    [422, 't2'],
+    [428, 't2'],
+    [429, 't1'],
+    [430, 't2'],
+    [499, 't2'],
+    [500, 't1'],
+    [503, 't1'],
+  ])('after an answer %i of the endpoint the next one goes with %s', async (status, next) => {
+    const page = newClient([new Response(null, { status })]);
+    await page.client.send(words());
+    await page.client.send(words());
+    expect(page.sent.map((fields) => fields._ticket)).toEqual(['t1', next]);
   });
 
   it('keeps a ticket for 23 hours and not longer', async () => {

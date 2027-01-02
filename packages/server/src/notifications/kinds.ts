@@ -3,8 +3,11 @@
 // of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
 // is defined once, when its module loads; a key defined twice throws there.
 import type { FeatureKey } from '@erp/config';
-import type { RecordStore } from '@erp/records';
+import type { TenantDb } from '@erp/db';
+import type { Grants } from '@erp/permissions';
+import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
+import { waitingDetail } from '../sites/entries/notice.ts';
 import { hasNotificationText, notificationText } from './text.ts';
 
 /** The email channel: none, one email per notification, or the daily digest. */
@@ -25,6 +28,19 @@ export interface NotificationLinkInput {
   typeId: string | null;
   recordId: string | null;
   subject: unknown;
+}
+
+/**
+ * Who reads the list now, with the rights of this moment. One object for a whole page, so a kind may
+ * keep with it what several notifications of the page would ask.
+ */
+export interface NotificationReader {
+  db: TenantDb;
+  grants: Grants;
+  locale: string;
+  features: readonly string[];
+  schema: SchemaView;
+  policy: AccessPolicy;
 }
 
 export interface NotificationKindDef {
@@ -53,6 +69,12 @@ export interface NotificationKindDef {
     store: RecordStore,
     locale: string,
   ) => Promise<string | null>;
+  /**
+   * Text after the body that only the reader's own open page may show, made for that reader at the
+   * moment the list is read (`notifications.list`); null for none. Neither the e-mail, nor the
+   * digest, nor the push asks for it, so what it holds never leaves the workspace.
+   */
+  openDetail?: (subject: unknown, reader: NotificationReader) => Promise<string | null>;
   /** True when a caller may store author text (`text`) with the notification (part 8). */
   authorText?: boolean;
   /** The kind's own link, or null; the client builds a record link itself. */
@@ -427,6 +449,39 @@ export const PAYMENTS_REFUND_FAILED = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: false },
   titleKey: 'payments.refund_failed.title',
   bodyKey: 'payments.refund_failed.body',
+});
+
+// The kinds of what strangers send to a website (autobuild/SPEC.md Q45.806), raised by the job
+// `sites.entries.tell` (`../sites/entries/tell.ts`). The subjects hold numbers alone, and no title
+// names the lead: its name is a word of the sender and would leave by e-mail. Their feature is
+// `core`, as the job's: what was sent before the websites were switched off is still told.
+
+/** Entries that became leads: for who is responsible for the lead, else for the administrators. */
+export const SITES_ENTRY_NEW = defineNotificationKind({
+  key: 'sites.entry_new',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'sites.entry_new.title',
+  bodyKey: 'sites.entry_new.body',
+});
+
+/** Entries that wait for a person: once a day, for the administrators. */
+export const SITES_ENTRIES_WAITING = defineNotificationKind({
+  key: 'sites.entries_waiting',
+  feature: 'core',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'sites.entries_waiting.title',
+  bodyKey: 'sites.entries_waiting.body',
+  openDetail: (_subject, reader) => waitingDetail(reader),
+});
+
+/** More came in a day than the workspace's limit: once a day, for the administrators. */
+export const SITES_ENTRIES_OVER = defineNotificationKind({
+  key: 'sites.entries_over',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'sites.entries_over.title',
+  bodyKey: 'sites.entries_over.body',
 });
 
 /**

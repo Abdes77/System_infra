@@ -36,6 +36,7 @@ export const REACTION_NAMES = [
   'records.links.apply',
   'schedule',
   'schedule.calendars',
+  'sites.entries.forget',
   'sites.forget',
   'totals.check',
   'totals.sync',

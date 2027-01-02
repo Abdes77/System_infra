@@ -32,8 +32,8 @@ const CLEAR = 'select tenant_fn.restore_stage_clear($1::uuid, $2::uuid) as n';
 const SWAP = RESTORE_SWAP_SQL;
 /** The tables no function may touch (design 2.5). */
 // T11AS01 adds the dated twins of the audit log and the outbox (`audit_*`, `outbox_*`, §2.5).
-// The last four are the websites of track TWS1 (migration 3814): refused by name, also in a
-// database that has no such table yet.
+// The last five are the websites of tracks TWS1 (migration 3814) and TWS8 (3817): refused by name,
+// also in a database that has no such table yet.
 const NEVER = [
   'audit_log',
   'outbox',
@@ -46,6 +46,7 @@ const NEVER = [
   'site_versions',
   'site_approvals',
   'site_flags',
+  'site_entries',
 ];
 /** Names that are no table of schema tenant as the catalog spells it, or one never rewound. */
 const BAD_TABLES = [
@@ -86,7 +87,7 @@ const COLUMNS = `
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /**
- * What the rule of migrations 3811 to 3816 says of every table of schema tenant for one tenant,
+ * What the rule of migrations 3811 to 3817 says of every table of schema tenant for one tenant,
  * read as its owner (`rule.test.ts` holds it against the manifest and the privileges).
  */
 const rulesOf = async (target: DbTarget, tenant: string): Promise<Record<string, string>> => {

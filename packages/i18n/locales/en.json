@@ -885,6 +885,18 @@
         "currency": "Choose a currency that is allowed here.",
         "unrecognized_keys": "This has parts that are not known."
       }
+    },
+    "siteBinding": {
+      "title": "Where the leads of your websites go",
+      "help": "Which record type is a lead, and which of its fields are used, by their ids. Without a value of your own it is the type with the key “lead” and its fields “name”, “email” and “phone”. What was sent while nothing fitted is worked off once it does.",
+      "byKeys": "Found by its keys",
+      "lead": "Lead",
+      "type": "Record type",
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "assignee": "Assignee",
+      "noAssignee": "No such field"
     }
   },
   "records": {
@@ -3859,6 +3871,9 @@
       "noAuthor": "System",
       "pinned": "Tenants on it",
       "noVersions": "This template has no published version.",
+      "versionsFailed": "The versions could not be read. Reload the page to try again.",
+      "unread_one": "{{count}} tenant could not be read, so a number under \"Tenants on it\" may be too low. Reload the page to try again.",
+      "unread_other": "{{count}} tenants could not be read, so the numbers under \"Tenants on it\" may be too low. Reload the page to try again.",
       "issuesTitle": "The draft cannot be published yet:",
       "create": {
         "open": "Create template",
@@ -3902,6 +3917,13 @@
       "selectAll": "Select all tenants",
       "select": "Select {{name}}",
       "noTenants": "No tenant runs an older version of this template.",
+      "tenantsFailed": "The tenants could not be read. Reload the page to try again.",
+      "noneRead": "None of the tenants that could be read runs an older version of this template.",
+      "unread_one": "{{count}} tenant could not be read, so it is not known which version it runs. It is not in the list. Reload the page to try again.",
+      "unread_other": "{{count}} tenants could not be read, so it is not known which version they run. They are not in the list. Reload the page to try again.",
+      "unreadTenant": "{{name}} ({{subdomain}})",
+      "unreadMore_one": "And {{count}} more.",
+      "unreadMore_other": "And {{count}} more.",
       "showChanges": "Show changes",
       "planFailed": "The change lists could not be made. Try again.",
       "changes": "What each upgrade does",
@@ -4355,7 +4377,9 @@
         "ai_requests": "AI requests",
         "ai_tokens": "AI tokens",
         "assistant_turns": "Turns with the assistant",
-        "datasource_calls": "Calls to outside systems"
+        "datasource_calls": "Calls to outside systems",
+        "site_entries_waiting": "Website enquiries that wait",
+        "site_entries_stuck": "Website enquiries that wait with an error"
       },
       "badRange": "Choose a first and a last day, at most {{max}} days.",
       "over": {
@@ -7226,7 +7250,8 @@
       "intake_projects": "Open import projects",
       "intake_file_bytes": "Bytes of one import file",
       "intake_staged_bytes": "Bytes of the staged data of one import project",
-      "sites_max": "Websites"
+      "sites_max": "Websites",
+      "sites_entries_day": "Website form entries per day"
     },
     "limitZero": {
       "noLimit": "No limit",
@@ -11144,6 +11169,13 @@
         "back": "Put the previous version of a website online",
         "create": "Create a website",
         "endPreviewLinks": "End the private links to a version of a website",
+        "entries": {
+          "accept": "Make a lead of an enquiry from the website",
+          "discard": "Delete an enquiry from the website",
+          "forRecord": "Show what was sent through the website for a record",
+          "get": "Show an enquiry from the website",
+          "list": "List the enquiries from the website"
+        },
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -11357,7 +11389,8 @@
         "intake": "Import",
         "knowledge": "Knowledge base",
         "personal": "Personal changes",
-        "shell": "Navigation"
+        "shell": "Navigation",
+        "sites": "Websites"
       },
       "settingTexts": {
         "assistant": {
@@ -11411,6 +11444,17 @@
             },
             "keepVisible": "Always visible",
             "offFor": "Members this is off for"
+          },
+          "siteBinding": {
+            "title": "Where the leads of your websites go",
+            "byKeys": "Found by its keys",
+            "lead": "Lead",
+            "type": "Record type",
+            "name": "Name",
+            "email": "Email",
+            "phone": "Phone",
+            "assignee": "Assignee",
+            "noAssignee": "No such field"
           }
         }
       },
@@ -11466,6 +11510,7 @@
       "map": "Fields",
       "site": "Website",
       "siteVersion": "Version of the website",
+      "siteEntry": "Enquiry from the website",
       "siteRev": "Revision of the website",
       "file": "File",
       "doc": "Content of the website",
@@ -16030,6 +16075,30 @@
         "key": "Key",
         "portal": "For the customer portal"
       }
+    }
+  },
+  "sites": {
+    "acceptEntry": {
+      "label": "Accept",
+      "help": "Makes a lead of this enquiry, or tries again when it waits.",
+      "done": "Accepted. The lead appears in a moment."
+    },
+    "discardEntry": {
+      "label": "Discard",
+      "confirm": {
+        "title": "Discard this enquiry?",
+        "text": "What the sender wrote is deleted for good."
+      },
+      "done": "The enquiry was deleted."
+    },
+    "args": {
+      "entry": "Enquiry"
+    },
+    "errors": {
+      "gone": "This enquiry is no longer there.",
+      "in_work": "A lead is being made of this enquiry right now.",
+      "done": "This enquiry is a lead already. Delete the lead instead.",
+      "held": "This enquiry belongs to a booking or an order that is not decided yet."
     }
   }
 }

@@ -21,7 +21,12 @@ import {
 import { newId } from '@erp/db/id';
 import { countRequest } from '../auth/rate-limit.ts';
 import { tenantContext } from '../middleware/context.ts';
-import { type EmailChannel, getKind, notificationKinds } from '../notifications/kinds.ts';
+import {
+  type EmailChannel,
+  getKind,
+  type NotificationReader,
+  notificationKinds,
+} from '../notifications/kinds.ts';
 import { commitNotify } from '../notifications/notify.ts';
 import {
   CHANNEL_FEATURES,
@@ -290,8 +295,15 @@ export const notifications = {
       }));
       const lang = locale ?? headerLocale(t.headers) ?? 'en';
       const rendered = await renderMany(renderRows, t.store, lang, t.tenant.id);
+      // For this answer alone: no mail, digest or push asks for it (`notifications/kinds.ts`).
+      const { db, grants, features, schema, policy } = t;
+      const reader: NotificationReader = { db, grants, features, schema, policy, locale: lang };
+      const details = await Promise.all(
+        page.map((r) => getKind(r.kind)?.openDetail?.(r.subject, reader) ?? null),
+      );
       const items = page.map((r, i) => {
         const text = rendered[i] as (typeof rendered)[number];
+        const detail = details[i] ?? null;
         const aboutRecord = r.type_id !== null && r.record_id !== null;
         // About a record the caller may not read: no identifier of it, no link.
         const hidden = aboutRecord && !text.hasRecord;
@@ -312,7 +324,7 @@ export const notifications = {
           readAt: iso(r.read_at),
           actor: text.actor,
           title: text.title,
-          body: text.body,
+          body: detail === null ? text.body : [text.body, detail].filter(Boolean).join('\n\n'),
           typeId: hidden ? null : r.type_id,
           recordId: hidden ? null : r.record_id,
           link,

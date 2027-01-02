@@ -21,7 +21,7 @@
 // TWS12 (`../sites/alert-rules.ts`, critical, tenant, 300 s) with `sites_flagged_live` (critical),
 // `sites_flagged`, `sites_look_failed` (warning), `sites_reported` (critical) and, for all websites
 // together, `sites_failing`, `sites_refusing` and `sites_entries_failing` (warning, platform) of the same
-// file, and one of track TAB2 (`../experiments/figures.ts`):
+// file, `site_entries_stuck` of track TWS8 (`site-rules.ts`, info, tenant, 3600 s), and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -122,6 +122,7 @@ import {
 } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
+import { SITE_ENTRIES_STUCK_RULE } from './site-rules.ts';
 import { STAFF_NOT_ENROLLED_RULE } from './staff-enrolment.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -626,6 +627,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   experimentWatchSilentRule,
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,
+  SITE_ENTRIES_STUCK_RULE,
   SITES_MAIN_DOMAIN_RULE,
   SITES_FLAGGED_LIVE_RULE,
   SITES_FLAGGED_RULE,

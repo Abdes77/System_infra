@@ -15,7 +15,21 @@ import { ACCEPTED, REFUSED } from '../address-cases.ts';
 import { TEST_OPTIONS, TEST_PARTS, testSite } from '../support/test-parts.tsx';
 
 type Loose = ReturnType<typeof testSite>;
-const check = createSiteCheck(TEST_PARTS);
+/** A part that refuses a word of its own, as the part `form` does with a question. */
+const asking = definePart<{ title: Text }>({
+  key: 'asking',
+  feature: null,
+  entitlement: null,
+  variants: ['plain'],
+  schema: z.strictObject({ title: textField(80) }).superRefine(({ title }, context) => {
+    if (title.sv !== 'secret') return;
+    context.addIssue({ code: 'custom', message: 'form_question_forbidden', path: ['title'] });
+  }),
+  data: [],
+  script: null,
+  render: () => createElement('p'),
+});
+const check = createSiteCheck([...TEST_PARTS, asking]);
 
 /** `path code` of each problem of the test site after a change. */
 function problems(change: (doc: Loose) => void, options = TEST_OPTIONS): string[] {
@@ -286,6 +300,15 @@ const CASES: readonly Case[] = [
     `${CONTENT}.items.0.label.de`,
     'of a part',
     set(`${CONTENT}.items.0.label.de`, 'x'),
+  ],
+  [
+    'form_question_forbidden',
+    'pages.0.sections.1.content.title',
+    'a text that asks for a secret',
+    (d) => {
+      d.pages[0].sections[1].part = 'asking';
+      d.pages[0].sections[1].content.title.sv = 'secret';
+    },
   ],
 ];
 

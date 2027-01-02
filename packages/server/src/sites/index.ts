@@ -21,6 +21,17 @@ export {
   siteDomainsAvailable,
   siteDomainsOn,
 } from './domains.ts';
+export {
+  closeEntry,
+  ENTRY_MAX,
+  type EntryAnswer,
+  EntryError,
+  type EntryInput,
+  type EntryPerson,
+  formRoutes,
+  releaseEntry,
+  storeEntry,
+} from './entries/index.ts';
 export { type ErasePerson, eraseSitePerson, onSitePersonErased } from './erase.ts';
 export {
   FOREIGN_SECRETS,

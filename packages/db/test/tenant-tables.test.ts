@@ -163,6 +163,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // TUP1S05 adds `personal_layouts` as `restore`: how a user arranged the app, with that row.
   // TUP3S02 adds `personal_pages` as `restore`: the pages users made for themselves.
   // TWS1S02 adds the websites: six keep tables and the transient `site_previews`.
+  // TWS8S01a adds `site_entries` as `keep`: an erased person must not come back with a restore.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
@@ -172,12 +173,12 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 88 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TAB3, TWS1)', () => {
+  it('keeps the change log and the feed epoch, 89 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TAB3, TWS1, TWS8)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(88);
+    expect(of('keep')).toHaveLength(89);
   });
 
-  it('has 72 restore, 83 keep, two counters, eleven transient and eight guard', () => {
+  it('has 72 restore, 84 keep, two counters, eleven transient and eight guard', () => {
     expect(of('restore')).toHaveLength(72);
     expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
@@ -185,7 +186,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.personal_pages).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(83);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(84);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');

@@ -17,12 +17,15 @@ defineRules('notifications', {
     class: 'read',
     about: "Lists the user's own notifications, newest first, with the unread count.",
     words: ['alerts', 'inbox', 'unread', 'new'],
+    // The one about entries that wait quotes what strangers sent to the website, and of no record.
     grounds: groundsOf<Notifications['list']>((output) =>
-      mergeGrounds(
-        ...output.items.map(({ typeId, recordId }) =>
-          typeId === null || recordId === null ? {} : refGrounds({ typeId, recordId }),
-        ),
-      ),
+      output.items.some(({ kind }) => kind === 'sites.entries_waiting')
+        ? 'overflow'
+        : mergeGrounds(
+            ...output.items.map(({ typeId, recordId }) =>
+              typeId === null || recordId === null ? {} : refGrounds({ typeId, recordId }),
+            ),
+          ),
     ),
   },
   prefsGet: {

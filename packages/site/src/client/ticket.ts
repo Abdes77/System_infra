@@ -142,8 +142,9 @@ export function doorClient(options: {
         const response = await request(action, { method: 'POST', headers, body });
         const code = response.headers.get('x-door');
         if (code === null) {
-          // A 5xx says as little as no answer: the words may be stored, so the ticket stays.
-          if (response.status < 500) drop(ticket);
+          // A 5xx says as little as no answer, and a 429 (the route's own limit) nothing of an
+          // earlier try: the words may be stored, so the ticket stays.
+          if (response.status < 500 && response.status !== 429) drop(ticket);
           return { state: 'answered', response };
         }
         const answer = await response.json();

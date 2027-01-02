@@ -22,6 +22,7 @@ import type { LiveSite, OpenSite, SiteRoute } from '../../src/sites/serve.ts';
 import { passEveryLook } from '../../src/sites/stand-in.ts';
 import { setRiskCheck } from '../../src/sites/store.ts';
 import { useLocalStore } from '../files/support.ts';
+import { countStatements } from '../support/statements.ts';
 import {
   addPicture,
   ask,
@@ -454,6 +455,13 @@ describe('every "off" is the same plain 404', () => {
   });
 });
 
+/** The languages of the document, and the sentence of the catalog in each. */
+const LANGUAGES = example('craftsman').languages;
+const CLOSED = {
+  sv: 'Formuläret tar inte emot några meddelanden just nu.',
+  en: 'This form takes no messages at the moment.',
+};
+
 describe('after access is shut, when staff keep the site online', () => {
   const t = () => site.t.tenantId;
   const post = (over: Partial<SiteRoute>): SiteRoute =>
@@ -547,6 +555,126 @@ describe('after access is shut, when staff keep the site online', () => {
       expect(seen.map(({ path, site: { mode } }) => [path, mode])).toEqual(
         routes.map(({ path }) => [path, 'presentation']),
       );
+    });
+  });
+
+  describe('who is refused', () => {
+    const SENT = 'name=zqname&message=zqmessage';
+    const BROWSER = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+    const LIMIT = { windowSeconds: 60, max: 1 };
+    const refuse = (
+      app: ReturnType<typeof newApp>,
+      accept: string | null,
+      { path = '/_s/send', from = '/zqpage' }: { path?: string; from?: string } = {},
+    ) =>
+      ask(app, `https://${site.host}${path}?zqquery=1`, {
+        method: 'POST',
+        headers: {
+          ...(accept === null ? {} : { accept }),
+          referer: `https://${site.host}${from}?utm_source=zqcampaign`,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: SENT,
+      });
+    const routes = [
+      post({ limit: LIMIT }),
+      post({ path: '/_s/look-send', needs: 'open' }),
+      post({ path: '/_s/off', feature: 'sites.nobody_has_this' }),
+    ];
+
+    it('the script, and whoever does not ask for a page, reads the JSON, byte for byte', async () => {
+      await inStage(31, async () => {
+        const app = newApp({ routes });
+        const asked = [
+          'application/json',
+          'Application/JSON; q=1',
+          `application/json, ${BROWSER}`,
+          '*/*',
+          'text/html-not',
+          '',
+          null,
+        ];
+        for (const accept of asked) {
+          const answer = await refuse(app, accept);
+          expect([answer.status, await answer.text()], String(accept)).toEqual([
+            403,
+            '{"code":"site_presentation_only"}',
+          ]);
+          expect(headersOf(answer), String(accept)).toEqual({
+            'cache-control': 'no-store',
+            'content-security-policy': expect.stringContaining("default-src 'none'"),
+            'content-type': 'application/json',
+            'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+            'referrer-policy': 'strict-origin-when-cross-origin',
+            'strict-transport-security': expect.stringContaining('max-age='),
+            'x-content-type-options': 'nosniff',
+          });
+        }
+      });
+      expect(seen).toEqual([]);
+    });
+
+    it('a browser without script reads a page of the site, which says neither why nor what was sent', async () => {
+      await inStage(31, async () => {
+        const app = newApp({ routes });
+        const pages: string[] = [];
+        // Twice: it stands before the limit of the route, which allows one.
+        for (const from of ['/zqpage', '/zqpage']) {
+          const answer = await refuse(app, BROWSER, { from });
+          expect(answer.status).toBe(403);
+          const headers = headersOf(answer);
+          expect(headers).toEqual({
+            'cache-control': 'no-store',
+            'content-security-policy': expect.stringContaining("form-action 'self'"),
+            'content-type': 'text/html; charset=utf-8',
+            'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+            'referrer-policy': 'strict-origin-when-cross-origin',
+            'strict-transport-security': expect.stringContaining('max-age='),
+            'x-content-type-options': 'nosniff',
+            'x-robots-tag': 'noindex, nofollow',
+          });
+          expect(JSON.stringify(headers)).not.toContain('zq');
+          pages.push(await answer.text());
+        }
+        const [page = ''] = pages;
+        expect(pages[1]).toBe(page);
+        expect(page).toContain(`<html lang="${LANGUAGES[0]}"`);
+        expect(page).toContain(CLOSED[LANGUAGES[0] as keyof typeof CLOSED]);
+        // The frame, one `h1`, and the way back to the site.
+        expect(page).toContain('class="site-footer"');
+        expect(page.match(/<h1>/g)).toHaveLength(1);
+        expect(page).toContain(`<a class="back" href="https://${site.host}/"`);
+        expect(page).not.toMatch(/<form|<input|<textarea|<button/);
+        expect(page).not.toMatch(/zq|presentation|pay|betal|zahl/i);
+      });
+      expect(seen).toEqual([]);
+    });
+
+    it('the page is in the language it was sent from, and made once: later ones ask nothing of a database', async () => {
+      await inStage(31, async () => {
+        const app = newApp({ routes });
+        const other = LANGUAGES[1] as keyof typeof CLOSED;
+        const from = `/${other}/kontakt`;
+        const first = await (await refuse(app, BROWSER, { from })).text();
+        expect(first).toContain(`<html lang="${other}"`);
+        expect(first).toContain(CLOSED[other]);
+        const statements = await countStatements(async () => {
+          for (let i = 0; i < 20; i += 1) {
+            expect(await (await refuse(app, BROWSER, { from })).text()).toBe(first);
+          }
+        });
+        expect(statements).toBe(0);
+      });
+    });
+
+    it('a route without a version to draw answers the status alone; one that is off stays the 404', async () => {
+      await inStage(31, async () => {
+        const app = newApp({ routes });
+        const open = await refuse(app, BROWSER, { path: '/_s/look-send' });
+        expect([open.status, await open.text()]).toEqual([403, '403']);
+        expect(open.headers.get('cache-control')).toBe('no-store');
+        await isPlain404(await refuse(app, BROWSER, { path: '/_s/off' }), '/_s/off');
+      });
     });
   });
 

@@ -58,6 +58,7 @@ import './shell.ts';
 import './signin.ts';
 import './signup.ts';
 import './siteDomains.ts';
+import './siteEntries.ts';
 import './siteImages.ts';
 import './sites.ts';
 import './staffAccess.ts';

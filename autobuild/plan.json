@@ -1,1479 +1,1088 @@
 {
-  "version": 1,
-  "project": "erp-final-T12I",
-  "branch": "claude/final-build-t12i-f",
-  "verify": "pnpm verify",
-  "verify_timeout_s": 1000,
-  "max_attempts": 4,
-  "models": [
-    "haiku",
-    "sonnet",
-    "opus"
-  ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYm2SDPA5s9njGuXcLq",
-  "requirements": {
-    "Q12.103": "Data: The migrations of the design, sections 2, 3, 9 and 10, additive; grants through `staff_reach.staff_role()`; every new table in `TENANT_TABLES` (restore kind `keep`), `PERSON_TABLES`, the export columns, the row factories; every new function in the lists ",
-    "Q12.104": "The list of places: `packages/db/src/person-tables.ts` classifies every tenant table and every place outside for a subject and for a member (design 6); a test fails for a table without an entry, a second one for a place or eraser that does not exist.",
-    "Q12.105": "Hashing: `packages/db/src/audit-chain.ts` (pure): `metaHash`, `detailHash` with salt, `chainHash`, from texts PostgreSQL makes (design 2), with fixed vectors; the same row gives the same hash from the table, from the old table and from an archive line.",
-    "Q12.106": "Extending and anchoring: `auditRowsAfter`, job `audit.chain.extend` (hourly, in id order, 5,000 a run, continued; 48 hours looked at again; all rows once a week; nothing written when nothing is new), job `audit.chain.anchor` (daily), two runs at once never wri",
-    "Q12.107": "Verification (KS7): Operation kind `audit_verify`, staff procedure `audit.verify`, the weekly run, alert `audit_chain_broken` (design 10). The self-test plants a changed detail, a changed action, a deleted row, a rewritten chain without the anchor and a reorde",
-    "Q12.108": "Redaction: `tenant_fn.redact_walk` works only from `tenant.redactions`, in one walk for all pending rows, changes only the named fields of the named record of that tenant in the history and both audit tables, deletes the salts, can be repeated, and only the st",
-    "Q12.109": "Erasing a record: `privacy.erasePreview`, `privacy.eraseRecord`, `privacy.requests` and the job (design 5). Refusals `FORBIDDEN`, `fields_locked`, `legally_retained`, `restore_running`, `erasure_open`, `merged`. Afterwards no tenant table, no file and no searc",
-    "Q12.110": "Erasing a member: `privacy.eraseMember` (design 7); every display reads \"Erased person\".",
-    "Q12.111": "Exporting one person's data: `privacy.exportPerson`, `privacy.download` (design 8).",
-    "Q12.112": "Tenants lengthen retention: `retention.get`, `retention.lengthen` (design 9); a waiting deletion and the expiry of registered files follow.",
-    "Q12.113": "Isolation: The cases of `part-12.md` 5.2 (T12I) and of the design, section 11.",
-    "Q12.114": "Screens: TUI03 builds them (owner, 9 December 2026; `part-59-screens-first-cut.md`).",
-    "Q12.115": "Frozen clauses: tenancy.md 1.5, 2.5, 3, 5.3 and 5 (the write path of the chain), records.md (emptying a record; the erased mark in the history), each with its record line and review.",
-    "Q12.116": "No save waits on the chain: K3 and the statements of an ordinary save are unchanged.",
-    "Q12.117": "Nothing is shortened by a tenant: `retention_lengthen` keeps the greater value for every input; called as `erp_client` for another tenant it can only lengthen.",
-    "Q12.118": "Documents: `docs/ARCHITECTURE.md` (5, 13), `docs/RUNBOOK.md` (verifying the chain; answering an erasure or access request; what is kept and why), `docs/HOWTO.md` (\"Add a tenant table\": its `PERSON_TABLES` line; an eraser; removing a record for good), `docs/THR",
-    "Q12.119": "One list of redactions: `tenant.redactions` and `redactLater` in the form of A12-54-2, used by every module (design 3).",
-    "Q12.120": "A restore brings nobody back: `lockAgainstRestore` and the swap's other side; what was written after an erasure stays; hooks `privacy.erasures` and `privacy.redactions`, both required; the job after a restore; erased members excluded (design 3).",
-    "Q12.121": "Emptying a record: `eraseRecordValues` of the record store (design 4): also deleted records, required fields, typed tables, values of fields the type no longer has and the old copy of a moved workspace; never the old value in the history; posted documents refu",
-    "Q12.122": "Places: Each place of design 6 has a function that empties it, for a subject and for a member.",
-    "Q12.123": "Copies and twins: Merged leads, named twins, conversations, messages, bookings (found without a relation), deleted ones too, equal values in other records (design 5), without CRM code.",
-    "Q12.124": "The register of erasers: `registerPersonEraser`, `registerMemberEraser`, in the form of TSAL0's Q52.012 to Q52.016 and TPREP1's code."
+ "version": 1,
+ "project": "erp-final-TWS8",
+ "branch": "claude/final-build-tws8-f",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYim9eZ7KapTjECMe5V",
+ "requirements": {
+  "Q45.802": "The part form: name, e-mail or phone, message, up to 8 questions of five kinds; passwords, cards, national ids and files refused; errors beside the field, privacy link, no consent box; works without script",
+  "Q45.803": "Entries: 4510 tenant.site_entries; POST /_s/form stores in one change and answers 303; sent twice, stored once; landing by consent; closeEntry; visitorNow and onConsentBack",
+  "Q45.804": "The lead: job sites.entry attaches by e-mail, else phone, changing no field, or makes one with a fixed id; outcome in the same change; suspect forms wait for an admin, 30 days",
+  "Q45.805": "Binding: setting sites/binding; the CRM template brings it; nothing CRM-specific outside",
+  "Q45.806": "Reading: sites.entries.list, get (customize) and forRecord through the caller's own store; notice to the assignee, else the admins, at most once in 5 minutes",
+  "Q45.807": "No mail to the sender",
+  "Q45.808": "Above sites.entries_day a sum with script, suspect without; the admins are told; nothing dropped after \"sent\"",
+  "Q45.809": "Erasing: eraseSitePerson empties answers and keys; a deleted record empties its entries; entries without a lead go after 12 months",
+  "Q45.810": "In restricted forms go on; accept and discard carry lockExempt",
+  "Q45.811": "The rule of the form's door: 10 an hour an address, 2,000 an hour the site, proof after 30, usedBy caller"
+ },
+ "kpis": [
+  {
+   "id": "KWS8",
+   "name": "Nothing lost, nothing doubled",
+   "target": "1,000 histories: 0 entries lost after \"sent\", 0 leads doubled, 0 fields of an existing lead changed, 0 traces after a consent taken back",
+   "how": "node tools/kpi/sites.mjs --only KWS8 --gate",
+   "step": "TWS8S06n"
   },
-  "kpis": [
+  {
+   "id": "K1",
+   "name": "Isolation",
+   "target": "0 leaks, with this track's cases",
+   "how": "pnpm kpi:k1 --gate",
+   "step": "TWS8S08n"
+  },
+  {
+   "id": "K2",
+   "name": "Permissions",
+   "target": "100 %, with this track's procedures",
+   "how": "pnpm kpi:k2 --gate",
+   "step": "TWS8S08n"
+  },
+  {
+   "id": "K4",
+   "name": "Upgrade without a failed request",
+   "target": "0 failed, with migrations 4510 and following applied under load",
+   "how": "pnpm kpi:k4 --gate",
+   "step": "TWS8S08n"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The skeleton: page, form, entry, lead",
+   "note": "S01b and S02 on the second machine (autobuild/handoff/TWS8/NOTES.md). Whole verify at TWS8S03 and TWS8S02m, by the track session."
+  },
+  {
+   "id": "M2",
+   "title": "The whole form; reading, telling, erasing",
+   "note": "Before TWS8S04 the track session merges main if TWS1 has landed (packages/module-registry, tools/checks/blocks-first.mjs)."
+  },
+  {
+   "id": "M3",
+   "title": "Measured, attacked, accepted",
+   "note": "Whole verify at TWS8S06, at TWS8S08 and at the closing."
+  }
+ ],
+ "steps": [
+  {
+   "id": "TWS8S01a",
+   "title": "The table of entries and its one writer",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The table strangers write into, its guard and the order of locks over three packages: opus at high; an independent opus review at high attacks the guard. Split from the route (S01b) because the table touches packages/db and everything that uses it, the route does not.",
+   "depends_on": [],
+   "covers": [
+    "Q45.803",
+    "Q45.811"
+   ],
+   "checks": [
     {
-      "id": "K1",
-      "name": "Isolation",
-      "target": "0 leaks, with this track's cases",
-      "how": "pnpm kpi:k1 --gate",
-      "step": "T12IS13"
+     "cmd": "head -n 1 autobuild/reports/TWS8S01a.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S01a.md || exit 1; done",
+     "timeout_s": 60
     },
     {
-      "id": "K2",
-      "name": "Permissions",
-      "target": "100 %, with this track's procedures",
-      "how": "pnpm kpi:k2 --gate",
-      "step": "T12IS13"
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/isolation/site-entries.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/sites-tables.test.ts",
+     "timeout_s": 900
     },
     {
-      "id": "K3",
-      "name": "List page",
-      "target": "not worse than before the track",
-      "how": "pnpm kpi:k3",
-      "step": "T12IS13"
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
     },
     {
-      "id": "K4",
-      "name": "Upgrade without a failed request",
-      "target": "0 failed of at least 5,000",
-      "how": "pnpm kpi:k4 --gate",
-      "step": "T12IS14"
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
     },
     {
-      "id": "KS7",
-      "name": "Tampering found",
-      "target": "6 of 6 planted kinds, 0 false alarms",
-      "how": "pnpm test packages/server-admin/test/audit-chain",
-      "step": "T12IS06"
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
     },
     {
-      "id": "KPE",
-      "name": "Erasure complete",
-      "target": "0 planted values outside the kept places, before and after a restore",
-      "how": "pnpm test packages/server-admin/test/privacy",
-      "step": "T12IS13"
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 1/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 2/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 3/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 4/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 5/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 6/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 7/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 8/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 9/10",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 10/10",
+     "timeout_s": 1200
     }
-  ],
-  "milestones": [
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/site/src",
+    "packages/site/test",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "docs/contracts"
+   ]
+  },
+  {
+   "id": "TWS8S03",
+   "title": "The lead",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A system writer started by strangers and one line of a frozen contract: opus at high; an opus review at high kills it between any two statements. Before S02, so that the walking skeleton stands after three steps.",
+   "depends_on": [
+    "TWS8S01a"
+   ],
+   "covers": [
+    "Q45.804",
+    "Q45.805",
+    "Q45.807",
+    "Q45.810"
+   ],
+   "checks": [
     {
-      "id": "M1",
-      "title": "What needs nothing of T12H: hashes, the list of places, emptying a record",
-      "note": "May start before T12H is in main, when the chain session says so. S03 and S03b were built on a second machine. The whole verify is GitHub's run on the joined tree at T12IS03j."
+     "cmd": "head -n 1 autobuild/reports/TWS8S03.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S03.md || exit 1; done",
+     "timeout_s": 60
     },
     {
-      "id": "M2",
-      "title": "The chain, the list of redactions, the restore",
-      "note": "After T12H is in main and CONDITIONS.md has been gone through. Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S03",
+     "timeout_s": 120
     },
     {
-      "id": "M3",
-      "title": "A person who is a record",
-      "note": "Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/isolation/jobs.test.ts packages/permissions/test/contract",
+     "timeout_s": 1200
     },
     {
-      "id": "M4",
-      "title": "A member, the export, retention",
-      "note": "Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
     },
     {
-      "id": "M5",
-      "title": "Attacked, measured, documented",
-      "note": "Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
     }
-  ],
-  "steps": [
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/site/src",
+    "packages/site/test",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "packages/db/migrations"
+   ]
+  },
+  {
+   "id": "TWS8S05",
+   "title": "Erasing",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "What must be gone, against four writers at once: opus at high; an opus review at high.",
+   "depends_on": [
+    "TWS8S03"
+   ],
+   "covers": [
+    "Q45.804",
+    "Q45.809"
+   ],
+   "checks": [
     {
-      "id": "T12IS01",
-      "title": "Hashes of the audit log",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Pure functions whose text must be the same in three sources; a mistake here makes every later alarm false: opus at high.",
-      "depends_on": [],
-      "covers": [
-        "Q12.105"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS01.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS01.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/audit-chain/hash.test.ts && test -f packages/db/test/audit-chain/rows.test.ts && pnpm test packages/db/test/audit-chain/hash.test.ts packages/db/test/audit-chain/rows.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/logs",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/db/src/write-path.ts",
-        "packages/db/src/logs-switch.ts",
-        "packages/server-admin",
-        "docs/contracts"
-      ]
+     "cmd": "head -n 1 autobuild/reports/TWS8S05.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S05.md || exit 1; done",
+     "timeout_s": 60
     },
     {
-      "id": "T12IS02",
-      "title": "The list of places where a person is",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "181 tables, each a judgement about a person who could be left behind: opus at high.",
-      "depends_on": [],
-      "covers": [
-        "Q12.104"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS02.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS02.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/person-tables.test.ts && test -f packages/records/test/person-fields.test.ts && pnpm test packages/db/test/person-tables.test.ts packages/records/test/person-fields.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/records packages/server/test/device/digest.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/db/src/tenant-tables.ts",
-        "packages/industry-packs",
-        "packages/config/src/format",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/site-entries.test.ts",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS03j",
-      "title": "S02, S03, S03b and main in one tree",
-      "milestone": "M1",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "A join of two machines and a moved main, in the record store: opus at high.",
-      "depends_on": [
-        "T12IS01",
-        "T12IS02"
-      ],
-      "covers": [
-        "Q12.121",
-        "Q12.115"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS03j.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS03j.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/person-tables.test.ts && test -f packages/records/test/person-fields.test.ts && pnpm test packages/db/test/person-tables.test.ts packages/records/test/person-fields.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/audit-chain packages/records/test/erase packages/records/test/history tools/checks",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/records/src/store/rollup"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS04",
-      "title": "The chain: tables, extending, anchors",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A write path of its own beside commitChange, races and two databases: opus at high.",
-      "depends_on": [
-        "T12IS03j"
-      ],
-      "covers": [
-        "Q12.103",
-        "Q12.106",
-        "Q12.116"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS04.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS04.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS03j",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/migrations.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/audit-chain/write.test.ts && test -f packages/db/test/audit-chain/anchor.test.ts && test -f packages/server/test/audit-chain/extend.test.ts && pnpm test packages/db/test/audit-chain/write.test.ts packages/db/test/audit-chain/anchor.test.ts packages/server/test/audit-chain/extend.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/write-path packages/server/test/export packages/db/test/restore/rule.test.ts packages/db/test/security packages/server/test/isolation/jobs.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=T12IS04 pnpm kpi:k4 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/server-admin/src/restore",
-        "packages/server-admin/src/lifecycle/archive.ts",
-        "packages/server-admin/src/lifecycle/tick.ts",
-        "packages/server-admin/src/lifecycle/operations.ts",
-        "packages/records/src"
-      ]
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
     },
     {
-      "id": "T12IS05",
-      "title": "The list of redactions",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A definer function over the history and the audit log of every workspace: opus at high.",
-      "depends_on": [
-        "T12IS04"
-      ],
-      "covers": [
-        "Q12.103",
-        "Q12.108",
-        "Q12.119",
-        "Q12.115",
-        "Q12.121"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS05.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS05.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS04",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/migrations.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/redact-walk.test.ts && test -f packages/db/test/legacy-copy.test.ts && test -f packages/server/test/privacy/redactions.test.ts && pnpm test packages/db/test/redact-walk.test.ts packages/db/test/legacy-copy.test.ts packages/server/test/privacy/redactions.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/restore/rule.test.ts packages/records/test/history packages/records/test/erase packages/server/test/export",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=T12IS05 pnpm kpi:k4 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/server-admin/src/restore",
-        "packages/server-admin/src/lifecycle/archive.ts",
-        "packages/server-admin/src/lifecycle/tick.ts",
-        "packages/server-admin/src/lifecycle/operations.ts"
-      ]
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
     },
     {
-      "id": "T12IS05b",
-      "title": "A restore brings nobody back",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Isolation-critical: the lock between an erasure and a restore, and hooks inside the swap: opus at high.",
-      "depends_on": [
-        "T12IS05"
-      ],
-      "covers": [
-        "Q12.103",
-        "Q12.120",
-        "Q12.115"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS05b.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS05b.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS05",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/migrations.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/restore-lock.test.ts && test -f packages/server-admin/test/restore/privacy.test.ts && pnpm test packages/server/test/privacy/restore-lock.test.ts packages/server-admin/test/restore/privacy.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/restore packages/db/test/restore packages/server/test/export",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=T12IS05b pnpm kpi:k4 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/server-admin/src/lifecycle/archive.ts",
-        "packages/server-admin/src/lifecycle/tick.ts",
-        "packages/server-admin/src/lifecycle/operations.ts"
-      ]
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
     },
     {
-      "id": "T12IS06",
-      "title": "Two operations: redact, and verify the chain",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The verifier must find what its builder did not think of and raise no false alarm: opus at high.",
-      "depends_on": [
-        "T12IS05b"
-      ],
-      "covers": [
-        "Q12.107",
-        "Q12.108"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS06.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS06.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS05b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server-admin/test/audit-chain/selftest.test.ts && test -f packages/server-admin/test/audit-chain/verify.test.ts && test -f packages/server-admin/test/audit-chain/due.test.ts && test -f packages/server-admin/test/lifecycle/redact.test.ts && pnpm test packages/server-admin/test/audit-chain/selftest.test.ts packages/server-admin/test/audit-chain/verify.test.ts packages/server-admin/test/audit-chain/due.test.ts packages/server-admin/test/lifecycle/redact.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/fleet packages/api-contract-admin",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/server-admin/src/restore",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 1/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS07",
-      "title": "Every place that holds a person has a function that empties it",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Some thirty tables of ten modules, each with its own traps: opus at high.",
-      "depends_on": [
-        "T12IS05b"
-      ],
-      "covers": [
-        "Q12.122",
-        "Q12.104"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS07.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS07.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS06",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/migrations.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -d packages/server/test/privacy/places",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/privacy/places",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/inbox packages/db/test/person-tables.test.ts packages/server-admin/test/restore packages/db/test/security",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=T12IS07 pnpm kpi:k4 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/records/src"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 2/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS08",
-      "title": "Erasing a person who is a record",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Refusals, rights and what an admin may learn, and one change that must be whole: opus at high.",
-      "depends_on": [
-        "T12IS06",
-        "T12IS07"
-      ],
-      "covers": [
-        "Q12.109",
-        "Q12.124"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS08.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS08.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS07",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/erase-record.test.ts && test -f packages/server/test/privacy/preview.test.ts && pnpm test packages/server/test/privacy/erase-record.test.ts packages/server/test/privacy/preview.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/privacy packages/server/test/sites",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/assistant-actions.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/records/src",
-        "packages/server/src/sites",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 3/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS08b",
-      "title": "The rest of an erasure, until nothing is left",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Slices, races and restarts, and the search that finds who stays behind: opus at high.",
-      "depends_on": [
-        "T12IS08"
-      ],
-      "covers": [
-        "Q12.109",
-        "Q12.120"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS08b.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS08b.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS08",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/job.test.ts && test -f packages/server/test/privacy/race.test.ts && test -f packages/server-admin/test/privacy/complete.test.ts && pnpm test packages/server/test/privacy/job.test.ts packages/server/test/privacy/race.test.ts packages/server-admin/test/privacy/complete.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/privacy packages/server/test/workflows packages/server/test/webhooks packages/server/test/assistant packages/server/test/isolation/jobs.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/records/src",
-        "packages/server/src/sites",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 4/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS09",
-      "title": "The person's copies in other records",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "What belongs to whom among other records, for any configuration: opus at high.",
-      "depends_on": [
-        "T12IS08b"
-      ],
-      "covers": [
-        "Q12.123"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS09.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS09.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS08b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/copies.test.ts && test -f packages/server-admin/test/privacy/complete.test.ts && pnpm test packages/server/test/privacy/copies.test.ts packages/server-admin/test/privacy/complete.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/privacy packages/server/test/inbox packages/server/test/schedule",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/records/src",
-        "packages/config/src/format",
-        "packages/server/src/inbox/ingest.ts",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 5/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS10",
-      "title": "Erasing a member, and \"Erased person\"",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Sign-in, permissions and every display of a name: opus at high.",
-      "depends_on": [
-        "T12IS08b"
-      ],
-      "covers": [
-        "Q12.110"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS10.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS10.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS09",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/erase-member.test.ts && test -f packages/server/test/privacy/display.test.ts && test -f packages/server-admin/test/privacy/member-restore.test.ts && pnpm test packages/server/test/privacy/erase-member.test.ts packages/server/test/privacy/display.test.ts packages/server-admin/test/privacy/member-restore.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/privacy packages/server/test/scim packages/server/test/auth packages/server/test/procedures",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/assistant-actions.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/records/src",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 6/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS11",
-      "title": "One person's data as a file",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A file with everything of a person: who may have it, and what is not theirs: opus at high.",
-      "depends_on": [
-        "T12IS08b"
-      ],
-      "covers": [
-        "Q12.111"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS11.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS11.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS10",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/export.test.ts && pnpm test packages/server/test/privacy/export.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/privacy packages/server/test/print packages/server/test/reports packages/server/test/isolation/jobs.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/assistant-actions.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "packages/records/src",
-        "packages/server-admin/src/restore",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 7/8",
+     "timeout_s": 1200
     },
     {
-      "id": "T12IS12",
-      "title": "A company lengthens its own retention",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A function of the client role over what staff set, beside a waiting deletion: opus at high.",
-      "depends_on": [
-        "T12IS03j"
-      ],
-      "covers": [
-        "Q12.112",
-        "Q12.117",
-        "Q12.115"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS12.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS12.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS11",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/migrations.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/retention.test.ts && test -f packages/db/test/retention-functions.test.ts && pnpm test packages/server/test/privacy/retention.test.ts packages/db/test/retention-functions.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/lifecycle packages/db/test/security",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/checks/assistant-actions.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=T12IS12 pnpm kpi:k4 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/records/src",
-        "packages/server-admin/src/restore"
-      ]
-    },
-    {
-      "id": "T12IS13",
-      "title": "Attacked as a whole",
-      "milestone": "M5",
-      "kind": "harden",
-      "model": "opus",
-      "effort": "high",
-      "why": "The last look at isolation, restore and the chain together: opus at high.",
-      "depends_on": [
-        "T12IS09",
-        "T12IS10",
-        "T12IS11",
-        "T12IS12"
-      ],
-      "covers": [
-        "Q12.113",
-        "Q12.116",
-        "Q12.106",
-        "Q12.107",
-        "Q12.108",
-        "Q12.109",
-        "Q12.110",
-        "Q12.111",
-        "Q12.112",
-        "Q12.120"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS13.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS13.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS12",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server-admin/test/privacy/whole.test.ts && test -f packages/server/test/isolation/privacy.test.ts && pnpm test packages/server-admin/test/privacy/whole.test.ts packages/server/test/isolation/privacy.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/privacy packages/server-admin/test/audit-chain packages/server/test/privacy packages/server/test/audit-chain",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k3",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup"
-      ]
-    },
-    {
-      "id": "T12IS14",
-      "title": "Acceptance and documents",
-      "milestone": "M5",
-      "kind": "accept",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Readings and documents from the code: sonnet at medium; opus at high reads them against the code.",
-      "depends_on": [
-        "T12IS13"
-      ],
-      "covers": [
-        "Q12.118",
-        "Q12.114",
-        "Q12.115"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS14.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:' 'Frozen:' 'Deploy:'; do grep -q \"^$w\" autobuild/reports/T12IS14.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS13",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=T12IS14 pnpm kpi:k4 --gate",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/privacy packages/server-admin/test/audit-chain",
-          "timeout_s": 2400
-        },
-        {
-          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/checks/owner-docs.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/github-check.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages",
-        "apps",
-        "tools",
-        "docs/contracts"
-      ]
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 8/8",
+     "timeout_s": 1200
     }
-  ]
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/site/src",
+    "packages/site/test",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "packages/db/migrations"
+   ]
+  },
+  {
+   "id": "TWS8S02m",
+   "title": "The two halves together",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "S01b and S02 were built and reviewed on the second machine (claude/final-build-tws8-f-b); joining a public route with a system writer needs judgment: opus at high, an independent opus review at high.",
+   "depends_on": [
+    "TWS8S03",
+    "TWS8S05"
+   ],
+   "covers": [
+    "Q45.802",
+    "Q45.803",
+    "Q45.811"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S02m.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S02m.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S02m",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/site-script.mjs",
+     "timeout_s": 120
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "packages/db/migrations",
+    "docs/contracts"
+   ]
+  },
+  {
+   "id": "TWS8S02n",
+   "title": "The two halves together",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "S01b and S02 were built and reviewed on the second machine (claude/final-build-tws8-f-b); joining a public route with a system writer needs judgment: opus at high, an independent opus review at high. In place of TWS8S02m, which was blocked for its protect list (1 January 2027).",
+   "depends_on": [
+    "TWS8S03",
+    "TWS8S05"
+   ],
+   "covers": [
+    "Q45.802",
+    "Q45.803",
+    "Q45.811"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S02n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S02n.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S02m",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/site-script.mjs",
+     "timeout_s": 120
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "docs/contracts",
+    "packages/db/migrations/platform",
+    "packages/db/migrations/tenant/[!3]*",
+    "packages/db/migrations/tenant/3[!8]*",
+    "packages/db/migrations/tenant/38[!1]*",
+    "packages/db/migrations/tenant/381[!7]*"
+   ]
+  },
+  {
+   "id": "TWS8S04n",
+   "title": "Reading, deciding, telling",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Who sees a stranger's words, a writer that races the job, three notices and a figure for staff: opus at high; an opus review at high.",
+   "depends_on": [
+    "TWS8S02n"
+   ],
+   "covers": [
+    "Q45.806",
+    "Q45.807",
+    "Q45.808",
+    "Q45.810"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S04n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S04n.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/procedures/site-entries.test.ts packages/server/test/billing-stage packages/server/test/isolation/procedures packages/server/test/notifications packages/server-admin/test/fleet",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "node tools/checks/assistant-actions.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 1/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 2/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 3/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 4/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 5/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 6/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 7/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 8/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 9/9",
+     "timeout_s": 1200,
+     "package_tests": true
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/site/src",
+    "packages/site/test",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "packages/db/migrations",
+    "docs/contracts"
+   ]
+  },
+  {
+   "id": "TWS8S06n",
+   "title": "Measured, and once through a browser",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "A measuring that must not believe the code: opus at high; an opus review at high breaks the code and looks whether it turns red.",
+   "depends_on": [
+    "TWS8S04n"
+   ],
+   "covers": [
+    "Q45.803",
+    "Q45.804",
+    "Q45.808",
+    "Q45.809"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S06n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S06n.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S06",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S06n node tools/kpi/sites.mjs --only KWS8 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/sites.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites apps/site tools/",
+     "timeout_s": 1200,
+     "package_tests": true
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "packages/site/src/check",
+    "packages/site/src/client/ticket.ts",
+    "packages/db/migrations"
+   ]
+  },
+  {
+   "id": "TWS8S07t",
+   "title": "One waiting run stands for all",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Runs that must neither be lost nor pile up, over processes that are killed: opus at high, and a review at high that did not see the work.",
+   "depends_on": [
+    "TWS8S06n"
+   ],
+   "covers": [
+    "Q45.806",
+    "Q45.808"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S07t.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S07t.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/run-check.sh TWS8S07t",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/site-entries.test.ts packages/server/test/isolation/site-entries.test.ts packages/server-admin/test/fleet apps/site",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/sites.mjs --only KWS8 --seed 7 --histories 100",
+     "timeout_s": 600
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/sites/door/index.ts",
+    "packages/server/src/sites/door/counters.ts",
+    "packages/server/src/sites/door/table.ts",
+    "packages/server/src/sites/door/ticket.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/jobs",
+    "packages/server/src/notifications",
+    "packages/server/src/sites/door",
+    "packages/site",
+    "autobuild/handoff/TWS8/run-check.sh"
+   ]
+  },
+  {
+   "id": "TWS8S07n",
+   "title": "The independent review, and what it finds",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "The attack and the repairs on opus at high; the one required review of the track (COORDINATION section 13) over the whole range on opus at high by ruling of 1 January 2027; the Fable review is owed (autobuild/FABLE_OWED.md).",
+   "depends_on": [
+    "TWS8S07t"
+   ],
+   "covers": [
+    "Q45.802",
+    "Q45.803",
+    "Q45.804",
+    "Q45.805",
+    "Q45.806",
+    "Q45.807",
+    "Q45.808",
+    "Q45.809",
+    "Q45.810",
+    "Q45.811"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S07n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S07n.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/run-check.sh TWS8S07n",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/db/test/site-entries-attacks.test.ts packages/server/test/isolation/site-entries.test.ts",
+     "timeout_s": 1200,
+     "package_tests": true
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S07n node tools/kpi/sites.mjs --only KWS8 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/site-entries.test.ts packages/server-admin/test/fleet packages/site apps/site",
+     "timeout_s": 1200
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/serve.ts",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/sites/door/index.ts",
+    "packages/server/src/sites/door/counters.ts",
+    "packages/server/src/sites/door/table.ts",
+    "packages/server/src/sites/door/ticket.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "autobuild/handoff/TWS8/run-check.sh"
+   ]
+  },
+  {
+   "id": "TWS8S08n",
+   "title": "Acceptance and the documents",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Readings and documents from the code: sonnet at medium; opus at high reads them against the code.",
+   "depends_on": [
+    "TWS8S07n"
+   ],
+   "covers": [
+    "Q45.802",
+    "Q45.803",
+    "Q45.804",
+    "Q45.805",
+    "Q45.806",
+    "Q45.807",
+    "Q45.808",
+    "Q45.809",
+    "Q45.810",
+    "Q45.811"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S08n.md | grep -qx 'STATUS: DONE' && for w in 'Frozen:' 'E2E gate:' 'Deploy:' 'Deleted files:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S08n.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/run-check.sh TWS8S08n",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S08n node tools/kpi/sites.mjs --only KWS8 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS8S08n pnpm kpi:k4 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:e2e --strict",
+     "timeout_s": 2700
+    },
+    {
+     "cmd": "for k in KWS8 K1 K2 K4; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/checks/report.mjs --extras",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/checks/owner-docs.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages",
+    "apps",
+    "tools",
+    "e2e",
+    "docs/contracts",
+    "autobuild/handoff/TWS8/run-check.sh"
+   ]
+  }
+ ]
 }

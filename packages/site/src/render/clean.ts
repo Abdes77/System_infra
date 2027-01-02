@@ -136,6 +136,7 @@ export function siteOf(doc: unknown, parts: ReadonlyMap<string, PartDef<unknown>
 
   const legal = legalOf(member(doc, 'legal'));
   const name = cleanText(member(doc, 'name'));
+  const privacy = firstLegal('privacy');
   return {
     site: {
       name: isBlank(name) ? legal.companyName : name,
@@ -145,11 +146,18 @@ export function siteOf(doc: unknown, parts: ReadonlyMap<string, PartDef<unknown>
         key,
         title: textIn(member(page, 'title'), languages),
       })),
+      privacy,
+      forms:
+        first(
+          (page) =>
+            listOf(member(page, 'sections')).some((s) => member(s, 'part') === 'form') &&
+            sectionsOf(page, parts).some((s) => s.part.key === 'form'),
+        ) !== null,
     },
     front: first((page) => member(page, 'path') === '/'),
     nav: known(member(doc, 'nav')),
     footer: known(member(doc, 'footer')),
     imprint: firstLegal('imprint'),
-    privacy: firstLegal('privacy'),
+    privacy,
   };
 }

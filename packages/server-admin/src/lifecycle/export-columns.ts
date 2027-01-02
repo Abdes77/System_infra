@@ -233,6 +233,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   site_approvals: 'tenant_id id site_id version_id sha256 decision purpose feedback user_id at',
+  site_entries:
+    'tenant_id id site_id version_id page_key section_id kind reference answers state suspect visitor_id landing consent type_id record_id lead_command_id outcome_id error_code told_at created_at',
   site_flags: 'tenant_id id site_id version_id codes source at',
   site_images: 'tenant_id id site_id sha256 width height sizes source source_url created_at',
   site_outcomes:
@@ -306,6 +308,16 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'schedule_calendly', column: 'signing_box', reason: 'sealed signing key' },
   { table: 'scim_tokens', column: 'token_hash', reason: 'hash of a directory token' },
   { table: 'script_invocations', column: 'token_hash', reason: 'hash of the token of a run' },
+  {
+    table: 'site_entries',
+    column: 'command_id',
+    reason: 'the id in the ticket of a sending: who has it could send in its place',
+  },
+  {
+    table: 'site_entries',
+    column: 'person_keys',
+    reason: 'no secret: hashes of the e-mail and phone that stand in answers',
+  },
   { table: 'sso_connections', column: 'oidc_client_secret', reason: 'sealed client secret' },
   { table: 'sso_link_codes', column: 'code_hash', reason: 'hash of a one-time code' },
   { table: 'webhook_endpoints', column: 'secret_box', reason: 'sealed signing secrets' },

@@ -7,6 +7,7 @@ import { inbox } from './inbox.ts';
 import { members } from './members.ts';
 import { people } from './people.ts';
 import { roles } from './roles.ts';
+import { sites } from './sites.ts';
 
 export const MODULE_PARTS: readonly ModuleParts[] = defineModuleList([
   audit,
@@ -14,4 +15,5 @@ export const MODULE_PARTS: readonly ModuleParts[] = defineModuleList([
   members,
   people,
   roles,
+  sites,
 ]);

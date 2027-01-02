@@ -420,7 +420,7 @@ describe('a setting only staff know of', () => {
   /** A module with one such setting beside two that are shown, and the same module without it. */
   const mixed = moduleName('tws1_mixed');
   const plainOne = moduleName('tws1_plain');
-  /** A module of nothing else, as the websites' is. */
+  /** A module of nothing else. */
   const hidden = moduleName('tws1_hidden');
   const shownOnes = (module: string) =>
     fixtureModule(module).settings.filter(({ key }) =>
@@ -493,37 +493,50 @@ describe('a setting only staff know of', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual(before);
     const names = res.data.modules.map((m) => m.module);
-    expect(names).not.toContain('sites');
     expect(names).not.toContain(hidden);
     const of = (module: string) => res.data.modules.find((m) => m.module === module);
     expect(of(plainOne)).toEqual({ module: plainOne, settings: 2, editable: 2 });
     expect(of(mixed)).toEqual({ ...of(plainOne), module: mixed });
+    // The websites have one beside it that the workspace sets itself: that one alone is counted.
+    expect(of('sites')).toEqual({ module: 'sites', settings: 1, editable: 1 });
     // What a tenant sees and cannot change stays, and is counted: `modules.locked`.
     expect(of('shell')).toEqual({ module: 'shell', settings: 4, editable: 3 });
   });
 
-  it("the websites' module, and its setting, are answered as ones that are not there", async () => {
-    await putPreset(preset, 'sites', { 'unpaid.website': 'keep' });
+  it('a module of nothing else is answered as one that is not there', async () => {
     const unknown = `tws1_none_${RUN}`;
-    for (const module of ['sites', hidden]) {
-      const got = [
-        await get(module),
-        // Also a value that is none: a refusal of the value would tell that the setting is there.
-        await set('unpaid.website', 'until_restricted', null, module),
-        await set('unpaid.website', 'never', null, module),
-        await reset('unpaid.website', 1, module),
-      ];
-      const nobody = [
-        await get(unknown),
-        await set('unpaid.website', 'until_restricted', null, unknown),
-        await set('unpaid.website', 'never', null, unknown),
-        await reset('unpaid.website', 1, unknown),
-      ];
-      expect(got).toEqual(nobody);
-      for (const { status } of got) expect(status).toBe(404);
-      expect(await storedRow(ws.tenantId, module, 'unpaid.website')).toBeUndefined();
-      expect(await auditOf(ws.tenantId, module, 'unpaid.website')).toEqual([]);
-    }
+    const answers = async (module: string) => [
+      await get(module),
+      // Also a value that is none: a refusal of the value would tell that the setting is there.
+      await set('unpaid.website', 'until_restricted', null, module),
+      await set('unpaid.website', 'never', null, module),
+      await reset('unpaid.website', 1, module),
+    ];
+    const got = await answers(hidden);
+    expect(got).toEqual(await answers(unknown));
+    for (const { status } of got) expect(status).toBe(404);
+    expect(await storedRow(ws.tenantId, hidden, 'unpaid.website')).toBeUndefined();
+    expect(await auditOf(ws.tenantId, hidden, 'unpaid.website')).toEqual([]);
+  });
+
+  it("the websites' one is answered as one that is not there, beside the one the workspace sets", async () => {
+    const before = await get('sites');
+    await putPreset(preset, 'sites', { 'unpaid.website': 'keep' });
+    const view = await get('sites');
+    expect(view).toEqual(before);
+    expect(view.status).toBe(200);
+    expect(view.data.settings.map(({ key }) => key)).toEqual(['binding']);
+    expect(JSON.stringify(view)).not.toContain('unpaid');
+    const answers = async (key: string) => [
+      await set(key, 'until_restricted', null, 'sites'),
+      await set(key, 'never', null, 'sites'),
+      await reset(key, 1, 'sites'),
+    ];
+    const got = await answers('unpaid.website');
+    expect(got).toEqual(await answers('no.such'));
+    for (const { status } of got) expect(status).toBe(404);
+    expect(await storedRow(ws.tenantId, 'sites', 'unpaid.website')).toBeUndefined();
+    expect(await auditOf(ws.tenantId, 'sites', 'unpaid.website')).toEqual([]);
     expect((await set('unpaid.website', 'keep', null, mixed)).status).toBe(404);
   });
 

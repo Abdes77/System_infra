@@ -1590,6 +1590,34 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // What a stranger sent (TWS8, migration 4510), as the app stores it.
+  site_entries: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        page_key: 'home',
+        section_id: 'contact',
+        kind: 'form',
+        command_id: newId(),
+        answers: {
+          person: { name: 'Anna Example', email: 'anna@customer.example.test', phone: null },
+          items: [],
+        },
+        state: 'received',
+        suspect: false,
+        person_keys: [createHash('sha256').update(newId()).digest('hex')],
+        consent: 'unknown',
+      },
+    };
+  },
   site_images: (tenantId) => {
     const site = siteRow(tenantId);
     return {

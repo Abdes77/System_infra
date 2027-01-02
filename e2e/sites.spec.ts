@@ -5,7 +5,8 @@
 // (the site's row 10 s, the features 20 s), so each switch is waited for with that time, never by a
 // pause. Before the yes the browser does all that needs none, while that first time runs. In the same
 // waits a second window reads the page "Report this site" in all its states (`site-report.ts`), on a
-// website of another workspace whose door the test holds.
+// website of another workspace whose door the test holds. Once online, its form is sent with script by
+// the browser and without one over Node, and the administrator finds both (track TWS8).
 import type { ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
@@ -18,8 +19,8 @@ import { byKeyboard, everyState, startReportServer, stopReportServer } from './s
 
 const TENANT = 'fjord';
 const HOST = tenantHost(TENANT);
-/** The two of the websites, and the uploads a picture comes from. */
-const FEATURES = ['sites.core', 'sites.edit', 'files.attachments'] as const;
+/** Those of the websites, and the uploads a picture comes from. */
+const FEATURES = ['sites.core', 'sites.edit', 'sites.forms', 'files.attachments'] as const;
 
 /** The workspace of the website whose page "Report this site" is read in every state. */
 const REPORTED = 'globex';
@@ -34,6 +35,7 @@ const WORKER_MS = 60_000;
 const name = unique('Website');
 const upload = `${name}.png`;
 const reported = unique('Reported');
+let signedIn: ApiSession | undefined;
 let reportServer: ChildProcess | undefined;
 let seeding: ReturnType<typeof seedSite> | undefined;
 
@@ -48,10 +50,20 @@ test.afterAll(async () => {
   if (reportServer) await stopReportServer(reportServer);
   await seeding?.catch(() => {});
   for (const key of FEATURES) await setFeatureOverride(TENANT, key, false);
-  await removeSite(TENANT, name, upload);
+  const leads = await removeSite(TENANT, name, upload);
+  for (const lead of leads) await removeLead(lead);
   await setFeatureOverride(REPORTED, 'sites.core', false);
   await removeSite(REPORTED, reported, '');
 });
+
+/** A lead that came of the form. One that was never made has no answer, and nothing is to be done. */
+async function removeLead(lead: { typeId: string; id: string }): Promise<void> {
+  const found = await signedIn?.call('records.get', lead);
+  if (!found?.data) return;
+  const { version: expectedVersion } = found.data;
+  const removed = await signedIn?.call('records.remove', { ...lead, expectedVersion });
+  expect(removed?.status, 'the lead is removed').toBe(200);
+}
 
 /** The page "Report this site" in every state, in English and in Arabic, and by keyboard alone. */
 async function everyReportPage(browser: Browser): Promise<void> {
@@ -238,6 +250,67 @@ async function report(page: Page, front: string, text: string): Promise<void> {
   await readable(page);
 }
 
+interface EntryOfList {
+  state: string;
+  lead: object | null;
+  person?: { email?: string | null } | null;
+  answers?: { value: unknown }[] | null;
+}
+const CONTACT = '/contact';
+const SEND = 'Send to the office';
+const visitor = (way: string) => ({
+  name: 'Alva Example',
+  email: `${way}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@visitor.example.test`,
+  message: `Made-up message, sent ${way}`,
+});
+const [SCRIPTED, SCRIPTLESS] = [visitor('with-script'), visitor('without-script')];
+
+/**
+ * What a browser without script does, over Node: it sends the form of the page and gets it once more
+ * with a ticket. Answers the press on the button of that page, which leads to the thanks.
+ */
+async function withoutScript(host: string): Promise<() => Promise<void>> {
+  const post = (fields: Record<string, string>) =>
+    api(host, '/_s/form', {
+      method: 'POST',
+      headers: {
+        accept: 'text/html,*/*;q=0.8',
+        'content-type': 'application/x-www-form-urlencoded',
+        referer: `http://${host}${CONTACT}`,
+      },
+      body: new URLSearchParams({ ...fields, ...SCRIPTLESS, phone: '', _more: '' }).toString(),
+    });
+  const hidden = (html: string): Record<string, string> =>
+    Object.fromEntries(
+      [...html.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)"/g)].map(
+        ([, key = '', value = '']) => [key, value.replaceAll('&amp;', '&')],
+      ),
+    );
+  const asked = await post(hidden(await (await api(host, CONTACT)).text()));
+  expect(asked.status).toBe(200);
+  const fields = hidden(await asked.text());
+  expect(Object.keys(fields)).toContain('_ticket');
+  return async () => {
+    const sent = await post(fields);
+    expect(sent.status).toBe(303);
+    const thanks = await api(host, sent.headers.get('location') ?? '');
+    expect(await thanks.text()).toContain('Your message has reached the office');
+  };
+}
+
+/** The form of the page for contact, with script: the thanks stand on the page it was sent from. */
+async function sendForm(page: Page, host: string, seen: ReturnType<typeof watch>): Promise<void> {
+  await page.goto(`http://${host}${CONTACT}`);
+  await page.getByLabel('Name', { exact: true }).fill(SCRIPTED.name);
+  await page.getByLabel('E-mail', { exact: true }).fill(SCRIPTED.email);
+  await page.getByLabel(/^Message/).fill(SCRIPTED.message);
+  await page.getByRole('button', { name: SEND }).click();
+  await expect(page.getByText('Your message has reached the office')).toBeVisible();
+  await expect(page.getByRole('button', { name: SEND })).toBeHidden();
+  await expect(page).toHaveURL(`http://${host}${CONTACT}`);
+  expect(seen.wrong).toEqual([]);
+}
+
 test('a website from its first version to the feature taken away', async ({
   page,
   context,
@@ -249,6 +322,7 @@ test('a website from its first version to the feature taken away', async ({
   // It is awaited below; should the journey fail before, its own failure is the one that is told.
   states.catch(() => {});
   const admin = await apiSignIn(`admin@${TENANT}.test`, HOST);
+  signedIn = admin;
   await expect
     .poll(async () => (await admin.call('me.get')).data.features, {
       message: 'the API knows the features',
@@ -286,6 +360,9 @@ test('a website from its first version to the feature taken away', async ({
   expect(await opened?.headerValue('x-robots-tag')).toContain('noindex');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   await walk(page, url, seen);
+  // Only what is online takes a form.
+  await page.goto(`${url.replace(/\/$/, '')}${CONTACT}`);
+  await expect(page.getByRole('button', { name: SEND })).toBeDisabled();
   // Asked once: nothing that comes later may help it.
   expect(await statuses(), 'nobody said yes yet').toEqual([404, 404]);
 
@@ -295,6 +372,11 @@ test('a website from its first version to the feature taken away', async ({
   await becomes(200, SITE_MS, 'the yes puts it online');
   await walk(page, `http://${host}/`, seen);
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+
+  const press = await withoutScript(host);
+  await sendForm(page, host, seen);
+  // The time the script had to wait is over for this one too.
+  await press();
 
   await report(page, `http://${host}/`, `Made-up report of ${name}`);
   expect(await siteReports(TENANT, siteId)).toEqual([
@@ -308,6 +390,17 @@ test('a website from its first version to the feature taken away', async ({
   await becomes(404, SITE_MS, 'a pause takes it off');
   expect((await ask(admin, 'sites.resume', { siteId })).status).toBe('live');
   await becomes(200, SITE_MS, 'and it is back');
+
+  // Asked here, so that the worker had the time of the switches.
+  const entries = async () =>
+    (await ask(admin, 'sites.entries.list', { siteId, limit: 10 })).entries
+      .map((e: EntryOfList) => [e.state, e.lead !== null, e.person?.email, e.answers?.[0]?.value])
+      .sort();
+  await expect
+    .poll(entries, { message: 'both are leads', timeout: WORKER_MS, intervals: [200] })
+    .toEqual(
+      [SCRIPTED, SCRIPTLESS].map(({ email, message }) => ['done', true, email, message]).sort(),
+    );
 
   await setFeatureOverride(TENANT, 'sites.core', false);
   await becomes(404, FEATURE_MS, 'without the feature there is no website');

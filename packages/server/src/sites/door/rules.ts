@@ -7,6 +7,14 @@ import type { DoorDeps } from './table.ts';
 
 /** One line an endpoint, in the order of the name. */
 export const DOOR_RULES: readonly DoorRule[] = [
+  // The form of a website (Q45.811): 30 an hour on a site without a check, above 2,000 all suspect.
+  {
+    name: 'form',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 2000 },
+    proofAfter: 30,
+    usedBy: 'caller',
+  },
   {
     name: 'report',
     perAddress: { window: 3600, max: 10 },

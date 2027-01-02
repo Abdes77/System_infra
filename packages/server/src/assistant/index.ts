@@ -15,6 +15,7 @@ import '../jobs/webhooks-fanout.ts';
 import '../jobs/workflows-trigger.ts';
 import '../schedule/calendars/sync.ts';
 import '../schedule/sweep.ts';
+import '../sites/entries/clean-job.ts';
 import '../sites/jobs.ts';
 import '../webhooks/events.ts';
 import '../webhooks/payload.ts';
