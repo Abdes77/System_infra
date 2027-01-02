@@ -864,6 +864,23 @@ export async function visitRows(
   );
 }
 
+/** Gives a visitor an outcome: a form of the page `contact` became the record, as if sent there. */
+export async function seedOutcome(
+  subdomain: string,
+  of: { siteId: string; versionId: string; visitorId: string; typeId: string; recordId: string },
+): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    await tx`
+      insert into tenant.site_outcomes
+        (tenant_id, id, site_id, version_id, page_key, section_id, via, source_id, kind,
+         visitor_id, type_id, record_id, lead_type_id, lead_record_id, consent)
+      values (${tenantId}::uuid, ${randomUUID()}::uuid, ${of.siteId}::uuid, ${of.versionId}::uuid,
+         'contact', 'contact-form', 'form', ${randomUUID()}::uuid, 'lead', ${of.visitorId}::uuid,
+         ${of.typeId}::uuid, ${of.recordId}::uuid, ${of.typeId}::uuid, ${of.recordId}::uuid,
+         'granted')`;
+  });
+}
+
 /** A website as `seedHeldSite` made it. */
 export interface HeldSite {
   siteId: string;
@@ -1012,6 +1029,9 @@ export async function removeSite(subdomain: string, name: string, upload: string
         delete from tenant.site_previews p using tenant.site_versions v
          where p.tenant_id = ${tenantId}::uuid and v.tenant_id = p.tenant_id
            and v.id = p.version_id and v.site_id = any(${ids}::uuid[])`;
+      await tx`
+        delete from tenant.site_outcomes
+         where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;
       // In the order of the foreign keys.
       const tables = ['site_images', 'site_flags', 'site_approvals', 'site_versions'];
       for (const table of [...VISIT_TABLES, ...tables]) {

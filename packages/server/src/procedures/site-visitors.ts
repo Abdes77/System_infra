@@ -8,12 +8,27 @@
 import { commitChange, ForbiddenError, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { forgetVisitorsOf } from '../sites/consent/forget.ts';
 import { readSite } from '../sites/store.ts';
 import { dayOf } from '../sites/visits/days.ts';
 import { siteFigures } from '../sites/visits/figures.ts';
 import { impl } from './base.ts';
 import { onlyThePerson, siteAnswer } from './sites.ts';
+
+registerShellEntries({
+  key: 'website-visitors',
+  place: 'menu',
+  group: 'admin',
+  labelKey: 'sites:visitors.menu',
+  icon: 'globe',
+  opens: { route: '/websites/visitors' },
+  feature: 'sites.tracking',
+  // The page lists the websites, which `sites.tracking` alone does not.
+  needs: 'sites.core',
+  right: 'customize',
+  order: 60,
+});
 
 /** The most days one question is about. */
 const DAYS_MOST = 366;
