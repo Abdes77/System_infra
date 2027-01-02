@@ -13,6 +13,7 @@ import {
   type DoorRule,
   DoorUnavailable,
   makeTicket,
+  nextTicket,
   openDoor,
   type SiteRef,
   ticketAnswer,
@@ -519,6 +520,78 @@ describe('at an endpoint that uses its tickets up itself', () => {
     const third = passed(await open({ ticket: again.ticket }, own.deps));
     expect(third.ticket.command).toBe(third.ticket.id);
     expect(third.ticket.command).not.toBe(first.ticket.command);
+  });
+});
+
+describe('a ticket for the page that leads on', () => {
+  const next = newRule({ usedBy: 'door', addressTrust: 1 });
+  const opened = async (own = newStand(), at = site) => {
+    const sent = passed(
+      await open({ ticket: ticketOf(at, rule, own.deps, 5_000, place) }, own.deps, at),
+    );
+    return { own, sent };
+  };
+
+  it('opens the endpoint it names, once, from the place of the sending', async () => {
+    const { own, sent } = await opened();
+    const ticket = nextTicket(site, sent, next.name, own.deps) ?? '';
+    const send = () => openDoor(sending(site, { ticket }), site, next, own.deps);
+    // It was made for a page: who sends within two seconds is no person, and is asked.
+    expect(await send()).toMatchObject({ code: 'confirm', repeat: false });
+    own.clock.at += 2_000;
+    const result = passed(await send());
+    expect(result.ticket).toMatchObject({ ...place, door: next.name });
+    // A chain of its own: what the first sending did is not done again under its name.
+    expect(result.ticket.command).toBe(result.ticket.id);
+    expect(result.ticket.command).not.toBe(sent.ticket.command);
+    expect(await send()).toMatchObject({ code: 'confirm', repeat: true });
+  });
+
+  it('is of the kind without script: no trust is a mark and never a sum', async () => {
+    const { own, sent } = await opened();
+    const strict = { ...next, proofAfter: 0 };
+    const ticket = nextTicket(site, sent, next.name, own.deps) ?? '';
+    own.clock.at += 2_000;
+    const result = await openDoor(sending(site, { ticket }), site, strict, own.deps);
+    expect(result).toMatchObject({ ok: true, suspect: true });
+  });
+
+  it('opens no other endpoint and no other site', async () => {
+    const { own, sent } = await opened();
+    const ticket = nextTicket(site, sent, next.name, own.deps) ?? '';
+    own.clock.at += 2_000;
+    const fresh = { code: 'confirm', repeat: false };
+    expect(await open({ ticket, place }, own.deps)).toMatchObject(fresh);
+    const elsewhere = newSite();
+    const there = openDoor(sending(elsewhere, { ticket, place }), elsewhere, next, own.deps);
+    expect(await there).toMatchObject(fresh);
+  });
+
+  it('is made only from what the door said ok to, for that site and for an endpoint there is', async () => {
+    const { own, sent } = await opened();
+    const asked = await open({ place }, own.deps);
+    const made = (from: unknown, at = site, name = next.name) =>
+      nextTicket(at, from as typeof sent, name, own.deps);
+    const wrong: [string, () => unknown][] = [
+      ['a question', () => made(asked)],
+      ['a question that says ok', () => made({ ...asked, ok: true, ticket: sent.ticket })],
+      ['a copy', () => made({ ...sent })],
+      ['another ticket in it', () => made({ ...sent, ticket: { ...sent.ticket, ...newPlace() } })],
+      ['nothing', () => made(undefined)],
+      ['another site', () => made(sent, newSite())],
+      ['the site of another company', () => made(sent, newSite({ siteId: site.siteId }))],
+      ['an endpoint without a line', () => made(sent, site, 'nowhere')],
+      ['a site without a host', () => made(sent, { ...site, host: '' })],
+    ];
+    for (const [what, make] of wrong) expect(make, what).toThrow(TypeError);
+    expect(made(sent)).toMatch(/^v2\./);
+  });
+
+  it('is none when the door is closed', async () => {
+    const { sent } = await opened();
+    expect(
+      nextTicket(site, sent, next.name, { ...lists, env: {} as NodeJS.ProcessEnv }),
+    ).toBeNull();
   });
 });
 

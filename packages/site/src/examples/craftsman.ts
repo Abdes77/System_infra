@@ -698,6 +698,21 @@ export const craftsman: SiteDoc = {
             thanks: null,
           },
         },
+        {
+          id: 'contact-booking',
+          part: 'booking',
+          variant: 'simple',
+          facts: [],
+          content: {
+            title: { sv: 'Boka ett hembesök', en: 'Book a visit' },
+            intro: {
+              sv: 'Vi kommer hem till dig, mäter och visar träprover.',
+              en: 'We come to you, take the measurements and bring samples of wood.',
+            },
+            meeting: { sv: 'Hembesök med måttagning', en: 'Visit to take measurements' },
+            button: { sv: 'Visa lediga tider', en: 'Show free times' },
+          },
+        },
       ],
     },
     {

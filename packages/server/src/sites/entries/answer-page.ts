@@ -67,19 +67,26 @@ export function wantsPage(request: Request): boolean {
   return named.includes('text/html') && !named.includes('application/json');
 }
 
-/** A section with the part `form` that the renderer shows, with its content. */
-export interface FormSection {
+/** A section that the renderer shows, with the content of its part. */
+export interface ReadSection<C> {
   section: SiteSection;
-  content: FormContent;
+  content: C;
 }
+export type FormSection = ReadSection<FormContent>;
 
-/** What the renderer reads of `section`, when it is a form; null when it would not be shown. */
-export function formOf(section: SiteSection | undefined): FormSection | null {
-  const part = PARTS.find(({ key }) => key === 'form');
+/**
+ * What the renderer reads of `section`, when it has the part `key`, whose content is a `C`; null when
+ * it would not be shown.
+ */
+export function sectionOf<C>(section: SiteSection | undefined, key: string): ReadSection<C> | null {
+  const part = PARTS.find((one) => one.key === key);
   if (!part || section?.part !== part.key || !part.variants.includes(section.variant)) return null;
   const read = part.schema.safeParse(section.content);
-  return read.success ? { section, content: read.data as FormContent } : null;
+  return read.success ? { section, content: read.data as C } : null;
 }
+
+export const formOf = (section: SiteSection | undefined): FormSection | null =>
+  sectionOf<FormContent>(section, 'form');
 
 /** The first form of a page, else one without a word of its own, which speaks with our catalog. */
 export function anyForm(page: SitePage): SiteSection {
@@ -129,20 +136,28 @@ export function wordsOf(request: Request, doc: SiteDoc, from: string | null): Pa
 }
 
 /** What a page with these words is made of. */
-export interface AnswerPage extends PageWords {
+export interface PartPage extends PageWords {
   doc: SiteDoc;
   section: SiteSection;
+  /** What the part is given, by its name: what was sent and what is answered to it. */
+  data: Readonly<Record<string, unknown>>;
+}
+export interface AnswerPage extends Omit<PartPage, 'data'> {
   answer: FormAnswer;
 }
 
+/** Draws the page that answers a form. */
+export const drawAnswer = (site: ShownSite, { answer, ...page }: AnswerPage): string =>
+  drawPart(site, { ...page, data: { [FORM_ANSWER]: answer } });
+
 /**
  * Draws the page. `site` names the version of `doc`. The other pages of the document stay, for the
- * frame and the form link to them; of this one, beside the form, only the legal details and the
- * privacy text, which the same links look for. The form sends to an address that carries page and
+ * frame and the section link to them; of this one, beside the section, only the legal details and the
+ * privacy text, which the same links look for. The section sends to an address that carries page and
  * language on, for the page it is sent from next has no other way to say them.
  */
-export function drawAnswer(site: ShownSite, made: AnswerPage): string {
-  const { doc, page, language, section, answer } = made;
+export function drawPart(site: ShownSite, made: PartPage): string {
+  const { doc, page, language, section, data } = made;
   const legal = page.sections.filter(({ id, part }) => part === 'legal' && id !== section.id);
   const alone: SitePage = { ...page, noindex: true, sections: [section, ...legal] };
   const base = siteBase(site, doc, {
@@ -153,7 +168,7 @@ export function drawAnswer(site: ShownSite, made: AnswerPage): string {
     doc: { ...doc, pages: doc.pages.map((one) => (one === page ? alone : one)) },
     pageKey: page.key,
     language,
-    data: { [section.id]: { [SITE_MODE_KEY]: siteMode(site), [FORM_ANSWER]: answer } },
+    data: { [section.id]: { ...data, [SITE_MODE_KEY]: siteMode(site) } },
     base: { ...base, own: (path) => `${base.own(path)}?${wordsQuery(made)}` },
   });
 }

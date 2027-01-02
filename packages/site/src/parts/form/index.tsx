@@ -6,9 +6,9 @@ import type { Text } from '../../doc.ts';
 import { textField } from '../../fields.ts';
 import { definePart, type PartRenderInput } from '../../part.ts';
 import { cleanText } from '../../render/clean.ts';
-import { CatalogText, Link, SectionTitle, shownText, T } from '../../render/kit.tsx';
+import { CatalogText, shownText, T } from '../../render/kit.tsx';
 import type { SiteTextKey } from '../../text.ts';
-import { currentProfile } from '../profile.ts';
+import { Back, DoorFields, Head, Hidden, Notice, Ways } from '../sending.tsx';
 import { choicesOf, type FormQuestion, questionSchema } from './questions.ts';
 import { css } from './style.ts';
 import {
@@ -112,54 +112,6 @@ const takesSendings = (mode: unknown): boolean =>
 
 type Input = PartRenderInput<FormContent>;
 
-/** How else the company is reached: as the site says, or newer. */
-function Ways({ input }: { input: Input }): ReactNode {
-  const { legal } = input.site;
-  const now = currentProfile(input.data);
-  const ways: [SiteTextKey, string, string | null][] = [
-    ['contact.phone', 'tel:', legal.phone && (now.phone ?? legal.phone)],
-    ['contact.email', 'mailto:', legal.email && (now.email ?? legal.email)],
-  ];
-  const shown = ways.filter(([, , value]) => value);
-  if (shown.length === 0) return null;
-  return (
-    <dl className="ways">
-      {shown.map(([name, scheme, value]) => (
-        <div key={name}>
-          <dt>
-            <CatalogText input={input} name={name} />
-          </dt>
-          <dd>
-            <Link input={input} to={`${scheme}${value}`}>
-              <bdi dir="ltr">{value}</bdi>
-            </Link>
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Head({ input }: { input: Input }): ReactNode {
-  const { title, intro } = input.content;
-  return (
-    <div className="words">
-      <SectionTitle input={input} text={title} />
-      {shownText(input, intro) && (
-        <p className="lead">
-          <T input={input} text={intro} />
-        </p>
-      )}
-    </div>
-  );
-}
-
-const Notice = ({ input, name }: { input: Input; name: SiteTextKey }): ReactNode => (
-  <p className="notice on-surface">
-    <CatalogText input={input} name={name} />
-  </p>
-);
-
 /** `hidden`: nobody sees or hears them until a script shows them in place of the form. */
 const Thanks = ({ input, hidden }: { input: Input; hidden?: boolean }): ReactNode => (
   <p className="notice thanks on-surface" role="status" hidden={hidden}>
@@ -168,14 +120,6 @@ const Thanks = ({ input, hidden }: { input: Input; hidden?: boolean }): ReactNod
     ) : (
       <CatalogText input={input} name="form.sent" />
     )}
-  </p>
-);
-
-const Back = ({ input }: { input: Input }): ReactNode => (
-  <p>
-    <a className="back" href={input.base.page(input.page.key, input.language)}>
-      <CatalogText input={input} name="form.back" />
-    </a>
   </p>
 );
 
@@ -344,11 +288,6 @@ const Notes = ({ input }: { input: Input }): ReactNode =>
     </p>
   ));
 
-const Hidden = ({ name, value }: { name: string; value: string | null | undefined }): ReactNode =>
-  value === null || value === undefined ? null : (
-    <input type="hidden" name={name} value={cleanText(value)} />
-  );
-
 /** Everything between `<form>` and `</form>`; `idle`: nothing of it can be used or sent. */
 function Fields(props: {
   input: Input;
@@ -357,7 +296,7 @@ function Fields(props: {
   idle: boolean;
 }): ReactNode {
   const { input, answer, errors, idle } = props;
-  const { base, content, page, sectionId, site } = input;
+  const { base, content, site } = input;
   const waiting = answer === null && !idle;
   const field = (name: FormField) => (
     <Field
@@ -369,25 +308,16 @@ function Fields(props: {
       waiting={waiting}
     />
   );
-  const place = answer?.place ?? {
-    versionId: base.version,
-    pageKey: page.key,
-    sectionId,
-  };
-  const trap = idOf(input, 'more');
   const inner = (
     <>
-      <Hidden name={FORM_HIDDEN.version} value={place.versionId} />
-      <Hidden name={FORM_HIDDEN.page} value={place.pageKey} />
-      <Hidden name={FORM_HIDDEN.section} value={place.sectionId} />
-      <Hidden name={FORM_HIDDEN.ticket} value={answer?.ticket} />
-      <Hidden name={FORM_HIDDEN.from} value={answer?.from} />
-      <div className="more">
-        <label htmlFor={trap}>
-          <CatalogText input={input} name="form.trap" />
-        </label>
-        <input id={trap} name={FORM_HIDDEN.trap} type="text" tabIndex={-1} autoComplete="off" />
-      </div>
+      <DoorFields
+        input={input}
+        trap={idOf(input, 'more')}
+        place={answer?.place}
+        ticket={answer?.ticket}
+      >
+        <Hidden name={FORM_HIDDEN.from} value={answer?.from} />
+      </DoorFields>
       {field('name')}
       <fieldset>
         <legend>

@@ -14,7 +14,6 @@ import {
   commitChange,
   completeCommand,
   getTenantDb,
-  isDbUnavailable,
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -24,14 +23,12 @@ import {
   type Confirm,
   type DoorDeps,
   type DoorResult,
-  DoorUnavailable,
   doorRefusal,
   type FormValues,
   openDoor,
   type Ticket,
 } from '../door/index.ts';
 import { lineOf } from '../door/rules.ts';
-import { kindOf } from '../door/table.ts';
 import { notFound, plainAnswer } from '../headers.ts';
 import type { SiteRef } from '../host.ts';
 import { TICKET_LIMIT } from '../routes.ts';
@@ -49,6 +46,7 @@ import {
 import type { EntryAnswer, EntryPerson } from './answers.ts';
 import { countStored, dayIsOver } from './day.ts';
 import { readFields, typedValues } from './fields.ts';
+import { orNoAnswer } from './no-answer.ts';
 import { FORM_PATH, type FormPlace, formPlace, sentFrom } from './place.ts';
 import { refusalPage } from './refusal-page.ts';
 import { storeEntry } from './store.ts';
@@ -187,44 +185,6 @@ async function refused(
   return sent.status === 429 ? refusalPage(request, site, 'too_many') : plainAnswer(sent.status);
 }
 
-/**
- * The codes of a database that gave no answer, went away, had no room in time or moves the tenant.
- * Inside the change its last statement may have been the commit, so nobody knows what is stored.
- */
-const NO_ANSWER: ReadonlySet<unknown> = new Set([
-  // Of `@erp/db` (`NoAnswerError` and the others that end a wait), then of the door.
-  ...['NO_ANSWER', 'PLATFORM_TIMEOUT', 'TRANSACTION_TIMEOUT', 'TENANT_BUSY'],
-  ...['TENANT_MOVING', 'TENANT_MOVED', 'TENANT_NOT_HOSTED', 'door_unavailable'],
-  // Of the driver and the socket.
-  ...['CONNECT_TIMEOUT', 'CANCEL_UNANSWERED', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED'],
-  ...['CONNECTION_ENDED', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'],
-  // Of the server: a statement or a wait past its time, a connection it ended or does not take.
-  ...['57014', '55P03', '25P03', '57P01', '57P02', '57P03', '53300'],
-]);
-const gaveNoAnswer = (error: unknown): boolean =>
-  isDbUnavailable(error) || NO_ANSWER.has((error as { code?: unknown } | null)?.code);
-
-/**
- * A sending that got no answer from a database. Never "sent", and never "not sent". The script
- * keeps its ticket over a 5xx without `x-door` and asks the person to press again; a person without
- * script gets a page that, loaded again, sends the same words with the same ticket, which are
- * stored once.
- */
-async function sendOrTellSo(request: Request, site: LiveSite, deps: DoorDeps): Promise<Response> {
-  try {
-    return await send(request, site, deps);
-  } catch (error) {
-    if (!wantsPage(request)) {
-      if (error instanceof DoorUnavailable) return plainAnswer(503);
-      throw error;
-    }
-    if (!gaveNoAnswer(error)) throw error;
-    const { tenantId, siteId } = site;
-    console.error('sites.form.no_answer', { tenantId, siteId, kind: kindOf(error) });
-    return refusalPage(request, site, 'no_answer');
-  }
-}
-
 async function send(request: Request, site: LiveSite, deps: DoorDeps): Promise<Response> {
   const ref = refOf(site);
   const line = lineOf('form', {});
@@ -290,7 +250,10 @@ export const formRoutes = (deps: { door?: DoorDeps } = {}): readonly SiteRoute[]
     feature: FORMS_FEATURE,
     // The ticket route's: one address sends to one host no more often than it asks for tickets.
     limit: TICKET_LIMIT,
-    handle: (request, site) => sendOrTellSo(request, site as LiveSite, deps.door ?? {}),
+    handle: (request, site) =>
+      orNoAnswer(request, site as LiveSite, 'sites.form.no_answer', () =>
+        send(request, site as LiveSite, deps.door ?? {}),
+      ),
   },
   {
     method: 'GET',

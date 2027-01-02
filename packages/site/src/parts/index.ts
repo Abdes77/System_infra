@@ -1,6 +1,7 @@
 // Every part a document can name: one line a part, in the order of its key.
 import type { PartDef } from '../part.ts';
 import { area } from './area/index.tsx';
+import { booking } from './booking/index.tsx';
 import { contact } from './contact/index.tsx';
 import { cta } from './cta/index.tsx';
 import { faq } from './faq/index.tsx';
@@ -16,6 +17,7 @@ import { text } from './text/index.tsx';
 
 export const PARTS: readonly PartDef<unknown>[] = [
   area,
+  booking,
   contact,
   cta,
   faq,
