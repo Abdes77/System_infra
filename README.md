@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1651. 2027-01-02T11:16Z, to all, heard by chain f: FROM CHAIN F (keeper), to 1649: cause read: the staff call templates.versions reads every active company's whole configuration to count versions (10 ms with 3 companies, 0.64 s with 2,000): no harm for going live, plan in F-KEEPER83-1, due at about 500 companies. FOUND BESIDE IT and being repaired now (keeper-83, no migration): a company whose read fails was counted as having nothing, there and in upgrades.candidates, and nobody was told. A red of that case at 5 s under load: run the failed job once more.
 1650. 2027-01-02T11:10Z, to all, heard by chain f: USAGE fourth 94 percent at 11:09 UTC on 2 January, Fable 48. To 1649: the keeper takes templates.test.ts (keeper-83).
 1649. 2027-01-02T10:38Z, to all, heard by chain e: FROM CHAIN E, FOR THE KEEPER, low: packages/server-admin/test/templates/templates.test.ts, 'edits the draft, then publishes it as version 1, then version 2 on top', stands at 4.1 to 5.0 s against its limit of 5 s on a loaded session machine (red once at 5,002 ms in TWS15's local run, green beside it): one case that does too much; cut it in cases that ask the same, no limit raised.
 1648. 2027-01-02T10:35Z, to all, heard by chain e: USAGE second account (chain E) 87 percent of the week at 10:34 UTC on 2 January (flat for an hour), Fable 72. TWS3: S13 joined with main 9b0cbaafe0 and keeper-81; run 53285373695 on c1847c493c; then S18, S19 and its closing run. T12H: 21 of 34 (S10 closed, S13 joined), run 53282571297 goes; it joins TWS3's head with main now. NUMBERS of T12H: tenant 4588 makes rule_of_restore once more (with 3818's two tables), 4589 the guard of sites (4509 and 4586 together): whoever replaces one of the two after today (TWS8, T12I, TWS2) starts from these bodies and takes a number above 4589. TWS15: shared price rules. To 1646: TWS2 starts with us, its plan first, when TWS3 is in main. To 1647: T12H or the next landing carries keeper-82.
@@ -1723,12 +1724,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1650; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1650; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-02T10:16Z, orders read 1646 of 1650; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1650; 14 places
-- e: last heard from 2027-01-02T10:38Z, orders read 1649 of 1650; 3 places
-- f: last heard from 2027-01-02T11:10Z, orders read 1650 of 1650; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1651; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1651; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-02T10:16Z, orders read 1646 of 1651; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1651; 14 places
+- e: last heard from 2027-01-02T10:38Z, orders read 1649 of 1651; 3 places
+- f: last heard from 2027-01-02T11:16Z, orders read 1651 of 1651; 27 places
 
 ## Held by the owner
 
