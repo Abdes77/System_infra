@@ -368,6 +368,7 @@ describe('the gate', () => {
       'tenants.export',
       'tenants.get',
       'tenants.list',
+      'tenants.objectNames',
       'tenants.plans',
       'tenants.price.get',
       'tenants.price.give',
@@ -464,7 +465,9 @@ describe('the seeded roles', () => {
       const status = (await app.call(p.path, p.input)).status;
       const second = SECOND_RIGHT[p.path];
       const refused = second && !(STAFF_ROLES.support as readonly string[]).includes(second);
-      expect(refused ? [403] : [200, 422, 501], p.path).toContain(status);
+      // What is done in the workspace itself is refused past the gate (`moved.ts`).
+      const moved = /^(tenantConfig|audit)\./.test(p.path);
+      expect(refused ? [403] : moved ? [409] : [200, 422, 501], p.path).toContain(status);
     }
   });
 

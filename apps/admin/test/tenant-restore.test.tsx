@@ -1,10 +1,9 @@
 // The restore tab of a customer (track TUI19, QU19.7): the switch and its guard, what stands while
 // restoring is switched off, the moment, the preview and the report, by the page's address against
 // the faked staff API; the changes once more on the real client (board order 160).
-import type { AuditEntry, RestoreRunDetail } from '@erp/api-contract-admin';
+import type { RestoreRunDetail } from '@erp/api-contract-admin';
 import { act, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { lastKnownRuns } from '../src/views/care/restore/last-known';
 import { bothZones, browserZone, typedMoment } from '../src/views/care/restore/moment';
 import { RestoreReport } from '../src/views/care/restore/report-view';
 import {
@@ -126,26 +125,11 @@ const run = (more: Partial<RestoreRunDetail> = {}): RestoreRunDetail => ({
   ...more,
 });
 
-const entry = (runId: string, action: string, at: string, more: Partial<AuditEntry> = {}) =>
-  ({
-    id: `${runId}-${action}`,
-    at,
-    actorUserId: null,
-    actorStaffId: 'staff-1',
-    action,
-    objectKind: 'tenant_restore_run',
-    objectId: runId,
-    detail: null,
-    requestId: null,
-    ...more,
-  }) as AuditEntry;
-
 const answersOf = (enabled: boolean, more: Answers = {}): Answers => ({
   'tenants.get': TENANT,
   'tenants.plans': { plans: [] },
   'overrides.get': overrides(enabled),
   'tenantRestore.list': list(),
-  'audit.list': { items: [], nextCursor: null },
   ...more,
 });
 
@@ -382,94 +366,40 @@ describe('the guard of "Stop allowing"', () => {
 });
 
 describe('restoring switched off', () => {
-  const ENTRIES = [
-    entry('run-e', 'tenant.restore.cancelled', '2026-12-23T05:00:00.000Z'),
-    entry('run-d', 'tenant.restore.failed', '2026-12-23T04:00:00.000Z'),
-    entry('run-c', 'tenant.restore.applied', '2026-12-23T03:00:00.000Z'),
-    entry('run-b', 'tenant.restore.previewed', '2026-12-23T02:00:00.000Z'),
-    entry('run-a', 'tenant.restore.requested', '2026-12-23T01:00:00.000Z'),
-    // The older entry of a run is not shown.
-    entry('run-d', 'tenant.restore.requested', '2026-12-23T00:30:00.000Z'),
-  ];
-
   /** The first sentence stands, and nothing that could be taken for "there were none". */
   function saysSwitchedOff() {
     expect(text()).toContain(tx('restore.off.text'));
     expect(text().toLowerCase()).not.toContain('no restores');
-    expect(document.querySelector('[data-slot="restore-off"] table')).toBeNull();
     expect(document.querySelector('[data-slot="restore-run"]')).toBeNull();
   }
 
-  it('after a reload with ?run= calls no tenantRestore and shows the audit log', async () => {
-    const { staff } = await open(`${ADDRESS}&run=run-b`, OWNER, {
-      ...answersOf(false),
-      'audit.list': { items: ENTRIES, nextCursor: null },
-      'staffUsers.list': { users: [] },
-    });
-    await until(() => expect(document.querySelectorAll('[data-run]')).toHaveLength(5));
+  /** Where what is last known of the restores stands: the customer's own log, after a support sign-in. */
+  const inWorkspace = () =>
+    document.querySelector<HTMLElement>('[data-slot="restore-off"] [data-slot="in-workspace"]');
+
+  it('after a reload with ?run= calls no tenantRestore and says where the audit log is', async () => {
+    const { staff } = await open(`${ADDRESS}&run=run-b`, OWNER, answersOf(false));
+    await until(() => expect(inWorkspace()).not.toBeNull());
     saysSwitchedOff();
-    const lines = [...document.querySelectorAll('[data-run]')];
-    expect(lines.map((line) => line.getAttribute('data-run'))).toEqual([
-      'run-b',
-      'run-e',
-      'run-d',
-      'run-c',
-      'run-a',
-    ]);
-    const words = ['previewed', 'cancelled', 'failed', 'applied', 'requested'];
-    for (const [at, word] of words.entries()) {
-      expect(lines[at]?.textContent).toContain(tx(`restore.off.action.${word}`));
-      expect(lines[at]?.textContent).toContain(tx('alerts.who.you'));
-    }
+    expect(inWorkspace()?.textContent).toContain(tx('tenant.inWorkspace.audit'));
     expect(restoreCalls(staff)).toBe(0);
-    expect(staff.inputs('audit.list')).toEqual([
-      { tenantId: T1, filter: { objectKind: 'tenant_restore_run' }, limit: 50 },
-    ]);
-    expect(text()).not.toContain(tx('restore.off.older'));
-
-    // Read once: not on focus, not when the network comes back.
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'));
-      window.dispatchEvent(new Event('visibilitychange'));
-      // Only a client that was offline takes `online` for news.
-      window.dispatchEvent(new Event('offline'));
-      window.dispatchEvent(new Event('online'));
-    });
-    await settle();
-    expect(staff.count('audit.list')).toBe(1);
+    expect(staff.count('audit.list')).toBe(0);
   });
 
-  it('says that the log names none', async () => {
+  it('links the audit tab, and its button opens the Members tab', async () => {
     await open(ADDRESS, OWNER, answersOf(false));
-    await until(() => expect(text()).toContain(tx('restore.off.logNamesNone')));
-    saysSwitchedOff();
-  });
-
-  it('links the audit tab when there are more than 50 entries', async () => {
-    await open(ADDRESS, OWNER, {
-      ...answersOf(false),
-      'audit.list': { items: ENTRIES, nextCursor: 'more' },
-    });
-    await until(() => expect(text()).toContain(tx('restore.off.older')));
+    await until(() => expect(inWorkspace()).not.toBeNull());
     const link = [...document.querySelectorAll('a')].find(
-      (a) => a.textContent === tx('restore.off.older'),
+      (a) => a.textContent === tx('restore.off.auditTab'),
     );
     expect(link?.getAttribute('href')).toBe(`/tenants/${T1}?tab=audit`);
-    saysSwitchedOff();
-  });
-
-  it('says that the log could not be read, and tries again', async () => {
-    const { staff } = await open(ADDRESS, OWNER, {
-      ...answersOf(false),
-      'audit.list': new Error('down'),
-    });
-    await until(() => expect(text()).toContain(tx('restore.off.failed')));
-    saysSwitchedOff();
-    staff.answers['audit.list'] = { items: [], nextCursor: null };
-    await click(button(document.body, tx('pageParts.retry')));
-    await until(() => expect(text()).toContain(tx('restore.off.logNamesNone')));
-    // The button that was pressed is gone: the focus stayed at its place.
-    expect(document.activeElement?.getAttribute('data-slot')).toBe('restore-off');
+    const go = button(inWorkspace() as HTMLElement, tx('tenant.inWorkspace.toMembers'));
+    await act(async () => go.focus());
+    await click(go);
+    const tab = () => document.querySelector('[role="tab"][data-state="active"]');
+    await until(() => expect(tab()?.textContent).toBe(tx('tenant.tabs.members')));
+    await until(() => expect(document.activeElement).toBe(tab()));
+    expect(text()).toContain('ann@globex.test');
   });
 
   it.each([
@@ -494,13 +424,14 @@ describe('restoring switched off', () => {
       expect(text()).toContain(tx(before ? 'restore.off.text' : 'restore.switch.allowed')),
     );
     if (before) expect(restoreCalls(staff)).toBe(0);
-    else expect(staff.count('audit.list')).toBe(0);
+    else expect(inWorkspace()).toBeNull();
   });
 
   it('without audit.read reads nothing and says who can', async () => {
     const { staff } = await open(`${ADDRESS}&run=run-b`, ['tenants.read'], answersOf(false));
     expect(text()).toContain(tx('restore.off.noPermission'));
     saysSwitchedOff();
+    expect(inWorkspace()).toBeNull();
     expect(staff.count('audit.list')).toBe(0);
     expect(restoreCalls(staff)).toBe(0);
   });
@@ -509,33 +440,6 @@ describe('restoring switched off', () => {
     const { staff } = await open(ADDRESS, OWNER, answersOf(true));
     await until(() => button(document.body, tx('restore.switch.stop')));
     expect(staff.count('audit.list')).toBe(0);
-  });
-
-  it('keeps one line per run, the newest entry, the opened one first', () => {
-    const unknown = entry('run-x', 'tenant.restore.paused', '2026-12-24T00:00:00.000Z');
-    const runs = lastKnownRuns([...ENTRIES, unknown], 'run-a');
-    expect(runs.map((r) => [r.runId, r.action])).toEqual([
-      ['run-a', 'tenant.restore.requested'],
-      ['run-x', 'tenant.restore.paused'],
-      ['run-e', 'tenant.restore.cancelled'],
-      ['run-d', 'tenant.restore.failed'],
-      ['run-c', 'tenant.restore.applied'],
-      ['run-b', 'tenant.restore.previewed'],
-    ]);
-    expect(lastKnownRuns(ENTRIES, 'run-gone')[0]?.runId).toBe('run-e');
-    expect(lastKnownRuns([])).toEqual([]);
-  });
-
-  it('shows an action it has no words for as it is', async () => {
-    await open(ADDRESS, OWNER, {
-      ...answersOf(false),
-      'audit.list': {
-        items: [entry('run-x', 'tenant.restore.paused', '2026-12-24T00:00:00.000Z')],
-        nextCursor: null,
-      },
-      'staffUsers.list': { users: [] },
-    });
-    await until(() => expect(one('[data-run="run-x"]')).toContain('tenant.restore.paused'));
   });
 });
 
@@ -781,24 +685,6 @@ describe('the run of the address', () => {
   });
 
   const RECORDS = { [TYPE]: { live: 7, snapshot: 6, removed: 2, added: 1 } };
-  const CONFIG = {
-    draft: {
-      doc: {
-        schemaVersion: 2,
-        objects: [
-          {
-            id: TYPE,
-            kind: 'record_type',
-            key: 't_deal',
-            rev: 1,
-            body: { name: { en: 'Deal' }, pluralName: { en: 'Deals' }, storage: 'json' },
-          },
-        ],
-      },
-    },
-    layers: [],
-  };
-
   it.each([
     ['with config.edit by name', OWNER, 'Deals', 1],
     ['without it by the short id', ['tenants.read'], TYPE.slice(-8), 0],
@@ -806,10 +692,15 @@ describe('the run of the address', () => {
     const { staff } = await open(`${ADDRESS}&run=run-1`, permissions, {
       ...answersOf(true),
       'tenantRestore.get': run({ report: { records: RECORDS } }),
-      'tenantConfig.draftGet': CONFIG,
+      'tenants.objectNames': {
+        names: { [TYPE]: { name: { en: 'Deal' }, pluralName: { en: 'Deals' } } },
+      },
     });
     await until(() => expect(one(`[data-type="${TYPE}"] span`)).toBe(name));
-    expect(staff.count('tenantConfig.draftGet')).toBe(reads);
+    // The ids the page shows, and no others.
+    expect(staff.inputs('tenants.objectNames')).toEqual(
+      reads === 0 ? [] : [{ tenantId: T1, ids: [TYPE] }],
+    );
   });
 });
 

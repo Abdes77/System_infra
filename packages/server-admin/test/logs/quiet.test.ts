@@ -1,8 +1,9 @@
-// The staff side of the quiet audit log (TUP5S06; autobuild/SPEC.md Q47.14): the staff `audit.list`
-// has every row a tenant's own readers do not get, and the row of a restore whole; the totals of a
+// The staff side of the quiet audit log (TUP5S06; autobuild/SPEC.md Q47.14): the reader of `@erp/db`
+// gives it every row a tenant's own readers do not get, and the row of a restore whole; the totals of a
 // dry run count the members' own things for staff only, in the staff log and never in the row in
 // the tenant's log, which no reader could cut later.
 import {
+  decodeAuditCursor,
   getTenantDb,
   type Json,
   type JsonObject,
@@ -13,26 +14,19 @@ import {
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cleanDetail } from '../../src/procedures/audit.ts';
 import {
   type PhaseContext,
   RESTORE_PHASES,
   type RestoreRun,
   reportTotals,
 } from '../../src/restore/engine.ts';
-import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { type StaffTestSession, signInStaff } from '../../src/testing.ts';
 
 interface Item {
   id: string;
   action: string;
   detail: Json;
 }
-interface Page {
-  items: Item[];
-  nextCursor: string | null;
-}
-
-const staff = staffApp();
 let owner: StaffTestSession;
 const tenants: TestTenant[] = [];
 async function newTenant(): Promise<TestTenant> {
@@ -83,19 +77,17 @@ async function seed(t: TestTenant, rows: readonly Seed[]): Promise<string[]> {
   });
 }
 
-/** Every row the staff list answers for `filter`, `limit` a page. */
+/** Every row the reader of the staff side gives for `filter`, `limit` a page. */
 async function walk(t: TestTenant, filter: object = {}, limit = 100): Promise<Item[]> {
   const seen: Item[] = [];
   let cursor: string | null = null;
   do {
-    const res = await staff.call(
-      'audit.list',
-      { tenantId: t.tenantId, filter, limit, ...(cursor ? { cursor } : {}) },
-      owner.cookie,
-    );
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
-    const page = res.data as Page;
-    seen.push(...page.items);
+    const after = cursor === null ? null : decodeAuditCursor(cursor);
+    const page: Awaited<ReturnType<typeof readAuditPage>> = await getTenantDb(
+      t.tenantId,
+      'admin',
+    ).read((tx) => readAuditPage(tx, filter, after, limit, { reader: 'staff' }));
+    seen.push(...page.rows);
     cursor = page.nextCursor;
   } while (cursor !== null);
   return seen;
@@ -121,7 +113,7 @@ const RESTORED = {
   outbox: { setAside: 6, byTopic: { 'mail.send': 4, 'personal.swept': 2 } },
 };
 
-describe('audit.list of the staff side', () => {
+describe('the log as the staff side reads it', () => {
   it("quiet staff: every row a tenant's own readers do not get is there", async () => {
     const t = await newTenant();
     const ids = await seed(t, [...HIDDEN, { action: 'record.update' }]);
@@ -155,16 +147,7 @@ describe('audit.list of the staff side', () => {
       { action: 'tenant.restore.applied', kind: 'tenant_restore_run', detail: RESTORED },
     ]);
     const seen = (await walk(t, { action: 'tenant.restore.applied' })).find((i) => i.id === id);
-    // As `cleanDetail` shows any row: every member by its name, a number only where it is a count.
-    expect(seen?.detail).toEqual(cleanDetail(RESTORED));
-    expect(seen?.detail).toMatchObject({
-      tables: { personal_users: {} },
-      outbox: { byTopic: { 'personal.swept': expect.anything() } },
-    });
-    const page = await getTenantDb(t.tenantId, 'admin').read((tx) =>
-      readAuditPage(tx, {}, null, 100, { reader: 'staff' }),
-    );
-    expect(page.rows.find((r) => r.id === id)?.detail).toEqual(RESTORED);
+    expect(seen?.detail).toEqual(RESTORED);
   });
 });
 

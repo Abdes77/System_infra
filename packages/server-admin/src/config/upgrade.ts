@@ -190,7 +190,7 @@ export async function upgradeCurrentOf(
 }
 
 /**
- * The limit `workflows.active` of a tenant, read as `tenantConfig.*` reads its limits
+ * The limit `workflows.active` of a tenant, as its requests read it
  * (`tenant_runtime(...).limits`; none when no row is found).
  */
 export async function workflowsActiveOfTenant(tenantId: string): Promise<number> {

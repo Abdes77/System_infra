@@ -50,6 +50,7 @@ describe('the groups the page must name', () => {
     'signin.network_set',
     'staff_access.start',
     'staff_access.export',
+    'tenant.exported',
     'staff_access.audit_read',
     'staff_access.config_read',
     'staff_access.config_write',

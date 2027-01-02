@@ -3,7 +3,6 @@
 // `objects.<workflow id>` per workflow and code, or at `objects` for the limit of enabled workflows.
 // The message of an issue is for programs (JSON, in English): it is never shown. What each code
 // means and what to do is docs/RUNBOOK.md, "Rollback refused for a customer".
-import { effectiveConfig } from '@erp/config';
 import { errorCode, issuesOf } from '../../api';
 
 /** The codes with a text of their own (`rollback.refused.code.*`); any other gets `other`. */
@@ -42,20 +41,3 @@ export function workflowRefusals(error: unknown): WorkflowRefusal[] {
 /** The key of a code's text under `rollback.refused.code`. */
 export const refusalTextKey = (code: string): string =>
   (REFUSAL_CODES as readonly string[]).includes(code) ? code : 'other';
-
-type Stack = Parameters<typeof effectiveConfig>[0];
-
-/** The kinds of objects these screens name: what a notice of an upgrade points at. */
-const NAMED = ['workflow', 'role', 'field'] as const;
-
-/** The names (language maps) of the workflows, roles and fields of a tenant's configuration, by id. */
-export function objectNamesOf(found: unknown): Map<string, Record<string, string>> {
-  const { draft, layers } = found as { draft: { doc: Stack['doc'] }; layers: Stack['layers'] };
-  return new Map(
-    effectiveConfig({ layers, doc: draft.doc }).objects.flatMap((o) =>
-      (NAMED as readonly string[]).includes(o.kind)
-        ? [[o.id, (o.body as { name: Record<string, string> }).name] as const]
-        : [],
-    ),
-  );
-}

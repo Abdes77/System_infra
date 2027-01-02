@@ -1,10 +1,15 @@
 // The sweep tells the workspace nothing (autobuild/SPEC.md Q47.9 and Q47.14): after a run that
 // marked, deleted, forgot and stamped, an admin with every grant finds no row of it in `audit.list`
-// or in its export, nor do staff who act as one, while the staff list has every row of it.
-import { AUDIT_LOG_SOURCE, type Json } from '@erp/db';
+// or in its export, nor do staff who act as one, while the reader of the staff side has every row of it.
+import {
+  AUDIT_LOG_SOURCE,
+  decodeAuditCursor,
+  getTenantDb,
+  type Json,
+  readAuditPage,
+} from '@erp/db';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type StaffTestSession, signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
 import { forgetPersonal } from '../../src/personal/forget.ts';
 import { testApp } from '../../src/testing.ts';
 import { rowsOf } from '../notifications/support.ts';
@@ -40,7 +45,6 @@ interface Page {
 
 let w: PersonalWorld;
 let t: SweepTenant;
-let staff: StaffTestSession;
 /** The users whose rows the sweep and the erasure touched. */
 let users: string[];
 /** The ids of every row of the log the sweep and an erasure wrote, as the table has them. */
@@ -71,7 +75,6 @@ beforeAll(async () => {
     )
   ).map((row) => row.id);
   expect(written).toHaveLength(DIDS.length + 2);
-  staff = await signInStaff('owner');
 }, 240_000);
 afterAll(async () => {
   await dropQueue();
@@ -132,17 +135,23 @@ describe('the audit log after a sweep and an erasure', () => {
     }
   });
 
-  it('quiet sweep: the staff list has every row, and none says whom or how many', async () => {
-    const app = staffApp();
-    const { tenantId } = t;
-    const all = await walk((input) =>
-      app.call('audit.list', { ...input, tenantId, filter: {} }, staff.cookie),
-    );
+  it('quiet sweep: the reader of the staff side has every row, and none says whom or how many', async () => {
+    const all: { id: string; action: string; object_id: string; detail: unknown }[] = [];
+    let cursor: string | null = null;
+    do {
+      const after = cursor === null ? null : decodeAuditCursor(cursor);
+      const page: Awaited<ReturnType<typeof readAuditPage>> = await getTenantDb(
+        t.tenantId,
+        'admin',
+      ).read((tx) => readAuditPage(tx, {}, after, 100, { reader: 'staff' }));
+      all.push(...page.rows);
+      cursor = page.nextCursor;
+    } while (cursor !== null);
     const seen = all.filter((row) => row.action === 'personal.changed');
     expect(seen.map((row) => row.id).sort()).toEqual([...written].sort());
     const dids = seen.map((row) => (row.detail as { did: string }).did).sort();
     expect(dids).toEqual([...DIDS, 'forget', 'forget'].sort());
-    expect(new Set(seen.map((row) => row.objectId))).toEqual(new Set(['sweep', 'erasure']));
+    expect(new Set(seen.map((row) => row.object_id))).toEqual(new Set(['sweep', 'erasure']));
     const text = JSON.stringify([seen, await auditOf(t)]);
     for (const user of users) expect(text).not.toContain(user);
   });

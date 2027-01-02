@@ -2,8 +2,8 @@
 // which storage layout one tenant's records use, how many live records each record type holds (the rows
 // the job `records.counts` wrote) and which indexed fields are still being filled. One read transaction
 // of that tenant's database; no record value is read and nothing is written. The type keys come from the
-// tenant's published configuration (its pinned templates and its own document), the way
-// `tenant-config.ts` resolves it; a type that is not in it has the key `null`.
+// tenant's published configuration (its pinned templates and its own document); a
+// type that is not in it has the key `null`.
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';

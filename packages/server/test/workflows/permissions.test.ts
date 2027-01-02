@@ -21,8 +21,8 @@
 // step with `feature_off`, and `workflows.start` answers `NOT_FOUND`. T08ES18 closes T08C's open
 // points 1 and 2 on the API: a `runAs: trigger` workflow that creates or writes what the publisher
 // may not is `run_as_exceeds`, and a trigger type, trigger field or value key hidden from the
-// publisher is `missing_ref`, at publish and at `builder.rollback`; staff's rollback (the check
-// `tenantConfig.rollback` runs, `publishCheck` with a staff actor) stays exempt.
+// publisher is `missing_ref`, at publish and at `builder.rollback`; a rollback by staff (`publishCheck`
+// with a staff actor) stays exempt.
 import type { ConfigObject } from '@erp/config';
 import {
   applyDraftOps,
@@ -1135,6 +1135,16 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
       expectedRev: next.rev,
     });
     expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+
+    // The same of a rollback to a version with one more than the limit.
+    const beyond = await seedPublish(g, [
+      { op: 'update', id: one.object.id, body: serviceBody('trigger') },
+    ]);
+    await seedPublish(g, [off]);
+    const then = await stateOf(g);
+    const back = await mover.call('builder.rollback', { toVersion: beyond });
+    refusedWith(back, [['objects', 'too_many_active']], 'too_many_active: rollback');
+    expect(await stateOf(g), 'rollback: nothing written').toEqual(then);
   }, 120_000);
 });
 
@@ -1278,8 +1288,8 @@ describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
       ].sort(),
     );
     expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
-    // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
-    // (`publishCheck`) judges workflows by the limit only (configuration.md §7.14).
+    // Staff: the check of the procedure (`publishCheck`) with a staff actor judges workflows by the
+    // limit only (configuration.md §7.14).
     const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
     const staffBack = await rollback(
       g.ws.db,

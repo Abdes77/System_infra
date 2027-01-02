@@ -19,7 +19,6 @@ import {
   advertisingManagersSetCredential,
 } from './advertising/managers.ts';
 import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
-import { auditList } from './audit.ts';
 import {
   automationsDifferences,
   automationsEvents,
@@ -117,6 +116,8 @@ import {
   lifecycleSetRetention,
 } from './lifecycle.ts';
 import { limitsReport } from './limits.ts';
+import { movedAudit, movedTenantConfig } from './moved.ts';
+import { tenantsObjectNames } from './object-names.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -201,14 +202,6 @@ import {
   templatesVersions,
 } from './templates.ts';
 import { templatesAiPropose } from './templates-ai.ts';
-import {
-  tenantConfigDraftApply,
-  tenantConfigDraftDiscard,
-  tenantConfigDraftGet,
-  tenantConfigPublish,
-  tenantConfigRollback,
-  tenantConfigVersions,
-} from './tenant-config.ts';
 import { tenantsPriceGet, tenantsPriceGive } from './tenant-price.ts';
 import {
   tenantRestoreCancel,
@@ -291,6 +284,7 @@ export const implemented: Tree = {
     list: tenantsList,
     get: tenantsGet,
     plans: tenantsPlans,
+    objectNames: tenantsObjectNames,
     create: tenantsCreate,
     close: tenantsClose,
     reopen: tenantsReopen,
@@ -314,14 +308,7 @@ export const implemented: Tree = {
     apply: upgradesApply,
     rollback: upgradesRollback,
   },
-  tenantConfig: {
-    draftGet: tenantConfigDraftGet,
-    draftApply: tenantConfigDraftApply,
-    draftDiscard: tenantConfigDraftDiscard,
-    publish: tenantConfigPublish,
-    versions: tenantConfigVersions,
-    rollback: tenantConfigRollback,
-  },
+  tenantConfig: movedTenantConfig,
   overrides: {
     get: overridesGet,
     setPlan: overridesSetPlan,
@@ -332,7 +319,7 @@ export const implemented: Tree = {
   },
   support: { start: supportStart },
   signin: { authenticatorRemove: signinAuthenticatorRemove },
-  audit: { list: auditList },
+  audit: movedAudit,
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },

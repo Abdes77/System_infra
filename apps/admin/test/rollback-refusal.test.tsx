@@ -57,36 +57,18 @@ const exceeds = issue(
   JSON.stringify([{ path: `steps.${id(9)}.body.en`, typeId: id(8), field: 'updatedBy' }]),
 );
 
-const workflowOf = (objectId: string, name: Record<string, string>) => ({
-  id: objectId,
-  kind: 'workflow',
-  key: `x_w${objectId.slice(-1)}`,
-  rev: 1,
-  body: {
-    name,
-    enabled: true,
-    trigger: { kind: 'record', typeId: id(8), on: ['created'] },
-    runAs: { kind: 'trigger' },
-    start: id(9),
-    steps: [{ id: id(9), type: 'notify', to: { roles: [id(7)] }, title: { en: 'New' } }],
-  },
-});
-/** What `tenantConfig.draftGet` answers: the draft and the documents of its template layers. */
+/** What `tenants.objectNames` answers: the workflow it knows. */
 const configuration = {
   status: 200,
-  json: {
-    draft: {
-      open: false,
-      rev: 0,
-      baseVersion: 3,
-      doc: { schemaVersion: 2, objects: [workflowOf(TELL, { en: 'Tell the owner' })] },
-    },
-    layers: [{ templateId: id(6), version: 2, doc: { schemaVersion: 2, objects: [] } }],
-  },
+  json: { names: { [TELL]: { name: { en: 'Tell the owner' } } } },
 };
 
 let answers: Record<string, { status: number; json: unknown }> = {};
+/** What the answer of a procedure waits for. */
+let held: Record<string, Promise<void>> = {};
 let asked: string[] = [];
+/** The input of the last call of each procedure. */
+let inputs: Record<string, unknown> = {};
 let mounted: { root: Root; host: HTMLElement } | null = null;
 
 // Before the client of the staff API is made: it keeps the `fetch` it finds then.
@@ -94,6 +76,8 @@ vi.stubGlobal('fetch', async (input: Request | string | URL) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const name = url.pathname.replace('/api/rpc/', '').replaceAll('/', '.');
   asked.push(name);
+  if (input instanceof Request) inputs[name] = JSON.parse(await input.clone().text()).json;
+  await held[name];
   const answer = answers[name];
   if (!answer) throw new Error(`no answer for ${name}`);
   return new Response(JSON.stringify({ json: answer.json }), {
@@ -106,7 +90,9 @@ const { REFUSAL_CODES } = await import('../src/routes/upgrades/workflow-refusal'
 
 beforeEach(() => {
   answers = {};
+  held = {};
   asked = [];
+  inputs = {};
 });
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -122,6 +108,15 @@ afterEach(async () => {
 const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`);
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === label);
+
+/** Waits until `check` holds, in turns of their own. */
+const until = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    check();
+  });
 
 /** Opens the tab part, asks for the rollback and confirms it; waits until the dialog is gone. */
 async function rollBack(lang = 'en', canEdit = true): Promise<void> {
@@ -141,25 +136,25 @@ async function rollBack(lang = 'en', canEdit = true): Promise<void> {
       </I18nextProvider>,
     ),
   );
+  await askAgain(lang);
+}
+/** Asks for the rollback on the page that stands. */
+async function askAgain(lang = 'en'): Promise<void> {
   const { open, confirm } = textsOf(lang);
   for (const label of [open, confirm]) {
     await act(async () => button(label)?.click());
   }
-  await vi.waitFor(async () => {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-  });
+  await until(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
 }
 
 const textsOf = (lang: string) => (catalogs[lang] as { admin: { rollback: Texts } }).admin.rollback;
 
 describe.each(['en', 'ar-XB'])('a rollback the workflows refuse, in %s', (lang) => {
   it('shows the workflow by name, the reason and the way instead, and nothing of the server’s text', async () => {
-    answers = { 'upgrades.rollback': refusal([exceeds]), 'tenantConfig.draftGet': configuration };
+    answers = { 'upgrades.rollback': refusal([exceeds]), 'tenants.objectNames': configuration };
     await rollBack(lang);
     const { refused } = textsOf(lang);
+    await until(() => expect(slot('rollback-refusal')?.textContent).toContain('Tell the owner'));
     const shown = slot('rollback-refused');
     expect(shown?.getAttribute('role')).toBe('alert');
     const parts = [...(shown?.children ?? [])];
@@ -192,9 +187,10 @@ describe('a rollback the workflows refuse', () => {
         issue(`objects.${COUNT}`, 'brand_new', 'Some English of the server'),
         issue('objects', 'too_many_active', 'workflows.active'),
       ]),
-      'tenantConfig.draftGet': configuration,
+      'tenants.objectNames': configuration,
     };
     await rollBack();
+    await until(() => expect(lines()[0]?.[0]).toBe('Tell the owner'));
     expect(lines()).toEqual([
       [
         'Tell the owner',
@@ -204,6 +200,8 @@ describe('a rollback the workflows refuse', () => {
       [COUNT, `${refused.code.invalid_formula} invalid_formula`, `${refused.code.other} brand_new`],
       [refused.workspace, `${refused.code.too_many_active} too_many_active`],
     ]);
+    // Each workflow once, and no id for the workspace as a whole.
+    expect(inputs['tenants.objectNames']).toEqual({ tenantId: TENANT, ids: [TELL, COUNT] });
     expect(document.body.textContent).not.toContain('Some English of the server');
   });
 
@@ -211,7 +209,7 @@ describe('a rollback the workflows refuse', () => {
     const byId = [[TELL, `${refused.code.run_as_exceeds} run_as_exceeds`]];
     answers = {
       'upgrades.rollback': refusal([exceeds]),
-      'tenantConfig.draftGet': {
+      'tenants.objectNames': {
         status: 403,
         json: { defined: true, code: 'FORBIDDEN', status: 403, message: 'Forbidden' },
       },
@@ -223,6 +221,61 @@ describe('a rollback the workflows refuse', () => {
     asked = [];
     await rollBack('en', false);
     expect(lines()).toEqual(byId);
+    expect(asked).toEqual(['upgrades.rollback']);
+  });
+
+  it('shows the refusal at once with the id, and the name when it comes', async () => {
+    let answer = () => {};
+    held['tenants.objectNames'] = new Promise((resolve) => {
+      answer = resolve;
+    });
+    answers = { 'upgrades.rollback': refusal([exceeds]), 'tenants.objectNames': configuration };
+    await rollBack();
+    const reason = `${refused.code.run_as_exceeds} run_as_exceeds`;
+    await until(() => expect(asked).toContain('tenants.objectNames'));
+    expect(lines()).toEqual([[TELL, reason]]);
+    answer();
+    await until(() => expect(lines()).toEqual([['Tell the owner', reason]]));
+  });
+
+  it('a name that comes after a second refusal changes nothing of it', async () => {
+    let late = () => {};
+    held['tenants.objectNames'] = new Promise((resolve) => {
+      late = resolve;
+    });
+    answers = { 'upgrades.rollback': refusal([exceeds]), 'tenants.objectNames': configuration };
+    await rollBack();
+    await until(() => expect(asked).toContain('tenants.objectNames'));
+
+    // The second is refused for another workflow, whose name comes at once.
+    delete held['tenants.objectNames'];
+    answers = {
+      'upgrades.rollback': refusal([issue(`objects.${COUNT}`, 'missing_ref', '[]')]),
+      'tenants.objectNames': {
+        status: 200,
+        json: { names: { [COUNT]: { name: { en: 'Count' } } } },
+      },
+    };
+    await askAgain();
+    const second = [['Count', `${refused.code.missing_ref} missing_ref`]];
+    await until(() => expect(lines()).toEqual(second));
+
+    answers['tenants.objectNames'] = configuration;
+    late();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(lines()).toEqual(second);
+  });
+
+  it('asks for no name when only the workspace as a whole refuses', async () => {
+    answers = {
+      'upgrades.rollback': refusal([issue('objects', 'too_many_active', 'workflows.active')]),
+    };
+    await rollBack();
+    expect(lines()).toEqual([
+      [refused.workspace, `${refused.code.too_many_active} too_many_active`],
+    ]);
     expect(asked).toEqual(['upgrades.rollback']);
   });
 

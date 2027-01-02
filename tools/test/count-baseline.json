@@ -5862,7 +5862,7 @@
    }
   },
   "apps/admin/test/tenant-restore-start.test.tsx": {
-   "tests": 83,
+   "tests": 85,
    "skipped": 0,
    "names": {
     "what the server does, as its files stand > it refuses a preview and a start with these codes and no others": [
@@ -6196,11 +6196,19 @@
     "a restore that failed > has words for every code that a run can end with": [
      1,
      0
+    ],
+    "the ids whose names are asked for > are those of the configuration that the report shows, each once": [
+     1,
+     0
+    ],
+    "the ids whose names are asked for > are sent, and no others": [
+     1,
+     0
     ]
    }
   },
   "apps/admin/test/tenant-restore.test.tsx": {
-   "tests": 67,
+   "tests": 63,
    "skipped": 0,
    "names": {
     "the switch > is allowed and stopped again, each asked with the customer’s name": [
@@ -6275,22 +6283,6 @@
      1,
      0
     ],
-    "restoring switched off > after a reload with ?run= calls no tenantRestore and shows the audit log": [
-     1,
-     0
-    ],
-    "restoring switched off > says that the log names none": [
-     1,
-     0
-    ],
-    "restoring switched off > links the audit tab when there are more than 50 entries": [
-     1,
-     0
-    ],
-    "restoring switched off > says that the log could not be read, and tries again": [
-     1,
-     0
-    ],
     "restoring switched off > does not trust an older answer that says allowed": [
      1,
      0
@@ -6304,14 +6296,6 @@
      0
     ],
     "restoring switched off > reads the audit log not at all while restoring is allowed": [
-     1,
-     0
-    ],
-    "restoring switched off > keeps one line per run, the newest entry, the opened one first": [
-     1,
-     0
-    ],
-    "restoring switched off > shows an action it has no words for as it is": [
      1,
      0
     ],
@@ -6468,6 +6452,14 @@
      0
     ],
     "on the real client > asks for a preview": [
+     1,
+     0
+    ],
+    "restoring switched off > after a reload with ?run= calls no tenantRestore and says where the audit log is": [
+     1,
+     0
+    ],
+    "restoring switched off > links the audit tab, and its button opens the Members tab": [
      1,
      0
     ]
@@ -446728,41 +446720,9 @@
    }
   },
   "packages/server-admin/test/audit-usage/audit-usage.test.ts": {
-   "tests": 12,
+   "tests": 6,
    "skipped": 0,
    "names": {
-    "audit.list > pages newest first without repeating or skipping a row": [
-     1,
-     0
-    ],
-    "audit.list > filters by action, object kind, actor and time": [
-     1,
-     0
-    ],
-    "audit.list > shows both identities of a support session change": [
-     1,
-     0
-    ],
-    "audit.list > keeps ids and counters of the detail, hides other values": [
-     1,
-     0
-    ],
-    "audit.list > lets support read and refuses a role without audit.read": [
-     1,
-     0
-    ],
-    "audit.list > refuses a bad tenant id, cursor or date, and an unknown tenant": [
-     1,
-     0
-    ],
-    "audit.list > leaves no audit row for a read": [
-     1,
-     0
-    ],
-    "audit.list > is not a procedure of the tenant API": [
-     1,
-     0
-    ],
     "usage.daily > returns one entry per day with the three metrics, oldest first": [
      1,
      0
@@ -446778,14 +446738,30 @@
     "usage.daily > refuses a bad range and an unknown tenant": [
      1,
      0
+    ],
+    "the staff procedures of this file > are refused to a role without their permissions": [
+     1,
+     0
+    ],
+    "the staff procedures of this file > are no procedures of the tenant API": [
+     1,
+     0
     ]
    }
   },
   "packages/server-admin/test/audit-usage/tenant-audit.test.ts": {
-   "tests": 1,
+   "tests": 3,
    "skipped": 0,
    "names": {
-    "a staff configuration change in the tenant audit log > carries the staff id and name for the workspace admin": [
+    "a configuration change by staff after a support sign-in > is made in the workspace, and its log names the member, the staff member and their name": [
+     1,
+     0
+    ],
+    "a configuration change by staff after a support sign-in > is judged by the workspace's own features, as a member's is": [
+     1,
+     0
+    ],
+    "a configuration change by staff after a support sign-in > leaves the sign-in alone in the staff audit, and the staff API sends staff to it": [
      1,
      0
     ]
@@ -455143,23 +455119,23 @@
      1,
      0
     ],
-    "audit.list over both audit tables (Q11.9) > shows every row of both tables once, newest first, the copied row once": [
+    "the reader of the log over both audit tables (Q11.9) > shows every row of both tables once, newest first, the copied row once": [
      1,
      0
     ],
-    "audit.list over both audit tables (Q11.9) > pages across the two tables without losing or repeating a row": [
+    "the reader of the log over both audit tables (Q11.9) > pages across the two tables without losing or repeating a row": [
      1,
      0
     ],
-    "audit.list over both audit tables (Q11.9) > date filters return the rows of both tables in the bounds, ids of any version": [
+    "the reader of the log over both audit tables (Q11.9) > date filters return the rows of both tables in the bounds, ids of any version": [
      1,
      0
     ],
-    "audit.list over both audit tables (Q11.9) > never shows another tenant's rows": [
+    "the reader of the log over both audit tables (Q11.9) > never shows another tenant's rows": [
      1,
      0
     ],
-    "audit.list over both audit tables (Q11.9) > with from and to, the new table reads only the months of the window in its first branch": [
+    "the reader of the log over both audit tables (Q11.9) > with from and to, the new table reads only the months of the window in its first branch": [
      1,
      0
     ]
@@ -455169,18 +455145,6 @@
    "tests": 6,
    "skipped": 0,
    "names": {
-    "audit.list of the staff side > quiet staff: every row a tenant's own readers do not get is there": [
-     1,
-     0
-    ],
-    "audit.list of the staff side > quiet staff: with each filter and over pages": [
-     1,
-     0
-    ],
-    "audit.list of the staff side > quiet staff: a restore's row is whole": [
-     1,
-     0
-    ],
     "the totals of a dry run > quiet totals: the members' own things are in the sums for staff only": [
      1,
      0
@@ -455190,6 +455154,18 @@
      0
     ],
     "the totals of a dry run > quiet totals: the end of a dry run writes the tenant's row and its event without them, the staff row with them": [
+     1,
+     0
+    ],
+    "the log as the staff side reads it > quiet staff: every row a tenant's own readers do not get is there": [
+     1,
+     0
+    ],
+    "the log as the staff side reads it > quiet staff: with each filter and over pages": [
+     1,
+     0
+    ],
+    "the log as the staff side reads it > quiet staff: a restore's row is whole": [
      1,
      0
     ]
@@ -455268,13 +455244,9 @@
    }
   },
   "packages/server-admin/test/overrides/no-record-data.test.ts": {
-   "tests": 3,
+   "tests": 2,
    "skipped": 0,
    "names": {
-    "no record data in a staff answer > audit.list returns the changed field ids and never a value": [
-     1,
-     0
-    ],
     "no record data in a staff answer > the tenant holds the record": [
      1,
      0
@@ -455286,7 +455258,7 @@
    }
   },
   "packages/server-admin/test/overrides/overrides.test.ts": {
-   "tests": 24,
+   "tests": 21,
    "skipped": 0,
    "names": {
     "features > switching builder off makes its procedures 404 and removes it from me.get within the cache time": [
@@ -455369,53 +455341,7 @@
      1,
      0
     ],
-    "the tenant configuration edited by staff > edits, publishes and rolls back, with the staff id in the tenant audit log": [
-     1,
-     0
-    ],
-    "the tenant configuration edited by staff > lets staff change objects of every kind, which the tenant handler judges by grant": [
-     1,
-     0
-    ],
-    "the tenant configuration edited by staff > judges a workflow by the tenant's own features, though staff hold every grant (part 8, 2.29)": [
-     1,
-     0
-    ],
-    "the tenant configuration edited by staff > works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant": [
-     1,
-     0
-    ]
-   }
-  },
-  "packages/server-admin/test/overrides/publish-check.test.ts": {
-   "tests": 7,
-   "skipped": 0,
-   "names": {
-    "the staff path through tenantConfig.publish and tenantConfig.rollback > publishes and rolls back workflows beyond any member, with no cover check; the limit applies": [
-     1,
-     0
-    ],
-    "tenantConfig.rollback and the feature key, storage 1 > refused with the key off, naming the key and writing nothing; passes once staff switch it on": [
-     1,
-     0
-    ],
-    "tenantConfig.rollback and the feature key, storage 1 > passes with the key off when it takes nothing away": [
-     1,
-     0
-    ],
-    "tenantConfig.rollback and the feature key, storage 1 > the delegation rule is still not asked of staff": [
-     1,
-     0
-    ],
-    "tenantConfig.rollback and the feature key, storage 2 > refused with the key off, naming the key and writing nothing; passes once staff switch it on": [
-     1,
-     0
-    ],
-    "tenantConfig.rollback and the feature key, storage 2 > passes with the key off when it takes nothing away": [
-     1,
-     0
-    ],
-    "tenantConfig.rollback and the feature key, storage 2 > the delegation rule is still not asked of staff": [
+    "plan and limits > puts no workspace on a retired plan, also one retired at that moment; one on it may stay": [
      1,
      0
     ]
@@ -461242,7 +461168,7 @@
    }
   },
   "packages/server-admin/test/tenant-access/logged.test.ts": {
-   "tests": 98,
+   "tests": 83,
    "skipped": 0,
    "names": {
     "the source guard > finds no opener outside tenant-access.ts and the named entries": [
@@ -461301,10 +461227,6 @@
      1,
      0
     ],
-    "each moved procedure logs in its tenant first > audit.list": [
-     1,
-     0
-    ],
     "each moved procedure logs in its tenant first > recordStorage.tenant": [
      1,
      0
@@ -461330,30 +461252,6 @@
      0
     ],
     "each moved procedure logs in its tenant first > totalsRollups.setEnabled": [
-     1,
-     0
-    ],
-    "each moved procedure logs in its tenant first > tenantConfig.draftGet": [
-     1,
-     0
-    ],
-    "each moved procedure logs in its tenant first > tenantConfig.versions": [
-     1,
-     0
-    ],
-    "each moved procedure logs in its tenant first > tenantConfig.draftApply": [
-     1,
-     0
-    ],
-    "each moved procedure logs in its tenant first > tenantConfig.draftDiscard": [
-     1,
-     0
-    ],
-    "each moved procedure logs in its tenant first > tenantConfig.publish": [
-     1,
-     0
-    ],
-    "each moved procedure logs in its tenant first > tenantConfig.rollback": [
      1,
      0
     ],
@@ -461433,10 +461331,6 @@
      1,
      0
     ],
-    "while the deletion of the tenant runs > audit.list is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
     "while the deletion of the tenant runs > recordStorage.tenant is refused in it, unlogged and unopened": [
      1,
      0
@@ -461462,30 +461356,6 @@
      0
     ],
     "while the deletion of the tenant runs > totalsRollups.setEnabled is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
-    "while the deletion of the tenant runs > tenantConfig.draftGet is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
-    "while the deletion of the tenant runs > tenantConfig.versions is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
-    "while the deletion of the tenant runs > tenantConfig.draftApply is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
-    "while the deletion of the tenant runs > tenantConfig.draftDiscard is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
-    "while the deletion of the tenant runs > tenantConfig.publish is refused in it, unlogged and unopened": [
-     1,
-     0
-    ],
-    "while the deletion of the tenant runs > tenantConfig.rollback is refused in it, unlogged and unopened": [
      1,
      0
     ],
@@ -461562,10 +461432,6 @@
      0
     ],
     "while the deletion of the tenant runs > can look the deletion up through the index of the open operations": [
-     1,
-     0
-    ],
-    "the sites without a role of their own keep the process role > tenantConfig.draftGet opens on admin when the process runs as admin": [
      1,
      0
     ],
@@ -462668,18 +462534,10 @@
    }
   },
   "packages/server-admin/test/views/views-staff.test.ts": {
-   "tests": 3,
+   "tests": 1,
    "skipped": 0,
    "names": {
     "a template upgrade that brings a view > gives the view only with views.core, and only to the users who see every field it names": [
-     1,
-     0
-    ],
-    "tenantConfig.draftApply and the feature rule of views > judges a view by the tenant's features, the one the upgrade brought included": [
-     1,
-     0
-    ],
-    "tenantConfig.draftApply and the feature rule of views > runs the handlers in a context that resolves no record type and no view": [
      1,
      0
     ]
@@ -558879,7 +558737,7 @@
      1,
      0
     ],
-    "staff touches stay in the tenant they touched > an export and a config read of A by staff are in A's log and not in B's": [
+    "staff touches stay in the tenant they touched > an export of A by staff is in A's log and not in B's": [
      1,
      0
     ]
@@ -562641,7 +562499,7 @@
      1,
      0
     ],
-    "the staff audit list of part 11 (T11A) > T11A case 9: the staff audit list of tenant A shows no row of tenant B from either table": [
+    "the staff audit list of part 11 (T11A) > T11A case 9: the audit list of tenant A shows no row of tenant B from either table": [
      1,
      0
     ]
@@ -589055,7 +588913,7 @@
      1,
      0
     ],
-    "the audit log after a sweep and an erasure > quiet sweep: the staff list has every row, and none says whom or how many": [
+    "the audit log after a sweep and an erasure > quiet sweep: the reader of the staff side has every row, and none says whom or how many": [
      1,
      0
     ]
@@ -612235,15 +612093,15 @@
      1,
      0
     ],
-    "the staff-access flow, through the staff API and the tenant API > the staff export and configuration read stand in the log the admins read and export": [
-     1,
-     0
-    ],
     "the staff-access flow, through the staff API and the tenant API > a link made before its staff member is disabled opens nothing, and their session ends": [
      1,
      0
     ],
     "the staff-access flow, through the staff API and the tenant API > a link made before the role of its staff member loses support.signin opens nothing": [
+     1,
+     0
+    ],
+    "the staff-access flow, through the staff API and the tenant API > the staff export stands in the log the admins read and export": [
      1,
      0
     ]

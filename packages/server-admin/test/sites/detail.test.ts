@@ -405,11 +405,9 @@ describe('a company that is not open', () => {
     );
     const { tenantId } = one;
     const res = await reader.call(GET, { tenantId, siteId });
-    expect(res).toMatchObject({ status: 409, data: { data: { reason: 'deletion_running' } } });
-    const usual = await reader.call('audit.list', { tenantId });
     expect({ status: res.status, data: (res.data as { data: unknown }).data }).toEqual({
-      status: usual.status,
-      data: (usual.data as { data: unknown }).data,
+      status: 409,
+      data: { reason: 'deletion_running' },
     });
     expect(await accessOf(one)).toEqual(before);
   });

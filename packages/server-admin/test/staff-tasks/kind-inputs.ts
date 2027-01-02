@@ -400,6 +400,10 @@ export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
   },
   'jobs.retry': { access: 'job_retry', input: failure },
   'jobs.discard': { access: 'job_discard', input: failure },
+  'tenants.objectNames': {
+    access: 'config_read',
+    input: async (tenantId) => ({ tenantId, ids: [(await publishedType(tenantId)).id] }),
+  },
   'recordStorage.tenant': { access: 'storage_read', input: async (tenantId) => ({ tenantId }) },
   'totalsRollups.tenant': {
     access: 'totals_read',

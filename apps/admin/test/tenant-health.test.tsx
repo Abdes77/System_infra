@@ -110,8 +110,6 @@ async function open(address: string, permissions = ALL, answers: Answers = {}) {
       'overrides.get': new Error('not asked about'),
       'fleet.health': { snapshot: snapshot(), series: SERIES },
       'jobs.failures': { rows: [failure('f1'), failure('f2')], nextCursor: null },
-      'tenantConfig.get': new Error('not asked about'),
-      'audit.list': { entries: [], nextCursor: null },
       'alerts.list': { items: [], nextCursor: null },
       ...answers,
     },

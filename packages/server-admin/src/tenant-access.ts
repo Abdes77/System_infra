@@ -6,7 +6,7 @@
 // The deletion itself opens the tenant with `getTenantDb`.
 //
 // Track T12H moves these requests to staff tasks one by one; this file goes with the last of them.
-import { currentDbRole, getTenantDb, type TenantDb } from '@erp/db';
+import { getTenantDb, type TenantDb } from '@erp/db';
 import type { AdminContext } from './procedures/base.ts';
 import {
   accessOpened,
@@ -27,20 +27,6 @@ export {
   type StaffTenantRole,
   setStaffTenantAccessForTests,
 } from './staff-tasks/access-log.ts';
-
-/**
- * The role of the staff process (`setDbRole`): the role of the sites that opened the tenant with a
- * bare `getTenantDb(id)` before the log (`tenantConfig.*`). The staff server sets
- * `admin` when it starts (`apps/admin/server/index.ts`, `hosted.ts`); a process that set nothing
- * (the tests) is `client`. Any other role is refused: no staff request runs as it.
- */
-export function staffProcessRole(): StaffTenantRole {
-  const role = currentDbRole();
-  if (role !== 'client' && role !== 'admin') {
-    throw new TypeError(`staffTenantDb: the staff process runs as ${role}, not client or admin`);
-  }
-  return role;
-}
 
 /** The tenants each request already logged (one row per request and tenant). */
 const logged = new WeakMap<AdminContext, Set<string>>();

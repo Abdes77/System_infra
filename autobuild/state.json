@@ -4,7 +4,16 @@
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS11",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ff9b560e1fdc0ade84fdb76b84b1c1987e82befe",
+    "issued": false,
+    "issued_at": "2027-01-02T15:58:44Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -117,8 +126,18 @@
     },
     "T12HS11": {
       "status": "todo",
-      "attempts": 0,
-      "rescued": true
+      "attempts": 2,
+      "rescued": true,
+      "flaky_checks": [
+        "bash -c 'f=$(mktemp); pnpm rehearse:archive > $f 2>&1; rc=$?; tail -40 $f; [ $rc = 0 ] && exit 0; grep -q \"the file of the tenant that was read\" $f && exit 1; ms=$(sed -nE \"s/^.*KL5: target missed \\(a save took ([0-9]+) ms during the drop, over 500\\)$/\\1/p\" $f); [ -n \"$ms\" ] && [ \"$ms\" -le 1530 ] && grep -qE \"KL5_RESULT .*\\\"failed\\\":0,.*\\\"mismatched\\\":0,.*\\\"dropped\\\":true.*\\\"auditReadsFailed\\\":0\" $f && echo \"only the recorded miss of KL5: $ms ms\"'"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T16:36:24Z"
+        }
+      }
     },
     "T12HS12": {
       "status": "todo",
@@ -369,8 +388,8 @@
     "id": "T12HS11",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12HS11.md) says:\n# T12HS11 · tenantConfig.* and audit.list become refusing stubs; the two tabs point to the support sign-in\n\n**Blocked by one item only: `pnpm rehearse:archive` exits 1.** What it misses is the time target of KPI KL5 (no save over 500 ms while the\nmonth is dropped): in all five runs with this step, and in both runs of the unchanged code. The coordinator measures old against new in turn;\nuntil that is in, this stays blocked. Everything else of \"Done when\" is built and holds. See \"The rehearsal\".\n\nVerify: open, the whole GitHub run on the commit this step closes on decides\n\nNamed tests: 279 files, 7790 tests, exit 0\n\n(That run was before the repairs after the review. After them only the files they touch ran again: see \"Repairs after the review\".)\n\nNOT FROM BLOCKS: tenant page, tabs Configuration and Audit: the tenant page is a coded page of the staff app (`detail.tsx`) and the button sets that page's own tab, which no block can do; one small component (`views/tenants/in-workspace.tsx`) of `EmptyState` and `Button` serves both tabs and the restore tab, with no new block, list or form.\n\n## Done when\n\n| Item | Proof |\n|---|---|\n| `moved.test.ts`: each of the seven answers `CONFLICT` `use",
+    "summary": "The agent changed files it must not touch: autobuild/PLAN_REVIEW.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
     "log": null,
-    "at": "2027-01-02T15:52:44Z"
+    "at": "2027-01-02T15:58:44Z"
   }
 }

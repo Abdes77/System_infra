@@ -12,7 +12,7 @@ export const MEMBERS = {
   plain: 'a member without any right',
   other: 'the administrator of another workspace, asking there for what is of this one',
   support: 'staff in a support session as the conditional reader',
-  staffTenant: "staff in the console's editor of the workspace",
+  staffTenant: 'staff on their own API, without a support session',
   staffTemplate: "staff in the console's editor of a template",
   previewReadOnly: 'the administrator in a read-only preview',
   previewRole: 'the administrator in a live preview as a role',
@@ -111,12 +111,13 @@ const noStaff = (group: string) => ({
 const withoutRight = { asked: FORBIDDEN, plain: FORBIDDEN };
 const preview = { previewReadOnly: FORBIDDEN, previewRole: FORBIDDEN };
 
+/** Staff do it in the workspace, as the member `support`; their own API refuses it (T12HS11). */
+const STAFF_MOVED: Elsewhere = {
+  file: 'packages/server-admin/test/moved.test.ts',
+  title: 'answers use_support_signin, opens no tenant and writes nothing',
+};
 const STAFF_PUBLISH = {
-  staffTenant: {
-    file: 'packages/server-admin/test/overrides/publish-check.test.ts',
-    title:
-      'publishes and rolls back workflows beyond any member, with no cover check; the limit applies',
-  },
+  staffTenant: STAFF_MOVED,
   staffTemplate: {
     file: 'packages/server-admin/test/templates/templates.test.ts',
     title: 'edits the draft, then publishes it as version 1, then version 2 on top',
@@ -222,10 +223,7 @@ export const TABLE: Record<ActionKey, Row> = {
     ...withoutRight,
     other: ok(['field']),
     support: DRAFT,
-    staffTenant: {
-      file: 'apps/admin/test/workflow-section.test.tsx',
-      title: 'lists the workflows with what starts them, their steps and their state',
-    },
+    staffTenant: STAFF_MOVED,
     staffTemplate: {
       file: 'apps/admin/test/workflow-section.test.tsx',
       title: 'lists the workflows with what starts them, their steps and their state',

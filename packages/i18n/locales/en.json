@@ -3727,6 +3727,11 @@
         "usage": "Usage",
         "health": "Health",
         "restore": "Restore"
+      },
+      "inWorkspace": {
+        "configuration": "The configuration is changed in the workspace itself, after a support sign-in from the tab Members.",
+        "audit": "After a support sign-in from the tab Members, the audit log is in the workspace under Settings, Audit log, when it is switched on for this tenant and the person signed in as may manage members.",
+        "toMembers": "Go to Members"
       }
     },
     "overview": {
@@ -4019,11 +4024,6 @@
         "instead": "Do this instead: publish a new version of the template that takes the bad change back, then upgrade this tenant to it."
       }
     },
-    "configTab": {
-      "forbidden": "Your role may not edit the configuration of a tenant.",
-      "recordsRefused": "The preview of a tenant's configuration shows no records.",
-      "themeUploadRefused": "Files of a tenant's theme are uploaded by the tenant in its own builder."
-    },
     "planTab": {
       "plan": "Plan",
       "current": "Plan: {{plan}}",
@@ -4312,28 +4312,6 @@
       "notByItself": "Not deleted by itself",
       "laterEnd": "The subscription is over or set to end. Access ends on {{date}}, or on the later of the two fixed dates when that is later. An earlier day changes nothing.",
       "heldEnd": "The subscription is over, and the workspace stays open until the customer was told. A new fixed date ends that wait: access then ends on the later of the two, so choose a day that leaves the customer enough time."
-    },
-    "audit": {
-      "title": "Audit trail",
-      "none": "No audit entries match.",
-      "loadFailed": "The audit trail could not be loaded.",
-      "time": "Time",
-      "actor": "Actor",
-      "staffActor": "Staff actor",
-      "action": "Action",
-      "object": "Object",
-      "noUser": "None",
-      "filterAction": "Action",
-      "filterObjectKind": "Object kind",
-      "filterActor": "User or staff id",
-      "filterFrom": "From",
-      "filterTo": "To",
-      "apply": "Apply filters",
-      "reset": "Reset",
-      "more": "Load more",
-      "detailTitle": "Audit entry",
-      "detailDescription": "Record values are never shown here.",
-      "close": "Close"
     },
     "usage": {
       "title": "Usage per day",
@@ -6148,19 +6126,7 @@
         "title": "Restoring is switched off",
         "text": "Restoring is switched off for this customer. Past restores, their reports and the way to undo them cannot be read until it is switched on again. Nothing is deleted.",
         "noPermission": "What was last known can be read by staff who may read the audit log.",
-        "failed": "The audit log could not be read.",
-        "loading": "Reading the audit log…",
-        "fromLog": "From the customer's audit log",
-        "logNamesNone": "The customer's audit log names none.",
-        "older": "Older ones are in the tab Audit log",
-        "opened": "the one you opened",
-        "action": {
-          "requested": "Asked for. How far it got cannot be read here.",
-          "previewed": "The preview was finished. Nothing was changed.",
-          "applied": "The data was exchanged. Whether the rest was finished cannot be read here.",
-          "failed": "It failed. The reason cannot be read here.",
-          "cancelled": "Cancelled. Nothing was changed."
-        }
+        "auditTab": "The tab Audit of this customer"
       },
       "form": {
         "title": "Preview a restore",
@@ -15268,6 +15234,7 @@
         "staff_access_config_write": "Support worked on the app configuration",
         "staff_access_upgrade": "Support worked on an app update",
         "staff_access_export": "Support opened an export of the workspace",
+        "tenant_exported": "Support's export of the workspace finished",
         "staff_access_job_retry": "Support started a background task again",
         "staff_access_job_discard": "Support gave up a background task",
         "staff_access_storage_read": "Support looked at how data is stored",

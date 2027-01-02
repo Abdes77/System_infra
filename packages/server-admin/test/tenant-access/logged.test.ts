@@ -11,7 +11,7 @@
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
 //   the role the site had before (the helper's test seam records it).
 // - `tenantRestore.*` logs through its own change: `requestRun` and `cancelRun` rows are found.
-// - Fail closed: when the row cannot be written, `tenantConfig.draftGet`
+// - Fail closed: when the row cannot be written, `staff.sites.get`
 //   answers an error and no tenant database was handed out, so nothing was read. That of `tenants.export`
 //   is written by the first slice of its operation (T12HS09b; `test/lifecycle/export-log.test.ts`).
 // - The two links of T11F (`lifecycle.exportLink`, `archiveLink`) are made after their staff task alone
@@ -433,6 +433,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `the keys of the record types in the answer of recordStorage.tenant ${TASK}`,
   },
   {
+    file: 'staff-tasks/kinds/object-names.ts',
+    expression: 'const loaded = await loadConfigInput(tenantId, {',
+    kind: 'logged',
+    reason: `the draft whose objects tenants.objectNames names ${TASK}`,
+  },
+  {
     file: 'staff-tasks/kinds/advertising-funds.ts',
     expression: 'const opened = (context: StaffTaskContext) => getTenantDb(loggedTenant(context));',
     kind: 'logged',
@@ -548,7 +554,7 @@ const ENTRIES: readonly Entry[] = [
 ];
 
 /** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */
-const MOVED = ['procedures/audit.ts', 'procedures/tenant-config.ts', 'procedures/sites.ts'];
+const MOVED = ['procedures/sites.ts'];
 
 /** The files that leave the tenant's work to the queue it has (T12HS09b), and how they wait for it. */
 const BY_QUEUE = [
@@ -561,6 +567,7 @@ const BY_QUEUE = [
 const BY_TASK = [
   'procedures/jobs.ts',
   'procedures/record-storage.ts',
+  'procedures/object-names.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
   'procedures/lifecycle.ts',
@@ -623,6 +630,13 @@ const REQUEST_PATHS = [
   {
     procedure: 'recordStorage.tenant',
     file: 'staff-tasks/kinds/record-storage.ts',
+    name: 'loadConfigInput',
+    verdict: 'logged',
+    reason: `the configuration read of @erp/config/server ${TASK}`,
+  },
+  {
+    procedure: 'tenants.objectNames',
+    file: 'staff-tasks/kinds/object-names.ts',
     name: 'loadConfigInput',
     verdict: 'logged',
     reason: `the configuration read of @erp/config/server ${TASK}`,
@@ -842,7 +856,7 @@ describe('the source guard', () => {
     expect(restore.match(/\.\.\.leftOver/g)).toHaveLength(3);
   });
 
-  it('the two moved files name no tenant opener at all, comments and imports included', () => {
+  it('the moved file names no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -1121,12 +1135,6 @@ const CASES: Case[] = [
     role: 'reach',
     input: () => ({ tenantId: a.tenantId }),
   },
-  {
-    procedure: 'audit.list',
-    access: 'audit_read',
-    role: 'admin',
-    input: () => ({ tenantId: a.tenantId }),
-  },
   // Refused (the tenant has no such website), after the row.
   {
     procedure: 'staff.sites.get',
@@ -1198,40 +1206,10 @@ const CASES: Case[] = [
     }),
   },
   {
-    procedure: 'tenantConfig.draftGet',
+    procedure: 'tenants.objectNames',
     access: 'config_read',
-    role: 'client',
-    input: () => ({ tenantId: a.tenantId }),
-  },
-  {
-    procedure: 'tenantConfig.versions',
-    access: 'config_read',
-    role: 'client',
-    input: () => ({ tenantId: a.tenantId }),
-  },
-  {
-    procedure: 'tenantConfig.draftApply',
-    access: 'config_write',
-    role: 'client',
-    input: () => ({ tenantId: a.tenantId, expectedRev: 0, ops: [] }),
-  },
-  {
-    procedure: 'tenantConfig.draftDiscard',
-    access: 'config_write',
-    role: 'client',
-    input: () => ({ tenantId: a.tenantId, expectedRev: 0 }),
-  },
-  {
-    procedure: 'tenantConfig.publish',
-    access: 'config_write',
-    role: 'client',
-    input: () => ({ tenantId: a.tenantId, baseVersion: 0, expectedRev: 0 }),
-  },
-  {
-    procedure: 'tenantConfig.rollback',
-    access: 'config_write',
-    role: 'client',
-    input: () => ({ tenantId: a.tenantId, toVersion: 1 }),
+    role: 'reach',
+    input: () => ({ tenantId: a.tenantId, ids: [newId()] }),
   },
   {
     procedure: 'upgrades.plan',
@@ -1330,6 +1308,10 @@ describe('each moved procedure logs in its tenant first', () => {
   });
 });
 
+/** A request that still opens the tenant itself; it has no such website (`NOT_FOUND`, after the row). */
+const openTenantA = () =>
+  staff.call('staff.sites.get', { tenantId: a.tenantId, siteId: newId() }, owner.cookie);
+
 describe('while the deletion of the tenant runs', () => {
   /** Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it). */
   async function whileDeleting<T>(state: 'queued' | 'running', fn: () => Promise<T>): Promise<T> {
@@ -1396,7 +1378,7 @@ describe('while the deletion of the tenant runs', () => {
       opened: (entry) => void opened.push(entry),
     });
     try {
-      const res = await staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie);
+      const res = await openTenantA();
       expect(res.status, JSON.stringify(res.data)).toBe(409);
       expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
     } finally {
@@ -1415,7 +1397,7 @@ describe('while the deletion of the tenant runs', () => {
         conn.query('select hosting.set_state($1::uuid, $2, null)', [a.tenantId, state]),
       );
     const from = opened.length;
-    const ask = () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie);
+    const ask = openTenantA;
     await setState('read_only');
     try {
       // A move of the tenant's database is no deletion.
@@ -1448,10 +1430,11 @@ describe('while the deletion of the tenant runs', () => {
   });
 
   it('goes on while the deletion only waits: its rows are still to be kept', async () => {
-    const res = await whileDeleting('queued', () =>
-      staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
-    );
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const from = opened.length;
+    const res = await whileDeleting('queued', openTenantA);
+    // It was opened, and there is no such website.
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(opened.slice(from).map((e) => e.tenantId)).toEqual([a.tenantId]);
   });
 
   it('can look the deletion up through the index of the open operations', async () => {
@@ -1472,27 +1455,6 @@ describe('while the deletion of the tenant runs', () => {
     expect(plan).toContain('ops_copy_tenant_id_kind_idx');
     expect(plan).toMatch(/Index Cond: .*tenant_id.*kind/);
   });
-});
-
-describe('the sites without a role of their own keep the process role', () => {
-  // `tenantConfig.*` opened the tenant with a bare `getTenantDb(id)`, the process
-  // role: the staff server sets `admin` when it starts (`apps/admin/server/index.ts`, `hosted.ts`), the
-  // tests leave `client`. They still open with whichever it is.
-  it.each([['tenantConfig.draftGet', () => ({ tenantId: a.tenantId })]] as const)(
-    '%s opens on admin when the process runs as admin',
-    async (procedure, input) => {
-      const given = await input();
-      const from = opened.length;
-      setDbRole('admin');
-      try {
-        expect(await call(procedure, given), procedure).toBeLessThan(500);
-      } finally {
-        setDbRole('client');
-      }
-      const handed = opened.slice(from);
-      expect(handed.map((e) => [e.tenantId, e.role])).toEqual([[a.tenantId, 'admin']]);
-    },
-  );
 });
 
 describe('tenantRestore logs through its own change', () => {
@@ -1538,22 +1500,22 @@ describe('the helper', () => {
       { email, name: email, roleKey: 'owner', totpSecret: null },
       staffTestAuth(),
     );
-    const context = contextOf(staffId, 'audit.list');
+    const context = contextOf(staffId, 'staff.sites.get');
     const before = (await accessRows(c.tenantId)).length;
-    const first = await staffTenantDb(context, c.tenantId, 'audit_read', 'admin');
-    const second = await staffTenantDb(context, c.tenantId, 'audit_read', 'admin');
+    const first = await staffTenantDb(context, c.tenantId, 'sites_read', 'admin');
+    const second = await staffTenantDb(context, c.tenantId, 'sites_read', 'admin');
     expect(first.tenantId).toBe(c.tenantId);
     expect(second.tenantId).toBe(c.tenantId);
     const rows = await accessRows(c.tenantId);
     expect(rows).toHaveLength(before + 1);
-    expect(rows.at(-1)).toMatchObject({ staff: staffId, detail: { procedure: 'audit.list' } });
-    expect(rows.at(-1)?.detail).toEqual({ procedure: 'audit.list' });
+    expect(rows.at(-1)).toMatchObject({ staff: staffId, detail: { procedure: 'staff.sites.get' } });
+    expect(rows.at(-1)?.detail).toEqual({ procedure: 'staff.sites.get' });
   });
 
   it('refuses a request without a procedure path, writing nothing', async () => {
-    const context = { ...contextOf(owner.staffId, 'audit.list'), audit: {} } as AdminContext;
+    const context = { ...contextOf(owner.staffId, 'staff.sites.get'), audit: {} } as AdminContext;
     const before = (await accessRows(c.tenantId)).length;
-    await expect(staffTenantDb(context, c.tenantId, 'audit_read', 'admin')).rejects.toThrow(
+    await expect(staffTenantDb(context, c.tenantId, 'sites_read', 'admin')).rejects.toThrow(
       /procedure path/,
     );
     expect(await accessRows(c.tenantId)).toHaveLength(before);
@@ -1598,12 +1560,8 @@ describe('fail closed', () => {
     try {
       const before = (await accessRows(a.tenantId)).length;
       const from = opened.length;
-      const draft = await staff.call(
-        'tenantConfig.draftGet',
-        { tenantId: a.tenantId },
-        owner.cookie,
-      );
-      expect(draft.status).toBeGreaterThanOrEqual(400);
+      const res = await openTenantA();
+      expect(res.status, JSON.stringify(res.data)).toBe(500);
       expect(tried).toBe(1);
       // No database was handed out, so no tenant reader ran; nothing of the rows committed.
       expect(opened.slice(from)).toEqual([]);

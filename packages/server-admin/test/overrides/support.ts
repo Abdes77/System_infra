@@ -74,26 +74,6 @@ export async function crmWorkspace(plan = 'standard'): Promise<Workspace> {
   };
 }
 
-/** The rows of the tenant's audit log as `select`, read on the admin role for this tenant. */
-export async function auditRows(
-  tenantId: string,
-  where: string,
-  params: unknown[] = [],
-): Promise<Record<string, unknown>[]> {
-  return withConn('admin', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    const rows = await c.query(
-      `select action, actor_user_id::text as user_id, actor_staff_id::text as staff_id,
-              object_kind, detail::text as detail
-         from tenant.audit_log where ${where} order by at, id`,
-      params,
-    );
-    await c.query('commit');
-    return rows;
-  });
-}
-
 /** The `platform.staff_audit` rows of one staff member for one target. */
 export const staffAuditRows = (staffId: string, target: string) =>
   withConn('migrator', 'platform', (c) =>

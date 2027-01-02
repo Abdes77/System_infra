@@ -443,7 +443,7 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
       ).rejects.toMatchObject({
         issues: [issue(wider)],
       });
-      // The staff API's `tenantConfig.publish` calls `builder.publish` with this actor and no members.
+      // A staff actor without a user, and no members given.
       const staff = { userId: null, staffId: newId(), requestId: 'publish-delegation-staff' };
       const before = await versions();
       await publish(t().ws.db, staff, input, publishCheck(staff, {}, t().ws.db));

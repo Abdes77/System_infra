@@ -1,7 +1,8 @@
 // The makers of the staff's views (autobuild/SPEC.md Q60.26) on views of this file. A view of one
-// customer stands beside `audit.list`, which opens the customer's data too: the same rows, the same
-// refusals and the same row in the customer's own log. Then what the makers take from the member of
-// the staff who asks, and what they refuse when the server starts. In a database of this file.
+// customer stands beside that customer's log as it is in the database: the same rows, what is refused
+// before the customer is opened, and the row each request leaves in the customer's own log. Then what
+// the makers take from the member of the staff who asks, and what they refuse when the server starts.
+// In a database of this file.
 import { staffViewProcedure } from '@erp/api-contract-admin';
 import { AUDIT_VIEW, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -11,7 +12,7 @@ import { f } from '@erp/settings-registry';
 import { implement } from '@orpc/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SCRATCH_TIMEOUT_MS } from '../../../db/test/dated/scratch.ts';
-import { compareTwins, type Input } from '../../../server/test/module-views/support.ts';
+import type { Input } from '../../../server/test/module-views/support.ts';
 import {
   codeSql,
   customerDb,
@@ -34,7 +35,7 @@ const any = 'demo:columns.any';
 const text = { type: 'text', labelKey: any } as const;
 const ofCustomer = { tenantId: { field: f.text(), labelKey: 'demo:params.any' } } as const;
 
-/** The log of one customer, as `audit.list` gives it. */
+/** The log of one customer. */
 const customerLog = defineView({
   ...base,
   name: 'log',
@@ -229,53 +230,61 @@ const refusalOf = async (handler: unknown, input: Input) => {
   return { status, issues: (data as { data?: { issues?: unknown } }).data?.issues };
 };
 
-describe('a view of one customer beside audit.list', () => {
-  const twinRow = (data: unknown) =>
-    (data as { items: Record<string, unknown>[] }).items.map((item) => ({
-      id: String(item.id),
-      version: undefined,
-      values: { at: item.at, action: item.action, objectId: item.objectId },
-    }));
+describe('a view of one customer beside that customer’s log', () => {
   const changed = { op: 'eq', left: { field: 'action' }, right: { value: 'plan.changed' } };
+  /** The rows of the log as they stand in the customer's database, newest first. */
+  const logged = (tenantId: string) =>
+    getTenantDb(tenantId, 'admin').read((tx) =>
+      tx.query<{ id: string; at: Date | string; action: string; object_id: string }>(
+        `select a.id::text as id, a.at, a.action, a.object_id from ${AUDIT_VIEW.from}
+          where a.tenant_id = $1::uuid and a.action = 'plan.changed' order by a.at desc, a.id desc`,
+        [tenantId],
+      ),
+    );
 
   it('gives the rows of that customer, page by page', async () => {
-    const twin = staffApp();
-    const view = appOf(handlers.log);
     for (const tenantId of [a, b]) {
-      const result = await compareTwins({
-        what: tenantId,
-        ask: (name, input) => (name === NAME ? view : twin).call(name, input, owner.cookie),
-        view: {
-          procedure: NAME,
-          input: { params: { tenantId }, filter: { v: 1, root: changed }, limit: 2 },
-        },
-        twin: {
-          procedure: 'audit.list',
-          input: { tenantId, filter: { action: 'plan.changed' }, limit: 2 },
-        },
-        rowsOf: twinRow,
-      });
-      expect(result).toEqual({ pages: 5, rows: 9 });
+      const rows: Page['rows'] = [];
+      let pages = 0;
+      let cursor: string | null = null;
+      do {
+        const page: Page = await pageOf(handlers.log, {
+          ...{ params: { tenantId }, filter: { v: 1, root: changed }, limit: 2 },
+          ...(cursor === null ? {} : { cursor }),
+        });
+        rows.push(...page.rows);
+        pages += 1;
+        cursor = page.nextCursor;
+      } while (cursor !== null && pages < 10);
+      expect([pages, rows.length]).toEqual([5, 9]);
+      expect(rows.map(({ id, values }) => ({ id, values }))).toEqual(
+        (await logged(tenantId)).map((row) => ({
+          id: row.id,
+          values: {
+            at: new Date(row.at).toISOString(),
+            action: row.action,
+            objectId: row.object_id,
+          },
+        })),
+      );
     }
   });
 
-  it('leaves the row its twin leaves in the customer’s log, one for a request, and no other', async () => {
+  it('leaves one row for a request in the customer’s log, and no other', async () => {
     const before = [await accessRows(a), await accessRows(b), await staffRows()];
-    const twin = await staffApp().call('audit.list', { tenantId: a }, owner.cookie);
-    expect(twin.status).toBe(200);
     for (const handler of [handlers.log, handlers.figure, handlers.list]) {
       expect((await ask(handler, { params: { tenantId: a } })).status).toBe(200);
     }
     const rows = (await accessRows(a)).slice(before[0]?.length);
-    const row = (procedure: string) => ({
+    const row = {
       action: 'staff_access.audit_read',
       actor_user_id: null,
       staff: owner.staffId,
       object_kind: 'tenant',
       object_id: a,
-      detail: { procedure, staffName: 'owner' },
-    });
-    expect(rows).toEqual([row('audit.list'), row(NAME), row(NAME), row(NAME)]);
+      detail: { procedure: NAME, staffName: 'owner' },
+    };
+    expect(rows).toEqual([row, row, row]);
     expect(await accessRows(b)).toEqual(before[1]);
     expect(await staffRows()).toEqual(before[2]);
   });
@@ -291,8 +300,7 @@ describe('a view of one customer beside audit.list', () => {
       }
       expect(await refusalOf(handler, {})).toEqual(invalid('params', 'invalid_type'));
       const unknown = await ask(handler, { params: { tenantId: newId() } });
-      const twin = await staffApp().call('audit.list', { tenantId: newId() }, owner.cookie);
-      expect([unknown.status, unknown.data]).toEqual([404, twin.data]);
+      expect(unknown).toMatchObject({ status: 404, data: { code: 'NOT_FOUND', defined: true } });
     }
     const params = { tenantId: a };
     expect(await refusalOf(handlers.log, { params, cursor: 'x' })).toEqual(

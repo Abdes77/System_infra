@@ -192,7 +192,6 @@ const answersOf = (of: unknown, more: Answers = {}): Answers => ({
   'overrides.get': overrides(true),
   'tenantRestore.list': list(),
   'tenantRestore.get': of,
-  'audit.list': { items: [], nextCursor: null },
   ...more,
 });
 

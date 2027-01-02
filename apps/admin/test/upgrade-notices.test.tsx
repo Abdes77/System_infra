@@ -65,43 +65,13 @@ const actingNotice = (kind: string, more: Record<string, unknown> = {}) => {
   const { workflowId: _, ...rest } = notice();
   return { ...rest, acting: { kind, id: ACTING, name: 'Shop sync' }, ...more };
 };
-const object = (objectId: string, kind: string, key: string, body: unknown) => ({
-  id: objectId,
-  kind,
-  key,
-  rev: 1,
-  body,
-});
-const field = (name: string) => ({ typeId: TICKET, name: { en: name }, type: 'text', order: 1 });
-/** What `tenantConfig.draftGet` answers: the draft and the documents of its template layers. */
+/** What `tenants.objectNames` answers: the objects the configuration holds. */
 const configuration = {
-  draft: {
-    open: false,
-    rev: 0,
-    baseVersion: 3,
-    doc: {
-      schemaVersion: 2,
-      objects: [
-        object(TICKET, 'record_type', 'ticket', {
-          name: { en: 'Ticket' },
-          pluralName: { en: 'Tickets' },
-          storage: 'json',
-        }),
-        object(TOTAL, 'field', 'total', field('Total')),
-        object(SECRET, 'field', 'secret', field('Secret')),
-        object(SVC, 'role', 'svc', { name: { en: 'Service' }, grants: {}, rules: {} }),
-        object(TELL, 'workflow', 'tell', {
-          name: { en: 'Tell the owner' },
-          enabled: true,
-          trigger: { kind: 'record', typeId: TICKET, on: ['created'] },
-          runAs: { kind: 'role', roleId: SVC },
-          start: id(9),
-          steps: [{ id: id(9), type: 'notify', to: { roles: [SVC] }, title: { en: 'New' } }],
-        }),
-      ],
-    },
+  names: {
+    [TOTAL]: { name: { en: 'Total' } },
+    [SVC]: { name: { en: 'Service' } },
+    [TELL]: { name: { en: 'Tell the owner' } },
   },
-  layers: [{ templateId: TEMPLATE, version: 2, doc: { schemaVersion: 2, objects: [] } }],
 };
 const me = (...more: string[]) => ({
   staffId: id(20),
@@ -135,6 +105,8 @@ const applied = (notices?: unknown[]) => ({
 });
 
 let answers: Record<string, unknown> = {};
+/** What the answer of a procedure waits for. */
+let held: Record<string, Promise<void>> = {};
 let asked: string[] = [];
 let mounted: { root: Root; host: HTMLElement } | null = null;
 
@@ -147,6 +119,7 @@ vi.stubGlobal('fetch', async (input: Request | string | URL) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const name = url.pathname.replace('/api/rpc/', '').replaceAll('/', '.');
   asked.push(name);
+  await held[name];
   const answer = answers[name];
   const refused = { defined: true, code: 'FORBIDDEN', status: 403, message: 'Forbidden' };
   return new Response(JSON.stringify({ json: answer ?? refused }), {
@@ -163,8 +136,9 @@ beforeEach(() => {
   answers = {
     'staff.me': me('config.edit'),
     'tenants.get': { id: TENANT, name: 'Globex' },
-    'tenantConfig.draftGet': configuration,
+    'tenants.objectNames': configuration,
   };
+  held = {};
   asked = [];
 });
 const unmount = async () => {
@@ -515,9 +489,23 @@ describe('an upgrade that asks for a look at a condition', () => {
     await until(() => expect(shown()).toEqual(ids));
     expect(asked).toEqual(['upgrades.rollback']);
     await unmount();
-    delete answers['tenantConfig.draftGet'];
+    delete answers['tenants.objectNames'];
     await rollBack();
     await until(() => expect(shown()).toEqual(ids));
+  });
+
+  it('says it at once with the ids, and by the names when they come', async () => {
+    let answer = () => {};
+    held['tenants.objectNames'] = new Promise((resolve) => {
+      answer = resolve;
+    });
+    answers['upgrades.plan'] = planOf([notice()]);
+    await mount(<ReviewPage tenantId={TENANT} templateId={TEMPLATE} version={2} />);
+    const ids = { workflow: TELL, role: SVC, field: TOTAL };
+    await until(() => expect(asked).toContain('tenants.objectNames'));
+    await until(() => expect(shown()).toEqual(expected('en', 'planned', ids)));
+    answer();
+    await until(() => expect(shown()).toEqual(expected('en', 'planned')));
   });
 
   it('says nothing without a notice, and asks for no name', async () => {
@@ -531,7 +519,7 @@ describe('an upgrade that asks for a look at a condition', () => {
     answers['upgrades.rollback'] = { tenantId: TENANT, version: 4, pins: [pins.from] };
     await rollBack();
     expect(all('upgrade-notices')).toEqual([]);
-    expect(asked).not.toContain('tenantConfig.draftGet');
+    expect(asked).not.toContain('tenants.objectNames');
   });
 
   it('the runbook says what to do and names every code the screens have a text for', () => {

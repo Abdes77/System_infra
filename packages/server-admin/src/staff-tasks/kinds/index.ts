@@ -5,6 +5,7 @@ import './experiments.ts';
 import './isolation.ts';
 import './jobs.ts';
 import './lifecycle.ts';
+import './object-names.ts';
 import './payments.ts';
 import './provision.ts';
 import './record-storage.ts';

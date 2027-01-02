@@ -95,17 +95,6 @@ beforeAll(async () => {
 });
 
 describe('no record data in a staff answer', () => {
-  it('audit.list returns the changed field ids and never a value', async () => {
-    const res = await staff.call('audit.list', { tenantId: ws.tenantId }, owner.cookie);
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
-    const text = JSON.stringify(res.data).toLowerCase();
-    expect(text).not.toContain(SENTINEL);
-    const items = (res.data as { items: { action: string; detail: unknown }[] }).items;
-    expect(items.some((i) => i.action === 'sentinel.write')).toBe(true);
-    const created = items.find((i) => i.action === 'record.create');
-    expect(JSON.stringify(created?.detail)).toContain(COMPANY_FIELDS.name);
-  });
-
   it('the tenant holds the record', async () => {
     const listed = await testApp()
       .as(ws.session, ws.host)
@@ -161,6 +150,7 @@ describe('no record data in a staff answer', () => {
       'tenants.list': { search: ws.host.split('.')[0] },
       'tenants.get': { tenantId },
       'tenants.plans': undefined,
+      'tenants.objectNames': { tenantId, ids: [COMPANY, COMPANY_FIELDS.name] },
       'tenants.price.get': { tenantId },
       'tenants.price.give': {
         tenantId,

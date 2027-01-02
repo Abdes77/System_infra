@@ -189,14 +189,13 @@ describe('the switch of every website', () => {
 });
 
 describe('a company another region serves', () => {
-  it('is answered as the other staff calls that open its database are', async () => {
+  it('is answered like one of this region', async () => {
     const who = member('owner');
     const { t, siteId } = sites.na;
     const { tenantId } = t;
-    const usual = await who.call('audit.list', { tenantId });
     const res = await who.call(GET, { tenantId, siteId });
-    // Staff reach every region's database, so both are answered.
-    expect([usual.status, res.status]).toEqual([200, 200]);
+    // Staff reach every region's database.
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toMatchObject({ tenantId, siteId, status: 'live' });
   });
 });

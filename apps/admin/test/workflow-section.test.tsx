@@ -1,15 +1,9 @@
-// The section "Workflows" of the builder in the two staff editors (track TUI04, S15): a template
-// (`/templates/<id>/edit`) and a customer's configuration tab. Staff have no `workflows.check`, no
-// `connections` and no other call of a customer's API: the browser checks, and what is stored of a
-// connection stays. The pages and the app's own API client are real; only the part that sends is a
-// fake, which keeps the draft with the real `applyOps` and answers nothing outside the staff API.
-import {
-  applyOps,
-  type ConfigDoc,
-  type ConfigLayer,
-  type DraftOp,
-  FEATURE_KEYS,
-} from '@erp/config';
+// The section "Workflows" of the builder in the staff editor of a template (`/templates/<id>/edit`;
+// track TUI04, S15). Staff have no `workflows.check`, no `connections` and no other call of a customer's
+// API: the browser checks, and what is stored of a connection stays. The page and the app's own API
+// client are real; only the part that sends is a fake, which keeps the draft with the real `applyOps`
+// and answers nothing outside the staff API. A customer's configuration is edited in its workspace.
+import { applyOps, type ConfigDoc, type DraftOp } from '@erp/config';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -18,17 +12,7 @@ import {
 } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  accessProblems,
-  button,
-  click,
-  dialog,
-  field,
-  i18n,
-  mount,
-  press,
-  type,
-} from './staff-page';
+import { accessProblems, button, click, dialog, i18n, mount, press, type } from './staff-page';
 
 const link = vi.hoisted(() => ({
   /** Every request, in order. */
@@ -53,7 +37,6 @@ const parts: (() => Promise<unknown>)[] = [
   () => import('../../../packages/builder/src/workflow-editor/browser-check.ts'),
   () => import('../../../packages/builder/src/workflow-editor/steps/CallConnector.tsx'),
   () => import('../src/routes/templates/edit'),
-  () => import('../src/views/tenants/configuration'),
 ];
 for (const part of parts) {
   beforeAll(async () => {
@@ -63,7 +46,6 @@ for (const part of parts) {
 
 const id = (n: number) => `0190f400-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const TEMPLATE = id(1);
-const TENANT = id(2);
 const DEAL = id(10);
 const TITLE = id(11);
 const STAGE = id(12);
@@ -129,8 +111,6 @@ const DOC = {
     }),
   ],
 } as unknown as ConfigDoc;
-const NOTHING: ConfigDoc = { schemaVersion: 1, objects: [] };
-const LAYERS: ConfigLayer[] = [{ templateId: TEMPLATE, version: 1, doc: DOC }];
 
 /** The draft as the staff API holds it, and the operations it was given. */
 let draft: { open: boolean; rev: number; doc: ConfigDoc };
@@ -138,7 +118,7 @@ let given: DraftOp[][];
 
 const STAFF = { staffId: 's1', roleKey: 'owner', permissions: ['templates.write', 'config.edit'] };
 
-/** What both apis answer alike; anything that is not of the staff API has no answer. */
+/** What else the page asks; anything that is not of the staff API has no answer. */
 function shared(path: string): unknown {
   if (path === 'staff.me') return STAFF;
   throw new Error(`not asked for: ${path}`);
@@ -179,37 +159,6 @@ const EDITORS = [
         history: createMemoryHistory({ initialEntries: ['/'] }),
       });
       return <RouterProvider router={router as never} />;
-    },
-  },
-  {
-    name: "a customer's configuration",
-    api: ['staff', 'tenantConfig', 'overrides', 'tenants'],
-    apply: 'tenantConfig.draftApply',
-    prefix: 'x_',
-    start: { open: false, rev: 0, doc: NOTHING },
-    answer(path: string, input: unknown): unknown {
-      const state = () => ({ ...draft, baseVersion: 1, issues: [] });
-      if (path === 'tenantConfig.draftGet') return { draft: state(), layers: LAYERS };
-      if (path === 'tenantConfig.draftApply') {
-        const { ops, expectedRev } = input as { ops: DraftOp[]; expectedRev: number };
-        expect(expectedRev).toBe(draft.rev);
-        given.push(ops);
-        const doc = applyOps(
-          { owner: 'tenant', layers: LAYERS, base: NOTHING, doc: draft.doc },
-          ops,
-        );
-        draft = { open: true, rev: draft.rev + 1, doc };
-        return state();
-      }
-      if (path === 'overrides.get') {
-        return { features: FEATURE_KEYS.map((key) => ({ key, enabled: true })) };
-      }
-      if (path === 'tenants.get') return { id: TENANT, name: 'Globex', subdomain: 'globex' };
-      return shared(path);
-    },
-    async page() {
-      const { ConfigurationTab } = await import('../src/views/tenants/configuration');
-      return <ConfigurationTab tenantId={TENANT} canEdit canUpgrade={false} />;
     },
   },
 ];

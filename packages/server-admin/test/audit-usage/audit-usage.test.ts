@@ -1,7 +1,6 @@
-// `audit.list` and `usage.daily` of the staff API (step S094): keyset paging and filters over one
-// tenant's audit log, both identities of a support session's change, the permissions, record values
-// kept out, per-day usage, and the tenant API with no way to read the audit log.
-import { commitChange, getTenantDb } from '@erp/db';
+// `usage.daily` of the staff API (step S094): per-day usage, the permissions, and the tenant API with no
+// way to it. A tenant's audit log is read in its workspace since T12HS11 (`tenant-audit.test.ts` here,
+// `packages/server/test/procedures/audit.test.ts`); `../moved.test.ts` has what the staff API answers.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { seedTenant, signInAs, testApp } from '@erp/server/testing';
@@ -12,48 +11,9 @@ const staff = staffApp();
 const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 
-interface Item {
-  id: string;
-  at: string;
-  actorUserId: string | null;
-  actorStaffId: string | null;
-  action: string;
-  objectKind: string;
-  objectId: string;
-  detail: Record<string, unknown>;
-}
-interface Page {
-  items: Item[];
-  nextCursor: string | null;
-}
-
 let owner: StaffTestSession;
 let support: StaffTestSession;
 let tenantId: string;
-const userA = newId();
-const staffId = newId();
-const OBJECT = 'widget';
-
-async function write(
-  action: string,
-  actor: { userId: string | null; staffId: string | null },
-  detail: Record<string, unknown>,
-  kind = OBJECT,
-): Promise<void> {
-  await commitChange(getTenantDb(tenantId), {
-    actor: { ...actor, requestId: unique('req') },
-    action,
-    object: { kind, id: unique('obj') },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async () => 'ok',
-    audit: () => detail as never,
-    events: () => [{ topic: action, payload: {} }],
-  });
-}
-
-const list = async (input: Record<string, unknown>, cookie = owner.cookie) =>
-  staff.call('audit.list', { tenantId, ...input }, cookie);
 
 beforeAll(async () => {
   owner = await signInStaff('owner');
@@ -65,83 +25,10 @@ beforeAll(async () => {
       users: [`${unique('o')}@example.test`],
     })
   ).tenantId;
-  for (let i = 0; i < 5; i++)
-    await write('widget.create', { userId: userA, staffId: null }, { n: i });
-  await write('widget.remove', { userId: null, staffId }, { version: 2 });
-  // A change made in a support session carries the user and the staff member.
-  await write('widget.update', { userId: userA, staffId }, { widgetId: 'w1' });
-  await write('gadget.create', { userId: userA, staffId: null }, { version: 1 }, 'gadget');
 });
 
-describe('audit.list', () => {
-  it('pages newest first without repeating or skipping a row', async () => {
-    const seen: Item[] = [];
-    let cursor: string | undefined;
-    let pages = 0;
-    do {
-      const res = await list({ limit: 3, cursor });
-      expect(res.status, JSON.stringify(res.data)).toBe(200);
-      const page = res.data as Page;
-      expect(page.items.length).toBeLessThanOrEqual(3);
-      seen.push(...page.items);
-      cursor = page.nextCursor ?? undefined;
-      pages++;
-    } while (cursor && pages < 10);
-    const all = (await list({ limit: 200 })).data as Page;
-    expect(all.nextCursor).toBeNull();
-    expect(all.items.length).toBeGreaterThanOrEqual(8);
-    expect(pages).toBeGreaterThan(2);
-    // Each call logs itself in the tenant's log first (T12GS02, `staff_access.audit_read`): a
-    // page's own row is newer than the cursor, so only the first page shows one. Every call left
-    // exactly one, by the staff member and no user; the other rows are paged exactly.
-    const READ = 'staff_access.audit_read';
-    const reads = all.items.filter((i) => i.action === READ);
-    expect(reads).toHaveLength(pages + 1);
-    for (const r of reads)
-      expect(r).toMatchObject({ actorStaffId: owner.staffId, actorUserId: null });
-    expect(seen.filter((i) => i.action === READ)).toHaveLength(1);
-    const others = (items: Item[]) => items.filter((i) => i.action !== READ).map((i) => i.id);
-    expect(others(seen)).toEqual(others(all.items));
-    expect(new Set(seen.map((i) => i.id)).size).toBe(seen.length);
-    const times = seen.map((i) => Date.parse(i.at));
-    expect(times).toEqual([...times].sort((a, b) => b - a));
-  });
-
-  it('filters by action, object kind, actor and time', async () => {
-    const byAction = (await list({ filter: { action: 'widget.create' } })).data as Page;
-    expect(byAction.items).toHaveLength(5);
-    const byKind = (await list({ filter: { objectKind: 'gadget' } })).data as Page;
-    expect(byKind.items.map((i) => i.action)).toEqual(['gadget.create']);
-    const byStaff = (await list({ filter: { actor: staffId } })).data as Page;
-    expect(byStaff.items.map((i) => i.action).sort()).toEqual(['widget.remove', 'widget.update']);
-    const byUser = (await list({ filter: { actor: userA } })).data as Page;
-    expect(byUser.items).toHaveLength(7);
-    const future = new Date(Date.now() + 3_600_000).toISOString();
-    expect(((await list({ filter: { from: future } })).data as Page).items).toHaveLength(0);
-    const everything = ((await list({ limit: 200 })).data as Page).items.length;
-    // One row more: the `staff_access.audit_read` row of this second call (T12GS02).
-    expect(((await list({ filter: { to: future } })).data as Page).items).toHaveLength(
-      everything + 1,
-    );
-    const past = new Date(Date.now() - 3_600_000).toISOString();
-    expect(((await list({ filter: { to: past } })).data as Page).items).toHaveLength(0);
-  });
-
-  it('shows both identities of a support session change', async () => {
-    const res = (await list({ filter: { action: 'widget.update' } })).data as Page;
-    expect(res.items).toHaveLength(1);
-    expect(res.items[0]).toMatchObject({ actorUserId: userA, actorStaffId: staffId });
-  });
-
-  it('keeps ids and counters of the detail, hides other values', async () => {
-    const res = (await list({ filter: { action: 'widget.update' } })).data as Page;
-    expect(res.items[0]?.detail).toEqual({ widgetId: 'w1' });
-    const other = (await list({ filter: { action: 'widget.create' } })).data as Page;
-    expect(JSON.stringify(other.items[0]?.detail)).toContain('[hidden]');
-  });
-
-  it('lets support read and refuses a role without audit.read', async () => {
-    expect((await list({}, support.cookie)).status).toBe(200);
+describe('the staff procedures of this file', () => {
+  it('are refused to a role without their permissions', async () => {
     const without = adminTestApp({
       session: { staffId: 'staff-1', roleKey: 'nobody', secondFactor: true },
       rolePermissions: () => ['tenants.read'],
@@ -153,38 +40,7 @@ describe('audit.list', () => {
     ).toBe(403);
   });
 
-  it('refuses a bad tenant id, cursor or date, and an unknown tenant', async () => {
-    expect((await staff.call('audit.list', { tenantId: 'x' }, owner.cookie)).status).toBe(422);
-    expect((await list({ cursor: 'nope' })).status).toBe(422);
-    expect((await list({ filter: { from: 'yesterday-ish' } })).status).toBe(422);
-    // A character PostgreSQL refuses in a text is an answer, not a failed statement.
-    const nul = await list({ filter: { action: '\0', objectKind: 'a\0', actor: '\0a' } });
-    expect([nul.status, nul.data]).toMatchObject([
-      422,
-      {
-        data: {
-          issues: ['action', 'objectKind', 'actor'].map((key) => ({
-            path: `filter.${key}`,
-            code: 'invalid_value',
-          })),
-        },
-      },
-    ]);
-    expect((await staff.call('audit.list', { tenantId: newId() }, owner.cookie)).status).toBe(404);
-  });
-
-  it('leaves no audit row for a read', async () => {
-    await list({});
-    const rows = await withConn('migrator', 'platform', (c) =>
-      c.query('select 1 from platform.staff_audit where staff_id = $1 and action = $2', [
-        owner.staffId,
-        'audit.list',
-      ]),
-    );
-    expect(rows).toHaveLength(0);
-  });
-
-  it('is not a procedure of the tenant API', async () => {
+  it('are no procedures of the tenant API', async () => {
     const email = `${unique('u')}@example.test`;
     const tenant = await seedTenant({ subdomain: unique('au'), plan: 'standard', users: [email] });
     const session = await signInAs(email, tenant.host);

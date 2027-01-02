@@ -18,7 +18,14 @@ import {
   kl5Verdict,
 } from '../lib.mjs';
 import { latencyBy, savesBetween } from '../load.mjs';
-import { archivedFiles, archiveRows, archiveRowsSql, archiveTenantsSql } from '../upgrade.mjs';
+import {
+  archivedFiles,
+  archiveRows,
+  archiveRowsSql,
+  archiveTenantsSql,
+  readAuditLog,
+  readerFileLines,
+} from '../upgrade.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -206,6 +213,46 @@ describe('the files of the ops store', () => {
       },
     ]);
     expect(archivedFiles(join(dir, 'none'))).toEqual([]);
+  });
+});
+
+describe('the audit reads during the drop', () => {
+  it('go on after one without an answer, which counts as failed, as one refused does', async () => {
+    let asked = 0;
+    const reader = readAuditLog(async () => {
+      asked += 1;
+      if (asked === 1) throw new Error('no answer within 30000 ms');
+      return { status: asked === 2 ? 503 : 200 };
+    });
+    while (asked < 4) await new Promise((resolve) => setTimeout(resolve, 5));
+    const out = await reader.stop();
+    expect(out).toEqual({ maxMs: expect.any(Number), reads: asked, failed: 2 });
+  });
+});
+
+describe('the file of the tenant whose log is read', () => {
+  const file = { tenantId: T1, name: NAME, rows: 38, ids: 'x' };
+  const own = (files: (typeof file)[]) =>
+    compareArchive({
+      planted: [{ tenantId: T1, rows: 38, ids: 'x' }],
+      files,
+      expected: { [T1]: 38 },
+      registered: [{ tenantId: T1, name: NAME, rows: 38 }],
+      name: NAME,
+    });
+
+  // The check of T12HS11 in the plan looks for exactly these words.
+  it('is told in words that a check finds, when it is missing, there twice or has other rows', () => {
+    expect(readerFileLines(own([file]))).toEqual([]);
+    for (const [files, reason] of [
+      [[], '0 files'],
+      [[file, file], '2 files'],
+      [[{ ...file, rows: 37 }], '37 lines of 38 rows'],
+    ] as const) {
+      const wrong = own([...files]);
+      expect(wrong.mismatched).toBe(1);
+      expect(readerFileLines(wrong)).toEqual([`the file of the tenant that was read: ${reason}`]);
+    }
   });
 });
 

@@ -486,6 +486,24 @@ const tenants = {
       ),
     }),
   ),
+  /**
+   * The names of objects of a tenant's configuration (its draft over the template layers) by id, as texts by
+   * language. `name` is the object's title or label where it has no name; an id that names nothing in this
+   * tenant is left out.
+   */
+  objectNames: adminProcedure('config.edit')
+    .input(z.object({ tenantId: z.string(), ids: z.array(z.string()).min(1).max(500) }))
+    .output(
+      z.object({
+        names: z.record(
+          z.string(),
+          z.object({
+            name: z.record(z.string(), z.string()),
+            pluralName: z.record(z.string(), z.string()).optional(),
+          }),
+        ),
+      }),
+    ),
   create: adminProcedure('tenants.write')
     .input(
       z.object({

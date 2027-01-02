@@ -6,15 +6,17 @@
 //      the tenant; "Use the plan" puts them back.
 //   2. A grace extension from the billing tab lifts the read-only stage of a tenant whose payment is
 //      overdue; `shutDays` moves the shut date.
-//   3. The configuration tab opens the builder on the tenant's draft; its preview shows no record.
+//   3. The configuration tab leads to the support sign-in, after which the workspace's own builder
+//      opens on the tenant's draft.
 //   4. `support` may extend a grace period and may not change a plan or a feature.
 import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
 import { picture } from '../flow-picture';
 import { apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
-import { ADMIN, signInStaff } from './helpers';
+import { ADMIN, signInStaff, supportSignIn } from './helpers';
 
 const DAY = 86_400_000;
+const SENTENCE = 'The configuration is changed in the workspace itself';
 
 type Made = { id: string; name: string; subdomain: string; email: string; host: string };
 
@@ -234,41 +236,33 @@ test('staff set shutDays from the billing tab and see the new shut date', async 
   await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Shut');
 });
 
-test('the configuration tab opens the builder on the tenant; its preview shows no record', async ({
+test('the configuration tab says where the configuration is changed; after a support sign-in the builder opens on the tenant’s draft', async ({
   page,
 }) => {
   test.setTimeout(180_000);
   await signInStaff(page, 'owner');
   const tenant = await makeTenant(page, 'conf');
-  const sentinel = unique('sentinel');
-  const owner = await apiSignIn(tenant.email, tenant.host);
-  const company = '0190f200-0000-7000-8000-000000000101';
-  const nameField = '0190f200-0000-7000-8000-000000011101';
-  const created = await owner.call('records.create', {
-    typeId: company,
-    values: { [nameField]: `Acme ${sentinel}` },
-  });
-  expect(created.status, JSON.stringify(created.data)).toBe(200);
-  const listed = await owner.call('records.list', { typeId: company });
-  expect(JSON.stringify(listed.data)).toContain(sentinel);
 
   await openTab(page, tenant.id, 'Configuration');
-  await expect(page.locator('[data-slot="builder"]')).toBeVisible();
-  await page.locator('[data-slot="page-list"] [data-page-key="company_list"]').click();
-  await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.locator('[data-slot="preview-banner"]')).toBeVisible();
-  const preview = page.locator('[data-slot="preview-page"]');
-  await expect(preview.locator(`th[data-column="${nameField}"]`)).toBeVisible();
-  await expect(preview.getByText(sentinel)).toHaveCount(0);
-  await expect(preview).not.toContainText(sentinel);
-  await page.getByRole('button', { name: 'Back to the editor' }).click();
+  const where = page.locator('[data-slot="in-workspace"]');
+  await expect(where).toContainText(SENTENCE);
+  await expect(page.locator('[data-slot="builder"]')).toHaveCount(0);
+  // The rollback of an upgrade stays here.
+  await expect(page.getByRole('button', { name: 'Roll back the last upgrade' })).toBeVisible();
+  await where.getByRole('button', { name: 'Go to Members' }).click();
 
-  // The editor works on this tenant's own draft: the staff API shows it, and nothing is open yet.
-  await expect(page.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
-  const staffDraft = (await call(page, ADMIN, 'tenantConfig.draftGet', { tenantId: tenant.id }))
-    .data;
-  expect(staffDraft.draft.open).toBe(false);
-  expect(staffDraft.layers.length).toBeGreaterThan(0);
+  const workspace = await supportSignIn(page, tenant.email, tenant.host);
+  await workspace.locator('[data-slot="user-menu"]').click();
+  await workspace.getByRole('menuitem', { name: 'Customize', exact: true }).click();
+  await expect(workspace.locator('[data-slot="builder"]')).toBeVisible();
+  await expect(workspace.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
+  await expect(
+    workspace.locator('[data-slot="page-list"] [data-page-key="company_list"]'),
+  ).toBeVisible();
+  // It is this tenant's own draft: nothing is open yet, and the template is under it.
+  const { data } = await call(workspace, tenant.host, 'builder.draftGet');
+  expect(data.draft.open).toBe(false);
+  expect(data.layers.length).toBeGreaterThan(0);
 });
 
 test('support may extend a grace period and may not change a plan or a feature', async ({
@@ -300,6 +294,6 @@ test('support may extend a grace period and may not change a plan or a feature',
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('15');
 
   await openTab(page, tenant.id, 'Configuration');
-  await expect(page.getByRole('alert')).toContainText('may not edit the configuration');
-  await expect(page.locator('[data-slot="builder"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="in-workspace"]')).toContainText(SENTENCE);
+  await expect(page.getByRole('button', { name: 'Roll back the last upgrade' })).toHaveCount(0);
 });

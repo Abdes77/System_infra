@@ -31,6 +31,11 @@ test('tenants list and tenant detail', async ({ page }) => {
   await page.getByRole('tab', { name: 'Plan', exact: true }).click();
   await expect(page.locator('tr[data-limit="roles.perUser"]')).toBeVisible();
   await scanBoth(page, 'tenant detail, plan');
+  for (const name of ['Configuration', 'Audit']) {
+    await page.getByRole('tab', { name, exact: true }).click();
+    await expect(page.locator('[data-slot="in-workspace"]')).toBeVisible();
+    await scanBoth(page, `tenant detail, ${name.toLowerCase()}`);
+  }
 });
 
 test('a closed tenant and the dialog that opens it again', async ({ page }) => {

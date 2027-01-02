@@ -231,7 +231,8 @@ describe('templates.aiPropose', () => {
 
     // The spy sees the tenant connection a staff procedure that reads a tenant does open.
     vi.mocked(getTenantDb).mockClear();
-    const control = await app.call('tenantConfig.draftGet', { tenantId: marked }, owner.cookie);
+    const asked = { tenantId: marked, ids: [newId()] };
+    const control = await app.call('tenants.objectNames', asked, owner.cookie);
     expect(control.status, JSON.stringify(control.data)).toBe(200);
     expect(vi.mocked(getTenantDb)).toHaveBeenCalledWith(marked);
   });

@@ -4147,7 +4147,7 @@ within 10 minutes ends by itself.
   nothing of the customer was opened. Ask again.
 - A customer `interrupted`: the upgrade was begun, and then the process died, the database went away, or nobody might
   begin it again (who asked lost the right, or the workspace was being moved). Nobody can say whether it was written, so
-  look first: the versions on the Configuration tab of the customer. Upgraded: nothing is to be done. Not upgraded: ask
+  look first: the version and the template on the Overview tab of the customer. Upgraded: nothing is to be done. Not upgraded: ask
   again, or, when the customer shall stay as it is, look again some hours later: a process that still waits for the
   database may write the upgrade once it answers. It comes after 10 minutes when a staff process looked and found
   nothing, after 30 when none could look; until then the call answers `task_pending` and `rollouts.rollback`
@@ -4962,9 +4962,8 @@ A key that is in a repository, a log, a mail or a screen share is leaked. Act in
 3. **Wait for the audit rows**: the job `api_keys.audit` runs hourly and writes `api_key.usage` rows (hour, calls,
    errors, addresses) for finished hours. The last hour appears after its end.
 4. **Look for changes**: every change a key made has a request id starting `apikey:<key id>:` in the audit log.
-   The staff application's audit log (`audit.list`) shows `requestId` but cannot filter by it: filter by time
-   and look through the pages (it hides values such as addresses; `apiKeys.usage` or a tenant export shows
-   them).
+   The log is read in the workspace (Settings, Audit log), for staff after a support sign-in. `audit.list` and
+   its download show `requestId` but cannot filter by it: filter by time and look through the rows.
 5. **Make a new key** for the program that needs one, with the narrowest role that does its job, and replace the
    old one there.
 
@@ -5118,16 +5117,14 @@ Neither the directory nor a new map asks `last_admin` (finding T12E-F5). There i
 procedure that gives a member a role**. What exists, read in the code and never tried for this
 purpose:
 
-1. At the identity provider: put an administrator back into the directory group that the map gives the
-   managing role (reactivate them first if they were deactivated). This works only when the map gives
-   that role.
-2. Staff with `config.edit` publish a change of the tenant's configuration that gives `manageMembers`
-   to a role some current member already holds (`tenantConfig.draftApply`, then
-   `tenantConfig.publish`). Everybody who holds that role gets the grant, so take it away again once an
-   administrator is back. This does not help when no member holds any role.
+- At the identity provider: put an administrator back into the directory group that the map gives the
+  managing role (reactivate them first if they were deactivated). This works only when the map gives
+  that role.
 
-When no member holds a role and no mapped group gives the managing role, there is no way yet. A tenant
-restore is not one: it rewinds all of the tenant's data.
+Until T12HS11 staff could also publish a configuration that gives `manageMembers` to a role some member
+holds. They cannot any more: staff change a configuration only after a support sign-in, as a member, and a
+member gives no role more than they hold. When no mapped group gives the managing role, there is no way
+yet. A tenant restore is not one: it rewinds all of the tenant's data.
 
 ### After a tenant restore
 
@@ -5319,7 +5316,7 @@ From the line on the tenant's database takes no write of the tenant any more, fr
 
 **A request that meets a reopening.** A deletion belongs to the closing it was asked for. If the tenant is reopened in the moment you ask, the request is refused with `not_closed` and nothing is written. If the tenant was reopened and closed again since, the older request ends `not_closed`: ask again if you still mean it. A deletion asked for before this release may also end `not_closed` once; ask again.
 
-**While a deletion runs** staff cannot open the tenant: `audit.list`, `tenantConfig.*`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
+**While a deletion runs** staff cannot open the tenant: `tenants.objectNames`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
 
 After a deletion that failed past the line the same calls answer `CONFLICT` `deletion_begun`, because each would write a row in the tenant's log. Delete the tenant again (below).
 
@@ -5870,7 +5867,7 @@ After the release that brought the numbered file names, let `pnpm db:parts` run 
 its crons, the staff worker). A month that was put back with `--retry-archive` before that release and is still `copied` is copied once more first. `--retry-archive`
 takes only a `failed` run, so a developer sets that one row of `platform.archive_runs` (state `copied`) to `failed` as `erp_migrator` before it.
 
-**Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
+**Saves can wait while a month is dropped.** The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: the highest valid reading of 2 January 2027 is 1157 ms. The cause is not the lock that the drop holds on the audit table for a moment: the API's one thread is nearly full at the 60 requests a second of the rehearsal (finding T11F-17-1). Nothing is lost. How long it takes on the hosting has not been measured.
 
 ## Retained data
 

@@ -304,6 +304,5 @@ export {
   type StaffTenantAccessSeam,
   type StaffTenantRole,
   setStaffTenantAccessForTests,
-  staffProcessRole,
   staffTenantDb,
 } from './tenant-access.ts';

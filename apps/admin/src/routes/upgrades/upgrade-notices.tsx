@@ -8,8 +8,7 @@
 import type { UpgradeNotice } from '@erp/api-contract-admin';
 import { text, useTranslation } from '@erp/i18n';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../../api';
-import { objectNamesOf } from './workflow-refusal';
+import { readObjectNames } from '../../object-names';
 
 /** The codes with texts of their own (`upgradeNotices.code.*`, `.todo.*`); any other gets `other`. */
 export const NOTICE_CODES = ['role_condition_hidden'] as const;
@@ -34,7 +33,7 @@ function textKeysOf(n: UpgradeNotice): { line: string; todo: string } {
 /**
  * The notices of one tenant; nothing without any. `about` says whether the write is planned or
  * done. `canEdit`: the staff member may read the tenant's configuration, which holds the names;
- * without them, or for an object it does not hold yet, the id stands there.
+ * without them, until they come, or for an object it does not hold yet, the id stands there.
  */
 export function UpgradeNotices({
   tenantId,
@@ -49,14 +48,18 @@ export function UpgradeNotices({
 }) {
   const { t, i18n } = useTranslation('admin');
   const some = notices !== undefined && notices.length > 0;
+  // The ids the lines show by their names.
+  const ids = [
+    ...new Set((notices ?? []).flatMap((n) => [n.workflowId ?? [], n.roleId, n.fieldId].flat())),
+  ].sort();
   const names = useQuery({
-    queryKey: ['tenants', tenantId, 'object-names', about],
-    queryFn: async () => objectNamesOf(await api.tenantConfig.draftGet({ tenantId })),
+    queryKey: ['tenants', tenantId, 'object-names', about, ids],
+    queryFn: () => readObjectNames(tenantId, ids),
     enabled: some && canEdit,
     retry: false,
   });
-  if (!some || (canEdit && names.isPending)) return null;
-  const nameOf = (id: string): string => text(names.data?.get(id), i18n.language) || id;
+  if (!some) return null;
+  const nameOf = (id: string): string => text(names.data?.[id]?.name, i18n.language) || id;
   const todos = [...new Set(notices.map((n) => textKeysOf(n).todo))];
   return (
     <div

@@ -17,18 +17,13 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorCode } from '../../api';
+import { type ObjectNames, readObjectNames } from '../../object-names';
 import { UpgradeNotices } from './upgrade-notices';
-import {
-  objectNamesOf,
-  refusalTextKey,
-  type WorkflowRefusal,
-  workflowRefusals,
-} from './workflow-refusal';
+import { refusalTextKey, type WorkflowRefusal, workflowRefusals } from './workflow-refusal';
 
-type Names = ReturnType<typeof objectNamesOf>;
 type Notice =
   | { kind: 'done' | 'failed'; text: string; notices?: UpgradeNotice[] }
-  | { kind: 'refused'; refusals: WorkflowRefusal[]; names: Names };
+  | { kind: 'refused'; refusals: WorkflowRefusal[]; names: ObjectNames };
 
 /** `canEdit`: the staff member may read the tenant's configuration, which holds the names. */
 export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEdit: boolean }) {
@@ -37,14 +32,16 @@ export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEd
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  /** The names of the tenant's workflows; without them the notice shows the ids. */
-  const readNames = async (): Promise<Names> => {
-    if (!canEdit) return new Map();
-    try {
-      return objectNamesOf(await api.tenantConfig.draftGet({ tenantId }));
-    } catch {
-      return new Map();
-    }
+  /** Shows the refusal at once with the ids, and puts the names in when they come, if they do. */
+  const showRefused = (refusals: WorkflowRefusal[]) => {
+    const refused: Notice = { kind: 'refused', refusals, names: {} };
+    setNotice(refused);
+    if (!canEdit) return;
+    const ids = refusals.flatMap(({ workflowId }) => workflowId ?? []);
+    readObjectNames(tenantId, ids).then(
+      (names) => setNotice((now) => (now === refused ? { ...refused, names } : now)),
+      () => {},
+    );
   };
 
   const rollback = useMutation({
@@ -59,12 +56,11 @@ export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEd
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
       await queryClient.invalidateQueries({ queryKey: ['upgrades'] });
     },
-    onError: async (error) => {
+    onError: (error) => {
       const refusals = workflowRefusals(error);
       if (refusals.length > 0) {
-        const names = await readNames();
         setOpen(false);
-        setNotice({ kind: 'refused', refusals, names });
+        showRefused(refusals);
         return;
       }
       setOpen(false);
@@ -123,7 +119,7 @@ export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEd
 }
 
 /** A rollback the tenant's workflows refuse: each with its reasons, and the way instead. */
-function Refused({ refusals, names }: { refusals: WorkflowRefusal[]; names: Names }) {
+function Refused({ refusals, names }: { refusals: WorkflowRefusal[]; names: ObjectNames }) {
   const { t, i18n } = useTranslation('admin');
   return (
     <div role="alert" data-slot="rollback-refused" className="flex flex-col gap-2 text-sm">
@@ -134,7 +130,7 @@ function Refused({ refusals, names }: { refusals: WorkflowRefusal[]; names: Name
             <span className="break-words font-medium">
               {workflowId === null
                 ? t('rollback.refused.workspace')
-                : text(names.get(workflowId), i18n.language) || workflowId}
+                : text(names[workflowId]?.name, i18n.language) || workflowId}
             </span>
             <ul className="m-0 ps-5">
               {codes.map((code) => (

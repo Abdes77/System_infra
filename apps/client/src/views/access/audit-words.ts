@@ -62,6 +62,7 @@ export const AUDIT_ACTIONS = [
   'staff_access.config_write',
   'staff_access.upgrade',
   'staff_access.export',
+  'tenant.exported',
   'staff_access.job_retry',
   'staff_access.job_discard',
   'staff_access.storage_read',

@@ -2,18 +2,18 @@
 // answer; `run-view.tsx` draws it. It is read again while the run is open. When restoring is switched
 // off meanwhile, the last answer stays on screen and says so, and nothing is read or sent any more.
 import type { RestoreRunDetail, TenantDetail } from '@erp/api-contract-admin';
-import { type ConfigDoc, type ConfigLayer, effectiveConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { api, errorCode, issuesOf, tenantQuery } from '../../../../api';
+import { readObjectNames } from '../../../../object-names';
 import { useStaffName } from '../../../../routes/alerts/queries';
 import { conflictReason, PageState, useMay } from '../../../page-parts';
 import { useSameStaff } from '../../../same-staff';
 import { useKeepFocus } from '../../keep-focus';
 import { browserZone } from '../moment';
 import { refusedOf } from '../refusal';
-import { accessToReview, asksDeleted, asksFiles, deletedOf, namesConfig } from '../report-read';
+import { accessToReview, asksDeleted, asksFiles, configIdsOf, deletedOf } from '../report-read';
 import { RestoreReport } from '../report-view';
 import { isFeatureOff, newestRunKey, runHref } from '../switch';
 import { pastRunsKey } from './past';
@@ -202,7 +202,9 @@ export function RestoreRun(props: RestoreRunProps) {
   const counted = run !== undefined && hasReport(run);
   const typeNames = useConfigNames(
     tenantId,
-    run?.tenantId === tenantId && (counted || run.state === 'failed') && namesConfig(run.report),
+    run?.tenantId === tenantId && (counted || run.state === 'failed')
+      ? configIdsOf(run.report)
+      : [],
   );
   // Switched off before the run was ever read: the tab says all there is to say.
   if (!allowed && run === undefined) return null;
@@ -346,34 +348,21 @@ function refusalOf(
   return { form: t('restoreRun.issue.notShown', { code }) };
 }
 
-/** The names of the customer's record types, roles, pages and so on, for who may read them. */
-function useConfigNames(tenantId: string, wanted: boolean): Record<string, string> {
+/** The names of these record types, roles, pages and so on of the customer, for who may read them. */
+function useConfigNames(tenantId: string, ids: readonly string[]): Record<string, string> {
   const { i18n } = useTranslation('admin');
   const mayConfig = useMay('config.edit');
-  const config = useQuery({
-    queryKey: ['restore', 'types', tenantId],
-    queryFn: () => api.tenantConfig.draftGet({ tenantId }),
-    enabled: mayConfig && wanted,
+  const names = useQuery({
+    queryKey: ['restore', 'types', tenantId, ids],
+    queryFn: () => readObjectNames(tenantId, ids),
+    enabled: mayConfig && ids.length > 0,
+    // The report of a run that goes on may name more: what has its name keeps it meanwhile.
+    placeholderData: keepPreviousData,
   });
-  return namesOf(config.data, i18n.language);
-}
-
-/** The names of the objects of a draft over its layers; none when they cannot be read. */
-function namesOf(answer: unknown, language: string): Record<string, string> {
-  const found = answer as { draft?: { doc?: ConfigDoc }; layers?: ConfigLayer[] } | undefined;
-  const names: Record<string, string> = {};
-  if (!found?.draft?.doc || !found.layers) return names;
-  try {
-    for (const { id, body } of effectiveConfig({ layers: found.layers, doc: found.draft.doc })
-      .objects) {
-      const of = body as { pluralName?: unknown; name?: unknown; title?: unknown; label?: unknown };
-      const name = [of.pluralName, of.name, of.title, of.label]
-        .map((words) => text(words as Parameters<typeof text>[0], language))
-        .find((words) => words !== '');
-      if (name) names[id] = name;
-    }
-  } catch {
-    // A configuration that cannot be read leaves the ids.
+  const shown: Record<string, string> = {};
+  for (const [id, { name, pluralName }] of Object.entries(names.data ?? {})) {
+    const words = text(pluralName, i18n.language) || text(name, i18n.language);
+    if (words) shown[id] = words;
   }
-  return names;
+  return shown;
 }
