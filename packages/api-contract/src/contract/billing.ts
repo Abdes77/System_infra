@@ -159,6 +159,23 @@ export const billingStatusSchema = z.object({
    * `toPay` is given, never beside it; absent in every other case, also when the price is only not known now.
    */
   noPrice: z.literal(true).optional(),
+  /**
+   * The price per user the company was told of by mail and does not pay yet; only for the billing user.
+   * `from` (ISO, midnight UTC): it counts from the first billing period that begins on or after that day.
+   * Null: from the next bill, or with `atPurchase` from the day the company buys.
+   */
+  nextPrice: z
+    .object({
+      /** In minor units. */
+      unitAmount: z.number().int(),
+      /** Lower case. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema,
+      from: z.string().nullable(),
+      atPurchase: z.literal(true).optional(),
+    })
+    .optional(),
 });
 
 /**

@@ -446,6 +446,18 @@ export interface PaidPrice {
 }
 /** Whether a subscription may be changed to the price given now (`platform_api.tenant_price_may_change`). */
 export type TenantPriceMay = 'yes' | 'wait' | 'untold' | 'unannounced' | 'gone';
+/** A price per user that is still to come (`platform_api.tenant_price_next`, migration 4249). */
+export interface TenantPriceNext {
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** False: it counts from the day the company buys. */
+  forSubscription: boolean;
+  /** The day the mail named; null: from the next bill, or from the day of buying. */
+  notBefore: Date | null;
+}
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -821,6 +833,11 @@ export interface PlatformApi {
    * present plan and of this mode. Else null.
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
+  /**
+   * The price of that mode the company was told of by mail and does not pay yet (migration 4249), for its own
+   * billing page; null without one. Never why it was given or by whom.
+   */
+  tenant_price_next(tenantId: string, livemode: boolean): Promise<TenantPriceNext | null>;
   /**
    * Keeps the price a company now pays for staff's lists, and what that means for the price staff gave it
    * (migrations 4245 and 4246): over when its subscription is, else still due, and looked at by the next sweep

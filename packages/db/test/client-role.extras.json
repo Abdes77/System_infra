@@ -358,6 +358,7 @@
   "EXECUTE on platform_api.signup_set_offer_price",
   "EXECUTE on platform_api.tenant_held_price",
   "EXECUTE on platform_api.tenant_price_note",
+  "EXECUTE on platform_api.tenant_price_next",
   "EXECUTE on platform_api.tenant_prices_due",
   "EXECUTE on platform_api.tenant_price_get",
   "EXECUTE on platform_api.tenant_price_telling",
