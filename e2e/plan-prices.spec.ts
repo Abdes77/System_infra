@@ -107,7 +107,7 @@ async function usePrice(staff: Page, key: string, amountMinor: number): Promise<
 async function beginSignup(page: Page, query: string, email: string): Promise<void> {
   await page.goto(`http://${APP}/signup?${query}`);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 }

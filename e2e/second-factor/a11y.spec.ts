@@ -39,7 +39,7 @@ for (const mode of ['light', 'dark'] as const) {
       await expectNoSideways(page);
       await page.getByRole('checkbox', { name: 'Stay signed in' }).click();
       await page.getByLabel('Email').fill(newMember('acme'));
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByLabel('Code').fill('000000');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expect(page.getByRole('alert')).toBeVisible();
@@ -103,7 +103,7 @@ for (const mode of ['light', 'dark'] as const) {
       const scan = await withPassword(page, email);
       await page.getByRole('button', { name: 'Forgotten or no password yet?' }).click();
       const before = messagesTo(email).length;
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByLabel('Code').fill('000000');
       await page.getByLabel('New password', { exact: true }).fill('short');
       await page.getByRole('button', { name: 'Set password' }).click();
@@ -134,7 +134,7 @@ for (const mode of ['light', 'dark'] as const) {
       await page.getByRole('link', { name: /^Set your password on/ }).click();
       const sent = messagesTo(other).length;
       await page.getByLabel('Email').fill(other);
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByLabel('Code').fill(await emailedPasswordCode(other, sent));
       await page.getByLabel('New password', { exact: true }).fill('a long enough password');
       await page.getByRole('button', { name: 'Set password' }).click();
@@ -182,7 +182,7 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(dialog.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
       await scanOverPage(page, `sign in again, ${mode}`);
       const before = messagesTo(email).length;
-      await dialog.getByRole('button', { name: 'Send code' }).click();
+      await dialog.getByRole('button', { name: 'Send code', exact: true }).click();
       await dialog.getByLabel('Code').fill(await emailedCode(email, before));
       await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
       await dialog.getByLabel('Code from the app').fill(wrongCode(secret));

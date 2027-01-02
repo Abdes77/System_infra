@@ -68,7 +68,7 @@ test('two seats bought at signup: one colleague joins, a second invitation is re
   const page = await ownerContext.newPage();
   await page.goto(`http://${APP}/signup`);
   await page.getByLabel('Email').fill(owner);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(owner, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('Workspace name').fill(company);
@@ -101,7 +101,7 @@ test('two seats bought at signup: one colleague joins, a second invitation is re
   await colleaguePage.goto(`http://${host}${link}`);
   await colleaguePage.getByLabel('Email').fill(colleague);
   const before = messagesTo(colleague).length;
-  await colleaguePage.getByRole('button', { name: 'Send code' }).click();
+  await colleaguePage.getByRole('button', { name: 'Send code', exact: true }).click();
   await colleaguePage.getByLabel('Code').fill(await emailedCode(colleague, before));
   await colleaguePage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expectToday(colleaguePage, host, company);

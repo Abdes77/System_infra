@@ -63,7 +63,7 @@ export async function emailStep(page: Page, email: string): Promise<void> {
   await page.goto(`http://${ADMIN}/login`);
   const before = messagesTo(email).length;
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code from your email').fill(await emailedCode(email, before));
   await page.getByRole('button', { name: 'Continue' }).click();
 }

@@ -152,7 +152,7 @@ test('a sign-in older than 15 minutes: signed in again over the form, every valu
   const again = page.getByRole('dialog', { name: 'Sign in again' });
   await expect(again.getByLabel('Email')).toHaveValue(admin);
   const before = messagesTo(admin).length;
-  await again.getByRole('button', { name: 'Send code' }).click();
+  await again.getByRole('button', { name: 'Send code', exact: true }).click();
   await again.getByLabel('Code').fill(await emailedCode(admin, before));
   await again.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByText('You are signed in. Save again.')).toBeVisible();

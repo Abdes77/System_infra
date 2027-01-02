@@ -62,7 +62,7 @@ export default defineConfig({
   workers: 3,
   fullyParallel: false,
   retries: 0,
-  reporter: [['list']],
+  reporter: [['list'], ['./tools/e2e/failed-page.mjs']],
   use: {
     trace: 'off',
     baseURL: 'http://globex.ws.localhost:3000',

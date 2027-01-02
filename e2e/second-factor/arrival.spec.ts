@@ -66,7 +66,7 @@ test('the workspace picker belongs to whoever signed in last in the browser', as
 
   await tab2.bringToFront();
   const before = messagesTo(second).length;
-  await tab2.getByRole('button', { name: 'Send code' }).click();
+  await tab2.getByRole('button', { name: 'Send code', exact: true }).click();
   await tab2.getByLabel('Code').fill(await emailedCode(second, before));
   await tab2.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(owner(tab1)).toHaveText(second, TOLD);
@@ -132,7 +132,7 @@ test('the signup: with an authenticator there and back, and a sign-out in anothe
   await tab1.goto(`http://${APP}/signup`);
   const before = messagesTo(email).length;
   await tab1.getByLabel('Email').fill(email);
-  await tab1.getByRole('button', { name: 'Send code' }).click();
+  await tab1.getByRole('button', { name: 'Send code', exact: true }).click();
   await tab1.getByLabel('Code').fill(await emailedCode(email, before));
   await tab1.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(view(tab1, 'code')).toBeVisible();

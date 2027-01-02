@@ -43,7 +43,7 @@ test('signup, both steps', async ({ page }) => {
   // The company step: signed in with an emailed code.
   const email = `${unique('a11y')}@signup.test`;
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await expect(page.getByLabel('Code')).toBeVisible();
   await scanBoth(page, 'signup, code step');
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
@@ -361,7 +361,7 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
   const host = tenantHost(subdomain);
   await page.goto(`http://${APP}/signup`);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('Workspace name').fill(company);

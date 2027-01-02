@@ -51,7 +51,7 @@ async function firstFactor(page: Page, email: string): Promise<void> {
   await expect(dialog(page).getByLabel('Email')).toHaveValue(email);
   await expect(dialog(page).getByLabel('Email')).not.toBeEditable();
   const before = messagesTo(email).length;
-  await dialog(page).getByRole('button', { name: 'Send code' }).click();
+  await dialog(page).getByRole('button', { name: 'Send code', exact: true }).click();
   await dialog(page)
     .getByLabel('Code')
     .fill(await emailedCode(email, before));
@@ -84,7 +84,7 @@ test('typed, saved, signed in again with the code from the email, saved: the tex
   await refuseNext(page);
   await send(page).click();
   // The keyboard is in the window, and goes back to where it was.
-  await expect(dialog(page).getByRole('button', { name: 'Send code' })).toBeFocused();
+  await expect(dialog(page).getByRole('button', { name: 'Send code', exact: true })).toBeFocused();
   await firstFactor(page, email);
   await expect(dialog(page)).toHaveCount(0);
   await expect(send(page)).toBeFocused();
