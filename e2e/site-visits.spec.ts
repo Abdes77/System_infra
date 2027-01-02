@@ -24,9 +24,9 @@ import { EXAMPLE_SITES } from '../packages/site/src/examples/index.ts';
 import { LOCAL_COUNTRY_HEADER } from '../tools/dev/lib.mjs';
 import { browserUse } from '../tools/e2e/browser.mjs';
 import { askerOf, sideBySide } from './a11y/walk';
-import { removeSite, setFeatureOverride, type VisitRow, visitRows } from './db';
+import { removeSite, seedOutcome, setFeatureOverride, type VisitRow, visitRows } from './db';
 import { siteHost, tenantHost, unique, watchSite } from './helpers';
-import { adminOfGallery } from './journey';
+import { adminOfGallery, scanState } from './journey';
 
 /**
  * Chromium asks a server of Google's what the fields of a form are for, on any page that has one.
@@ -627,6 +627,49 @@ const withoutScript: Visit = async (visitor) => {
   };
 };
 
+/** The admin's page on all of this: its numbers, and the visitor behind a lead forgotten. */
+async function asTheAdmin(browser: Browser): Promise<void> {
+  const admin = await adminOfGallery(browser);
+  const ask = await askerOf(admin, tenantHost(TENANT));
+  const { config } = await ask('config.resolved');
+  type Keyed = { id: string; key: string; fields: Keyed[]; labelFieldId: string };
+  const lead = config.recordTypes.find(({ key }: Keyed) => key === 'lead') as Keyed;
+  const values = { [lead.labelFieldId]: name };
+  const made = await ask('records.create', { typeId: lead.id, values });
+  try {
+    const [visitor] = (await rows()).site_visitors;
+    const visitorId = String(visitor?.id);
+    await seedOutcome(TENANT, { siteId, versionId, visitorId, typeId: lead.id, recordId: made.id });
+    await expect(async () => {
+      // The worker may still count the last of them.
+      await admin.goto(`http://${tenantHost(TENANT)}/websites/visitors`);
+      const shown = await admin.locator('[data-slot="visitors-totals"] dd').allTextContents();
+      const { site_days: days } = await rows();
+      const sum = (wanted: string) =>
+        days.reduce((all, { kind, n }) => all + (kind === wanted ? Number(n) : 0), 0);
+      expect(shown.map(Number)).toEqual([sum('visit'), sum('view')]);
+      expect(sum('visit')).toBeGreaterThan(0);
+    }).toPass({ timeout: FOLD_MS });
+    await scanState(admin, 'the visitors of a website');
+
+    await admin.getByRole('button', { name: 'Forget a visitor' }).click();
+    const drawer = admin.getByRole('dialog', { name: 'Forget a visitor' });
+    await drawer.getByLabel('Kind of record').selectOption(lead.id);
+    await drawer.getByRole('combobox', { name: 'Record', exact: true }).fill(name);
+    await drawer.getByRole('option', { name }).click();
+    await scanState(admin, 'forgetting a visitor');
+    await drawer.getByRole('button', { name: 'Forget visitor' }).click();
+    const question = admin.getByRole('dialog', { name: `Forget the visits of ${name}?` });
+    await question.getByRole('button', { name: 'Yes, forget' }).click();
+    await expect(admin.getByText('1 visitor was forgotten, with all visits.')).toBeVisible();
+    expect(await keptOf(visitorId)).toEqual([]);
+    expect((await rows()).site_visitors).toHaveLength(3);
+  } finally {
+    await ask('records.remove', { typeId: lead.id, id: made.id, expectedVersion: made.version });
+    await admin.context().close();
+  }
+}
+
 test('visitors who are asked, are not, refuse, are tracked and are forgotten', async ({
   browser,
 }) => {
@@ -669,6 +712,7 @@ test('visitors who are asked, are not, refuse, are tracked and are forgotten', a
       'yes_over_signal',
       'yes_over_signal',
     ]);
+    await test.step('the admin sees them and forgets one', () => asTheAdmin(browser));
   } finally {
     await Promise.all(visitors.map((visitor) => visitor.leaves()));
   }
