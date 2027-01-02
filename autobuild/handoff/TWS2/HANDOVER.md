@@ -72,7 +72,7 @@ With TWS18: `packages/server/src/sites/door/index.ts` (`nextTicket`, the type `O
 
 - `sites.booking` is given only together with `sites.forms` (a refused attempt is stored, seen and accepted through it) and `schedule.core`. Where a company has booking alone, the page names phone and e-mail and nothing is stored.
 - No migration, no variable so far; S06 brings `SITES_SIGNING_KEY` to the worker.
-- Before `sites.booking` goes on for anybody: S08's review, and a point about the day's number that the chain session has in writing (not in the repository).
+- Before `sites.booking` is given to a company: S08's review, and a decision on confirming a booking by e-mail (finding TWS2-F2; the chain session has the details and passes them on by message).
 
 ## For S04
 
