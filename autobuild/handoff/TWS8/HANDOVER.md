@@ -25,7 +25,7 @@ No pull request is open. `sites.forms` is off and stays off.
 ### What S06n still needs
 
 - (03:50 UTC) Built: the report is in the patch, KWS8 is green with both seeds on the final code (440 and 441 s), the browser test passed three times and costs about 0.5 s. What follows is open.
-- (06:10 UTC) The first whole verify was red in 5 of 197,846 tests: seams of the merge and one older test, repaired (the end of the report says which; they are in the patch). The second one runs from 06:10 to about 07:50 UTC; if autobuild/handoff/TWS8/verify-S06.txt does not say exit code 0, it has to be run again.
+- (07:42 UTC) The second whole verify is GREEN (197,755 passed; verify-S06.txt). Open: the build gate, the review, the closing gate.
 - The whole verify between build and gate: `bash autobuild/handoff/TWS8/verify-run.sh S06`, detached, nothing beside it, not across midnight UTC, about 90 minutes. It is the first whole verify on the merge of main cd920b8bac. Then `node autobuild/ab.mjs gate --wait 540`, again and again until it answers.
 - The review (opus, high). Tell the reviewer that the step begins after e321c69015 (`git diff e321c69015 <built>`), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
 - **Before the closing gate of S06n: `node autobuild/ab.mjs pause "plan of S07n and S08n"`.** The gate then closes S06n without issuing S07n, and the plan can be changed: see the next part; then `replan`, `resume`, `next`.
