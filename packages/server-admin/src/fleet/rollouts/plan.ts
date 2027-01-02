@@ -3,7 +3,8 @@
 // (autobuild/steps/T11E-contract.md sections 2 and 3).
 //
 // `createRollout` checks the inputs and inserts the rollout in state `planning`; one open rollout
-// per template (`rollouts_open_template_idx`, so two creations that race have one winner).
+// per template (`rollouts_open_waves_idx`, so two creations that race have one winner; the one-off
+// rollouts of `upgrades.apply`, `one-off.ts`, do not count).
 // `planRolloutPage` plans one page of candidates: active tenants matching the selector, by id after
 // `cursor.plan.after`, pre-filtered by the pins of their health snapshot (a tenant without one is
 // read directly). Each is confirmed and planned from its own published configuration with
@@ -78,8 +79,10 @@ export interface RolloutCursor {
   plan?: { after: string | null; left?: string[] };
   /** The lease holder (a `newId()` per tick), beside `lease_until`. */
   holder?: string | null;
-  /** The staff id applies and rollbacks run as: who started or last resumed. */
+  /** The staff id applies run as: who started or last resumed. */
   actor?: string;
+  /** Of a one-off rollout, until 10 minutes after its end: the hash of what its request asked. */
+  asked?: string;
   waves?: Record<
     string,
     {
@@ -115,6 +118,8 @@ export interface Rollout {
   plannedAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /** The rollout of one call of `upgrades.apply` (`one-off.ts`); absent for one in waves. */
+  oneOff?: true;
 }
 
 /** Candidates per planning page. */
@@ -161,7 +166,7 @@ const iso = (column: string): string =>
 export const ROLLOUT_COLUMNS = `id::text as id, template_id::text as template_id, target_version,
   state, selector, wave_sizes, observe_minutes, max_failures, error_threshold, current_wave,
   ${iso('wave_done_at')}, pause_reason, note, created_by::text as created_by, ${iso('created_at')},
-  ${iso('planned_at')}, ${iso('started_at')}, ${iso('finished_at')}`;
+  ${iso('planned_at')}, ${iso('started_at')}, ${iso('finished_at')}, one_off`;
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value);
 const text = (value: unknown): string | null => (value == null ? null : String(value));
@@ -188,6 +193,7 @@ export function rolloutOf(r: Record<string, unknown>): Rollout {
     plannedAt: text(r.planned_at),
     startedAt: text(r.started_at),
     finishedAt: text(r.finished_at),
+    ...(r.one_off === true ? { oneOff: true as const } : {}),
   };
 }
 
@@ -297,12 +303,12 @@ function checkInput(input: CreateRolloutInput): {
   return { issues, selector };
 }
 
-/** The unique violation of the open-rollout index. */
+/** The unique violation of the open-rollout index, by its name now or the one before migration 1210. */
 const isOpenRolloutClash = (error: unknown): boolean => {
   const e = error as { code?: unknown; constraint_name?: unknown; message?: unknown } | null;
   if (e?.code !== '23505') return false;
   const named = `${String(e.constraint_name ?? '')} ${String(e.message ?? '')}`;
-  return named.includes('rollouts_open_template_idx');
+  return /rollouts_open_(waves|template)_idx/.test(named);
 };
 
 /**

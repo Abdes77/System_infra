@@ -114,6 +114,17 @@ const queued = (kind: string, tenantId: string, input: unknown) =>
 const accessRows = async (tenantId: string) =>
   (await t.log(tenantId)).filter((r) => String(r.action).startsWith('staff_access.'));
 
+/** The configuration versions of a tenant, the newest first. */
+const versions = async (tenantId: string) =>
+  (
+    await t.world.owner(
+      'b',
+      'select version, source from tenant.config_versions where tenant_id = $1::uuid order by version desc',
+      [tenantId],
+      tenantId,
+    )
+  ).map((row) => `${row.version} ${row.source}`);
+
 /** What an answer says each time it is given: a link is signed anew. */
 const lasting = ({ url: _url, expiresAt: _expiresAt, ...rest }: Record<string, unknown>) => rest;
 
@@ -186,7 +197,7 @@ it('every kind of the product has its input, the permission of its procedure and
   }
 });
 
-describe.each(KINDS)('%s', (kind, { access }) => {
+describe.each(KINDS)('%s', (kind, { access, each }) => {
   it('works by the reach after one row in the log of its tenant, and none in another', async () => {
     const input = await planted(kind, a);
     const before = (await accessRows(a)).length;
@@ -239,7 +250,9 @@ describe.each(KINDS)('%s', (kind, { access }) => {
       opened: (entry) => void opened.push(entry),
     });
     const res = await ask(kind, input);
-    expect(res.status).toBe(500);
+    // One that answers for each tenant says it of this one.
+    expect(res.status).toBe(each ? 200 : 500);
+    if (each) expect(each(res.data)).toBe('ERROR');
     expect(JSON.stringify(res.data)).not.toContain('log row');
     expect(opened).toEqual([]);
     expect(await rowsOf(a)).toEqual(before);
@@ -255,14 +268,19 @@ describe.each(KINDS)('%s', (kind, { access }) => {
       [operation, a],
     );
     try {
-      expect(await ask(kind, input)).toMatchObject({
-        status: 409,
-        data: { code: 'CONFLICT', data: { reason: 'deletion_running' } },
-      });
+      const res = await ask(kind, input);
+      if (each) expect([res.status, each(res.data)]).toEqual([200, 'CONFLICT']);
+      else {
+        expect(res).toMatchObject({
+          status: 409,
+          data: { code: 'CONFLICT', data: { reason: 'deletion_running' } },
+        });
+      }
     } finally {
       await t.sql('delete from platform.tenant_operations where id = $1::uuid', [operation]);
     }
-    expect(await t.taskIds()).toEqual([]);
+    // Where the others go on, the task of this one is there, and its runner refused it.
+    expect(await t.taskIds()).toHaveLength(each ? 1 : 0);
     expect(opened).toEqual([]);
     expect(await rowsOf(a)).toEqual(before);
   });
@@ -326,6 +344,32 @@ describe.each(BY_ROW)('%s', (kind, { row, access }) => {
     expect(await accessRows(a)).toHaveLength(logged + 1);
     expect(await rowsOf(b)).toEqual(before);
   });
+});
+
+it('rollouts.rollback: a target that names tenant B once the work begins is not found: A’s log has the row, B stays as it was', async () => {
+  const kind = 'rollouts.rollback';
+  const input = await planted(kind, a);
+  // B has a rollout of its own, whose target could be rolled back.
+  await planted(kind, b);
+  const before = { a: await versions(a), b: await versions(b), rows: await rowsOf(b) };
+  setStaffTenantAccessForTests({
+    // The runner has the tenant of the task for the log; now the work reads the target.
+    write: async () => {
+      await t.sql(
+        `update platform.rollout_targets set tenant_id = $3::uuid
+          where rollout_id = $1::uuid and tenant_id = $2::uuid`,
+        [input.rolloutId, a, b],
+      );
+    },
+    opened: (entry) => void opened.push(entry),
+  });
+  const res = await ask(kind, input);
+  expect(res).toMatchObject({
+    status: 200,
+    data: { rolledBack: 0, refused: [{ tenantId: a, code: 'NOT_FOUND' }], left: 0 },
+  });
+  expect(opened).toMatchObject([{ tenantId: a, access: 'upgrade' }]);
+  expect({ a: await versions(a), b: await versions(b), rows: await rowsOf(b) }).toEqual(before);
 });
 
 describe.each(NAMING)('%s', (kind, { names, access }) => {

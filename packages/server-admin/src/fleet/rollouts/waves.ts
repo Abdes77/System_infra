@@ -1,7 +1,8 @@
 // Applying a rollout wave by wave (track T11E, docs/design/part-11.md 2.23, Q11.58,
 // autobuild/steps/T11E-contract.md section 4): the units the rollout tick runs, under the rollout's
 // lease, for a `running` rollout and for a `paused` or `cancelled` one that still has `applying`
-// targets (the recheck only).
+// targets (the recheck only). The one-off rollouts of `upgrades.apply` have a unit of their own
+// (`one-off.ts`), which uses the targets, the marks and the recheck of this file.
 //
 // Nothing is written in the name of somebody who may not do it any more: before each batch the person the
 // rollout runs for (`cursor.actor`) is looked up, and one who is no longer staff, or has lost
@@ -28,6 +29,7 @@
 // keep their state, and the wave waits for them, while its other targets are applied.
 import { getPublished, listVersions } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, type SqlRunner, TenantReachOffError } from '@erp/db';
+import { storableJson } from '../../audit.ts';
 import { editorRights } from '../../auth/index.ts';
 import { applyUpgrade, KNOWN_CODES, type UpgradeOutcome } from '../../config/upgrade.ts';
 import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
@@ -48,6 +50,7 @@ import {
   STARTER_GONE,
   storedNotices,
   summaryWithNotices,
+  type TargetState,
 } from './plan.ts';
 
 /** The most of an outcome's message a `failed` target keeps; none of an error without a known code. */
@@ -75,6 +78,8 @@ export interface WaveContext {
   deps: WaveDeps;
   /** Told each tenant database whose targets were left out because this process does not reach it. */
   leftOut?: LeftOut;
+  /** The databases that gave no answer in this tick: a one-off leaves them alone for the rest of it. */
+  silent?: Set<string>;
 }
 
 /** What the units add to the tick's report of the rollout. */
@@ -90,7 +95,7 @@ const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value);
 
 /** The holder condition every write of a unit carries. */
-const HELD = `exists (select 1 from platform.rollouts h
+export const HELD = `exists (select 1 from platform.rollouts h
                        where h.id = $1::uuid and h.cursor ->> 'holder' = $2::text)`;
 
 /**
@@ -103,12 +108,12 @@ const withWave = (cursor: string, wave: string, patch: string): string =>
              coalesce(${cursor} #> array['waves', (${wave})::text], '{}'::jsonb) || ${patch})`;
 
 /** A rollout with its cursor, as the units read it. */
-interface Current {
+export interface Current {
   rollout: Rollout;
   cursor: RolloutCursor;
 }
 
-const currentOf = (row: Record<string, unknown>): Current => ({
+export const currentOf = (row: Record<string, unknown>): Current => ({
   rollout: rolloutOf(row),
   cursor: (json(row.cursor) ?? {}) as RolloutCursor,
 });
@@ -124,16 +129,16 @@ async function readRollout(rolloutId: string): Promise<Current | null> {
 // ---- the targets ----
 
 /** A target being applied or rechecked. */
-interface Target {
+export interface Target {
   tenantId: string;
   /** ISO; when it was planned (an upgrade before it does not count). */
   plannedAt: string | null;
 }
 
-const TARGET_COLUMNS = `t.tenant_id::text as tenant_id,
+export const TARGET_COLUMNS = `t.tenant_id::text as tenant_id,
   to_char(t.planned_at at time zone 'UTC', ${ISO}) as planned_at`;
 
-const targetOf = (r: Record<string, unknown>): Target => ({
+export const targetOf = (r: Record<string, unknown>): Target => ({
   tenantId: String(r.tenant_id),
   plannedAt: r.planned_at == null ? null : String(r.planned_at),
 });
@@ -151,14 +156,15 @@ update platform.rollout_targets t
        errors_at_apply = coalesce((select sum(u.value) from platform.usage_daily u
                                     where u.tenant_id = t.tenant_id and u.metric = 'api_errors'
                                       and u.day = $6::date), 0)::bigint,
-       error_code = null, error_message = null, summary = ${summaryWithNotices('$7')}
+       error_code = null, error_message = null, summary = ${summaryWithNotices('$7')},
+       outcome = $8::text::jsonb
  where t.rollout_id = $1::uuid and t.tenant_id = $3::uuid and t.state = 'applying' and ${HELD}
 returning 1`;
 
 const MARK_FAILED_SQL = `
 update platform.rollout_targets t
-   set state = 'failed', error_code = $4::text, error_message = $5::text
- where t.rollout_id = $1::uuid and t.tenant_id = $3::uuid and t.state = 'applying' and ${HELD}
+   set state = 'failed', error_code = $4::text, error_message = $5::text, outcome = $6::text::jsonb
+ where t.rollout_id = $1::uuid and t.tenant_id = $3::uuid and t.state = any($7::text[]) and ${HELD}
 returning 1`;
 
 const BACK_TO_PLANNED_SQL = `
@@ -223,7 +229,7 @@ update platform.rollout_targets t set state = 'applying'
 returning ${TARGET_COLUMNS}`;
 
 /** Where a target is applied to: the rollout's template version. */
-interface Aim {
+export interface Aim {
   rolloutId: string;
   templateId: string;
   targetVersion: number;
@@ -234,12 +240,14 @@ interface Aim {
  * to the target, or null. A version of source `upgrade` that pins the template at the target
  * version and was created at or after the target was planned counts (the newest such one); an
  * older one (an upgrade rolled back before planning) does not. Else the published version counts
- * when its pins name the template at the target version or later.
+ * when its pins name the template at the target version or later; not with `sinceOnly`, where a tenant that
+ * was there before it was planned is no upgrade.
  */
 export async function upgradeWrittenOf(
   tenantId: string,
   aim: Omit<Aim, 'rolloutId'>,
   plannedAt: string | null,
+  sinceOnly = false,
 ): Promise<number | null> {
   const tenantDb = getTenantDb(tenantId);
   const since = plannedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(plannedAt);
@@ -252,6 +260,7 @@ export async function upgradeWrittenOf(
       v.pins.some((p) => p.templateId === aim.templateId && p.version === aim.targetVersion),
   );
   if (upgrade) return upgrade.version;
+  if (sinceOnly) return null;
   const published = await getPublished(tenantDb);
   const pinned = published?.pins.some(
     (p) => p.templateId === aim.templateId && p.version >= aim.targetVersion,
@@ -262,14 +271,15 @@ export async function upgradeWrittenOf(
 /**
  * Marks the target `applied`; true when this holder wrote it. `notices` are those of the upgrade;
  * left out when another writer or a cut-off tick wrote it: the target keeps those it was planned
- * with.
+ * with. `outcome`: what the request of a one-off waits for; a wave keeps none.
  */
-async function markApplied(
+export async function markApplied(
   aim: Aim,
   tenantId: string,
   version: number,
   ctx: WaveContext,
   notices?: readonly RoleConditionNotice[],
+  outcome?: object,
 ): Promise<boolean> {
   const rows = await db().query(MARK_APPLIED_SQL, [
     aim.rolloutId,
@@ -279,6 +289,32 @@ async function markApplied(
     ctx.now.toISOString(),
     dayOf(ctx.now),
     notices === undefined ? null : JSON.stringify(storedNotices(notices)),
+    outcomeJson(outcome),
+  ]);
+  return rows.length > 0;
+}
+
+const outcomeJson = (outcome: object | undefined): string | null =>
+  outcome === undefined ? null : storableJson(JSON.stringify(outcome));
+
+/** Marks the target `failed`, from one of the states `from`; true when this holder wrote it. */
+export async function markFailed(
+  aim: Aim,
+  tenantId: string,
+  ctx: WaveContext,
+  failure: { code: string; message?: string; outcome?: object },
+  from: readonly TargetState[] = ['applying'],
+): Promise<boolean> {
+  const { code, message, outcome } = failure;
+  const rows = await db().query(MARK_FAILED_SQL, [
+    aim.rolloutId,
+    ctx.holder,
+    tenantId,
+    code,
+    // The words of an error nobody foresaw can hold what the customer wrote, and this row outlives them.
+    KNOWN_CODES.has(code) ? String(message ?? '').slice(0, ROLLOUT_ERROR_MESSAGE_MAX) : null,
+    outcomeJson(outcome),
+    [...from],
   ]);
   return rows.length > 0;
 }
@@ -348,17 +384,8 @@ async function applyTarget(
     if (await markApplied(aim, target.tenantId, written, ctx)) report.applied++;
     return;
   }
-  const failed = await db().query(MARK_FAILED_SQL, [
-    aim.rolloutId,
-    ctx.holder,
-    target.tenantId,
-    outcome.code,
-    // The words of an error nobody foresaw can hold what the customer wrote, and this row outlives them.
-    KNOWN_CODES.has(outcome.code)
-      ? String(outcome.message ?? '').slice(0, ROLLOUT_ERROR_MESSAGE_MAX)
-      : null,
-  ]);
-  if (failed.length > 0) report.failed++;
+  const { code, message } = outcome;
+  if (await markFailed(aim, target.tenantId, ctx, { code, message })) report.failed++;
 }
 
 /**
@@ -534,7 +561,8 @@ update platform.rollouts r set state = 'paused', pause_reason = $4::text
 returning 1`;
 
 /** The staff id the rollout's upgrades are written in the name of. */
-const actorOf = ({ rollout, cursor }: Current): string | null => cursor.actor ?? rollout.createdBy;
+export const actorOf = ({ rollout, cursor }: Current): string | null =>
+  cursor.actor ?? rollout.createdBy;
 
 /** Pauses a rollout whose person may not run upgrades (any more); whether it may go on. */
 async function starterMayGoOn(current: Current, ctx: WaveContext): Promise<boolean> {

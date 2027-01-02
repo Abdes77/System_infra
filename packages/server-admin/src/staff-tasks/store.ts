@@ -162,8 +162,12 @@ export function tidyTasks(once: readonly string[]): Promise<string[]> {
   });
 }
 
-/** Ends what waited too long, for a request that meets what such a task left behind. */
-export const endOverdueTasks = async (): Promise<void> => void (await tidyTasks([]));
+/**
+ * Ends what waited too long, for a request that meets what such a task left behind; of the kinds `once` also
+ * those whose runner died.
+ */
+export const endOverdueTasks = async (once: readonly string[] = []): Promise<void> =>
+  void (await tidyTasks(once));
 
 const SAME = `kind = $1 and tenant_id is not distinct from $2::uuid and staff_id = $3::uuid
               and input_hash = $4`;
@@ -256,17 +260,19 @@ class NotAllMadeError extends Error {}
 /**
  * `queueTask` for the questions of one call, all of one kind and staff member and each of another
  * tenant: in one transaction each is made with its audit row, or its open task is joined; or nothing is
- * made at all. Answers the ids in the order of the questions.
+ * made at all. Answers the ids in the order of the questions. Questions given as a function are asked for first
+ * thing in that transaction; what it throws, nothing is made.
  */
 export async function queueTasks(
-  questions: readonly TaskQuestion[],
+  given: readonly TaskQuestion[] | ((tx: SqlRunner) => Promise<readonly TaskQuestion[]>),
   requestId: string,
 ): Promise<string[]> {
-  const [first] = questions;
-  if (!first) return [];
-  const { kind, staffId } = first;
-  const [tenants, hashes] = columnsOf(questions);
   const attempt = async (tx: SqlRunner): Promise<string[]> => {
+    const questions = typeof given === 'function' ? await given(tx) : given;
+    const [first] = questions;
+    if (!first) return [];
+    const { kind, staffId } = first;
+    const [tenants, hashes] = columnsOf(questions);
     // A pass takes the tasks of one moment in the order of their ids: the first asked is done first.
     const rows = questions.map((q) => ({ ...q, id: newId(), auditId: newId() }));
     // Made in the order of the tenants, so that two calls never wait for each other.
@@ -324,6 +330,7 @@ export async function queueTasks(
     }
     return ids;
   };
+  if (typeof given !== 'function' && given.length === 0) return [];
   for (let i = 0; i < 5; i += 1) {
     try {
       return await admin().transaction(attempt);
@@ -338,8 +345,8 @@ export async function queueTasks(
 
 /**
  * The tasks a repeated call asks for again, in the order of its questions; `first` is that of the first
- * question. Of each other question: the newest task made by the request of the first, else the newest
- * whose answer is kept. Null for one that has none.
+ * question. Of each other question: the one made together with the first, else the newest made by its request,
+ * else the newest whose answer is kept. Null for one that has none.
  */
 export async function tasksAgain(
   first: string,
@@ -355,11 +362,33 @@ export async function tasksAgain(
       where t.kind = $1 and t.staff_id = $2::uuid
         and (t.request_id = f.request_id or t.finished_at is null
              or t.finished_at >= now() - interval '10 minutes')
-      order by q.n, t.request_id = f.request_id desc, t.created_at desc, t.id desc`,
+      order by q.n, t.request_id = f.request_id desc,
+               t.request_id = f.request_id and t.created_at = f.created_at desc,
+               t.created_at desc, t.id desc`,
     [kind, staffId, first, ...columnsOf(questions)],
   );
   const byPlace = new Map(found.map(({ n, id }) => [n - 1, id]));
   return questions.map((_, i) => (i === 0 ? first : (byPlace.get(i) ?? null)));
+}
+
+/**
+ * The tenants of the tasks that were made in one transaction with the task `id` of this kind and staff member,
+ * in the order they were asked; none when there is no such task. Their ids rise in that order.
+ */
+export async function tenantsMadeWith(
+  id: string,
+  kind: string,
+  staffId: string,
+): Promise<string[]> {
+  const rows = await admin().query<{ tenant: string }>(
+    `select t.tenant_id::text as tenant from platform.staff_tenant_tasks f
+       join platform.staff_tenant_tasks t
+         on t.kind = f.kind and t.staff_id = f.staff_id and t.input_hash = f.input_hash
+        and t.request_id = f.request_id and t.created_at = f.created_at
+      where f.id = $1::uuid and f.kind = $2 and f.staff_id = $3::uuid order by t.id`,
+    [id, kind, staffId],
+  );
+  return rows.map(({ tenant }) => tenant);
 }
 
 /** Whether one of these tasks has not ended. */

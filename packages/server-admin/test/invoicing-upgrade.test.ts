@@ -40,6 +40,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opsBetween, readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { ensureFeatures } from './overrides/support.ts';
+import { useOwnDatabase } from './staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 // ---------- the template before and after ----------
 

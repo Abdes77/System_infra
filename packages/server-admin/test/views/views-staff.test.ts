@@ -20,6 +20,9 @@ import type { AdminContext } from '../../src/procedures/base.ts';
 import { staffTenantContext } from '../../src/procedures/tenant-config.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { ensureFeatures, unique } from '../overrides/support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const app = staffApp();
 const VIEWS = 'views.core';

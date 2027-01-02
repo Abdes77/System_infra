@@ -10,3 +10,4 @@ import './provision.ts';
 import './record-storage.ts';
 import './tenants.ts';
 import './totals-rollups.ts';
+import './upgrades.ts';

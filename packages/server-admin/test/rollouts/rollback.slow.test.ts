@@ -36,7 +36,10 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../src/fleet/rollouts/index.ts';
-import { addRolloutStaff } from './staff.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+import { addRolloutStaff, requestOf } from './staff.ts';
+
+useOwnDatabase();
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_rbs_${SUFFIX}`;
@@ -234,7 +237,7 @@ describe('rolling back a rollout', () => {
     const laterVersions = await listVersions(db);
     const flowedVersions = await listVersions(getTenantDb(flowed));
 
-    const result = sortRefused(await rollbackRollout(id, staff));
+    const result = sortRefused(await rollbackRollout(requestOf(staff.staffId), id));
     expect(result).toEqual({
       rolledBack: 3,
       refused: [
@@ -254,7 +257,10 @@ describe('rolling back a rollout', () => {
     expect(await stateOf(id, flowed)).toBe('applied');
     expect(await rolloutState(id)).toBe('done');
     // A second call rolls nothing back; the refused tenants are refused again.
-    expect(sortRefused(await rollbackRollout(id, staff))).toEqual({ ...result, rolledBack: 0 });
+    expect(sortRefused(await rollbackRollout(requestOf(staff.staffId), id))).toEqual({
+      ...result,
+      rolledBack: 0,
+    });
   }, 120_000);
 
   it('the wave and tenantIds filters take only the matching applied targets', async () => {
@@ -264,7 +270,7 @@ describe('rolling back a rollout', () => {
     const second = rows.filter((r) => r.wave === 2).map((r) => r.tenant_id);
     expect(first).toHaveLength(1);
     expect(second).toHaveLength(2);
-    expect(await rollbackRollout(id, staff, { wave: 2 })).toEqual({
+    expect(await rollbackRollout(requestOf(staff.staffId), id, { wave: 2 })).toEqual({
       rolledBack: 2,
       refused: [],
       left: 0,
@@ -272,12 +278,12 @@ describe('rolling back a rollout', () => {
     for (const t of second) expect(await stateOf(id, t)).toBe('rolled_back');
     expect(await stateOf(id, first[0] as string)).toBe('applied');
     // A tenant of the rolled-back wave matches no applied target any more.
-    expect(await rollbackRollout(id, staff, { tenantIds: second })).toEqual({
+    expect(await rollbackRollout(requestOf(staff.staffId), id, { tenantIds: second })).toEqual({
       rolledBack: 0,
       refused: [],
       left: 0,
     });
-    expect(await rollbackRollout(id, staff, { tenantIds: first })).toEqual({
+    expect(await rollbackRollout(requestOf(staff.staffId), id, { tenantIds: first })).toEqual({
       rolledBack: 1,
       refused: [],
       left: 0,
@@ -292,8 +298,8 @@ describe('rolling back a rollout', () => {
     const id = await finished(plain);
     const before = await Promise.all(plain.map(rollbacks));
     const [x, y] = await Promise.allSettled([
-      rollbackRollout(id, staff),
-      rollbackRollout(id, staff),
+      rollbackRollout(requestOf(staff.staffId), id),
+      rollbackRollout(requestOf(staff.staffId), id),
     ]);
     const won = [x, y].filter((r) => r.status === 'fulfilled');
     const lost = [x, y].filter((r) => r.status === 'rejected');
@@ -310,12 +316,16 @@ describe('rolling back a rollout', () => {
     expect(await Promise.all(plain.map(rollbacks))).toEqual(before.map((n) => n + 1));
     for (const t of plain) await back(t);
     // A second call afterwards: the lease is free and nothing is left.
-    expect(await rollbackRollout(id, staff)).toEqual({ rolledBack: 0, refused: [], left: 0 });
+    expect(await rollbackRollout(requestOf(staff.staffId), id)).toEqual({
+      rolledBack: 0,
+      refused: [],
+      left: 0,
+    });
   }, 120_000);
 
   it('with more matching targets than the maximum, left counts the rest', async () => {
     const id = await finished(plain);
-    expect(await rollbackRollout(id, staff, { max: 2 })).toEqual({
+    expect(await rollbackRollout(requestOf(staff.staffId), id, { max: 2 })).toEqual({
       rolledBack: 2,
       refused: [],
       left: 1,
@@ -326,7 +336,7 @@ describe('rolling back a rollout', () => {
       'rolled_back',
       'applied',
     ]);
-    expect(await rollbackRollout(id, staff, { max: 2 })).toEqual({
+    expect(await rollbackRollout(requestOf(staff.staffId), id, { max: 2 })).toEqual({
       rolledBack: 1,
       refused: [],
       left: 0,

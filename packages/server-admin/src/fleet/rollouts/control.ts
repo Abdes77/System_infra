@@ -6,22 +6,22 @@
 // rollout is `cursor.actor`, the actor the tick applies as. A pause or a cancel takes effect before
 // the tick's next batch (the tick re-reads the rollout before each); a batch in flight finishes.
 // Resuming a rollout the gate paused overrides that wave's gate (`overriddenBy`) and goes on to the
-// next wave with targets. Rollback (T11ES02b): `rollbackRollout` undoes applied targets under the
-// rollout's lease, each with the shared `rollbackUpgrade`.
+// next wave with targets. A one-off rollout (`one-off.ts`) is neither paused nor cancelled: it ends by itself
+// within minutes. Rollback (T11ES02b, T12HS10): `rollbackRollout` has a staff task for each applied target, and
+// `rollbackTarget` is the work of one, with the shared `rollbackUpgrade`.
 import { ConfigConflictError } from '@erp/config';
 import { type Actor, authDb, type SqlRunner, ValidationError } from '@erp/db';
-import { newId } from '@erp/db/id';
-import {
-  rollbackUpgrade,
-  type TenantOpener,
-  UpgradeRollbackIssuesError,
-} from '../../config/upgrade.ts';
+import { rollbackUpgrade, UpgradeRollbackIssuesError, withNotices } from '../../config/upgrade.ts';
 import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
-import { mapLimit } from '../health.ts';
+import { DELETION_BEGUN } from '../../lifecycle/operations.ts';
+import type { AdminContext } from '../../procedures/base.ts';
+import { conflict } from '../../staff-tasks/access-log.ts';
+import { contractError } from '../../staff-tasks/errors.ts';
+import { runStaffTasksOf, type StaffTaskAsk } from '../../staff-tasks/request.ts';
+import { endOverdueTasks, tenantsMadeWith } from '../../staff-tasks/store.ts';
 import {
   OPEN_ROLLOUT_STATES,
   ROLLOUT_COLUMNS,
-  ROLLOUT_CONCURRENCY,
   ROLLOUT_SELECTOR_MAX,
   type Rollout,
   type RolloutConflictReason,
@@ -32,7 +32,9 @@ import {
   storedNotices,
   summaryWithNotices,
 } from './plan.ts';
-import { releaseRollout } from './tick.ts';
+
+/** Why a task about a tenant that is gone was refused. */
+export const TENANT_GONE = 'tenant_gone';
 
 /** The most of a staff member's pause reason that is kept. */
 export const ROLLOUT_PAUSE_REASON_MAX = 200;
@@ -105,7 +107,7 @@ export async function startRollout(
 
 /**
  * `running` → `paused` with `pause_reason` the staff's reason (trimmed, cut to 200 characters) or
- * `staff`. Else `not_running`.
+ * `staff`. Else `not_running`, as for a one-off.
  */
 export async function pauseRollout(
   rolloutId: string,
@@ -123,7 +125,7 @@ export async function pauseRollout(
     rolloutId,
     `update platform.rollouts
         set state = 'paused', pause_reason = $2::text
-      where id = $1::uuid and state = 'running'
+      where id = $1::uuid and state = 'running' and not one_off
       returning ${ROLLOUT_COLUMNS}`,
     [rolloutId, given === '' ? STAFF_PAUSE_REASON : given],
     'not_running',
@@ -133,6 +135,7 @@ export async function pauseRollout(
 /**
  * Pauses, on the caller's transaction, every running rollout that still has a customer to upgrade in the name
  * of one of `staffIds`, who were disabled or lost the right; answers their ids. The tick asks too, before each batch.
+ * A one-off is left running: its targets end `forbidden`.
  */
 export async function pauseRolloutsOf(
   tx: SqlRunner,
@@ -141,7 +144,7 @@ export async function pauseRolloutsOf(
   if (staffIds.length === 0) return [];
   const rows = await tx.query<{ id: string }>(
     `update platform.rollouts r set state = 'paused', pause_reason = $2::text
-      where r.state = 'running' and coalesce(r.cursor ->> 'actor', r.created_by::text) = any($1::text[])
+      where r.state = 'running' and not r.one_off and coalesce(r.cursor ->> 'actor', r.created_by::text) = any($1::text[])
         and exists (select 1 from platform.rollout_targets t
                      where t.rollout_id = r.id and t.state = 'planned')
       returning r.id::text as id`,
@@ -195,7 +198,7 @@ export async function resumeRollout(rolloutId: string, actor: Actor): Promise<Ro
 /**
  * Any open state (`planning`, `ready`, `running`, `paused`) → `cancelled` with `finished_at`;
  * `planned` targets stay `planned` as history, and `applying` ones are rechecked by the tick.
- * Else `not_open`.
+ * Else `not_open`, as for a one-off.
  */
 export async function cancelRollout(
   rolloutId: string,
@@ -208,7 +211,7 @@ export async function cancelRollout(
     rolloutId,
     `update platform.rollouts
         set state = 'cancelled', finished_at = $2::timestamptz
-      where id = $1::uuid and state = any($3::text[])
+      where id = $1::uuid and state = any($3::text[]) and not one_off
       returning ${ROLLOUT_COLUMNS}`,
     [rolloutId, (opts.now ?? new Date()).toISOString(), [...OPEN_ROLLOUT_STATES]],
     'not_open',
@@ -219,8 +222,8 @@ export async function cancelRollout(
 
 /** At most this many targets are rolled back per call; `left` counts the rest. */
 export const ROLLBACK_MAX = 100;
-/** How long a rollback holds the rollout's lease. */
-export const ROLLBACK_LEASE_SECONDS = 120;
+/** The staff task that rolls one tenant back (`../../staff-tasks/kinds/upgrades.ts`). */
+export const ROLLBACK_KIND = 'rollouts.rollback';
 
 /** Which applied targets a rollback takes; none given means all of them. */
 export interface RollbackRolloutOptions {
@@ -228,11 +231,6 @@ export interface RollbackRolloutOptions {
   tenantIds?: readonly string[];
   /** Default `ROLLBACK_MAX`; tests only. */
   max?: number;
-  /**
-   * Opens each tenant's database (`rollbackUpgrade`): `rollouts.rollback` passes `staffTenantDb`,
-   * so a tenant whose own log row cannot be written is refused, unread and unchanged.
-   */
-  open?: TenantOpener;
 }
 
 /** A target a rollback refused; the target is unchanged. */
@@ -291,90 +289,188 @@ function checkFilter(opts: RollbackRolloutOptions): void {
   }
 }
 
+/** The input of a rollback's task, and, with every tenant the call named, what its tasks are compared by. */
+export interface RollbackInput {
+  rolloutId: string;
+  /** The one tenant of the task. */
+  tenantIds: string[];
+}
+
+/** The applied targets of `$1` that match the wave `$2` and the tenants `$3` (null: any). */
+const MATCHING = `rollout_id = $1::uuid and state = 'applied'
+        and ($2::int is null or wave = $2::int)
+        and ($3::uuid[] is null or tenant_id = any($3::uuid[]))`;
+
+const filterOf = (rolloutId: string, opts: RollbackRolloutOptions): unknown[] => [
+  rolloutId,
+  opts.wave ?? null,
+  opts.tenantIds ? [...opts.tenantIds] : null,
+];
+
 /**
- * Rolls back the `applied` targets of a rollout that match `{ wave?, tenantIds? }`: each tenant
- * whose newest configuration version is still the one the rollout wrote (`config_version`) gets
- * back its previous version through `rollbackUpgrade`, and the target becomes `rolled_back`; a
- * refusal (`not_upgraded`, `not_provisioned`, `workflow_issues`, a known code or `ERROR`) is listed
- * and changes nothing. The rollout's lease is claimed in one statement before anything is written
- * and released at the end, also after a throw, so two rollbacks at once never roll one tenant back
- * twice. `running` → `rollout_running`; a held lease → `rollout_busy`; `planning`, `ready`, `empty`
- * → nothing to roll back. The rollout's own state does not change.
+ * The targets a rollback takes now, by tenant id, and how many more there are. `running` → `rollout_running`;
+ * the tick at work on it, or a task of an earlier call that is open → `rollout_busy`; `planning`, `ready`,
+ * `empty` → nothing to roll back. In a transaction, with `lock`, a second call waits here until the tasks of
+ * the first are there to see: each statement sees what was committed when it begins.
+ */
+async function rollbackTargets(
+  db: SqlRunner,
+  rolloutId: string,
+  opts: RollbackRolloutOptions,
+  lock = false,
+): Promise<{ tenantIds: string[]; left: number }> {
+  if (lock) {
+    await db.query('select 1 from platform.rollouts where id = $1::uuid for update', [rolloutId]);
+  }
+  const [row] = await db.query<{ state: string; busy: boolean }>(
+    `select r.state,
+            (coalesce(r.lease_until >= now(), false)
+             or exists (select 1 from platform.staff_tenant_tasks t
+                         where t.kind = $2 and t.state in ('queued', 'running')
+                           and t.input::jsonb ->> 'rolloutId' = r.id::text)) as busy
+       from platform.rollouts r where r.id = $1::uuid`,
+    [rolloutId, ROLLBACK_KIND],
+  );
+  if (!row) throw new RolloutNotFoundError(rolloutId);
+  if (row.state === 'running') throw rolloutConflict('rollout_running');
+  if (!['paused', 'done', 'cancelled'].includes(row.state)) return { tenantIds: [], left: 0 };
+  if (row.busy) throw rolloutConflict('rollout_busy');
+  const filter = filterOf(rolloutId, opts);
+  const [counted] = await db.query<{ n: string | number }>(
+    `select count(*) as n from platform.rollout_targets where ${MATCHING}`,
+    filter,
+  );
+  const targets = await db.query<{ id: string }>(
+    `select tenant_id::text as id from platform.rollout_targets
+      where ${MATCHING} order by tenant_id limit $4::int`,
+    [...filter, opts.max ?? ROLLBACK_MAX],
+  );
+  return {
+    tenantIds: targets.map(({ id }) => id),
+    left: Math.max(0, Number(counted?.n ?? 0) - targets.length),
+  };
+}
+
+/** The code of a tenant whose task ended without a rollback. */
+function codeOfEnd(error: unknown): string {
+  const { code, data } = (error ?? {}) as { code?: unknown; data?: { reason?: unknown } };
+  const reason = data?.reason;
+  // A deletion of the tenant: one word for it, as before the tasks.
+  if (reason === 'deletion_running' || reason === DELETION_BEGUN) return 'CONFLICT';
+  if (reason === TENANT_GONE) return 'TENANT_NOT_FOUND';
+  if (code === 'CONFLICT' && typeof reason === 'string') return reason;
+  // What the runner refused: a target that is not applied any more, a staff member who lost the right.
+  return code === 'NOT_FOUND' || code === 'FORBIDDEN' ? code : 'ERROR';
+}
+
+/**
+ * Rolls back the `applied` targets of a rollout that match `{ wave?, tenantIds? }`, a staff task for each tenant,
+ * all made in one transaction: each tenant whose newest configuration version is still the one the rollout wrote
+ * (`config_version`) gets back its previous version (`rollbackTarget`), and the target becomes `rolled_back`; a
+ * refusal (`not_upgraded`, `not_provisioned`, `workflow_issues`, a known code or `ERROR`), and a task that
+ * expired or was interrupted, is listed with its code and changes nothing of the target. Two rollbacks at once
+ * never take one tenant twice: the second is `rollout_busy` (`rollbackTargets`) and makes no task. The
+ * rollout's own state does not change. Not done in 8 seconds: `task_pending`; the same call with the header then
+ * waits for the tasks of the first, and never picks targets anew.
  */
 export async function rollbackRollout(
+  context: AdminContext,
   rolloutId: string,
-  actor: Actor,
   opts: RollbackRolloutOptions = {},
 ): Promise<RollbackRolloutResult> {
   checkId(rolloutId);
-  staffOf(actor);
   checkFilter(opts);
-  const db = authDb('admin');
-  const holder = newId();
-  const [claimed] = await db.query<{ id: string }>(
-    `update platform.rollouts
-        set lease_until = now() + interval '${ROLLBACK_LEASE_SECONDS} seconds',
-            cursor = jsonb_set(cursor, '{holder}', to_jsonb($2::text))
-      where id = $1::uuid and state in ('paused', 'done', 'cancelled')
-        and (lease_until is null or lease_until < now())
-      returning id::text as id`,
-    [rolloutId, holder],
+  const id = rolloutId.toLowerCase();
+  const { staffTask } = context;
+  const asked = {
+    rolloutId: id,
+    wave: opts.wave ?? null,
+    tenantIds: opts.tenantIds?.map((tenantId) => tenantId.toLowerCase()) ?? null,
+  };
+  const asksOf = (tenantIds: readonly string[]): StaffTaskAsk[] =>
+    tenantIds.map((tenantId) => ({
+      tenantId,
+      input: { rolloutId: id, tenantIds: [tenantId] } satisfies RollbackInput,
+      asked,
+    }));
+  let taken: { tenantIds: string[]; left: number };
+  if (staffTask === undefined) {
+    // A task whose runner died, or that nobody began in time, holds up no later call.
+    await endOverdueTasks([ROLLBACK_KIND]);
+    taken = await rollbackTargets(authDb('admin'), id, opts);
+  } else {
+    const staffId = context.staff.staffId;
+    const tenantIds = UUID.test(staffTask)
+      ? await tenantsMadeWith(staffTask, ROLLBACK_KIND, staffId)
+      : [];
+    if (tenantIds.length === 0) throw contractError('NOT_FOUND');
+    const [rest] = await authDb('admin').query<{ n: string | number }>(
+      `select count(*) as n from platform.rollout_targets
+        where ${MATCHING} and not tenant_id = any($4::uuid[])`,
+      [...filterOf(id, opts), tenantIds],
+    );
+    taken = { tenantIds, left: Number(rest?.n ?? 0) };
+  }
+  const ends = await runStaffTasksOf<{ notices?: RoleConditionNotice[] }>(
+    context,
+    ROLLBACK_KIND,
+    asksOf(taken.tenantIds),
+    {
+      each: true,
+      inTurn: async (tx) => {
+        taken = await rollbackTargets(tx, id, opts, true);
+        return asksOf(taken.tenantIds);
+      },
+    },
   );
-  if (!claimed) {
-    const [row] = await db.query<{ state: string; held: boolean }>(
-      `select state, (lease_until is not null and lease_until >= now()) as held
-         from platform.rollouts where id = $1::uuid`,
-      [rolloutId],
-    );
-    if (!row) throw new RolloutNotFoundError(rolloutId);
-    if (row.state === 'running') throw rolloutConflict('rollout_running');
-    if (['paused', 'done', 'cancelled'].includes(row.state)) throw rolloutConflict('rollout_busy');
-    return { rolledBack: 0, refused: [], left: 0 };
+  const refused: RollbackRefusal[] = [];
+  const told: RollbackNotice[] = [];
+  for (const [i, end] of ends.entries()) {
+    const tenantId = taken.tenantIds[i] as string;
+    if (!end.ok) refused.push({ tenantId, code: codeOfEnd(end.error) });
+    else if (end.output.notices) told.push({ tenantId, notices: end.output.notices });
   }
+  return {
+    rolledBack: ends.length - refused.length,
+    refused,
+    left: taken.left,
+    ...(told.length > 0 ? { notices: told } : {}),
+  };
+}
+
+/**
+ * The work of a rollback's task in its one tenant: `rollbackUpgrade` to the version before the one the rollout
+ * wrote, then the mark on the target, with the notices of the way back (without names). A target of the rollout
+ * that is not this tenant's, or not `applied` any more, is not found, and nothing is opened. A refusal is a
+ * `CONFLICT` with its code; what nobody foresaw is thrown as it is, for the runner to report.
+ */
+export async function rollbackTarget(
+  rolloutId: string,
+  tenantId: string,
+  actor: Actor,
+): Promise<{ notices?: RoleConditionNotice[] }> {
+  const db = authDb('admin');
+  const [target] = await db.query<{ version: number | null }>(
+    `select config_version as version from platform.rollout_targets
+      where rollout_id = $1::uuid and tenant_id = $2::uuid and state = 'applied'`,
+    [rolloutId, tenantId],
+  );
+  if (!target) throw contractError('NOT_FOUND');
+  if (target.version === null) throw conflict('not_upgraded');
+  let notices: RoleConditionNotice[];
   try {
-    const max = opts.max ?? ROLLBACK_MAX;
-    const filter = [rolloutId, opts.wave ?? null, opts.tenantIds ? [...opts.tenantIds] : null];
-    const where = `rollout_id = $1::uuid and state = 'applied'
-        and ($2::int is null or wave = $2::int)
-        and ($3::uuid[] is null or tenant_id = any($3::uuid[]))`;
-    const [counted] = await db.query<{ n: string | number }>(
-      `select count(*) as n from platform.rollout_targets where ${where}`,
-      filter,
-    );
-    const targets = await db.query<{ tenant_id: string; config_version: number | null }>(
-      `select tenant_id::text as tenant_id, config_version from platform.rollout_targets
-        where ${where} order by tenant_id limit $4::int`,
-      [...filter, max],
-    );
-    const outcomes = await mapLimit(targets, ROLLOUT_CONCURRENCY, async (target) => {
-      const tenantId = target.tenant_id;
-      if (target.config_version === null) return { tenantId, code: 'not_upgraded' };
-      let notices: RoleConditionNotice[];
-      try {
-        ({ notices = [] } = await rollbackUpgrade(tenantId, actor, {
-          expectVersion: Number(target.config_version),
-          ...(opts.open ? { open: opts.open } : {}),
-        }));
-      } catch (error) {
-        return { tenantId, code: refusalCode(error) };
-      }
-      await db.query(
-        `update platform.rollout_targets set state = 'rolled_back',
-               summary = ${summaryWithNotices('$3')}
-          where rollout_id = $1::uuid and tenant_id = $2::uuid and state = 'applied'`,
-        [rolloutId, tenantId, JSON.stringify(storedNotices(notices))],
-      );
-      return { tenantId, notices };
-    });
-    const refused = outcomes.filter((o): o is RollbackRefusal => 'code' in o);
-    const told = outcomes.flatMap((o) => ('code' in o || o.notices.length === 0 ? [] : [o]));
-    return {
-      rolledBack: outcomes.length - refused.length,
-      refused,
-      left: Math.max(0, Number(counted?.n ?? 0) - targets.length),
-      ...(told.length > 0 ? { notices: told } : {}),
-    };
-  } finally {
-    await releaseRollout(rolloutId, holder);
+    ({ notices = [] } = await rollbackUpgrade(tenantId, actor, {
+      expectVersion: Number(target.version),
+    }));
+  } catch (error) {
+    const code = refusalCode(error);
+    throw code === 'ERROR' ? error : conflict(code);
   }
+  await db.query(
+    `update platform.rollout_targets set state = 'rolled_back',
+            summary = ${summaryWithNotices('$3')}
+      where rollout_id = $1::uuid and tenant_id = $2::uuid and state = 'applied'`,
+    [rolloutId, tenantId, JSON.stringify(storedNotices(notices))],
+  );
+  return withNotices(notices);
 }

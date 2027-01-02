@@ -2920,7 +2920,7 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   of draft operations to several templates and publishes a version of each. A rollout then moves
   the tenants pinned to the template to that version in waves, calling `applyUpgrade` for one
   tenant at a time, and stops itself when a wave goes wrong. The procedures `upgrades.*` stay for
-  one-off upgrades of up to 100 tenants. Both are described in "Rollouts in waves and change sets
+  one-off upgrades of up to 100 tenants, which the same tick runs (T12HS10). Both are described in "Rollouts in waves and change sets
   (track T11E)" at the end of this file.
 - **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
   fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
@@ -4346,7 +4346,9 @@ Track T12H takes the staff API's reach into tenant databases away. The runner of
 the same row, one per task (T12HS07b, T12HS08a to T12HS08d): for `job_retry`, `job_discard`,
 `storage_read`, `totals_read`, `totals_write`, `tests_read`, `tests_write`, `payments_read`,
 `payments_write`, the two links and the advertising money of a tenant (`advertisingFunds.fees.setTenant`,
-`funds.get`, `list`, `adjust`, `refund`, `compare`) no request opens the tenant any more.
+`funds.get`, `list`, `adjust`, `refund`, `compare`) no request opens the tenant any more. Nor does one for
+`upgrade` (T12HS10): `upgrades.plan`, `upgrades.rollback` and `rollouts.rollback` are staff tasks, and for
+`upgrades.apply` the rollout tick writes the row, once for the rollout and its tenant.
 The tasks that show a tenant's test, `experiments.decide` and `undo` among them, write the record of the
 look (`noteStaffRead`) after that row and before anything else.
 
@@ -4497,6 +4499,32 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   with `task_pending`. Making the tasks costs about two round trips to the platform database for each tenant
   before the wait begins (11 s for 500 tenants at 11 ms a round trip, measured), and a hosted request ends after
   30 s: so a comparison of 500 tenants needs a platform database nearer than about 20 ms.
+- **Template upgrades** (T12HS10; `staff-tasks/kinds/upgrades.ts`). `upgrades.plan` (a read) and
+  `rollouts.rollback` (a write) have a task for each tenant and answer for each: with `each` of `runStaffTasksOf` a
+  tenant that is gone, or that a deletion is removing, keeps no other from being asked. Its task is refused by the
+  runner, unopened, and is that tenant's entry. What is compared is the whole call (`asked`), so a repeat names
+  every tenant of it or is `NOT_FOUND`. A change list that nobody made in time, or that failed for a reason nobody
+  foresaw, is an entry with the code `ERROR` and a fixed sentence; the runner reports the words.
+  - `rollouts.rollback` picks its targets in the transaction that makes the tasks (`inTurn`), with the rollout's row
+    locked: of two calls at once the second finds the tasks of the first and is `rollout_busy`, as it is while any
+    of them is open or the tick holds the rollout. So a call never joins a task of another. A repeat takes the
+    tenants of the tasks that were made together with the one it names, and never picks anew. Each task reads its target again
+    (`rollbackTarget`), rolls the tenant back to before `config_version` and marks the target; a task that expired
+    or was interrupted is in `refused` with `task_expired` or `task_interrupted`.
+  - `upgrades.rollback` is an ordinary task: the newest upgrade of a tenant need not come from a rollout.
+  - `upgrades.apply` is no task but a one-off rollout ("Rollouts in waves and change sets"). Every pass takes those
+    beside the tasks, and the worker has a loop for them.
+  - **How long 100 tenants take,** measured once (half in `main`, half in `b` in state B, the runner in the same
+    process, PostgreSQL on the same machine with `fsync=off`), each answered by the first call:
+
+    | Template | `upgrades.plan` | `upgrades.apply` | `rollouts.rollback` |
+    | --- | --- | --- | --- |
+    | the CRM, a field added | 7.3 s | 6.0 s | 2.8 s |
+    | one record type, a field added | 1.9 s | 0.9 s | 1.8 s |
+
+    The page repeats for 2 minutes, so the limit is 1.2 s for each tenant at 100; above it the call ends with
+    `task_pending` there and the work goes on. Tasks go one after the other, the targets of a one-off four at
+    once. Hosted was not measured: each tenant makes many round trips, so the network decides.
 - **Tasks without a row in a tenant's log** (T12HS09a; `access: null`, so neither a running nor a failed deletion
   refuses them). Their work opens the tenant of the task alone, or the databases its kind names (`databasesOf`).
   - `tenants.postedDocuments` (a read): the number `tenants.delete` shows and has confirmed, asked after the checks
@@ -10707,15 +10735,47 @@ was disabled or lost `upgrades.run`. `staffUsers.setDisabled`, `staffUsers.setRo
 transaction (`pauseRolloutsOf`), and the tick asks anew before each batch. A resume after a gate pause
 records who overrode the gate and goes on to the next wave; failed targets are not tried again.
 
-**Rollback.** `rollouts.rollback` (`rollbackRollout`, `fleet/rollouts/control.ts`) takes the
-rollout's lease and then up to 100 `applied` targets (all, one wave from 1 on, or named tenants),
-four at a time, each through `rollbackUpgrade(tenantId, actor, { expectVersion })`
+**One-off upgrades** (T12HS10; `fleet/rollouts/one-off.ts`, migrations `1208` to `1210`). `upgrades.apply` inserts a
+rollout with `one_off`, `running`, one wave, no observation and its targets `planned`, with its row in
+`platform.staff_audit` in the same transaction; it starts a pass and looks for up to 8 seconds whether the rollout
+ended. `CONFLICT` `background_off` when no host reaches the database of one of the tenants (nothing is made),
+`task_pending` with the rollout's id; a repeat with the header is known by the staff member and the hash of the
+input (`cursor.asked`). An id that is no UUID or names no tenant is answered by the request, without a target.
+
+- The tick and every pass of the staff tasks take them (`runRolloutTick`, `runOneOffs`), by the same lease; a pass
+  takes nothing of a rollout in waves and asks neither `FLEET_TICKS` nor the process's clock.
+- Before each target: younger than 10 minutes (else `expired`), the staff member still holds `upgrades.run` (else
+  `forbidden`), no deletion runs, then the row `staff_access.upgrade` in the tenant's log, once for the rollout
+  (`writeAccessRow` with `onceSince`), and only then `applying`. So a target found `applying` has its row.
+- A target found `applying` was begun and left. The next pass looks into the tenant's log: the row of the change
+  (`config.upgrade`) has the request id `rollout:<id>`, written in the same transaction, so neither a clock nor an
+  older upgrade to the same version can mislead it. There: `applied`, `items: []`, as for an upgrade another
+  rollout wrote since the request. Not there: it goes on, or is `interrupted` once it is 10 minutes old. Where
+  nobody can look (the database is away or reached by no host) it is `interrupted` after 30 minutes, and where the tenant is gone
+  it ends at once; both before any tenant is opened. So every one-off ends, its other tenants can be taken back,
+  and its `outcome` and `choices` are cleared.
+- **A database that gives no answer holds up no other customer.** A look takes 5 s at most and an upgrade 15
+  (`LOOK_MS`, `UPGRADE_MS`); after that the pass leaves the database alone in every one-off, and one-offs with a target that was left
+  come last. An upgrade that went on behind such a limit is found by its log row.
+- The end clears the lease with it, so a rollback need not wait for a process that died right after it.
+- A failure pauses nothing, raises nothing and stops nobody. `rollouts.pause` and `cancel` refuse a one-off
+  (`not_running`, `not_open`): it ends by itself. `rollouts.rollback` takes it back like any other.
+- `rollout_targets.outcome` is what the request answers for the tenant, written by the statement that ends the
+  target; it and `choices` are cleared 10 minutes after the end, and no procedure reads them out otherwise.
+- `rollouts.list`, the alert and `pauseRolloutsOf` leave one-offs out; `rollouts.get` says `oneOff: true`.
+  `rollouts_open_waves_idx` holds one open rollout in waves per template, and one-offs run beside it. Should both
+  reach one tenant at once, `commitVersion` refuses the slower `stale_base`; it finds the upgrade written and
+  counts it too.
+
+**Rollback.** `rollouts.rollback` (`rollbackRollout`, `fleet/rollouts/control.ts`) takes
+up to 100 `applied` targets (all, one wave from 1 on, or named tenants), a staff task for each
+("Staff tasks", T12HS10), each through `rollbackUpgrade(tenantId, actor, { expectVersion })`
 (`config/upgrade.ts`, the rule that `upgrades.rollback` uses too): the newest configuration version
 must still be the one the rollout wrote, the tenant's workflow checks must pass, and a new version
 copies the one before. A success is `rolled_back`; a refusal is listed with its code and changes
 nothing; `left` counts the applied targets not taken. It is refused while the rollout is `running`
-(`rollout_running`) or held by another call or tick (`rollout_busy`), and it does not change the
-rollout's state.
+(`rollout_running`), held by the tick, or while tasks of another call are open (`rollout_busy`), and it
+does not change the rollout's state.
 
 **Change sets** (`config/change-sets.ts`). `createChangeSet` checks every operation against
 `draftOpSchema` before anything is stored (1 to 200 operations; an operation with a field the

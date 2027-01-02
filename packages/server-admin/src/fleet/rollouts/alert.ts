@@ -24,7 +24,7 @@ export const ROLLOUT_PAUSED_RULE: AlertRule = defineAlertRule({
     const rows = await authDb('admin').query<{ id: string; reason: string; wave: number }>(
       `select id::text as id, pause_reason as reason, coalesce(current_wave, 0) as wave
          from platform.rollouts
-        where state = 'paused' and pause_reason = any($1::text[])
+        where state = 'paused' and not one_off and pause_reason = any($1::text[])
           and ($2::uuid[] is null or id = any($2::uuid[]))
         order by id`,
       [[...GATE_REASONS, STARTER_GONE], only],

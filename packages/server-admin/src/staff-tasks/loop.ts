@@ -1,11 +1,12 @@
 // The loops of the staff worker over what requests wait for (track T12H): one over the staff tasks, one over the
-// due steps of restore runs, and one over the exports and deletions staff asked for (`asked.ts`), whose slices may
-// take long and hold up neither of the others. They hang on no other loop, as that of the looks: requests wait for them, whatever FLEET_TICKS and LIFECYCLE_TICKS say.
+// due steps of restore runs, one over the one-off upgrades, and one over the exports and deletions staff asked for
+// (`asked.ts`), whose slices may take long and hold up none of the others. They hang on no other loop, as that of the looks: requests wait for them, whatever FLEET_TICKS and LIFECYCLE_TICKS say.
 import { startFleetTicks, type TickLoop } from '../fleet/tick.ts';
 import {
   runOperations,
   runRestoreSteps,
   runStaffTasks,
+  runUpgrades,
   STAFF_TASKS_BUDGET_MS,
   STAFF_TASKS_EVERY_MS,
 } from './runner.ts';
@@ -23,6 +24,7 @@ export function startStaffTaskLoop(options: { everyMs?: number } = {}): TickLoop
       tick: ({ budgetMs }) => runStaffTasks({ budgetMs, asked: false }),
     }),
     startFleetTicks({ ...every, tick: runRestoreSteps }),
+    startFleetTicks({ ...every, tick: runUpgrades }),
     startFleetTicks({ ...every, tick: runOperations }),
   ];
   return {

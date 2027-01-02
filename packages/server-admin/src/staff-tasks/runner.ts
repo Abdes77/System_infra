@@ -30,6 +30,7 @@ import {
   type AskedOptions,
   type AskedSeams,
   type AskedWork,
+  takeOneOffs,
   takeOperations,
   takeRestoreSteps,
 } from './asked.ts';
@@ -63,7 +64,7 @@ export interface StaffTasksOptions {
   report?: JobErrorReporter;
   /** As which role this process opens a tenant database; default `tenantReach`. */
   reachOf?: ReachOf;
-  /** Which operations and restore runs it takes; false: none (the worker has loops of their own for them). */
+  /** Which operations, restore runs and one-off upgrades it takes; false: none (the worker has loops for them). */
   asked?: AskedSeams | false | undefined;
   /** How much of the budget the operations may take; default all of it. */
   askedMs?: number | undefined;
@@ -89,6 +90,7 @@ export const staffTasksDidWork = (summary: StaffTasksSummary): boolean =>
   Object.keys(summary.errors).length > 0 ||
   summary.restores !== undefined ||
   summary.operations !== undefined ||
+  summary.upgrades !== undefined ||
   summary.unreached !== undefined;
 
 interface Pass {
@@ -303,17 +305,23 @@ async function runPass(options: StaffTasksOptions): Promise<StaffTasksSummary> {
     takeTasks(pass),
     ...(asked === false
       ? []
-      : [stepsOf(pass, asked), takeOperations(askedOf(pass, asked, askedMs))]),
+      : [
+          stepsOf(pass, asked),
+          takeOneOffs(askedOf(pass, asked)),
+          takeOperations(askedOf(pass, asked, askedMs)),
+        ]),
   ]);
   return Object.assign({ ...pass.summary }, ...work, unreachedIn(pass.unreached));
 }
 
 /**
- * The passes of the worker's two other loops, over the steps of restore runs and over the operations alone: a
- * long slice of an export keeps nothing waiting there either. They never throw.
+ * The passes of the worker's other loops, over the steps of restore runs, the one-off upgrades and the operations
+ * alone: a long slice of an export keeps nothing waiting there either. They never throw.
  */
 export const runRestoreSteps = (options: { budgetMs: number }): Promise<AskedWork> =>
   withTickReach(() => stepsOf(newPass(options)));
+export const runUpgrades = (options: { budgetMs: number }): Promise<AskedWork> =>
+  withTickReach(() => takeOneOffs(askedOf(newPass(options))));
 export const runOperations = (options: { budgetMs: number }): Promise<AskedWork> =>
   withTickReach(() => takeOperations(askedOf(newPass(options))));
 

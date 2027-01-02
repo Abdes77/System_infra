@@ -30,6 +30,9 @@ import { buildAccessPolicy } from '@erp/permissions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opsBetween, readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { useOwnDatabase } from './staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const app = staffApp();
 const P = '0190f200-0000-7000-8000-';

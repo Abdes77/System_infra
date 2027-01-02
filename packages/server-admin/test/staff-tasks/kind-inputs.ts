@@ -7,7 +7,7 @@
 // The kinds of `experiments.*` need the stand-in kinds of test (`useStandInKinds`) in the process,
 // `experiments.undo` what puts them into use too (`useStandInApplies`), and those of the links a local ops store (`stubStores`). Those of `payments.refunds.*` leave the tenant closed.
 import { toSchemaView } from '@erp/config';
-import { commitVersion } from '@erp/config/server';
+import { commitVersion, getPublished } from '@erp/config/server';
 import {
   authDb,
   commitChange,
@@ -33,6 +33,12 @@ import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { definition, inChange, startRollup } from '../../../records/test/rollup/support.ts';
 import { tenantApplies } from '../../../server/src/experiments/tenant-applies.ts';
 import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
+import {
+  createTemplate,
+  publishTemplateVersion,
+  saveTemplateDraft,
+} from '../../src/config/template-store.ts';
+import { applyUpgrade } from '../../src/config/upgrade.ts';
 import { exportKeyOf } from '../../src/lifecycle/export.ts';
 import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
 import { opsStore, retainedKey } from '../../src/lifecycle/ops-store.ts';
@@ -46,6 +52,11 @@ export interface KindInput {
   names?: 'testId' | 'applyId' | 'rollupId' | 'refundId';
   /** The table of the platform whose row, named by the input, says which tenant it is about. */
   row?: 'tenant_operations' | 'retained_archives';
+  /**
+   * The procedure answers for each tenant it names and asks for a task also where the runner will refuse it. What
+   * its answer says of the one tenant of `input`: the code of a refusal, null when it was done.
+   */
+  each?(answer: Record<string, unknown>): string | null;
   input(tenantId: string): Promise<unknown>;
 }
 
@@ -273,6 +284,67 @@ const tests = { access: 'tests_read', names: 'testId', input: running } as const
 const testMove = { access: 'tests_write', names: 'testId' } as const;
 const totalsMove = { access: 'totals_write', names: 'rollupId' } as const;
 
+/** A template with two versions of its own, which pin the tenant to the first; the target is the second. */
+async function upgradable(tenantId: string): Promise<{ templateId: string; version: number }> {
+  const staff = { userId: null, staffId: newId(), requestId: `req-${newId()}` };
+  const typeId = newId();
+  const key = `k_${typeId.replaceAll('-', '').slice(-12)}`;
+  const names = { name: { en: key }, pluralName: { en: key } };
+  const objects = [
+    { id: typeId, kind: 'record_type', key, body: { ...names, storage: 'json' } },
+    {
+      ...{ id: newId(), kind: 'field', key: 'code' },
+      body: { typeId, name: { en: 'Code' }, type: 'text', order: 10 },
+    },
+  ];
+  const templateId = await withConn('admin', 'platform', async (conn) => {
+    const { id } = await createTemplate(conn, staff, { key, name: key });
+    for (const object of objects) {
+      await saveTemplateDraft(conn, staff, id, [{ op: 'add', object } as never]);
+      await publishTemplateVersion(conn, staff, id);
+    }
+    return id;
+  });
+  const db = getTenantDb(tenantId);
+  const published = await getPublished(db);
+  await commitVersion(db, actor(), {
+    source: published ? 'upgrade' : 'provision',
+    expectedVersion: published?.version ?? null,
+    pins: [{ templateId, version: 1 }],
+    doc: published?.doc ?? { schemaVersion: 1, objects: [] },
+  } as Parameters<typeof commitVersion>[2]);
+  return { templateId, version: 2 };
+}
+
+/** The tenant upgraded to the second version of a template; answers that target and the version it wrote. */
+async function upgraded(tenantId: string) {
+  const target = await upgradable(tenantId);
+  const [done] = await applyUpgrade([tenantId], target, actor());
+  if (!done?.ok) throw new Error(`the upgrade of the test failed: ${JSON.stringify(done)}`);
+  return { target, version: done.version };
+}
+
+/** A finished rollout that upgraded the tenant, its one target. */
+async function rolledOut(tenantId: string): Promise<{ rolloutId: string; tenantIds: string[] }> {
+  const { target, version } = await upgraded(tenantId);
+  const rolloutId = newId();
+  await authDb('admin').query(
+    `insert into platform.rollouts (id, template_id, target_version, state, created_by, finished_at)
+     values ($1::uuid, $2::uuid, $3::int, 'done', $4::uuid, now())`,
+    [rolloutId, target.templateId, target.version, newId()],
+  );
+  await authDb('admin').query(
+    `insert into platform.rollout_targets
+       (rollout_id, tenant_id, wave, state, from_version, config_version, planned_at, applied_at)
+     values ($1::uuid, $2::uuid, 1, 'applied', 1, $3::int, now(), now())`,
+    [rolloutId, tenantId, version],
+  );
+  return { rolloutId, tenantIds: [tenantId] };
+}
+
+const codeOf = (entry: unknown): string | null =>
+  (entry as { code?: string } | undefined)?.code ?? null;
+
 /**
  * The kinds that leave no row in the log of a tenant (T12HS09a), each with the procedure that asks and its
  * mode. Their cases are in files of their own: `export-delete/count-task.test.ts`, `tenants/create-task.test.ts`,
@@ -287,6 +359,23 @@ export const WITHOUT_ROW: Readonly<Record<string, { procedure: string; mode: 're
   };
 
 export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
+  'upgrades.plan': {
+    access: 'upgrade',
+    each: ({ results }) => codeOf((results as unknown[])[0]),
+    input: async (tenantId) => ({ tenantIds: [tenantId], target: await upgradable(tenantId) }),
+  },
+  'upgrades.rollback': {
+    access: 'upgrade',
+    input: async (tenantId) => {
+      await upgraded(tenantId);
+      return { tenantId };
+    },
+  },
+  'rollouts.rollback': {
+    access: 'upgrade',
+    each: ({ refused }) => codeOf((refused as unknown[])[0]),
+    input: rolledOut,
+  },
   'advertisingFunds.fees.setTenant': {
     ...moneyMove,
     input: async (tenantId) => ({ ...(await money(tenantId)), feeBp: 1_200 }),

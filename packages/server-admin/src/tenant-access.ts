@@ -30,7 +30,7 @@ export {
 
 /**
  * The role of the staff process (`setDbRole`): the role of the sites that opened the tenant with a
- * bare `getTenantDb(id)` before the log (`tenantConfig.*`, `upgrades.*`). The staff server sets
+ * bare `getTenantDb(id)` before the log (`tenantConfig.*`). The staff server sets
  * `admin` when it starts (`apps/admin/server/index.ts`, `hosted.ts`); a process that set nothing
  * (the tests) is `client`. Any other role is refused: no staff request runs as it.
  */

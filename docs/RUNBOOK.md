@@ -3939,6 +3939,30 @@ rollout (possible once this one is `done` or cancelled; select it with `tenantId
 
 A rollout you paused yourself raises no alert, and `rollouts.resume` continues the same wave.
 
+## One-off upgrades (T12HS10)
+
+`upgrades.apply` upgrades up to 100 customers at once, also while a rollout in waves of the same template is open. It
+answers each customer's result and `rolloutId`; `rollouts.get` and `rollouts.targets` show that rollout for good,
+`rollouts.list` does not, and `rollouts.rollback` takes it back. It cannot be paused or cancelled: what nobody began
+within 10 minutes ends by itself.
+
+- `CONFLICT` `background_off`: no staff process reaches the database of one of the customers; nothing was made.
+- `task_pending` with the rollout's id: it goes on. The console asks again by itself; so can you, with the same call
+  and the header `x-staff-task`. The results are kept for 10 minutes after the end, the targets for good.
+- A customer `expired`: nobody began it within 10 minutes. `forbidden`: who asked may not run upgrades any more. In both
+  nothing of the customer was opened. Ask again.
+- A customer `interrupted`: the upgrade was begun, and then the process died or the database went away. Nobody can say
+  whether it was written, so look first: the versions on the Configuration tab of the customer. Upgraded: nothing is to
+  be done; `rollouts.rollback` of this rollout does not take the customer, `upgrades.rollback` does. Not upgraded: ask
+  again. It comes after 10 minutes when a staff process looked and found nothing, after 30 when none could look; until
+  then the call answers `task_pending` and `rollouts.rollback` `rollout_running`.
+- A customer `ERROR`: the reason is in the error reports (`one-off upgrade failed`), not in the answer.
+
+**Releasing T12HS10.** The admin project and the staff worker get this release together. The rollout tick of an older
+staff process takes a one-off for a rollout in waves: it writes no row in the customer's own log, and a failure
+pauses it with an alert. While one of them is older, set `FLEET_TICKS=off` on it; the same before a rollback of one
+of them alone.
+
 ## Rollouts: rolling back (track T11E)
 
 Use this when the new version is wrong for customers who already have it. Each rollback writes a
@@ -3960,15 +3984,18 @@ The steps below are for the procedures.
    back customer with a role's condition that needs a look (below). One call takes at most
    100 customers: call again while `left` is above 0. Refused customers stay `applied` and are
    taken again first by the next call, so when many are refused, name the others with `tenantIds`
-   or a wave. `CONFLICT` `rollout_busy` means another rollback or the tick holds the rollout: wait
-   two minutes and call again.
+   or a wave. `CONFLICT` `rollout_busy` means the tasks of another rollback are open or the tick holds the
+   rollout: wait two minutes and call again. `task_pending`: send the same call with the header `x-staff-task`
+   and the id in `fields`; the console does it by itself.
 4. `rollouts.cancel` (if the rollout was paused and should not continue). A resume would upgrade
    the customers still `planned`, not the rolled back ones.
 
 **What the refusals mean.** `not_upgraded`: the customer's newest configuration version is no
 longer the one the rollout wrote (they published a change, were rolled back already or upgraded
 again since). Nothing was changed; look at their versions and agree with them before doing
-anything, and if a later upgrade lies on top, undo that one first. `workflow_issues`: going back
+anything, and if a later upgrade lies on top, undo that one first. `task_expired`: no staff process
+began it within 10 minutes; nothing was changed, call again. `task_interrupted`: the process that did it died:
+call again, and `not_upgraded` then says that the customer was taken back already. `workflow_issues`: going back
 is refused by the customer's workflow checks; `upgrades.rollback` for that customer answers the
 issues in full (see "Rollback refused for a customer" below). `not_provisioned`: the customer has no configuration. `ERROR` or another code:
 read the error reports and try again.

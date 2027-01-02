@@ -679,10 +679,19 @@ const upgrades = {
   plan: adminProcedure('upgrades.run')
     .input(upgradeInput)
     .output(z.object({ results: z.array(upgradePlanResultSchema) })),
-  /** `choices`: by tenant id; a key that is not one of `tenantIds` refuses the whole call. */
+  /**
+   * `choices`: by tenant id; a key that is not one of `tenantIds` refuses the whole call. `rolloutId`
+   * names the one-off rollout that upgraded them (`rollouts.get`, `rollouts.targets`,
+   * `rollouts.rollback`); absent when no tenant of the call exists.
+   */
   apply: adminProcedure('upgrades.run')
     .input(upgradeApplyInput)
-    .output(z.object({ results: z.array(upgradeApplyResultSchema) })),
+    .output(
+      z.object({
+        rolloutId: z.string().optional(),
+        results: z.array(upgradeApplyResultSchema),
+      }),
+    ),
   /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
   rollback: adminProcedure('upgrades.run')
     .input(tenantId)
@@ -2357,6 +2366,8 @@ export const rolloutWaveSchema = z.object({
 export const rolloutDetailSchema = rolloutSchema.extend({
   counts: z.record(rolloutTargetStateSchema, z.number().int()),
   waves: z.array(rolloutWaveSchema),
+  /** The rollout of one call of `upgrades.apply`; absent for one in waves. `rollouts.list` leaves these out. */
+  oneOff: z.literal(true).optional(),
 });
 /** One tenant of a rollout; `name` and `subdomain` are null for a deleted tenant's history row. */
 export const rolloutTargetSchema = z.object({
@@ -2447,18 +2458,21 @@ const rollouts = {
     .output(z.object({ items: z.array(rolloutTargetSchema), nextCursor: z.string().nullable() })),
   /** `ready` → `running`; else `CONFLICT` `not_ready`. */
   start: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutSchema),
-  /** `running` → `paused` with the reason (cut to 200 characters) or `staff`; else `not_running`. */
+  /**
+   * `running` → `paused` with the reason (cut to 200 characters) or `staff`; else `not_running`, as
+   * for a one-off rollout, which is never paused.
+   */
   pause: adminProcedure('upgrades.run')
     .input(z.object({ rolloutId: z.string(), reason: z.string().max(1000).optional() }))
     .output(rolloutSchema),
   /** `paused` → `running`; after a gate pause it goes on to the next wave; else `not_paused`. */
   resume: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutSchema),
-  /** Any open state → `cancelled`; else `not_open`. */
+  /** Any open state → `cancelled`; else `not_open`, as for a one-off rollout, which ends by itself. */
   cancel: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutSchema),
   /**
    * Rolls back up to 100 applied targets matching the filter; `left` counts the rest. Refused
-   * while `running` (`CONFLICT` `rollout_running`) or while another rollback holds it
-   * (`rollout_busy`).
+   * while `running` (`CONFLICT` `rollout_running`) or while another rollback or the tick works on
+   * it (`rollout_busy`). One that did not end is in `refused` with its code.
    */
   rollback: adminProcedure('upgrades.run')
     .input(

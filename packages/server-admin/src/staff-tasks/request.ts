@@ -19,7 +19,7 @@
 //
 // A call about several tenants has a task for each (`runStaffTasksOf`), made together or not at all, and
 // waits for all of them; `task_pending` names the first.
-import { authDb, TenantNotFoundError } from '@erp/db';
+import { authDb, type SqlRunner, TenantNotFoundError } from '@erp/db';
 import { unreachedOf } from '../fleet/unreached.ts';
 import { anyDeletionRunning } from '../lifecycle/operations.ts';
 import { databaseSleeps, evidenceFresh } from '../ops/look.ts';
@@ -116,6 +116,21 @@ const kindOf = (name: string): StaffTaskKind => {
 export interface StaffTaskAsk {
   tenantId: string;
   input: unknown;
+  /** As in `StaffTaskQuestion`; the whole call, where a repeat must name the same tenants. */
+  asked?: unknown;
+}
+
+export interface StaffTasksOfOptions {
+  /**
+   * A tenant that is gone, or of which a deletion runs, keeps no other from being asked: it has a task as they
+   * do, which the runner refuses before anything is opened (`tenantOf` of the kind, `deletion_running`).
+   */
+  each?: boolean;
+  /**
+   * What is asked, in place of `asks`, decided in the transaction that makes the tasks; what it throws refuses
+   * the call. `asks` then say only whose databases must be reached. Not called for a repeat.
+   */
+  inTurn?: (tx: SqlRunner) => Promise<readonly StaffTaskAsk[]>;
 }
 
 /** What the call of `context` asks, a question for each tenant (null: no one tenant). */
@@ -259,6 +274,7 @@ export async function runStaffTask<O>(
 async function databasesOfAll(
   kind: StaffTaskKind,
   asks: readonly StaffTaskAsk[],
+  each: boolean,
 ): Promise<string[]> {
   const ids: string[] = [];
   if (kind.databasesOf) {
@@ -272,8 +288,8 @@ async function databasesOfAll(
     const databases = new Map(tenants.map(({ tenant, id }) => [tenant, id]));
     for (const { tenantId } of asks) {
       const id = databases.get(tenantId.toLowerCase());
-      if (id === undefined) throw new TenantNotFoundError(tenantId);
-      ids.push(id);
+      if (id !== undefined) ids.push(id);
+      else if (!each) throw new TenantNotFoundError(tenantId);
     }
   }
   return [...new Set(ids.map((id) => id.toLowerCase()))];
@@ -281,16 +297,22 @@ async function databasesOfAll(
 
 /** Makes the tasks of a call, or joins those that are open; none when one of them may not be made. */
 async function madeTasks(
-  { requestId }: AdminContext,
+  context: AdminContext,
   kind: StaffTaskKind,
   asks: readonly StaffTaskAsk[],
-  questions: readonly TaskQuestion[],
+  { each = false, inTurn }: StaffTasksOfOptions,
 ): Promise<string[]> {
-  if (kind.access !== null && (await anyDeletionRunning(asks.map(({ tenantId }) => tenantId)))) {
+  const ids = asks.map(({ tenantId }) => tenantId);
+  if (!each && kind.access !== null && (await anyDeletionRunning(ids))) {
     throw conflict('deletion_running');
   }
-  await needBackground(await databasesOfAll(kind, asks), kind.anyDatabase);
-  return queueTasks(questions, requestId);
+  await needBackground(await databasesOfAll(kind, asks, each), kind.anyDatabase);
+  return queueTasks(
+    inTurn
+      ? async (tx) => questionsOf(context, kind, await inTurn(tx))
+      : await questionsOf(context, kind, asks),
+    context.requestId,
+  );
 }
 
 /** The tasks of the call whose first task is `first`, when this call asks the same. */
@@ -317,17 +339,17 @@ export async function runStaffTasksOf<O>(
   context: AdminContext,
   name: string,
   asks: readonly StaffTaskAsk[],
+  options: StaffTasksOfOptions = {},
 ): Promise<StaffTaskEnd<O>[]> {
   const kind = kindOf(name);
   if (new Set(asks.map(({ tenantId }) => tenantId.toLowerCase())).size < asks.length) {
     throw new TypeError(`runStaffTasksOf: ${name} is asked twice about one tenant`);
   }
   if (asks.length === 0) return [];
-  const questions = await questionsOf(context, kind, asks);
   const ids =
     context.staffTask === undefined
-      ? await madeTasks(context, kind, asks, questions)
-      : await namedTasks(context.staffTask, questions);
+      ? await madeTasks(context, kind, asks, options)
+      : await namedTasks(context.staffTask, await questionsOf(context, kind, asks));
   if (context.staffTask === undefined || (await anyOpen(ids))) startPass();
   const open = await seenWithin(
     () => anyOpen(ids),

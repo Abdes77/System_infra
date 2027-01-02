@@ -44,6 +44,9 @@ import { applyUpgrade, planTenantUpgrade, upgradeCurrentOf } from '../../src/con
 import { refreshHealthPage } from '../../src/fleet/health.ts';
 import { createRollout, planRolloutPage, runRolloutTick } from '../../src/fleet/rollouts/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const app = staffApp();
 const unique = (prefix: string): string =>

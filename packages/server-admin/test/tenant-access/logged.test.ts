@@ -16,6 +16,8 @@
 //   is written by the first slice of its operation (T12HS09b; `test/lifecycle/export-log.test.ts`).
 // - The two links of T11F (`lifecycle.exportLink`, `archiveLink`) are made after their staff task alone
 //   (the source guard); the cases of the links are in `test/staff-tasks/links.test.ts` (T12HS08b).
+// - `upgrades.*` and `rollouts.rollback` open no tenant in the request (T12HS10): a pass writes the row, by the
+//   reach, for a staff task or a target of a one-off upgrade.
 // - While the tenant's deletion runs every one of them is refused (`deletion_running`), unlogged.
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -99,6 +101,9 @@ const EXPORT =
 const TASK =
   'as a staff task (T12HS08a, T12HS08b), run by the runner alone, after the log row (test/staff-tasks/kinds.test.ts)';
 const PHASE = 'a job phase of a tenant restore (worker, no staff request); the run logs itself';
+
+const ONE_OFF =
+  'a target of a one-off upgrade (upgrades.apply), by the tick or a pass and never by the request (T12HS10)';
 
 /** Every place of `src/` that may name a tenant opener, one expression each. */
 const ENTRIES: readonly Entry[] = [
@@ -458,6 +463,25 @@ const ENTRIES: readonly Entry[] = [
     reason: `noteStaffRead (the daily record of a look and its notification; it reads the configuration and the roles of the tenant), the first thing of experiments.list, get, events, report, forecast, applies.list, decide and undo ${TASK}`,
   },
   {
+    file: 'fleet/rollouts/one-off.ts',
+    expression: 'const db = getTenantDb(tenantId);',
+    kind: 'logged',
+    reason: `enter: it writes the log row itself, before the target is begun and anything is read: ${ONE_OFF}`,
+  },
+  {
+    file: 'fleet/rollouts/one-off.ts',
+    expression:
+      'const versions = await answersWithin(LOOK_MS, listVersions(getTenantDb(tenantId)));',
+    kind: 'logged',
+    reason: `found: the pins before an upgrade that is there already, for the answer, after the log row: ${ONE_OFF}`,
+  },
+  {
+    file: 'fleet/rollouts/one-off.ts',
+    expression: 'const own = getTenantDb(tenantId);',
+    kind: 'logged',
+    reason: `ownUpgrade: whether the log has the change of this rollout, for a target that was begun, so after the log row: ${ONE_OFF}`,
+  },
+  {
     file: 'staff-tasks/runner.ts',
     expression: 'await writeAccessRow(getTenantDb(tenantId), entry);',
     kind: 'logged',
@@ -535,6 +559,7 @@ const BY_TASK = [
   'procedures/lifecycle.ts',
   'procedures/payments.ts',
   'procedures/advertising/funds.ts',
+  'procedures/upgrades.ts',
 ];
 
 /**
@@ -561,10 +586,10 @@ const REQUEST_PATHS = [
   {
     procedure: 'rollouts.rollback',
     file: 'fleet/rollouts/control.ts',
-    name: 'rollbackRollout',
+    name: 'rollbackTarget',
     verdict: 'logged',
     reason:
-      'opens each tenant through its `open` option, which the procedure sets to staffTenantDb',
+      'the work of the staff task rollouts.rollback in its one tenant, run by the runner alone, after the log row (test/staff-tasks/kinds.test.ts)',
   },
   {
     procedure: 'rollouts.create, rollouts.start, rollouts.pause, rollouts.resume, rollouts.cancel',
@@ -838,13 +863,22 @@ describe('the source guard', () => {
     }
   });
 
-  it('a procedure that calls a function with a default opener passes staffTenantDb', () => {
-    const WITH_DEFAULT = /\b(planTenantUpgrade|applyUpgrade|rollbackUpgrade|rollbackRollout)\(/;
-    const callers = files.filter(
-      (f) => f.rel.startsWith('procedures/') && WITH_DEFAULT.test(f.text),
+  it('a function with a default opener is called by the tick and the staff tasks alone (T12HS10)', () => {
+    const WITH_DEFAULT =
+      /(?<!function )\b(planTenantUpgrade|applyUpgrade|rollbackUpgrade|rollbackTarget)\b(?= ?\()|\?\? applyUpgrade\b/;
+    const callers = files.filter((f) =>
+      WITH_DEFAULT.test(f.text.replace(/^\s*(\/\/|\*).*$/gm, '')),
     );
-    expect(callers.map((f) => f.rel)).toEqual(['procedures/rollouts.ts', 'procedures/upgrades.ts']);
-    for (const f of callers) expect(f.text, f.rel).toContain('staffTenantDb(');
+    expect(callers.map((f) => f.rel)).toEqual([
+      // `applyUpgrade` plans with the other of its own file.
+      'config/upgrade.ts',
+      // `rollbackTarget`, which the kind calls.
+      'fleet/rollouts/control.ts',
+      'fleet/rollouts/one-off.ts',
+      'fleet/rollouts/plan.ts',
+      'fleet/rollouts/waves.ts',
+      'staff-tasks/kinds/upgrades.ts',
+    ]);
     // No staff procedure runs the units of the rollout tick, whose openers are exempt above.
     const TICK =
       /\b(planRolloutPage|runRolloutTick|applyRunningRollout|recheck\w+|upgradeWrittenOf)\b/;
@@ -1125,7 +1159,7 @@ const CASES: Case[] = [
   {
     procedure: 'upgrades.plan',
     access: 'upgrade',
-    role: 'client',
+    role: 'reach',
     // One row per tenant of the call; a tenant named twice is one tenant.
     input: () => ({ tenantIds: [a.tenantId, c.tenantId, a.tenantId], target: target() }),
     logged: () => [a.tenantId, c.tenantId],
@@ -1133,20 +1167,20 @@ const CASES: Case[] = [
   {
     procedure: 'upgrades.apply',
     access: 'upgrade',
-    role: 'client',
+    role: 'reach',
     input: () => ({ tenantIds: [a.tenantId, c.tenantId], target: target() }),
     logged: () => [a.tenantId, c.tenantId],
   },
   {
     procedure: 'upgrades.rollback',
     access: 'upgrade',
-    role: 'client',
+    role: 'reach',
     input: () => ({ tenantId: a.tenantId }),
   },
   {
     procedure: 'rollouts.rollback',
     access: 'upgrade',
-    role: 'client',
+    role: 'reach',
     input: async () => ({ rolloutId: await doneRollout() }),
   },
 ];
@@ -1364,27 +1398,24 @@ describe('while the deletion of the tenant runs', () => {
 });
 
 describe('the sites without a role of their own keep the process role', () => {
-  // `tenantConfig.*` and `upgrades.*` opened the tenant with a bare `getTenantDb(id)`, the process
+  // `tenantConfig.*` opened the tenant with a bare `getTenantDb(id)`, the process
   // role: the staff server sets `admin` when it starts (`apps/admin/server/index.ts`, `hosted.ts`), the
   // tests leave `client`. They still open with whichever it is.
-  it.each([
-    ['tenantConfig.draftGet', () => ({ tenantId: a.tenantId })],
-    ['upgrades.rollback', () => ({ tenantId: a.tenantId })],
-    ['upgrades.plan', () => ({ tenantIds: [a.tenantId], target: target() })],
-    ['upgrades.apply', () => ({ tenantIds: [a.tenantId], target: target() })],
-    ['rollouts.rollback', async () => ({ rolloutId: await doneRollout() })],
-  ] as const)('%s opens on admin when the process runs as admin', async (procedure, input) => {
-    const given = await input();
-    const from = opened.length;
-    setDbRole('admin');
-    try {
-      expect(await call(procedure, given), procedure).toBeLessThan(500);
-    } finally {
-      setDbRole('client');
-    }
-    const handed = opened.slice(from);
-    expect(handed.map((e) => [e.tenantId, e.role])).toEqual([[a.tenantId, 'admin']]);
-  });
+  it.each([['tenantConfig.draftGet', () => ({ tenantId: a.tenantId })]] as const)(
+    '%s opens on admin when the process runs as admin',
+    async (procedure, input) => {
+      const given = await input();
+      const from = opened.length;
+      setDbRole('admin');
+      try {
+        expect(await call(procedure, given), procedure).toBeLessThan(500);
+      } finally {
+        setDbRole('client');
+      }
+      const handed = opened.slice(from);
+      expect(handed.map((e) => [e.tenantId, e.role])).toEqual([[a.tenantId, 'admin']]);
+    },
+  );
 });
 
 describe('tenantRestore logs through its own change', () => {

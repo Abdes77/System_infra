@@ -22,7 +22,10 @@ import {
 import type { applyUpgrade } from '../../src/config/upgrade.ts';
 import { runRolloutTick } from '../../src/fleet/rollouts/index.ts';
 import { adminTestApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import { addRolloutStaff } from './staff.ts';
+
+useOwnDatabase();
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_proc_${SUFFIX}`;

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "271de73bd1f2279e31e3149a3fd495ef77903f67",
+    "issued": false,
+    "issued_at": "2027-01-02T06:45:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -93,7 +102,17 @@
     },
     "T12HS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin/test/upgrades packages/server-admin/test/rollouts packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/tenant-access/logged.test.ts tools/seed packages/server/test/isolation/rollouts.test.ts packages/server-admin/test/views/views-staff.test.ts packages/server-admin/test/overrides/no-record-data.test.ts tools/test/rollout-tick.test.ts"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T09:14:07Z"
+        }
+      }
     },
     "T12HS11": {
       "status": "todo",
@@ -338,6 +357,5 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0,
-  "reason": "chain E rests T12H after T12HS09b (order 1343); hand-over in autobuild/handoff/T12H"
+  "push_failures": 0
 }

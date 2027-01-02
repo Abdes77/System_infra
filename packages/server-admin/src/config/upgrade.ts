@@ -75,13 +75,13 @@ export type UpgradeOutcome =
     }
   | { tenantId: string; ok: false; code: string; message: string; issues?: ConfigIssue[] };
 
-/** Opens one tenant's database for `planTenantUpgrade`, `applyUpgrade` and `rollbackUpgrade`. */
+/** Opens one tenant's database for `planTenantUpgrade`, `applyUpgrade` and `rollbackUpgrade`; a seam. */
 export type TenantOpener = (tenantId: string) => TenantDb | Promise<TenantDb>;
 
 /**
- * The default opener: for `tools/seed`, on the role of the process, and for the rollout tick, whose scope
- * (`withTickReach`) opens by the reach of the database. No staff request runs in either. Every staff procedure passes `staffTenantDb` instead, so the
- * tenant's own log names the staff member before anything of the tenant is read.
+ * The default opener: for `tools/seed`, on the role of the process, and for the rollout tick and the staff tasks,
+ * whose scope (`withTickReach`) opens by the reach of the database. No staff request calls any of the three: it
+ * leaves the tenant to a one-off rollout or a staff task, which write the row in the tenant's own log first.
  */
 const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);
 
@@ -103,7 +103,7 @@ const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
 const layerCache = new Map<string, ConfigLayer>();
 
 /** The published template version a pin names, or null. */
-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
+export async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
   if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
   if (!Number.isInteger(pin.version) || pin.version < 1) return null;
   const key = `${pin.templateId}:${pin.version}`;
@@ -116,20 +116,44 @@ async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
   return layer;
 }
 
+/** What is said of an error without a known code, where a row of the platform or its reader sees it. */
+export const UNFORESEEN =
+  'The upgrade failed for a reason nobody foresaw; the error reports have it.';
+
+/** The same of a workspace whose database takes no change for now: nothing is wrong, and nobody is told. */
+export const BEING_MOVED = 'The workspace is being moved or restored; try again in a few minutes.';
+
+/** A failed outcome. */
+export type UpgradeFailure = Extract<UpgradeOutcome, { ok: false }>;
+
+/** The error behind a failed outcome, for whoever reports it: the outcome goes to staff without it. */
+const causes = new WeakMap<object, unknown>();
+export const causeOf = (outcome: object): unknown => causes.get(outcome);
+
+/**
+ * A failure as a row of the platform may hold it: the words of an error nobody foresaw can be a
+ * customer's, so one fixed sentence stands for them.
+ */
+export const foreseen = ({ code, message, issues }: Omit<UpgradeFailure, 'tenantId' | 'ok'>) =>
+  KNOWN_CODES.has(code)
+    ? { code, message, ...(issues ? { issues } : {}) }
+    : { code: 'ERROR', message: UNFORESEEN };
+
 /** The outcome of an error: its code when it is one §10.7 names, its message and its issues. */
-function failed(tenantId: string, error: unknown): UpgradeOutcome {
+export function failed(tenantId: string, error: unknown): UpgradeFailure {
   const { code, message, issues } = (error ?? {}) as {
     code?: unknown;
     message?: unknown;
     issues?: unknown;
   };
-  const outcome: UpgradeOutcome = {
+  const outcome: UpgradeFailure = {
     tenantId,
     ok: false,
     code: typeof code === 'string' && KNOWN_CODES.has(code) ? code : 'ERROR',
     message: typeof message === 'string' && message !== '' ? message : String(error),
   };
   if (Array.isArray(issues)) outcome.issues = issues as ConfigIssue[];
+  causes.set(outcome, error);
   return outcome;
 }
 
@@ -243,7 +267,7 @@ export interface PlanTenantUpgradeOptions {
   choices?: UpgradeChoices;
   /** How a pin becomes its template layer; default the process cache of published versions. */
   layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
-  /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+  /** Opens the tenant's database; default `openTenant`. */
   open?: TenantOpener;
 }
 
@@ -295,7 +319,7 @@ async function upgradeOne(
   choices: UpgradeChoices | undefined,
   open: TenantOpener,
 ): Promise<UpgradeOutcome> {
-  // One database for the reads and the write: the staff API's opener wrote its row before this.
+  // One database for the reads and the write.
   const db = await open(tenantId);
   const { version, plan, workflowIssues, fieldIssues, notices } = await planTenantUpgrade(
     tenantId,
@@ -335,9 +359,9 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  * that is no published template version. Each tenant is planned with its own entry of `choices`
  * only; a choice `planUpgrade` refuses (an object that is no merged item of that tenant's plan, a
  * unit choice its status does not allow) fails that tenant alone, with nothing written for it.
- * `open` opens each tenant's database: the staff API passes `staffTenantDb` (the tenant's own log
- * row first; a tenant whose row cannot be written fails alone, unread); the default (`openTenant`)
- * is for `tools/seed` and the rollout tick.
+ * `open` opens each tenant's database; the callers are `tools/seed` and the rollout tick, for a wave and for a
+ * one-off upgrade (`upgrades.apply`), both with the default (`openTenant`). For a one-off the tick writes the
+ * row in the tenant's own log before it calls; a tenant whose row cannot be written fails alone, unread.
  */
 export async function applyUpgrade(
   tenantIds: readonly string[],
@@ -404,7 +428,7 @@ function upgradeRollbackCheck(
 export interface RollbackUpgradeOptions {
   /** The version the upgrade wrote; a newest version that is another one is `not_upgraded`. */
   expectVersion?: number;
-  /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+  /** Opens the tenant's database; default `openTenant`. */
   open?: TenantOpener;
 }
 
@@ -415,7 +439,7 @@ export interface RollbackUpgradeOptions {
  * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
  * without configuration is `not_provisioned`. The answer has `notices` when the way back makes a
  * role's own condition reach what is hidden from it and something acts as that role
- * (`roleConditionNotices`). Shared by `upgrades.rollback` and `rollbackRollout`.
+ * (`roleConditionNotices`). Shared by the staff tasks `upgrades.rollback` and `rollouts.rollback`.
  */
 export async function rollbackUpgrade(
   tenantId: string,
