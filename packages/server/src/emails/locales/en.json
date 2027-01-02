@@ -144,8 +144,9 @@
     "subject": "The data of {{tenant}} was exported by our staff",
     "preview": "Our staff exported the data of {{tenant}}",
     "heading": "Your workspace was exported",
-    "intro": "Our staff made an export of all data of {{tenant}}. It holds the data as of {{time}}.",
-    "more": "You can read more in the audit log of the workspace. If you did not expect this export, contact our support team.",
+    "intro": "Our staff made an export of the data of {{tenant}}. It was begun at {{time}}.",
+    "log": "You can read more in the audit log of the workspace.",
+    "unexpected": "If you did not expect this export, contact our support team.",
     "note": "You get this email because you manage the members of this workspace."
   },
   "domainNotice": {

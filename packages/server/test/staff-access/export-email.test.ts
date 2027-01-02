@@ -1,18 +1,21 @@
 // The email to a tenant's admins about a staff export (T12HS13; autobuild/SPEC.md Q12.96): the outbox handler
 // `tenant.exported` mails `tenantAdmins`, each in the language of their notification settings, once per event,
 // and names the workspace, the time and where to read more: no file, no link, nobody of the staff. A closed or
-// gone tenant gets none. Who writes the event: packages/server-admin/test/lifecycle/export-notice.test.ts.
+// gone tenant gets none, and the one of a closed tenant waits in the real queue until it is opened again. Who writes the event: packages/server-admin/test/lifecycle/export-notice.test.ts.
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitChange, processOutbox, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { rebuildPointers } from '@erp/jobs';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { outboxHandlers } from '../../src/cron.ts';
 import { tenantExported } from '../../src/export-notice.ts';
+import { registerServerJobs } from '../../src/jobs/index.ts';
 import { writeUserSettings } from '../../src/notifications/prefs.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
@@ -52,7 +55,15 @@ describe('the email about a staff export', () => {
     return removeSupportStaff;
   }, 120_000);
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  afterAll(async () => {
+    resetJobs();
+    await closeJobsHarness();
+  });
 
   const inboxes = () =>
     Promise.all(
@@ -79,7 +90,34 @@ describe('the email about a staff export', () => {
       ),
     );
 
+  /** The mail provider answers `status(to)`; the addresses it accepted a message for. */
+  const provider = (status: (to: string) => number): string[] => {
+    const accepted: string[] = [];
+    vi.stubEnv('RESEND_API_KEY', 'test-key-not-real');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const to = String([JSON.parse(String(init.body)).to].flat()[0]);
+        const answer = status(to);
+        if (answer === 200) accepted.push(to);
+        return new Response('{}', { status: answer });
+      }),
+    );
+    return accepted;
+  };
+  const auditLog = (on: boolean) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1::uuid, jsonb_build_object('audit.log', $2::boolean))
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features || excluded.features`,
+        [ws.tenantId, on],
+      ),
+    );
+
   it('goes to the two admins and no member, each in their language, without the file or the staff', async () => {
+    await auditLog(true);
     const before = await counts();
     await exported();
     expect((await drain()).failed).toBe(0);
@@ -125,7 +163,77 @@ describe('the email about a staff export', () => {
     expect((await counts()).map((n, i) => n - (before[i] ?? 0))).toEqual([1, 1, 0, 0]);
   });
 
-  it('is not sent for a closed or an unknown tenant, and the event ends', async () => {
+  it('names the audit log only where the workspace has it', async () => {
+    await auditLog(false);
+    try {
+      await tenantExported(event());
+    } finally {
+      await auditLog(true);
+    }
+    const text = (await readFakeInbox(ws.members.admin.email)).at(-1)?.text;
+    expect(text).toContain('2026-12-30 08:15 UTC');
+    expect(text).not.toContain('audit log');
+  });
+
+  it('that reached one of the two goes to the other alone when the event repeats', async () => {
+    const one = event();
+    let broken = ws.mover.email;
+    const sent = provider((to) => (to === broken ? 500 : 200));
+    await expect(tenantExported(one)).rejects.toThrow(/1 of 2 emails failed/);
+    expect(sent).toEqual([ws.members.admin.email]);
+    broken = '';
+    await tenantExported(one);
+    const calls = vi
+      .mocked(fetch)
+      .mock.calls.map(
+        ([, init]) => new Headers((init as RequestInit).headers).get('idempotency-key') ?? '',
+      );
+    const keys = calls.slice(0, 2);
+    // One key for each person, the same in the repeat: the provider sends nobody a second one.
+    expect(new Set(keys).size).toBe(2);
+    expect(calls.slice(2)).toEqual(keys);
+  });
+
+  it('refused for one address goes to the other, and the event ends', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const sent = provider((to) => (to === ws.mover.email ? 422 : 200));
+    await tenantExported(event());
+    expect(sent).toEqual([ws.members.admin.email]);
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warned.mock.calls)).toContain('provider_422');
+    expect(JSON.stringify(warned.mock.calls)).not.toContain('@');
+  });
+
+  it('refused because of our own key or sender is a failure, not an end', async () => {
+    for (const status of [401, 403]) {
+      provider(() => status);
+      await expect(tenantExported(event())).rejects.toThrow(/2 of 2 emails failed/);
+    }
+  });
+
+  it('waits in the queue while the workspace is closed, and is sent when it is opened again', async () => {
+    registerServerJobs();
+    const run = () => runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+    await run();
+    const before = await counts();
+    await setStatus('closed');
+    try {
+      await exported();
+      await run();
+      expect(await counts()).toEqual(before);
+    } finally {
+      await setStatus('active');
+    }
+    await rebuildPointers({ tenantId: ws.tenantId });
+    await run();
+    const after = (await counts()).map((n, i) => n - (before[i] ?? 0));
+    expect(after).toEqual([1, 1, 0, 0]);
+    await rebuildPointers({ tenantId: ws.tenantId });
+    await run();
+    expect((await counts()).map((n, i) => n - (before[i] ?? 0))).toEqual(after);
+  }, 60_000);
+
+  it('is not sent by the handler for a closed or an unknown tenant', async () => {
     const before = await counts();
     await setStatus('closed');
     try {

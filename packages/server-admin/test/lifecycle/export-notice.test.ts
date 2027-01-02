@@ -48,8 +48,11 @@ const tick = async (tenantId: string, runner: LifecycleRunner = plain, later = 0
   );
   return operation?.outcome;
 };
-const asked = async (requestedBy: string | null = staffId) => {
-  const { tenantId, subdomain } = await newTenant('exnote', 'active');
+const asked = async (
+  requestedBy: string | null = staffId,
+  state: 'active' | 'closed' = 'active',
+) => {
+  const { tenantId, subdomain } = await newTenant('exnote', state);
   const operation = await createOperation(tenantId, 'export', { requestedBy });
   return { tenantId, subdomain, operation, id: operation.id };
 };
@@ -146,6 +149,40 @@ describe('the tenant is told of a staff export', () => {
     expect(await told(x.tenantId)).toEqual([1, 1]);
   });
 
+  it('once when two hosts end it at once', async () => {
+    const x = await asked();
+    const dies = createExportRunner({
+      source: { ...liveSource, close: () => Promise.reject(new Error('died')) },
+    });
+    expect(await tick(x.tenantId, dies)).toBe('retry');
+    const cursor = (await operationRow(x.id))?.cursor;
+    expect(cursor?.phase).toBe('finish');
+    const operation = {
+      ...x.operation,
+      cursor: cursor as Record<string, unknown>,
+      attempts: 1,
+      leaseUntil: '',
+      checkpointAt: null,
+    };
+    const slice = {
+      now: new Date(),
+      deadline: new Date(Date.now() + 60_000),
+      left: () => 60_000,
+      databaseNow: async () => new Date(),
+      checkpoint: async () => {},
+      checkpointOn: async () => () => {},
+    };
+    const ended = await Promise.all([1, 2, 3].map(() => plain.run(operation, slice)));
+    for (const answer of ended) expect(answer).toHaveProperty('done');
+    expect(await told(x.tenantId)).toEqual([1, 1]);
+  });
+
+  it('also a closed one, whose log has the row; its email waits (export-email.test.ts)', async () => {
+    const x = await asked(staffId, 'closed');
+    expect(await tick(x.tenantId)).toBe('done');
+    expect(await told(x.tenantId)).toEqual([1, 1]);
+  });
+
   it('a second export of the tenant has its own', async () => {
     const x = await asked();
     expect(await tick(x.tenantId)).toBe('done');
@@ -161,6 +198,19 @@ describe('the tenant is told of a staff export', () => {
     const failed = await asked();
     expect(await tick(failed.tenantId, createExportRunner({ store: () => null }))).toBe('failed');
     expect(await told(failed.tenantId)).toEqual([0, 0]);
+
+    // The file was whole, and the end failed until the attempts were used.
+    const late = await asked();
+    const never = createExportRunner({
+      source: { ...liveSource, close: () => Promise.reject(new Error('died')) },
+    });
+    let outcome: string | undefined;
+    for (let n = 0; n < 9 && outcome !== 'failed'; n += 1) {
+      outcome = await tick(late.tenantId, never, n * MINUTE);
+      if (n === 0) expect(await fileOf(late)).toBeTruthy();
+    }
+    expect(outcome).toBe('failed');
+    expect(await told(late.tenantId)).toEqual([0, 0]);
 
     const cancelled = await asked();
     const runner = createExportRunner({

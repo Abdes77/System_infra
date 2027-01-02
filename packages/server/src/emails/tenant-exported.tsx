@@ -9,6 +9,8 @@ export interface TenantExportedEmailProps {
   /** The workspace's name. */
   tenant: string;
   exportedAt: Date;
+  /** Whether the workspace has the page of its audit log. */
+  auditLog: boolean;
   lang?: string;
 }
 
@@ -24,7 +26,8 @@ export function TenantExportedEmail(props: TenantExportedEmailProps) {
   return (
     <EmailLayout lang={lang} dir="ltr" preview={t('preview')} heading={t('heading')}>
       <Text style={textStyle}>{t('intro')}</Text>
-      <Text style={textStyle}>{t('more')}</Text>
+      {props.auditLog ? <Text style={textStyle}>{t('log')}</Text> : null}
+      <Text style={textStyle}>{t('unexpected')}</Text>
       <Text style={mutedStyle}>{t('note')}</Text>
     </EmailLayout>
   );
