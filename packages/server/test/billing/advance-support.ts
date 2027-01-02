@@ -14,6 +14,8 @@
 //   * `billing_ends_to_check` answers only the file's tenants' late ends (another tenant's is noted as
 //     asked in the database, as by any sweep, but Stripe is not asked about it).
 //   * `billing_end_wishes_take` answers only the file's tenants' wished ends, in the same way.
+//   * `tenant_prices_due` answers nothing and asks nothing: the prices staff gave are swept by
+//     `grant-support.ts`, which then needs no lock against the sweeps of the other files.
 // What stays shared is the sweep itself: a claim takes the notice from its own file as well, and a run
 // moves the cursor of every file. So a file that sweeps holds `holdSweep` while it does.
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
@@ -138,6 +140,7 @@ export function narrowedPlatform(
   };
   return {
     ...real,
+    tenant_prices_due: async () => [],
     billing_ends_to_check: lateOfMine,
     billing_end_wishes_take: wishesOfMine,
     billing_advance: (limit) =>

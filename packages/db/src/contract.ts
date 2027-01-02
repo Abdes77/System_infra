@@ -159,7 +159,8 @@ export interface BillingState {
   /**
    * The features the offer in force switches off; null: none is in force. In force is the offer of a
    * running trial (`trialing`), and one without an end of a company that never had a subscription, which
-   * is `active` without a date (migration 5998). `offerInForce` asks for it, never the state alone.
+   * is `active` without a date (migration 5998), or that took it after its plan had ended, in whatever state
+   * (migration 6190). `offerInForce` asks for it, never the state alone.
    */
   trialFeaturesOff: string[] | null;
   /**
@@ -402,6 +403,64 @@ export interface PlanPricesInUse {
 }
 /** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
 export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
+/**
+ * A price staff gave one company that something is to be done about (`platform_api.tenant_prices_due`,
+ * migration 4246). `tell`: the company has no subscription and was not told. `look`: the subscription is to be
+ * read at Stripe. `back`: what the company was told does not come, and it was not told that. `billed`: the row
+ * ended with its plan or its subscription, and whether a bill came against the mail before that is to be seen.
+ */
+export interface TenantPriceDue {
+  tenantId: string;
+  id: string;
+  todo: 'tell' | 'look' | 'back' | 'billed';
+  /** The one to read; null: the company has none. */
+  subscriptionId: string | null;
+}
+/** Such a price as it is now (`platform_api.tenant_price_get`); never why it was given or by whom. */
+export interface TenantPriceRow {
+  /** The subscription it is meant for; null: it counts from the day the company buys. */
+  subscriptionId: string | null;
+  /** The company's subscription that runs, by our rows. */
+  runsSubscriptionId: string | null;
+  priceId: string;
+  /** The line held before; null: none, or a price that is no line of ours. */
+  wasPriceId: string | null;
+  /** That line is not higher than this one. */
+  wasNotHigher: boolean;
+  notBefore: Date | null;
+  toldAt: Date | null;
+  applied: boolean;
+  /** Null also when it is over with its subscription and nobody noted it. */
+  endedAt: Date | null;
+  /** Null: it is not over. */
+  endedWhy: 'replaced' | 'taken_back' | 'plan_changed' | 'subscription_over' | null;
+  /** It was told of it, it does not come, and the company is to be told that now. */
+  backDue: boolean;
+  /** When the company was told of an earlier one that did not come and that nothing was said of since. */
+  replacesToldAt: Date | null;
+  /** It ended while a change to it was on its way to Stripe, which can have arrived after that. */
+  onItsWay: boolean;
+}
+/** What is paid per user on a subscription, as Stripe says it; `amountMinor` null: it cannot be said. */
+export interface PaidPrice {
+  amountMinor: number | null;
+  /** Three capital letters. */
+  currency: string;
+  interval: string;
+  tax: string;
+}
+/** Whether a subscription may be changed to the price given now (`platform_api.tenant_price_may_change`). */
+export type TenantPriceMay = 'yes' | 'wait' | 'untold' | 'unannounced' | 'gone';
+/** A price per user that is still to come (`platform_api.tenant_price_next`, migration 4249). */
+export interface TenantPriceNext {
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** The day the mail named; null: from the next bill. */
+  notBefore: Date | null;
+}
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -549,6 +608,11 @@ export interface NextOffer {
   /** Of its plan with what staff gave this company, as `tenant_runtime` puts them together. */
   features: string[];
   planLimits: Record<string, number>;
+  /**
+   * ISO UTC, the day access ends: of a company that is cancelled and still open, which can take the offer from then
+   * on (migration 6190). Absent: now.
+   */
+  from?: string;
 }
 /** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
 export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
@@ -715,14 +779,25 @@ export interface PlatformApi {
    * Goes on with the offer that follows the tenant's present one, from the version the caller read, and
    * counts its use; the tenant's people are not counted here (migration 4201). `TENANT_NOT_FOUND`,
    * `HAS_SUBSCRIPTION`, `NOT_OPEN`, `NO_OFFER`, `OFFER_CHANGED`, `OFFER_NEEDS_CARD`, `ALREADY_USED`:
-   * nothing was written.
+   * nothing was written. A company whose plan ended goes on with the offer its plan names (migration 6190),
+   * and may also be refused `NOT_ENDED`, `HAS_DEBT`, `DELETION_STARTED`.
    */
   tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
   /**
-   * The offer `tenant_take_offer` would give the tenant now, or null (migration 4203). It takes no lock.
-   * `TENANT_NOT_FOUND`.
+   * The offer `tenant_take_offer` would give the tenant now, or null (migrations 4203, 4248, 6190); with `from`,
+   * the one it would give from that day on. It takes no lock. `TENANT_NOT_FOUND`.
    */
   tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
+  /**
+   * What the tenant could go on with if its subscription were cancelled now, as things stand, with `from`, the day
+   * its access would then end; null unless one runs on (migration 6191). `TENANT_NOT_FOUND`.
+   */
+  tenant_offer_after_end(tenantId: string): Promise<NextOffer | null>;
+  /**
+   * Whether that subscription of the tenant was over by our row when it went on with the offer after its plan that it is
+   * on now (migration 6190). False for another tenant's.
+   */
+  subscription_left_behind(tenantId: string, stripeSubscriptionId: string): Promise<boolean>;
   /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
   tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
   /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */
@@ -742,12 +817,87 @@ export interface PlatformApi {
    */
   signup_set_price(signupId: string, priceId: string): Promise<boolean>;
   /**
-   * The price of the signup the company came from, in use or not, while the company never had a
-   * subscription; only of its present plan and of this mode. Else null.
+   * The price a version of an offer names, in use or not (migration 4240); null: it names none, is a draft,
+   * or there is no such version.
+   */
+  offer_price(offerId: string): Promise<PlanPrice | null>;
+  /**
+   * The price a signup stored because the offer it stored names it; null: it has none, or one of the
+   * plan's own. Read from `signup_get` and `offer_price`.
+   */
+  signup_offer_price(signupId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores the price an active version of an offer names, which is not out of time, on a `started` signup
+   * that has none. True: the signup has this price, now or since before. False: nothing was written. The
+   * offer itself is stored by `signup_set_offer`, which is given the same version: a signup that got the
+   * price and then not the offer is never charged.
+   */
+  signup_set_offer_price(signupId: string, offerId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price a company without a subscription that runs holds: the one staff gave it while it had none
+   * (migration 4245), also when it was a customer before. Else, when it never had a subscription, that of
+   * the version of an offer it went on with, else that of the signup it came from, in use or not, unless
+   * that is the own price of the signup's version and the company is on another version by now. Only of its
+   * present plan and of this mode. Else null.
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
-  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
+  /**
+   * The price of that mode the company was told of by mail and does not pay yet on its subscription (migration
+   * 4249), for its own billing page; null without one. Never why it was given or by whom. Only for the client API.
+   */
+  tenant_price_next(tenantId: string, livemode: boolean): Promise<TenantPriceNext | null>;
+  /**
+   * Keeps the price a company now pays for staff's lists, and what that means for the price staff gave it
+   * (migrations 4245 and 4246): over when its subscription is, else still due, and looked at by the next sweep
+   * when it is the one paid; it never counts as applied by this alone (a change of the plan ends it by itself).
+   * Called after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
+   */
   tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
+  /**
+   * The prices staff gave that something is to be done about, of companies the region serves, at most `limit`,
+   * the longest not handed out first (migration 4246). Each one handed out is not again for 60 minutes, whether
+   * the caller comes to it or not. `INVALID_LIMIT`.
+   */
+  tenant_prices_due(region: string, limit: number): Promise<TenantPriceDue[]>;
+  /** One price staff gave the company, as it is now; null when the company has no such row. */
+  tenant_price_get(tenantId: string, id: string): Promise<TenantPriceRow | null>;
+  /**
+   * Right before the company is told, by the subscription the mail speaks of (null: none) and what is paid on it
+   * now. Null: nothing is to be told. Else from when the price may count, stored with the row; `notBefore` null:
+   * from the next bill on, or from the day the company buys.
+   */
+  tenant_price_telling(
+    tenantId: string,
+    id: string,
+    subscriptionId: string | null,
+    paid: PaidPrice | null,
+  ): Promise<{ notBefore: Date | null } | null>;
+  /**
+   * The company was told by mail; the days before a higher price are counted from now. False: it is meant for
+   * another subscription by now, or was told before.
+   */
+  tenant_price_told(tenantId: string, id: string, subscriptionId: string | null): Promise<boolean>;
+  /**
+   * The company was told that the price it was told of does not come, or it stays and nothing is to be told, or it
+   * was looked at what was billed until the row ended with its plan or its subscription.
+   */
+  tenant_price_back_told(tenantId: string, id: string): Promise<boolean>;
+  /** Whether the subscription may be changed to the price now, by what Stripe says at this moment. */
+  tenant_price_may_change(
+    tenantId: string,
+    id: string,
+    subscriptionId: string,
+    paid: PaidPrice,
+    periodEnd: Date,
+  ): Promise<TenantPriceMay>;
+  /** The subscription was read at Stripe and has the price. False: the row was over by then. */
+  tenant_price_applied(tenantId: string, id: string, subscriptionId: string): Promise<boolean>;
+  /**
+   * It did not come to pass this time, for `code`: one alert for staff, `billing_price_untold` for `nobody` and
+   * `mail_failed`, else `billing_price_refused`. False: nothing says it, because there is nothing to say any more
+   * or staff closed the alert for that code.
+   */
+  tenant_price_missed(tenantId: string, id: string, code: string): Promise<boolean>;
   /**
    * Opens the alert that the price at Stripe is not what the line says, one per line.
    * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.
@@ -884,8 +1034,9 @@ export interface PlatformApi {
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
   /**
-   * The first active offer with uses left for the plan, in the version that is offered: the campaign of
-   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial.
+   * The first active offer with a free place for the plan, in the version that is offered: the campaign of
+   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial. A place that
+   * a started signup of `email` itself holds does not count as taken (migration 4242).
    */
   trial_offer_resolve(
     planKey: string,
@@ -903,11 +1054,40 @@ export interface PlatformApi {
   /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
-   * Stores the offer on a started signup after checking it again (active, in time, uses left,
+   * Stores the offer on a started signup after checking it again (active, in time, a free place,
    * the signup's plan and, for a prospect offer, its address); an older version that is still active
-   * too. `SIGNUP_NOT_FOUND`, `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   * too. Of an offer with a card and a limit the signup holds a place from then on, for as long as its
+   * payment page can be paid and 30 minutes more, and once paid until its company is made (migration
+   * 4242). Call it outside a transaction, or in one that is read committed: any other finds no place. `SIGNUP_NOT_FOUND`,
+   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`, also when `signup_offer_mine` names a signup.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /**
+   * `signup_set_offer` for a client address (`ipHash`: `clientAddressHash`; null: none is known): besides, one
+   * person and one address may hold only so many places at once, and take only so many in 24 hours, without
+   * having paid (migration 4243). Over that `OFFER_HOLDS_LIMIT`, and no place is taken; who holds a place of this
+   * offer with another signup hears it before `OFFER_NOT_VALID`, so that the other one is not ended for nothing.
+   */
+  signup_take_place(signupId: string, offerId: string, ipHash: string | null): Promise<Signup>;
+  /**
+   * Whether a started signup had a place of an offer and holds it no longer for as long as a payment page made
+   * now can be paid, or is closed (migration 4243). False for one that never held any.
+   */
+  signup_place_lost(signupId: string): Promise<boolean>;
+  /**
+   * Closes a started signup that holds a place: no payment page is made for it any more (`signup_place_lost`),
+   * and its place stays held until `signup_offer_release` (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_close(signupId: string): Promise<boolean>;
+  /**
+   * Gives the place of a started signup back as if it had never been taken, because no payment page could be made
+   * for it: it does not count among those of a day (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_undo(signupId: string): Promise<boolean>;
+  /** The other started signups of the same person that hold a place of this offer, in any version. */
+  signup_offer_mine(signupId: string, offerId: string): Promise<string[]>;
+  /** Gives the place of a started signup back; false: it held none, or it is paid and keeps it. */
+  signup_offer_release(signupId: string): Promise<boolean>;
   /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
   regions_open(): Promise<string[]>;
   /**
@@ -2605,6 +2785,7 @@ export type PlatformErrorCode =
   | 'SIGNUP_PROVISIONED'
   | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
+  | 'OFFER_HOLDS_LIMIT'
   /** `tenant_take_offer` and why it wrote nothing. */
   | 'HAS_SUBSCRIPTION'
   | 'NOT_OPEN'
@@ -2612,6 +2793,9 @@ export type PlatformErrorCode =
   | 'OFFER_CHANGED'
   | 'OFFER_NEEDS_CARD'
   | 'ALREADY_USED'
+  | 'NOT_ENDED'
+  | 'HAS_DEBT'
+  | 'DELETION_STARTED'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
   | 'INVALID_METER'

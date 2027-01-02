@@ -7,3 +7,4 @@ export {
   type PriceToMake,
   type WriteLine,
 } from './make.ts';
+export { type OfferPriceProblem, offerPriceProblem } from './offer-price.ts';

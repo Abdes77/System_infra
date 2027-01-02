@@ -39,7 +39,9 @@ export function storePlan(client: QueryClient, plan: Plan): void {
  */
 export const planScope = (key: string) => ({ id: `plan:${key}` });
 
-/** What the form holds: all as typed; `public` is 'true' or 'false', `billingPolicy` '' is null. */
+/**
+ * What the form holds: all as typed; `public` is 'true' or 'false', `billingPolicy` and `nextFamily` '' are null.
+ */
 export type PlanValues = {
   key: string;
   name: string;
@@ -48,6 +50,8 @@ export type PlanValues = {
   seatMin: string;
   seatMax: string;
   billingPolicy: string;
+  /** The family of the offer after a cancellation. */
+  nextFamily: string;
   status: string;
   /** One per language: `description_en`. */
   [description: `description_${string}`]: string;
@@ -71,6 +75,7 @@ export function valuesOf(plan: Plan | null): PlanValues {
     seatMin: String(plan?.seatMin ?? 1),
     seatMax: plan?.seatMax === null || plan === null ? '' : String(plan.seatMax),
     billingPolicy: plan?.billingPolicy ?? '',
+    nextFamily: plan?.nextFamily ?? '',
     status: plan?.status ?? 'active',
   };
   const held = plan?.description ?? {};
@@ -118,6 +123,7 @@ export function readValues(
     seatMin: number('seatMin'),
     seatMax: values.seatMax.trim() === '' ? null : number('seatMax'),
     billingPolicy: values.billingPolicy === '' ? null : values.billingPolicy,
+    nextFamily: values.nextFamily === '' ? null : values.nextFamily,
     status: values.status === 'retired' ? 'retired' : 'active',
     expectedVersion,
   };

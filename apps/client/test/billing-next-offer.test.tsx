@@ -329,6 +329,9 @@ describe('going on', () => {
     no_offer: en.billing.problems.offerNone,
     offer_changed: en.billing.problems.offerChanged,
     already_used: en.billing.problems.offerUsed,
+    not_ended: en.billing.problems.offerNotEnded,
+    has_debt: en.billing.problems.offerDebt,
+    deletion_started: en.billing.problems.offerDeletion,
   };
   it.each(BILLING_TAKE_OFFER_REFUSALS)(
     'refused with %s: said, and nothing is taken by itself',

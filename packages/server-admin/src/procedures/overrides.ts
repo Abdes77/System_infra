@@ -14,7 +14,7 @@ import type { Overrides } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { daysLeft, lockAtOf } from '@erp/server';
 import { storableText } from '../audit.ts';
-import { endOf } from '../auth/subscription-end.ts';
+import { endOf, offerAfterPlanOf } from '../auth/subscription-end.ts';
 import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -168,6 +168,7 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
 
   const stage = await platformApi('admin').billing_state(tenantId);
   const end = await endOf({ id: tenantId, status: row.status });
+  const offerAfterPlan = row.status === 'closed' ? undefined : await offerAfterPlanOf(tenantId);
   const { graceDays, shutDays } = await effectiveDays(stage.policyKey, {
     graceDays: row.grace_days,
     shutDays: row.shut_days,
@@ -211,6 +212,7 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
       billingState: stage.state,
       trialEndsAt: iso(stage.trialEndsAt),
       ...end,
+      ...(offerAfterPlan ? { offerAfterPlan } : {}),
       policy: row.billing_policy,
       effectivePolicy: stage.policyKey,
       override: row.override_at

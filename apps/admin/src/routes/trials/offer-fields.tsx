@@ -6,6 +6,7 @@ import { Button, Input } from '@erp/ui';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ChoiceRow, Field } from '../../views/page-parts';
 import { limitName } from '../plans/limit-names';
+import { usePriceWords } from '../plans/price-words';
 import { type Content, earlierOf, familyOf, type OfferRow } from './versions';
 
 const HELP = 'm-0 break-words text-[13px] text-muted-foreground';
@@ -224,6 +225,7 @@ export function EarlierVersions({
   blocked: boolean;
 }) {
   const { t, i18n } = useTranslation('admin');
+  const { price } = usePriceWords();
   const number = new Intl.NumberFormat(i18n.language);
   const moment = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'medium',
@@ -236,6 +238,8 @@ export function EarlierVersions({
     const words = (texts: Record<string, string> | null | undefined) =>
       Object.values(texts ?? {}).join(' / ') || t('pageParts.nothing');
     switch (field) {
+      case 'priceId':
+        return version.price ? price(version.price) : t('trialsPage.price.plans');
       case 'days':
         return version.days === undefined
           ? t('trialsPage.noEndShort')

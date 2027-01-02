@@ -33,6 +33,7 @@ export function rowsOf(offers: readonly TrialOffer[]): OfferRow[] {
 
 /** What a version gives: these never change once it is published. */
 export const CONTENT = [
+  'priceId',
   'days',
   'cardRequired',
   'featuresOff',

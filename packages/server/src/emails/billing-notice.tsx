@@ -43,8 +43,13 @@ export interface BillingNoticeEmailProps {
    * workspace for; absent: not said.
    */
   payOpensDays?: number | null | undefined;
-  /** `trial_ending` and `restricted`: the title of the offer the workspace can go on with; absent: not said. */
+  /**
+   * `trial_ending`, `restricted`, `ending`, `ending_open` and `ended`: the title of the offer the workspace can go on
+   * with; absent: not said.
+   */
   nextOffer?: string | null | undefined;
+  /** The day that offer can be taken from; absent: now. */
+  nextOfferFrom?: Date | null | undefined;
   lang?: string;
 }
 
@@ -145,9 +150,17 @@ function keptOf(props: BillingNoticeEmailProps): string | null {
  */
 function afterActionOf(props: BillingNoticeEmailProps): string | null {
   const lang = props.lang ?? 'en';
-  const ofAnOffer = props.kind === 'trial_ending' || props.kind === 'restricted';
-  if (ofAnOffer && props.nextOffer) {
-    return emailText('billingMail.nextOffer', lang, { offer: props.nextOffer });
+  const namesOffer =
+    props.kind === 'trial_ending' ||
+    props.kind === 'restricted' ||
+    props.kind === 'ending' ||
+    props.kind === 'ending_open' ||
+    props.kind === 'ended';
+  if (namesOffer && props.nextOffer) {
+    const offer = props.nextOffer;
+    return props.nextOfferFrom
+      ? emailText('billingMail.nextOfferFrom', lang, { offer, from: dayText(props.nextOfferFrom) })
+      : emailText('billingMail.nextOffer', lang, { offer });
   }
   if (props.kind === 'trial_cancelled') {
     return emailText('billingMail.trial_cancelled.takeBack', lang, values(props));

@@ -86,6 +86,7 @@ it('a save sends one request with what was typed, and says so only after its ans
     seatMin: 1,
     seatMax: null,
     billingPolicy: null,
+    nextFamily: null,
     status: 'active',
     expectedVersion: 'new',
   };

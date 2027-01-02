@@ -5,9 +5,8 @@
 // itself. The question before a change keeps the answer it was asked about, so what it says is what
 // is sent. The lines of the other mode are only read.
 import type { Plan, PlanPriceLine, PlanPrices } from '@erp/api-contract-admin';
-import { formatMoney, majorToMinor } from '@erp/blocks';
+import { majorToMinor } from '@erp/blocks';
 import { newId } from '@erp/db/id';
-import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES, currencyDigits } from '@erp/money';
 import {
   Badge,
@@ -39,6 +38,7 @@ import {
   TableBox,
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
+import { everInUse, type Priced, presentLines, soldTo, usePriceWords } from './price-words';
 import { planScope, pricesQuery } from './queries';
 
 const NS = 'plansPage.prices';
@@ -47,8 +47,6 @@ const SELECT = 'h-9 w-full rounded-md border bg-transparent px-3 text-sm disable
 const INTERVALS = ['month', 'year'] as const;
 const TAXES = ['exclusive', 'inclusive'] as const;
 
-type Amount = { amountMinor: number; currency: string };
-type Priced = Amount & { interval: 'month' | 'year'; tax: PlanPriceLine['tax'] };
 /** The question before a change, with the prices it was asked about. */
 type Question = { kind: 'use' | 'stop'; lineId: string; data: PlanPrices };
 /** A change to send, and what to do with its answer. */
@@ -58,36 +56,9 @@ type Write = { run: () => Promise<PlanPrices> };
 const asks = (kind: Question['kind'], line: PlanPriceLine): boolean =>
   kind === 'use' ? line.state === 'ready' || line.state === 'stopped' : line.state === 'in_use';
 
-/** The lines of the server's mode; none without a key. */
-const presentLines = (data: PlanPrices): PlanPriceLine[] =>
-  data.lines.filter((line) => line.livemode === data.mode?.livemode);
-
-/** While no line was ever in use in this mode, the plan is sold by its lookup key. */
-const everInUse = (data: PlanPrices): boolean =>
-  presentLines(data).some((line) => line.usedFrom !== null);
-
 /** Of one seller, currency and interval one line is in use at most: one put in use takes its place. */
 const samePlace = (a: PlanPriceLine, b: PlanPriceLine): boolean =>
   a.seller.key === b.seller.key && a.currency === b.currency && a.interval === b.interval;
-
-/**
- * Of these lines the one a new customer gets, by the rule of the server (`salePrice` in
- * packages/server/src/billing/prices.ts): in the plan's sale currency, else in the currency of the line
- * put in use first; by the month before by the year.
- */
-function soldTo(
-  lines: readonly PlanPriceLine[],
-  saleCurrency: string | null,
-): PlanPriceLine | undefined {
-  const inUse = lines
-    .filter((l) => l.state === 'in_use')
-    .sort((a, b) => (a.usedFrom ?? '').localeCompare(b.usedFrom ?? '') || (a.id < b.id ? -1 : 1));
-  const currency = inUse.some((l) => l.currency === saleCurrency)
-    ? saleCurrency
-    : inUse[0]?.currency;
-  const offered = inUse.filter((l) => l.currency === currency);
-  return offered.find((l) => l.interval === 'month') ?? offered[0];
-}
 
 /** The lines as they are once `line` is in use; the far year: it is the last that was put in use. */
 const withInUse = (lines: readonly PlanPriceLine[], line: PlanPriceLine): PlanPriceLine[] => [
@@ -96,33 +67,10 @@ const withInUse = (lines: readonly PlanPriceLine[], line: PlanPriceLine): PlanPr
 ];
 
 function useWords() {
-  const { t, i18n } = useTranslation('admin');
-  /** With the currency's code where its sign alone is written: "$" is many currencies. */
-  const money = ({ amountMinor, currency }: Amount): string => {
-    const shown = formatMoney({ amount: amountMinor, currency }, i18n.language);
-    return shown.includes(currency) ? shown : `${shown} (${currency})`;
-  };
-  const price = (line: Priced): string =>
-    t('plansPage.prices.price', {
-      amount: money(line),
-      interval: t(`plansPage.prices.interval.${line.interval}`),
-      tax: t(`plansPage.prices.tax.${line.tax}`),
-    });
+  const words = usePriceWords();
   const mode = (livemode: boolean): string =>
-    t(livemode ? 'plansPage.prices.mode.live' : 'plansPage.prices.mode.test');
-  /** What is known of the price by the lookup key; only while no line was ever in use. */
-  const todays = ({ key, today, todayProblem }: PlanPrices): string => {
-    if (!today) return t(`plansPage.prices.today.${todayProblem ?? 'none'}`, { key });
-    const short = {
-      amount: money(today),
-      interval: t(`plansPage.prices.interval.${today.interval}`),
-    };
-    const { tax } = today;
-    if (tax === 'unspecified') return t('plansPage.prices.today.unspecified', short);
-    if (today.amountMinor < 1) return t('plansPage.prices.today.zero', short);
-    return t('plansPage.prices.today.sold', { price: price({ ...today, tax }) });
-  };
-  return { t, lang: i18n.language, money, price, mode, todays };
+    words.t(livemode ? 'plansPage.prices.mode.live' : 'plansPage.prices.mode.test');
+  return { ...words, mode };
 }
 
 export function PlanPriceSection({
@@ -140,7 +88,8 @@ export function PlanPriceSection({
   const words = useWords();
   const { t } = words;
   const client = useQueryClient();
-  const query = useQuery({ ...pricesQuery(plan.key), refetchOnMount: false, retryOnMount: false });
+  // Read at each opening: `/trials` reads the same answer, and an offer saved there changes it.
+  const query = useQuery({ ...pricesQuery(plan.key), refetchOnMount: true, retryOnMount: false });
   const heading = useRef<HTMLHeadingElement>(null);
   /** The drawer: `opening` draws it anew, `id` is the line it makes. */
   const [drawer, setDrawer] = useState({ opening: 0, id: '', open: false });
@@ -378,6 +327,12 @@ function QuestionText({ question: { kind, lineId, data } }: { question: Question
         {live}: {price(line)}.{' '}
         {t(then ? 'plansPage.prices.ask.stopOne' : 'plansPage.prices.ask.stopLast')}
         {then ? ` ${t('plansPage.prices.ask.stopThen', { price: price(then) })}` : ''}
+        {line.offers > 0 ? (
+          <span data-slot="ask-offers">
+            {' '}
+            {t('plansPage.prices.ask.stopOffers', { count: line.offers })}
+          </span>
+        ) : null}
       </>
     );
   }
@@ -637,6 +592,7 @@ function Lines({
             <TableHead>{column('state')}</TableHead>
             <TableHead>{column('since')}</TableHead>
             <TableHead className="text-end">{column('tenants')}</TableHead>
+            <TableHead className="text-end">{column('offers')}</TableHead>
             <TableHead>{column('check')}</TableHead>
             {canWrite ? <TableHead>{column('actions')}</TableHead> : null}
           </TableRow>
@@ -666,6 +622,9 @@ function Lines({
               </TableCell>
               <TableCell data-label={column('tenants')} className="text-end">
                 {line.tenantCount}
+              </TableCell>
+              <TableCell data-label={column('offers')} className="text-end">
+                {line.offers}
               </TableCell>
               <TableCell data-label={column('check')}>{check(line)}</TableCell>
               {canWrite ? <TableCell>{action(line)}</TableCell> : null}

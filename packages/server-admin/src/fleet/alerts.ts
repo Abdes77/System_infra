@@ -17,7 +17,9 @@
 //
 // Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
 // 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe),
-// `billing_end_refused` (5994), which also ends by itself, and `billing_price_differs` (4220), written when
+// `billing_end_refused` (5994), `billing_price_untold` and `billing_price_refused` (4246: a price staff gave one
+// company that it could not be told of, or that is not on its subscription), which also end by themselves, and
+// `billing_price_differs` (4220), written when
 // nothing was sold because the price at Stripe is not what our line says. `resolveAlertByHand` closes those
 // and no other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
@@ -364,6 +366,9 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_end_refused', { rule: 'billing_end_refused' }],
   // Nobody looks at Stripe by itself whether the price is right again (migration 4220).
   ['billing_price_differs', { rule: 'billing_price_differs' }],
+  // Both end by themselves too, once the company was told, or pays the price or is not due for it (4246).
+  ['billing_price_untold', { rule: 'billing_price_untold' }],
+  ['billing_price_refused', { rule: 'billing_price_refused' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */
@@ -755,10 +760,15 @@ async function notifyAlert(
 
 /**
  * The rules whose alerts are written by a function of the database and mailed all the same. The other
- * payment alerts are looked at every working day instead (docs/RUNBOOK.md); this one cannot wait for
- * that, because a plan is not sold while it is open.
+ * payment alerts are looked at every working day instead (docs/RUNBOOK.md); these cannot wait for that: a plan
+ * is not sold while the first is open, and of the others a price was promised to a company that it is not told
+ * of or does not pay, of which the next bill can come before the next working day.
  */
-const MAILED_AS_WRITTEN = ['billing_price_differs'] as const;
+const MAILED_AS_WRITTEN = [
+  'billing_price_differs',
+  'billing_price_untold',
+  'billing_price_refused',
+] as const;
 /** The most one call mails; the next one goes on. */
 const MAILED_AT_ONCE = 20;
 /** One call waits no longer than this for the mail: the rest of the tick has work of its own. */

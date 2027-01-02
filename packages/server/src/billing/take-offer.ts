@@ -1,5 +1,6 @@
 // Going on with the next offer (TOF1S09b, docs/design/part-42.md 4.3): the choice of the billing user,
-// while the present offer runs and in the read-only time after it. Everything the company has stays; plan,
+// while the present offer runs and in the read-only time after it, and once a plan has ended, until its data is
+// being removed (TOF3S10, Q42.306): then it is the offer that plan names. Everything the company has stays; plan,
 // offer and end are those of the next one.
 //
 // One transaction on one connection, in the order of the header of migration 4201: the lock of the seats
@@ -36,10 +37,15 @@ type Code =
   | 'no_offer'
   | 'offer_changed'
   | 'already_used'
-  | 'payment_processing';
+  | 'payment_processing'
+  | 'not_ended'
+  | 'has_debt'
+  | 'deletion_started';
 
 /** Why the company does not go on with the offer; nothing was written. */
 export type TakeOfferRefusal =
+  /** Who asks is not the billing user any more. */
+  | { kind: 'not_theirs' }
   | { kind: 'validation'; code: Code }
   | { kind: 'seat_limit'; used: number; limit: number };
 
@@ -61,11 +67,19 @@ const CODE_OF: Partial<Record<PlatformErrorCode, Code>> = {
   OFFER_NEEDS_CARD: 'no_offer',
   OFFER_CHANGED: 'offer_changed',
   ALREADY_USED: 'already_used',
+  // Of a company that had a plan (migration 6190).
+  NOT_ENDED: 'not_ended',
+  HAS_DEBT: 'has_debt',
+  DELETION_STARTED: 'deletion_started',
 };
 
-/** Goes on with version `offerId`; `beforePlan`: the plan the company had until then. */
+/**
+ * Goes on with version `offerId`, for `userId`, who has to be the billing user at this moment: what a server keeps of
+ * the company may be 30 seconds old. `beforePlan`: the plan the company had until then.
+ */
 export async function takeNextOffer(
   tenantId: string,
+  userId: string,
   offerId: string,
   deps: BillingDeps = {},
 ): Promise<TakenOffer & { beforePlan: string | null }> {
@@ -76,7 +90,11 @@ export async function takeNextOffer(
       const api = platformApiIn(tx);
       const counts = await lockSeats(tx, tenantId);
       const used = (await counts.members()) + (await counts.open());
-      const beforePlan = (await api.tenant_runtime(tenantId))?.planKey ?? null;
+      const runtime = await api.tenant_runtime(tenantId);
+      if (runtime && runtime.billingUserId !== userId) {
+        throw new TakeOfferError({ kind: 'not_theirs' });
+      }
+      const beforePlan = runtime?.planKey ?? null;
       const taken = await api.tenant_take_offer(tenantId, offerId);
       if (taken.taken) {
         const limit = await seatsInForce(tenantId, tx);

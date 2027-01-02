@@ -33,6 +33,7 @@ import { registerApiKeysAuditJob } from './api-keys-audit.ts';
 import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerAssistantTurnsExpireJob } from './assistant-turns-expire.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
+import { registerBillingPriceNoticeJob } from './billing-price-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
@@ -99,6 +100,7 @@ export function registerServerJobs(): void {
   nameJobDropped({ [INBOX_SEND_JOB]: endUnsent });
   registerInvitationEmailJob();
   registerBillingNoticeJob();
+  registerBillingPriceNoticeJob();
   registerRecordCountsJob();
   registerLimitsMeasureJob();
   registerRecordIndexFillJob();

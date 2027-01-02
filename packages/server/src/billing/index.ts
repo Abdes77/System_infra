@@ -103,7 +103,13 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
-export { mayGoOn, nextOfferOf, presentOfferOf, type ShownNextOffer } from './next-offer.ts';
+export {
+  mayGoOn,
+  nextOfferOf,
+  offerAfterEndOf,
+  presentOfferOf,
+  type ShownNextOffer,
+} from './next-offer.ts';
 export {
   type EndedCheckout,
   endStoredCheckout,
@@ -111,6 +117,7 @@ export {
   signupPayment,
   WorkspaceClosedError,
 } from './open-checkout.ts';
+export { type PlaceTaken, takePlace } from './places.ts';
 export {
   billingPlugin,
   PLAN_KEY,
@@ -118,6 +125,7 @@ export {
   type PluginPlan,
   pluginPlans,
 } from './plugin.ts';
+export { noteBilledBefore } from './price-grant.ts';
 export {
   type BillingMode,
   billingMode,

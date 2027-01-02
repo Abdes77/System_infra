@@ -51,6 +51,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.site_reports': { treatment: 'keep', reason: 'what visitors reported to staff and what staff made of it: a record of the outside world' },
   'platform.site_measures': { treatment: 'keep', reason: 'how many requests the websites had: what happened outside, kept 72 hours' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
+  'platform.tenant_prices': { treatment: 'keep', reason: 'which price staff gave the tenant is a decision with its own log, and it may have been told and put on the subscription at Stripe since' },
   'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
   'platform.revenue_entries': { treatment: 'keep', reason: 'what a tenant paid is a record of the outside world; Stripe is the truth for money' },
   'platform.meter_reports': { treatment: 'keep', reason: 'records the outside world: use already reported to Stripe, or under way, is never reported again' },

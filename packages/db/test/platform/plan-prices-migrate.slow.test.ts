@@ -19,25 +19,31 @@ const PICTURE = `
            || coalesce(column_default, '') as what
       from information_schema.columns
      where table_schema = 'platform'
-       and (table_name in ('sellers', 'plan_prices') or column_name in ('price_id', 'sale_currency'))
+       and (table_name in ('sellers', 'plan_prices', 'tenant_prices')
+            or column_name in ('price_id', 'sale_currency'))
     union all
     select conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
       from pg_constraint
-     where conrelid in ('platform.sellers'::regclass, 'platform.plan_prices'::regclass)
+     where conrelid in ('platform.sellers'::regclass, 'platform.plan_prices'::regclass,
+                        'platform.tenant_prices'::regclass)
         or confrelid = 'platform.plan_prices'::regclass
     union all
-    select indexdef from pg_indexes where schemaname = 'platform' and tablename = 'plan_prices'
+    select indexdef from pg_indexes
+     where schemaname = 'platform' and tablename in ('plan_prices', 'tenant_prices')
     union all
     select pg_get_triggerdef(oid) from pg_trigger
-     where tgrelid = 'platform.plan_prices'::regclass and not tgisinternal
+     where (tgrelid in ('platform.plan_prices'::regclass, 'platform.tenant_prices'::regclass)
+            or tgname like 'tenant\\_prices%')
+       and not tgisinternal
     union all
     select relname || ' ' || relacl::text from pg_class
-     where oid in ('platform.sellers'::regclass, 'platform.plan_prices'::regclass)
+     where oid in ('platform.sellers'::regclass, 'platform.plan_prices'::regclass,
+                   'platform.tenant_prices'::regclass)
     union all
     select pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '')
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('platform', 'platform_api')
-       and p.proname ~ '^(plan_price|plan_sale|signup_set_price|tenant_held|tenant_price|billing_price)'
+       and p.proname ~ '^(plan_price|plan_sale|signup_set_price|tenant_held|tenant_price|billing_price|tenant_next_offer|tenant_offer_)'
   ) x`;
 
 it(
@@ -75,6 +81,9 @@ it(
     expect(existing.psql(`select price_id is null from platform.signups`)).toBe('t');
     const picture = existing.psql(PICTURE);
     expect(picture).toContain('plan_prices_in_use_key');
+    expect(picture).toContain('tenant_prices_open_key');
+    expect(picture).toContain('TRIGGER tenant_prices_plan_left AFTER UPDATE OF plan_key');
+    expect(picture).toContain('FUNCTION platform_api.tenant_price_may_change');
     expect(picture).toBe(fresh.psql(PICTURE));
   },
   2 * SCRATCH_TIMEOUT_MS,

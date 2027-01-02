@@ -446,6 +446,33 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'a workspace is made in one transaction that locks the offer first, and a wait past the limit leaves nothing',
+    async () => {
+      const { answer, most } = await scenario('provision');
+      expect(answer).toEqual({
+        refused: ['PlatformApiError SIGNUP_NOT_FOUND', 'PlatformApiError SIGNUP_NOT_PAID'],
+        // `held`: who waits for the version's row has the lock of the offer's family already.
+        short: {
+          ok: true,
+          held: 1,
+          stored: { status: 'provisioned', made: true, uses: [1, 1] },
+        },
+        long: {
+          ok: false,
+          unavailable: true,
+          inTime: true,
+          held: 0,
+          stored: { status: 'paid', made: false, uses: [1, 1], locked: 0 },
+        },
+        again: { ok: true, stored: { status: 'provisioned', made: true, uses: [2, 2] } },
+        changes: 5,
+      });
+      expect(most.platform).toBeLessThanOrEqual(2);
+    },
+    CASE_MS,
+  );
+
+  it(
     'the counts of the door leave a platform connection to the others, and still end in their time',
     async () => {
       const { answer, most } = await scenario('door');

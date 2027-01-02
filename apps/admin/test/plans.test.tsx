@@ -360,6 +360,7 @@ describe('a new plan and a change of one', () => {
       seatMin: 1,
       seatMax: null,
       billingPolicy: null,
+      nextFamily: null,
       status: 'active',
       expectedVersion: 'new',
     });

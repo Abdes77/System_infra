@@ -36,6 +36,7 @@ export function planVersion(plan: PlanForm): string {
     seatMax: plan.seatMax,
     billingPolicy: plan.billingPolicy,
     status: plan.status,
+    nextFamily: plan.nextFamily ?? null,
   };
   return hashValue(form);
 }
@@ -73,6 +74,7 @@ export function offerContent(offer: OfferContent): Record<keyof OfferContent, un
     perPerson: offer.perPerson ?? 1,
     title: offer.title ?? null,
     description: offer.description ?? null,
+    priceId: offer.priceId ?? null,
   };
 }
 

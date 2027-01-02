@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-31T23:49:53Z",
+  "runner": null,
+  "lean": false,
+  "current": null,
+  "steps": {
+    "TOF3S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T07:24:15Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T08:45:55Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T10:44:07Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T11:50:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S04c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T12:10:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T13:40:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T13:35:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T17:06:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T21:04:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T00:14:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T02:33:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T03:30:00Z",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF3S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T03:35:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF3S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T05:53:00Z",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF3S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-02T06:35:00Z",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TOF3S01",
+    "TOF3S02",
+    "TOF3S03",
+    "TOF3S04",
+    "TOF3S05",
+    "TOF3S06",
+    "TOF3S07",
+    "TOF3S08",
+    "TOF3S09",
+    "TOF3S10",
+    "TOF3S11",
+    "TOF3S12"
+  ],
+  "watchdog": null
+}

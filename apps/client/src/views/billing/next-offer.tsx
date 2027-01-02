@@ -11,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  toast,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -44,7 +45,13 @@ const stateSaid = (status: BillingStatus | undefined) =>
     status?.seats.used,
     status?.nextOffer?.id,
     status?.nextOffer?.fits,
+    status?.nextOffer?.from,
   ]);
+
+/** What going on does at once, as a catalog key: it ends the offer that runs, or opens a shut workspace. */
+type StartsNow = 'next.startsNow' | 'next.opens' | null;
+const startsNowOf = (status: BillingStatus): StartsNow =>
+  status.locked ? 'next.opens' : status.state === 'trialing' ? 'next.startsNow' : null;
 
 const useWords = () => {
   const { t, i18n } = useTranslation('billing');
@@ -62,8 +69,10 @@ const useWords = () => {
 function useKindNames(kinds: readonly string[] | undefined): { names: string; all: boolean } {
   const { lang } = useWords();
   const wanted = kinds ?? [];
-  // A locked workspace has no app to ask for, and no next offer either.
-  const config = useQuery({ ...configQuery(), enabled: wanted.length > 0 }, queryClient).data;
+  // A locked workspace has no app to ask for: then it is only said that there are some.
+  const me = useQuery(meQuery(), queryClient).data;
+  const enabled = wanted.length > 0 && me !== undefined && !me.locked;
+  const config = useQuery({ ...configQuery(), enabled }, queryClient).data;
   const types = config?.config.recordTypes ?? [];
   const names = wanted.flatMap((key) => {
     const type = types.find((one) => one.key === key);
@@ -96,7 +105,7 @@ export function OfferHolds({
       )}
       {offer.kinds ? (
         <li>
-          {kinds ? t(all ? 'next.kinds' : 'next.kindsSeen', { kinds }) : t('signup.limitKinds')}
+          {kinds ? t(all ? 'next.kinds' : 'next.kindsSeen', { kinds }) : t('next.stopSomeKinds')}
         </li>
       ) : null}
       {lacks.length > 0 ? (
@@ -113,6 +122,34 @@ export function OfferHolds({
   );
 }
 
+/**
+ * Before a subscription is ended (`offerAfterEnd`): that the company could go on with an offer afterwards, as things
+ * stand now, with what it holds. It promises nothing and leads nowhere.
+ */
+export function AfterEnd({ offer, used }: { offer: NextOffer; used: number }) {
+  const { t, of } = useWords();
+  const me = useQuery(meQuery(), queryClient).data;
+  const title = of(offer.title);
+  const { seats } = offer.limits;
+  return (
+    <>
+      {title ? t('end.next', { title }) : t('end.nextPlain')}
+      <OfferHolds offer={offer} lacks={lacksOf(me?.features, offer, t)} />
+      {!offer.fits && seats !== null
+        ? `${t('next.tooMany', { used, limit: seats })} ${t('next.roomBefore')}`
+        : null}
+    </>
+  );
+}
+
+/** What is there now and not in the offer, and what staff left out of it: a read-only workspace may have less now. */
+const lacksOf = (
+  features: readonly string[] | undefined,
+  offer: NextOffer | undefined,
+  t: Parameters<typeof missingLines>[2],
+): string[] =>
+  missingLines([...(features ?? []), ...(offer?.featuresOff ?? [])], offer?.features ?? [], t);
+
 /** What is said of the numbers in the question: at most one line. */
 function limitsLine(
   limits: NextOffer['limits'],
@@ -127,7 +164,7 @@ function limitsLine(
 /** The question, held as it was when it opened: that version is the one that is asked for. */
 function TakeDialog({
   offer: asked,
-  endsNow,
+  startsNow,
   loses,
   busy,
   onConfirm,
@@ -135,8 +172,8 @@ function TakeDialog({
   onClosed,
 }: {
   offer: NextOffer | undefined;
-  /** The present offer still runs: it ends with this. */
-  endsNow: boolean;
+  /** What the press does at once (`startsNowOf`). */
+  startsNow: StartsNow;
   /** The page names something that is there now and not in this offer. */
   loses: boolean;
   busy: boolean;
@@ -146,8 +183,8 @@ function TakeDialog({
 }) {
   const { t, of } = useWords();
   // It says what it said when it opened, while the page moves on and while it fades out.
-  const last = useRef({ open: false, offer: asked, endsNow, loses });
-  if (asked && !last.current.open) last.current = { open: true, offer: asked, endsNow, loses };
+  const last = useRef({ open: false, offer: asked, startsNow, loses });
+  if (asked && !last.current.open) last.current = { open: true, offer: asked, startsNow, loses };
   if (!asked) last.current.open = false;
   const { offer } = last.current;
   const { names: kinds, all } = useKindNames(offer?.kinds);
@@ -169,7 +206,9 @@ function TakeDialog({
           </DialogTitle>
           <DialogDescription>
             {t('next.free')}
-            {last.current.endsNow ? <span className="block">{t('next.startsNow')}</span> : null}
+            {last.current.startsNow ? (
+              <span className="block">{t(last.current.startsNow)}</span>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
         <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
@@ -179,7 +218,7 @@ function TakeDialog({
             <li data-point="kinds">
               {kinds
                 ? t(all ? 'next.stopKinds' : 'next.stopKindsSeen', { kinds })
-                : t('signup.limitKinds')}
+                : t('next.stopSomeKinds')}
             </li>
           ) : null}
           <li data-point="plan">
@@ -225,6 +264,7 @@ type Outcome =
 
 /** `billing.takeOffer`: one call at a time, and whatever came of it the page is read anew. */
 function useTakeOffer(plansKey: readonly string[]) {
+  const { t, of } = useWords();
   // Of the person who opened the page: nothing is sent or kept once somebody else is signed in.
   const [work] = useState(ownWork);
   const [busy, setBusy] = useState(false);
@@ -263,15 +303,27 @@ function useTakeOffer(plansKey: readonly string[]) {
     await readStatus();
   };
 
-  const take = async (offer: NextOffer, title: string, answered: () => void) => {
+  const statusNow = () => work.cache.getQueryData<BillingStatus>(billingStatusQuery().queryKey);
+  /**
+   * `opens`: the workspace is shut, and the shell goes to its first page as soon as it is open, so this page cannot
+   * say that it was done; the app does. This page says it too while the server still calls the workspace shut, which
+   * it may for half a minute: nobody is to buy a plan because of that.
+   */
+  const take = async (offer: NextOffer, title: string, opens: boolean, answered: () => void) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setOutcome(undefined);
+    const sayDone = () =>
+      opens && work.cache.mine()
+        ? toast.success(title ? t('next.done', { title }) : t('next.donePlain'))
+        : null;
     try {
       await work.api.billing.takeOffer({ offerId: offer.id });
+      sayDone();
       await readAll();
       answered();
+      if (opens && statusNow()?.locked === false) return;
       const told: Outcome = { state: 'done', title };
       setOutcome(told);
       holdTo(told);
@@ -286,6 +338,10 @@ function useTakeOffer(plansKey: readonly string[]) {
       // Without an answer it may have been taken: then the shell's own is read too, and asking again
       // does it once.
       await (refused ? readStatus() : readAll());
+      const now = statusNow();
+      // Only of that offer: something else may have been bought meanwhile.
+      const on = now && !now.locked ? endlessOf(now) : null;
+      if (!refused && on && of(on.title) === title) sayDone();
       holdTo(told);
     } finally {
       sending.current = false;
@@ -307,7 +363,7 @@ export function NextOfferPart({
   /** Where the page keeps the plans: they are read anew with everything else. */
   plansKey: readonly string[];
 }) {
-  const { t, of } = useWords();
+  const { t, of, lang } = useWords();
   const me = useQuery(meQuery()).data;
   const call = useTakeOffer(plansKey);
   const [asked, setAsked] = useState<NextOffer>();
@@ -348,13 +404,12 @@ export function NextOfferPart({
 
   const title = of(offer?.title);
   const about = of(offer?.description);
-  // Compared with now, and what staff left out of it: while it is read-only a workspace may have less.
-  const loses = missingLines(
-    [...(me?.features ?? []), ...(offer?.featuresOff ?? [])],
-    offer?.features ?? [],
-    t,
-  );
-  const endsNow = status.state === 'trialing';
+  const loses = lacksOf(me?.features, offer, t);
+  // Cancelled and still open: the day is told and nothing can be pressed before it.
+  const from = offer?.from
+    ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(offer.from))
+    : null;
+  const startsNow = from ? null : startsNowOf(status);
   const refused = outcome?.state === 'refused' ? outcome.problem : undefined;
   // The part that makes room says the same two numbers, as they are now.
   const makesRoom = offer !== undefined && !offer.fits && offer.limits.seats !== null;
@@ -402,10 +457,20 @@ export function NextOfferPart({
           <p className="m-0">
             {offer.days === undefined ? t('next.noEnd') : t('next.days', { count: offer.days })}{' '}
             {t('next.free')}
-            {endsNow ? ` ${t('next.startsNow')}` : ''}
+            {startsNow ? ` ${t(startsNow)}` : ''}
           </p>
           <OfferHolds offer={offer} lacks={loses} />
-          {!makesRoom || offer.limits.seats === null ? (
+          {from ? (
+            <>
+              <p className="m-0 font-medium">{t('next.from', { date: from })}</p>
+              {makesRoom ? (
+                <p className="m-0">
+                  {t('next.tooMany', { used: status.seats.used, limit: offer.limits.seats })}{' '}
+                  {t('next.roomBefore')}
+                </p>
+              ) : null}
+            </>
+          ) : !makesRoom || offer.limits.seats === null ? (
             <Button
               ref={button}
               type="button"
@@ -432,11 +497,13 @@ export function NextOfferPart({
       ) : null}
       <TakeDialog
         offer={asked}
-        endsNow={endsNow}
+        startsNow={startsNow}
         loses={loses.length > 0}
         busy={call.busy}
         onClose={() => setAsked(undefined)}
-        onConfirm={(taken) => void call.take(taken, of(taken.title), () => setAsked(undefined))}
+        onConfirm={(taken) =>
+          void call.take(taken, of(taken.title), status.locked, () => setAsked(undefined))
+        }
         onClosed={() => next.current('closed')}
       />
     </>

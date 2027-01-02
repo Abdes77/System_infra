@@ -72,6 +72,7 @@ const line = (over: Partial<PlanPriceLine> = {}): PlanPriceLine => ({
   usedFrom: '2026-11-02T10:00:00.000Z',
   usedUntil: null,
   tenantCount: 4,
+  offers: 0,
   check: 'ok',
   ...over,
 });
@@ -268,6 +269,22 @@ describe('what stands on the page', () => {
     expect(action('l2').getAttribute('aria-label')).toBe(
       p('actionNamed', { action: p('use'), price: priceText('€12.00 (EUR)') }),
     );
+    expect(accessProblems(page.host)).toEqual([]);
+  });
+
+  it('shows how many offers name each price, and the question before "Stop" says that they go on', async () => {
+    stored = answer({ lines: [line({ offers: 2 }), ready({ offers: 1 }), line({ id: 'l3' })] });
+    await draw();
+    const offers = (id: string) =>
+      row(id).querySelector(`[data-label="${p('column.offers')}"]`)?.textContent;
+    expect(['l1', 'l2', 'l3'].map(offers)).toEqual(['2', '1', '0']);
+    expect(page.host.querySelector('thead')?.textContent).toContain(p('column.offers'));
+    await click(action('l1'));
+    expect(dialog().textContent).toContain(p('ask.stopOffers', { count: 2 }));
+    await click(button(dialog(), 'Cancel'));
+    // None: not a word about offers.
+    await click(action('l3'));
+    expect(slot('ask-offers')).toBeNull();
     expect(accessProblems(page.host)).toEqual([]);
   });
 
