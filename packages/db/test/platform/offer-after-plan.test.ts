@@ -820,7 +820,9 @@ describe('tenant_take_offer and tenant_next_offer', () => {
     });
   });
 
-  it('never disagree: what is shown without a day is taken, and what is taken was shown', async () => {
+  // 126 companies, in a transaction of its own for each state: in one it took 1 s or more than 5 s, by the plan
+  // the database had chosen.
+  describe('never disagree: what is shown without a day is taken, and what is taken was shown', () => {
     const SUBS: (() => Sub[])[] = [
       () => [],
       () => [sub('incomplete')],
@@ -837,51 +839,57 @@ describe('tenant_take_offer and tenant_next_offer', () => {
       () => [ended(), sub('incomplete')],
       () => [ended(), sub('active', { periodEnd: days(5) })],
     ];
-    const MORE: Partial<World>[] = [
-      {},
-      { since: days(-3) },
-      { since: days(-40) },
-      { closedAt: days(-1) },
-      { trialEnds: days(5) },
-      { trialEnds: days(-3) },
-      { hold: { for: days(-20), at: days(-20), until: Infinity } },
-      { shut: days(60) },
-      { deletion: { started: days(-1), finished: null } },
+    const MORE: [string, Partial<World>][] = [
+      ['nothing else', {}],
+      ['a debt of 3 days', { since: days(-3) }],
+      ['a debt of 40 days', { since: days(-40) }],
+      ['closed', { closedAt: days(-1) }],
+      ['a trial that runs', { trialEnds: days(5) }],
+      ['a trial that is over', { trialEnds: days(-3) }],
+      ['held open', { hold: { for: days(-20), at: days(-20), until: Infinity } }],
+      ['a date to shut', { shut: days(60) }],
+      ['a deletion that has begun', { deletion: { started: days(-1), finished: null } }],
     ];
-    const worlds = SUBS.flatMap((subs) => MORE.map((more) => world(subs(), more)));
-    const seen = { taken: 0, refused: 0, later: 0 };
-    await rolledBack(async (c) => {
-      await ground(c);
-      const version = await named(c);
-      // Each also on an offer that names the same one as the next: what a company without a plan goes on with.
-      const present = await offer(c, { days: 14, nextFamily: version });
-      await companies(c, worlds);
-      await c.query(
-        `update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = any($1::uuid[])`,
-        [worlds.map((w) => w.id), present],
-      );
-      await c.query(
-        `insert into platform.trial_uses (id, offer_id, email_hash, card_required, tenant_id, no_end)
-         select gen_random_uuid(), $2::uuid, x::text, false, x, false from unnest($1::uuid[]) x`,
-        [worlds.map((w) => w.id), present],
-      );
-      for (const w of worlds) {
-        const told = await next(c, w);
-        const said = await take(c, w, version);
-        const taken = typeof said === 'object';
-        expect(told !== null && !('from' in told), `${JSON.stringify(w)}: ${String(said)}`).toBe(
-          taken,
+    const seen = { compared: 0, taken: 0, refused: 0, later: 0 };
+    it.each(MORE)('%s', async (_, more) => {
+      const worlds = SUBS.map((subs) => world(subs(), more));
+      await rolledBack(async (c) => {
+        await ground(c);
+        const version = await named(c);
+        // Each also on an offer that names the same one as the next: what a company without a plan goes on with.
+        const present = await offer(c, { days: 14, nextFamily: version });
+        await companies(c, worlds);
+        await c.query(
+          `update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = any($1::uuid[])`,
+          [worlds.map((w) => w.id), present],
         );
-        if (told && 'from' in told) {
-          seen.later += 1;
-          expect(['HAS_SUBSCRIPTION', 'NOT_ENDED']).toContain(said);
-        } else if (taken) seen.taken += 1;
-        else seen.refused += 1;
-      }
+        await c.query(
+          `insert into platform.trial_uses (id, offer_id, email_hash, card_required, tenant_id, no_end)
+           select gen_random_uuid(), $2::uuid, x::text, false, x, false from unnest($1::uuid[]) x`,
+          [worlds.map((w) => w.id), present],
+        );
+        for (const w of worlds) {
+          const told = await next(c, w);
+          const said = await take(c, w, version);
+          const taken = typeof said === 'object';
+          expect(told !== null && !('from' in told), `${JSON.stringify(w)}: ${String(said)}`).toBe(
+            taken,
+          );
+          seen.compared += 1;
+          if (told && 'from' in told) {
+            seen.later += 1;
+            expect(['HAS_SUBSCRIPTION', 'NOT_ENDED']).toContain(said);
+          } else if (taken) seen.taken += 1;
+          else seen.refused += 1;
+        }
+      });
     });
-    expect(seen.taken).toBeGreaterThan(15);
-    expect(seen.refused).toBeGreaterThan(40);
-    expect(seen.later).toBeGreaterThan(5);
+    it('each answer was among them often enough', () => {
+      expect(seen.compared).toBe(126);
+      expect(seen.taken).toBeGreaterThan(15);
+      expect(seen.refused).toBeGreaterThan(40);
+      expect(seen.later).toBeGreaterThan(5);
+    });
   });
 });
 
