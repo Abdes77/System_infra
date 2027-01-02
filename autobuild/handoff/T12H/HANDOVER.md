@@ -1,23 +1,22 @@
 # Hand-over of track T12H (2 January 2027, 05:50 UTC)
 
-Chain E's session (01LiNex2PjHXpvggELkkWZx1) rests with it (order 1343); **chain F goes on from here** (order 1609): T12HS13 first, then T12HS10 if it claims it. Branch `claude/final-build-t12h-e`, draft pull request 390 (only for whole runs; base `claude/final-build-bundle-18-a`, contained here). No check-in, no agent and no local run is left.
+Chain E's session 01LiNex2PjHXpvggELkkWZx1 builds on (woken again at 06:34 UTC); nobody else takes the run over while the board says so. Branch `claude/final-build-t12h-e`, draft pull request 390 (only for whole
+runs; base `claude/final-build-bundle-18-a`, contained here). Chain F builds T12HS13 on `claude/final-build-t12h-e-2` from 71db630816; it is joined between two steps.
 
 ## State
 
 - **20 of 34 steps are closed by the run**, T12HS01 to T12HS09b; **T12HS15c and T12HS16a**, built and reviewed beside the run, are joined (`ab.mjs` still shows them open; their briefs say what the run does when it reaches them).
 - **T12HS09b:** closing commit `3691439d8f`, main's repair of the `pg_restore` locks after it (c9c64a68a2, 965e70c05d, cherry-picked); the whole GitHub run of both is green in every job at the first try (53256771821 on 71db630816); the line stands in `autobuild/GITHUB_VERIFY.md`, so the gate of the next step is open.
-- **Built, reviewed, NOT joined: T12HS15b**, `2e0b79ec46f5e668156b117bd2b554f6144eccf8` on `claude/final-build-t12h-e-2` (board order 1590). Join it first; the one conflict is `autobuild/FABLE_OWED.md` (both sides whole).
+- **T12HS15b** (2e0b79ec46) is joined (139fea6ab0), 2,984 tests around it green here; its whole GitHub run comes with that of T12HS10.
 - **Main 5a021f0f7d** is merged and reviewed (`autobuild/reports/T12HmergeMain10.md`, `.review.md`). Not merged: everything since, 95b113c9f6 at the time of writing.
-- The plan (34 steps) and the briefs are right for this head. The run is paused, nothing is issued.
+- The plan (34 steps) and the briefs are right for this head. **Under way: T12HS10 is being built.**
 
 ## Next commands
 
 1. On a copy of the branch: the copy's name into `"branch"`, your session's link into `"commit_trailer"` of `autobuild/plan.json`; commit. (The same session on the same branch: skip this.)
 2. `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:setup`, `pnpm db:migrate`, then `--target test`, `--target split`, one after another.
 3. `node autobuild/ab.mjs takeover --lean`, own check-in and `watchdog <id>`.
-4. `git merge --no-ff 2e0b79ec46` (T12HS15b). Its reviewer's points for the next reader: two exports outside its list (`tellUnsafeOps` in `packages/db/src/index.ts`, `UNSAFE_TTL_MS` in `packages/server-admin/src/index.ts`) and sample rights
-   in three ops-role tests (SELECT and DELETE in place of TRUNCATE and REFERENCES, which are refused now).
-5. Push one commit without `[skip ci]`: the whole run that proves T12HS15b; then `replan`, `resume`, `next`: T12HS10.
+4. `resume`, `next`: the open step.
 
 ## For chain F: T12HS13, then T12HS10
 
@@ -30,7 +29,6 @@ Chain E's session (01LiNex2PjHXpvggELkkWZx1) rests with it (order 1343); **chain
   - lists of rollouts, health, alerts and candidates leave one-offs out or mark them: today's numbers stay;
   - a request has 30 s on the hosting and a staff task waits at most 8 s in it; 500 tenants in one call are at the edge (T12HS17 makes the audit rows one statement);
   - it does not touch `lifecycle/` and `restore/` (T12HS09b), `procedures/reporting.ts` and the queue reads (T12HS11b).
-- **T12HS15b (2e0b79ec46)** is joined before T12HS10's gate, not inside the step: step 4 above.
 - **Main** is merged after T12HS10 is closed, as one join with one review (section below); not before T12HS13, which is small.
 
 ## The open steps, in the order proposed
