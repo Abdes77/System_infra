@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T18:29:26.939Z",
+   "beat": "2027-01-02T18:36:06.112Z",
    "slots": 3,
    "read": 1689
   },
@@ -467,6 +467,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 402,
+   "what": "Chain E's hand-over, documents only",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2027-01-02T18:36:06.112Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
