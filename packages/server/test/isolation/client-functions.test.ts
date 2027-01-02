@@ -194,6 +194,17 @@ const SURFACE: Record<string, Surface> = {
   tenant_held_price: at('CF-7'),
   tenant_price_note: at('CF-7', 'recommended'),
   billing_price_differs: at('CF-7'),
+  // CF-7 too: a price staff gave one company, on its way to the bill (migration 4246; pg_temp last): handed out
+  // per region, and read and noted by the company and the row together. Who knows both can say that it was told
+  // or applied, never write what was given, so the row recommends narrowing it.
+  tenant_prices_due: at('CF-7', 'recommended'),
+  tenant_price_get: at('CF-7'),
+  tenant_price_telling: at('CF-7', 'recommended'),
+  tenant_price_told: at('CF-7', 'recommended'),
+  tenant_price_back_told: at('CF-7', 'recommended'),
+  tenant_price_may_change: at('CF-7'),
+  tenant_price_applied: at('CF-7', 'recommended'),
+  tenant_price_missed: at('CF-7', 'recommended'),
   // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
   // those the user is a member of, with id, name, closing time and one of two reasons.
   closed_tenants_of: at('CF-3'),

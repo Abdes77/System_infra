@@ -166,7 +166,8 @@ describe('a company without a subscription', () => {
     expect(asked(session)).toBe(700);
     const subscription = await c.pay(session);
     expect(itemOf(subscription)).toEqual([700, 1]);
-    expect(await rowOf(id)).toMatchObject({ applied: true, why: null });
+    // It is that subscription's from now on; that it is applied says the sweep, once it read it (4246).
+    expect(await rowOf(id)).toMatchObject({ subscription, applied: false, why: null });
     expect(await nextBill(subscription)).toBe(700);
     expect(await c.listed()).toMatchObject({ price: { unitAmount: 700 }, held: true });
   });
@@ -234,8 +235,8 @@ describe('a company without a subscription', () => {
     expect(await c.status()).toMatchObject({ subscribed: false, toPay: { unitAmount: 700 } });
     const session = await c.page();
     expect(asked(session)).toBe(700);
-    await c.pay(session);
-    expect((await rowOf(id)).applied).toBe(true);
+    const subscription = await c.pay(session);
+    expect(await rowOf(id)).toMatchObject({ subscription, not_before: null, why: null });
   });
 });
 
@@ -270,8 +271,9 @@ describe('a company that goes on with another offer', () => {
     expect((await c.status()).toPay).toMatchObject({ unitAmount: 700 });
     const session = await c.page();
     expect(asked(session)).toBe(700);
-    expect(itemOf(await c.pay(session))).toEqual([700, 1]);
-    expect((await rowOf(id)).applied).toBe(true);
+    const subscription = await c.pay(session);
+    expect(itemOf(subscription)).toEqual([700, 1]);
+    expect(await rowOf(id)).toMatchObject({ subscription, not_before: null, why: null });
   });
 
   it.each([

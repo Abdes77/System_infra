@@ -2932,7 +2932,7 @@ it again.
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
 state `cancelled`, `billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, and
-`billing_end_refused` and `billing_price_differs` (both below; they need no refund). Every
+`billing_end_refused`, `billing_price_differs`, `billing_price_untold` and `billing_price_refused` (below; they need no refund). Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
 alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others);
 only `billing_price_differs` opens again while its cause is there.
@@ -3017,17 +3017,39 @@ says of it now (`check`).
   with a new mail, at the next try to buy.
 - Never move or set a lookup key at Stripe to get around it: the subscriptions of today are recognised by it.
 
+**`billing_price_untold` and `billing_price_refused`: a price you gave one company has not come to it.** (Track TOF3,
+migration `4246`; the price itself: "Another price for one company", below.) The company goes on paying what it paid, and
+nothing was charged or credited for the present period. There is one alert of each kind for a price; it is tried again
+once an hour, and the alert closes by itself when the company was told, pays the price, or the price is given anew or
+taken back. If you close it by hand you do not hear of the same code again, and the price stays open all the same
+(`tenants.price.get`).
+
+- **`billing_price_untold nobody`: there is nobody to write to.** The workspace has no person responsible for payment and no
+  administrator with an address. Ask the company to name one.
+- **`billing_price_untold mail_failed`: the mail did not go out.** See the server's log and the mail service. The 14 days
+  before a higher price count from the mail that goes out, not from the day you gave it.
+- **`billing_price_refused other_terms`:** the company bought in another currency, or by the month in place of the year or the
+  other way round. That subscription cannot be changed to this price: give a price that fits, or take it back.
+- **`other_plan`:** the subscription has the price of another plan than the one the workspace is on. Put the plan right first.
+- **`price_moved`:** somebody put a cheaper price on the subscription at Stripe after the company was told. Give the price
+  again: the company is then told of a higher one, 14 days before.
+- **`other_mode`:** the price was made under a test key and this server has a live one, or the other way round.
+- **`taken_back_late`:** you took a lower price back in the second in which it was put on the subscription. It stays, since
+  the company would pay more without being told. Give the price of before, which is told as a higher one. Then close.
+- **Any other code is Stripe's.** Look at the price and the subscription at Stripe: an archived price can be activated again
+  there. If you had taken the price back, the one of before could not be put back: see to it before the next bill.
+
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
 page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent, except for `billing_price_differs`. The query below reads the same,
 reading only, on the platform database:
 
 ```sql
-select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'state') as why,
+select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'state', a.params ->> 'code') as why,
        coalesce(a.params ->> 'tenantId', 'none') as workspace, coalesce(a.params ->> 'signupId', 'none') as signup,
        coalesce(a.params ->> 'duplicateSubscriptionId', a.params ->> 'subscriptionId') as subscription,
        a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
        a.params ->> 'sessionId' as payment_page, a.params ->> 'planKey' as plan, a.acknowledged_at,
-       case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
+       case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state', a.params ->> 'code')
          when 'billing_duplicate cancelled' then 'refund the invoice at Stripe; the payer may not see it in his portal and nobody told him: write to him; close'
          when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, and write to the payer; close'
          when 'billing_duplicate not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep; refund and write as above'
@@ -3049,11 +3071,19 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_price_differs archived' then 'the plan is not sold: activate its price at Stripe again, or make a new price in the staff app and put it in use; then close'
          when 'billing_price_differs differs' then 'the plan is not sold: take away at Stripe what was added to its price, or make a new price in the staff app and put it in use; then close'
          when 'billing_price_differs missing' then 'the plan is not sold: see first whether STRIPE_SECRET_KEY is of the right account; only then make a new price and put it in use; then close'
+         when 'billing_price_untold nobody' then 'the company cannot be told of its new price: have it name a person responsible for payment; it goes on by itself'
+         when 'billing_price_untold mail_failed' then 'the mail of a new price did not go out: see the log of the server and the mail service; it goes on by itself'
+         when 'billing_price_refused other_terms' then 'the subscription has another currency or interval than the price given: give a price that fits, or take it back'
+         when 'billing_price_refused other_plan' then 'the subscription has the price of another plan than the workspace: put the plan right'
+         when 'billing_price_refused price_moved' then 'something cheaper was put on the subscription at Stripe: give the price again, so that it is told as a higher one'
+         when 'billing_price_refused other_mode' then 'the price given is of the other mode than the key of the server: give one of this mode'
+         when 'billing_price_refused taken_back_late' then 'the lower price stayed: give the price of before, if it is to come back; close'
+         when 'billing_price_refused ' || (a.params ->> 'code') then 'Stripe does not take a price given to one company: look at the price and the subscription at Stripe; it is tried again every hour'
          else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
-   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused', 'billing_price_differs')
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused', 'billing_price_differs', 'billing_price_untold', 'billing_price_refused')
  order by a.first_seen_at;
 ```
 
@@ -6901,8 +6931,10 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 **Another price for one company.** Through the API until its page is built: `tenants.price.get` with `tenantId` says which price of its plan the company holds and where it comes from (`heldBy`), the one given that is still open, the earlier ones, and the prices that can be given (`choices`). `tenants.price.give` with `tenantId`, `priceId`, `reason` and `expectedVersion` (the `version` just read) gives another one; every call is in the staff's log with the reason and both prices. Giving needs `billing.override` and `plans.write`, so `support` reads and may not give.
 
 - A company **without a subscription** is shown the new price at once and pays it when it buys.
-- A company **with a subscription** is charged nothing else by this. The price is kept as `open`, with `notBefore` when it is higher. Until the next step of the track (TOF3S07, the mail and the change at Stripe) is online nothing puts it on the subscription: **tell no customer of a date before that.**
-- **Take it back:** give the price the company holds (`priceId` is `held.id`, and null when that is null: a price at Stripe that is not on our list). The open one ends as `taken_back`, also when the price held is archived at Stripe.
+- A company **with a subscription** is charged nothing else for the period that runs. The sweep tells it by mail first, mostly within 10 minutes, and then changes its subscription: a price that is not higher right after that, for the next bill; a higher one for the first period that begins on or after `notBefore`, which is at least 14 days after the mail. The day in the mail is the one that counts: **tell no customer an earlier one.** `toldAt` says when the mail went out, `appliedAt` that the price is on the subscription. The person responsible for payment gets the mail, else the administrators; it names no reason.
+- A company without a subscription gets the mail too: the price counts from the day it buys.
+- **What a user costs that is added in the last 48 hours of a period** follows a higher price already, for the rest of that period; the preview says the amount before anybody confirms.
+- **Take it back:** give the price the company holds (`priceId` is `held.id`, and null when that is null: a price at Stripe that is not on our list). The open one ends as `taken_back`, also when the price held is archived at Stripe. A company that was told of it gets one more mail that says what holds.
 - **When the company changes its plan,** the open one ends by itself (`plan_changed`), also when staff change the plan, and does not come back with the old plan. Give one of the new plan if it was promised.
 - A refusal stands at `priceId` with the codes of the table above, and `other_currency`, `other_interval` (the subscription has another one; the company changes that itself by changing its plan), `same_price` (it holds this price and none is open). `stale`: somebody changed something since; read again.
 

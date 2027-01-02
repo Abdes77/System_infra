@@ -327,6 +327,10 @@ export const tenantPrices = platformSchema.table(
     endedWhy: text('ended_why', {
       enum: ['replaced', 'taken_back', 'plan_changed', 'subscription_over'],
     }),
+    /** When the sweep was last handed it, when its price was last seen to be paid, and when the company was told that it does not come (migration 4246). */
+    claimedAt: at('claimed_at'),
+    notedAt: at('noted_at'),
+    backToldAt: at('back_told_at'),
   },
   (t) => [
     uniqueIndex('tenant_prices_open_key')

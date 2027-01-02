@@ -4017,15 +4017,46 @@ transaction that leaves the company.
   `tenant_prices_plan_left` on `platform.tenants`), whoever makes it: a purchase, an offer the company goes
   on with, staff. Coming back to the plan does not bring the price back. An offer of the same plan leaves the
   row, which goes before a price of that offer.
-- `tenant_price_note`, which every saved subscription that runs calls, settles the open row: `applied_at`
-  when the company pays its price, `subscription_over` when it ends. A company that bought the same plan at
-  another price, on a page opened before, keeps its right to the one given: the row gets that
-  subscription's id, once. It takes the company's row lock, so a purchase beside a staff change is seen.
+- `tenant_price_note`, which every saved subscription that runs calls, says what the price paid means for the
+  open row: `subscription_over` when its subscription ended, and looked at by the next sweep when it is its own
+  price (`4246`: the note names no subscription, so it applies nothing). A company that bought, on a page
+  opened before or at the price given, has the row meant for that subscription: it gets its id, once. It takes
+  the company's row lock, so a purchase beside a staff change is seen.
 - `tenants.price.get` and `give` (`packages/server-admin/src/procedures/tenant-price.ts`): `held` is the
   answer of `priceFor`, `heldBy` comes from `platform.tenant_held_line`, the function `tenant_held_price`
   itself reads. `give` asks Stripe before its transaction and compares `version` under the lock. The price
   held, named again, takes the open one back; it need not be sellable any more, and `priceId` null names one
   that is no line of ours.
+
+**From the mail to the next bill** (TOF3S07; `platform/4246_price_for_one_sweep.sql`,
+`packages/server/src/billing/price-grant.ts`, `jobs/billing-price-notice.ts`, `emails/price-change.tsx`). The
+last part of the sweep `billing-advance`, with at most 20 questions to Stripe of its own in a run, takes one
+row at a time: `tenant_prices_due(region, limit)` hands each out at most once in 60 minutes.
+
+- **Told first.** The sweep reads at Stripe what the company pays, and writes one change of the company
+  (`billing.price`, step `told`: the price before and after, from when; never why or who) whose event
+  `billing.price_notice` starts the job `billing.price-notice`. It asks `tenant_price_telling`, mails the
+  person responsible for payment, else the administrators, and only then says `tenant_price_told`. The key of
+  a mail holds the row, the subscription and the person. With nobody to write to, or a mail that fails,
+  nothing is told and nothing changes at Stripe: alert `billing_price_untold`. The next sweep mails by itself.
+- **`not_before`** is the first midnight (UTC) 14 days or more after the mail went out, so that the day in the
+  mail is exactly the one that is charged.
+- **Then changed.** `updateSubscription` with `proration_behavior` `none`, the number of users that was read,
+  and the key `applyPlanChange` uses for the same state (`change:<subscription>:<token>`): of our change and
+  one of the company Stripe makes the first. `tenant_price_may_change`, asked right before, is the one place
+  that says yes: a price that is not higher at once after the mail; a higher one in the last 48 hours of a
+  period that does not end before `not_before`. A window that was missed: one period later.
+- **Applied** (`tenant_price_applied`, step `changed` in the company's log) only after the subscription was
+  read and has the price.
+- **Left alone:** a subscription that ends with its period, or is unpaid. Another currency or interval, a plan
+  that does not fit, a price below the one the company was told of, a key of the other mode: alert
+  `billing_price_refused` with a code, as when Stripe says no.
+- **Taken back or replaced after it was told:** one more mail says what holds, or the mail of the newer price
+  says that it takes its place. What a change on its way had put on is put back, unless that is higher again.
+- No feature key of its own: nothing is done until staff gave a price, which needs `billing.override` and
+  `plans.write`. The job has `core`, as `billing.notice`.
+
+KPI: `node tools/kpi/plans.mjs --only KOF6`.
 
 ## 13. Admin boundary
 
@@ -4368,7 +4399,7 @@ one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` ta
 procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
 TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
 `fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
-`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, `billing_end_refused`; an alert says it itself with
+`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, `billing_end_refused`, `billing_price_differs`, `billing_price_untold`, `billing_price_refused`; an alert says it itself with
 `resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
 `detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
 `CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by

@@ -67,6 +67,9 @@ const RULES: Record<string, Record<string, string | number>> = {
   },
   // The server of the clients, when a price is not charged (TOF2S02, migration 4220).
   billing_price_differs: { planKey: 'standard', reason: 'archived' },
+  // The billing sweep and its mail, for a price staff gave one company (TOF3S07, migration 4246).
+  billing_price_untold: { tenantId: TENANT, code: 'nobody' },
+  billing_price_refused: { tenantId: TENANT, code: 'resource_missing' },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
   billing_closed_charged: { tenantId: TENANT, subscriptions: 2 },
@@ -142,6 +145,36 @@ describe('alertText', () => {
       expect(body).toContain('/plans/pro)');
       expect(body).toContain('close this alert with a note');
     }
+  });
+
+  it('says for each code what to do about a price given to one company, and that nobody paid a wrong amount', () => {
+    const todo: Record<string, Record<string, string>> = {
+      billing_price_untold: {
+        nobody: 'have the workspace name a person for payment',
+        mail_failed: 'look at the logs of the server and at the mail service',
+      },
+      billing_price_refused: {
+        other_terms: 'give it a price that fits, or take this one back',
+        other_plan: 'put the plan right first',
+        price_moved: 'give the price again, so that it is told as a higher one',
+        other_mode: 'give a price of the right mode',
+        taken_back_late: 'give the price of before if it is to come back',
+      },
+    };
+    for (const [rule, codes] of Object.entries(todo)) {
+      for (const [code, words] of Object.entries(codes)) {
+        const { body } = alertText(rule, { tenantId: TENANT, code });
+        const from = body.indexOf(`${code}: `);
+        expect(from, code).toBeGreaterThan(0);
+        expect(body.slice(from, body.indexOf('.', from)), code).toContain(words);
+      }
+    }
+    expect(alertText('billing_price_untold', RULES.billing_price_untold).body).toContain(
+      'Nothing changes at Stripe before the company was told',
+    );
+    expect(alertText('billing_price_refused', RULES.billing_price_refused).body).toContain(
+      'the company pays what it paid before',
+    );
   });
 
   it('tells staff what to do when nobody can sign up', () => {

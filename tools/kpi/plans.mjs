@@ -5,7 +5,9 @@
 //   TOF2-KOF3   ./plans-price.mjs: the amount on the payment page is the one that was shown
 //   TOF3-KOF4   ./plans-trials.mjs: staff's pages of running trials and the figures of offers in time
 //   TOF3-KOF5   ./plans-places.mjs: the last place of an offer goes to exactly one of 50 people
+//   TOF3-KOF6   ./plans-grants.mjs: a price given to one company is billed right, wherever the sweep stops
 import { isMain } from './lib.mjs';
+import { KPI as GRANTS, measureGrants } from './plans-grants.mjs';
 import { OFFER_MEASURES } from './plans-offer.mjs';
 import { measurePlaces, KPI as PLACES } from './plans-places.mjs';
 import { measurePrices, KPI as PRICES } from './plans-price.mjs';
@@ -16,6 +18,7 @@ export const MEASURES = {
   [PRICES]: measurePrices,
   [TRIALS]: measureTrials,
   [PLACES]: measurePlaces,
+  [GRANTS]: measureGrants,
 };
 
 /** Which KPIs the arguments name, all without `--only`; `KOF1` is short for the id with the track. */

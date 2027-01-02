@@ -513,8 +513,9 @@ describe('the company leaves the plan of the price given', () => {
   it('one that was applied stays as it is', async () => {
     const tenantId = await company();
     const id = await give(tenantId, lines.low);
-    await subscribe(tenantId);
+    const bought = await subscribe(tenantId);
     await note(tenantId, lines.low);
+    await api().tenant_price_applied(tenantId, id, bought);
     await onPlan(tenantId, OTHER);
     expect(await stateOf(id)).toBe('applied');
   });
@@ -531,13 +532,18 @@ describe('the company leaves the plan of the price given', () => {
 });
 
 describe('when the price a company pays is noted', () => {
-  it('its own price: applied, once; a second note and an older one change nothing of it', async () => {
+  // A note names no subscription, so since 4246 (TOF3S07) it has the row looked at and applies nothing: who read
+  // the subscription at Stripe says that it is applied (price-for-one-sweep.test.ts).
+  it('its own price: the row is that subscription’s and is looked at; applied once that was read, and then a note changes nothing of it', async () => {
     for (const before of [true, false]) {
       const tenantId = await company();
       const was = before ? await subscribe(tenantId) : undefined;
       const id = await give(tenantId, lines.low, was ? { subscription: was } : {});
-      if (!was) await subscribe(tenantId);
+      const pays = was ?? (await subscribe(tenantId));
       await note(tenantId, lines.low);
+      expect(await rowOf(id)).toMatchObject({ subscription: pays, applied: false, why: null });
+      expect(await held(tenantId)).toBeNull();
+      await api().tenant_price_applied(tenantId, id, pays);
       expect(await stateOf(id)).toBe('applied');
       const row = await sql('select * from platform.tenant_prices where id = $1::uuid', [id]);
       await note(tenantId, lines.low);
@@ -564,8 +570,9 @@ describe('when the price a company pays is noted', () => {
     await note(tenantId, lines.low);
     expect(await rowOf(id)).toMatchObject({ subscription: first, applied: false, why: null });
     await statusOf(beside, 'canceled');
+    // Nor afterwards: the note can be one about the other that comes late.
     await note(tenantId, lines.low);
-    expect(await stateOf(id)).toBe('applied');
+    expect(await stateOf(id)).toBe('open');
   });
 
   it('bought at another price: the row counts for that subscription from then on, and whoever was told is told again', async () => {

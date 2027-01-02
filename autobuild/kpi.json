@@ -967,5 +967,11 @@
     "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
     "pass": true,
     "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
+  },
+  "TOF3-KOF6": {
+    "value": 200,
+    "target": "200 of 200 companies with another price billed the right amount in both periods, with 0 charges or credits in between, the sweep stopped after each of its parts",
+    "pass": true,
+    "detail": "200 of 200 companies were told once and billed the right amount twice (100 a higher price, of them 39 told less than 14 days before a period and billed the old one for it); 0 charges, credits or prorations in between; the sweep was stopped at 15 places"
   }
 }

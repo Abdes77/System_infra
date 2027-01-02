@@ -53,6 +53,7 @@ import type {
   OAuthState,
   OfferChange,
   OfferedPlan,
+  PaidPrice,
   PaymentAccountRow,
   PlanPrice,
   PlatformApi,
@@ -76,6 +77,9 @@ import type {
   SubscriptionSaved,
   TakenOffer,
   TemplateVersion,
+  TenantPriceDue,
+  TenantPriceMay,
+  TenantPriceRow,
   TenantRef,
   TenantRuntime,
   TenantScript,
@@ -590,6 +594,14 @@ const signupOf = (r: Row): Signup => ({
 });
 
 /** A row of the functions of migration 4220 that answer a price. */
+/** What is paid on a subscription, as the arguments `p_amount` to `p_tax` of migration 4246. */
+const paidArgs = (paid: PaidPrice | null): unknown[] => [
+  paid?.amountMinor ?? null,
+  paid?.currency ?? null,
+  paid?.interval ?? null,
+  paid?.tax ?? null,
+];
+
 const planPriceOf = (r: Row): PlanPrice => ({
   id: r.id as string,
   planKey: r.plan_key as string,
@@ -1029,6 +1041,84 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
     },
     async tenant_price_note(tenantId, priceId) {
       await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
+    },
+    async tenant_prices_due(region, limit) {
+      const list = await rows('select * from platform_api.tenant_prices_due($1::text, $2::int)', [
+        region,
+        limit,
+      ]);
+      return list.map(
+        (r): TenantPriceDue => ({
+          tenantId: r.tenant_id as string,
+          id: r.id as string,
+          todo: r.todo as TenantPriceDue['todo'],
+          subscriptionId: r.stripe_subscription_id as string | null,
+        }),
+      );
+    },
+    async tenant_price_get(tenantId, id) {
+      const [r] = await rows('select * from platform_api.tenant_price_get($1::uuid, $2::uuid)', [
+        tenantId,
+        id,
+      ]);
+      if (!r) return null;
+      return {
+        subscriptionId: r.stripe_subscription_id as string | null,
+        runsSubscriptionId: r.runs_subscription_id as string | null,
+        priceId: r.price_id as string,
+        wasPriceId: r.was_price_id as string | null,
+        wasNotHigher: r.was_not_higher as boolean,
+        notBefore: r.not_before as Date | null,
+        toldAt: r.told_at as Date | null,
+        applied: r.applied as boolean,
+        endedWhy: r.ended_why as TenantPriceRow['endedWhy'],
+        backDue: r.back_due as boolean,
+        replacesToldAt: r.replaces_told_at as Date | null,
+      };
+    },
+    async tenant_price_telling(tenantId, id, subscriptionId, paid) {
+      const [r] = await rows(
+        `select not_before from platform_api.tenant_price_telling(
+           $1::uuid, $2::uuid, $3::text, $4::int8, $5::text, $6::text, $7::text)`,
+        [tenantId, id, subscriptionId, ...paidArgs(paid)],
+      );
+      return r ? { notBefore: r.not_before as Date | null } : null;
+    },
+    async tenant_price_told(tenantId, id, subscriptionId) {
+      const r = await first(
+        'select platform_api.tenant_price_told($1::uuid, $2::uuid, $3::text) as told',
+        [tenantId, id, subscriptionId],
+      );
+      return (r as Row).told as boolean;
+    },
+    async tenant_price_back_told(tenantId, id) {
+      const r = await first(
+        'select platform_api.tenant_price_back_told($1::uuid, $2::uuid) as told',
+        [tenantId, id],
+      );
+      return (r as Row).told as boolean;
+    },
+    async tenant_price_may_change(tenantId, id, subscriptionId, paid, periodEnd) {
+      const r = await first(
+        `select platform_api.tenant_price_may_change(
+           $1::uuid, $2::uuid, $3::text, $4::int8, $5::text, $6::text, $7::text, $8::timestamptz) as may`,
+        [tenantId, id, subscriptionId, ...paidArgs(paid), iso(periodEnd)],
+      );
+      return (r as Row).may as TenantPriceMay;
+    },
+    async tenant_price_applied(tenantId, id, subscriptionId) {
+      const r = await first(
+        'select platform_api.tenant_price_applied($1::uuid, $2::uuid, $3::text) as applied',
+        [tenantId, id, subscriptionId],
+      );
+      return (r as Row).applied as boolean;
+    },
+    async tenant_price_missed(tenantId, id, code) {
+      const r = await first(
+        'select platform_api.tenant_price_missed($1::uuid, $2::uuid, $3::text) as told',
+        [tenantId, id, code],
+      );
+      return (r as Row).told as boolean;
     },
     async billing_price_differs(priceId, reason) {
       await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [

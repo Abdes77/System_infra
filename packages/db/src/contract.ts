@@ -402,6 +402,49 @@ export interface PlanPricesInUse {
 }
 /** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
 export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
+/**
+ * A price staff gave one company that something is to be done about (`platform_api.tenant_prices_due`,
+ * migration 4246). `tell`: the company has no subscription and was not told. `look`: the subscription is to be
+ * read at Stripe. `back`: what the company was told does not come, and it was not told that.
+ */
+export interface TenantPriceDue {
+  tenantId: string;
+  id: string;
+  todo: 'tell' | 'look' | 'back';
+  /** The one to read; null: the company has none. */
+  subscriptionId: string | null;
+}
+/** Such a price as it is now (`platform_api.tenant_price_get`); never why it was given or by whom. */
+export interface TenantPriceRow {
+  /** The subscription it is meant for; null: it counts from the day the company buys. */
+  subscriptionId: string | null;
+  /** The company's subscription that runs, by our rows. */
+  runsSubscriptionId: string | null;
+  priceId: string;
+  /** The line held before; null: none, or a price that is no line of ours. */
+  wasPriceId: string | null;
+  /** That line is not higher than this one. */
+  wasNotHigher: boolean;
+  notBefore: Date | null;
+  toldAt: Date | null;
+  applied: boolean;
+  /** Null: it is not over. */
+  endedWhy: 'replaced' | 'taken_back' | 'plan_changed' | 'subscription_over' | null;
+  /** It was told of it, it does not come, and the company is to be told that now. */
+  backDue: boolean;
+  /** When the company was told of an earlier one that did not come and that nothing was said of since. */
+  replacesToldAt: Date | null;
+}
+/** What is paid per user on a subscription, as Stripe says it; `amountMinor` null: it cannot be said. */
+export interface PaidPrice {
+  amountMinor: number | null;
+  /** Three capital letters. */
+  currency: string;
+  interval: string;
+  tax: string;
+}
+/** Whether a subscription may be changed to the price given now (`platform_api.tenant_price_may_change`). */
+export type TenantPriceMay = 'yes' | 'wait' | 'untold' | 'unannounced' | 'gone';
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -767,11 +810,54 @@ export interface PlatformApi {
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
   /**
-   * Keeps the price a company now pays for staff's lists, and settles the price staff gave it (migration
-   * 4245): applied when it is its own, over when its subscription is, else still due (a change of the plan
-   * ends it by itself). Called after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
+   * Keeps the price a company now pays for staff's lists, and what that means for the price staff gave it
+   * (migrations 4245 and 4246): over when its subscription is, else still due, and looked at by the next sweep
+   * when it is the one paid; it never counts as applied by this alone (a change of the plan ends it by itself).
+   * Called after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
    */
   tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
+  /**
+   * The prices staff gave that something is to be done about, of companies the region serves, at most `limit`,
+   * the longest not handed out first (migration 4246). Each one handed out is not again for 60 minutes, whether
+   * the caller comes to it or not. `INVALID_LIMIT`.
+   */
+  tenant_prices_due(region: string, limit: number): Promise<TenantPriceDue[]>;
+  /** One price staff gave the company, as it is now; null when the company has no such row. */
+  tenant_price_get(tenantId: string, id: string): Promise<TenantPriceRow | null>;
+  /**
+   * Right before the company is told, by the subscription the mail speaks of (null: none) and what is paid on it
+   * now. Null: nothing is to be told. Else from when the price may count, stored with the row; `notBefore` null:
+   * from the next bill on, or from the day the company buys.
+   */
+  tenant_price_telling(
+    tenantId: string,
+    id: string,
+    subscriptionId: string | null,
+    paid: PaidPrice | null,
+  ): Promise<{ notBefore: Date | null } | null>;
+  /**
+   * The company was told by mail; the days before a higher price are counted from now. False: it is meant for
+   * another subscription by now, or was told before.
+   */
+  tenant_price_told(tenantId: string, id: string, subscriptionId: string | null): Promise<boolean>;
+  /** The company was told that the price it was told of does not come. */
+  tenant_price_back_told(tenantId: string, id: string): Promise<boolean>;
+  /** Whether the subscription may be changed to the price now, by what Stripe says at this moment. */
+  tenant_price_may_change(
+    tenantId: string,
+    id: string,
+    subscriptionId: string,
+    paid: PaidPrice,
+    periodEnd: Date,
+  ): Promise<TenantPriceMay>;
+  /** The subscription was read at Stripe and has the price. False: the row was over by then. */
+  tenant_price_applied(tenantId: string, id: string, subscriptionId: string): Promise<boolean>;
+  /**
+   * It did not come to pass this time, for `code`: one alert for staff, `billing_price_untold` for `nobody` and
+   * `mail_failed`, else `billing_price_refused`. False: nothing says it, because there is nothing to say any more
+   * or staff closed the alert for that code.
+   */
+  tenant_price_missed(tenantId: string, id: string, code: string): Promise<boolean>;
   /**
    * Opens the alert that the price at Stripe is not what the line says, one per line.
    * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.

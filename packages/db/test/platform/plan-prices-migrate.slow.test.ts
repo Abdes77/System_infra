@@ -1,4 +1,4 @@
-// Migration platform/4220 (TOF2S02) and those that stand on it, 4240 and 4245, in both orders: on a new
+// Migration platform/4220 (TOF2S02) and those that stand on it, 4240, 4245 and 4246, in both orders: on a new
 // database they run before 59xx, on one that exists after the 59xx that are applied there. Both end with the
 // same tables and functions.
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
@@ -9,8 +9,8 @@ import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
 
 const FILE = '4220_plan_prices.sql';
-/** They name the lines of `FILE`, so they cannot run before it (TOF3S04, TOF3S06), and come late as well. */
-const USES_IT = ['4240_offer_price.sql', '4245_price_for_one.sql'];
+/** They name the lines of `FILE`, so they cannot run before it (TOF3S04, S06, S07), and come late as well. */
+const USES_IT = ['4240_offer_price.sql', '4245_price_for_one.sql', '4246_price_for_one_sweep.sql'];
 const databases = scratchDatabases('erp_planprices_');
 const without = mkdtempSync(join(tmpdir(), 'erp-planprices-'));
 afterAll(() => rmSync(without, { recursive: true, force: true }));
@@ -80,6 +80,7 @@ it(
     expect(picture).toContain('plan_prices_in_use_key');
     expect(picture).toContain('tenant_prices_open_key');
     expect(picture).toContain('TRIGGER tenant_prices_plan_left AFTER UPDATE OF plan_key');
+    expect(picture).toContain('FUNCTION platform_api.tenant_price_may_change');
     expect(picture).toBe(fresh.psql(PICTURE));
   },
   2 * SCRATCH_TIMEOUT_MS,

@@ -50,6 +50,13 @@ import {
   portalInvitationSubject,
 } from './portal-invitation.tsx';
 import {
+  type MailPrice,
+  PriceChangeEmail,
+  type PriceChangeEmailProps,
+  type PriceChangeMailKind,
+  priceChangeSubject,
+} from './price-change.tsx';
+import {
   ScreenShareEmail,
   type ScreenShareEmailProps,
   screenShareSubject,
@@ -102,6 +109,7 @@ export type {
   DomainNoticeKind,
   DomainNoticeScope,
   InvitationEmailProps,
+  MailPrice,
   NotificationEmailProps,
   PasswordCodeEmailProps,
   PaymentNoticeEmailProps,
@@ -109,6 +117,8 @@ export type {
   PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
+  PriceChangeEmailProps,
+  PriceChangeMailKind,
   ScreenShareEmailProps,
   SecurityNoticeEmailProps,
   SecurityNoticeKind,
@@ -310,6 +320,14 @@ export function billingNoticeMessage(
   props: BillingNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
+}
+
+/** What a company is told of another price of its plan (Q42.304), ready for `sendEmail`. */
+export function priceChangeMessage(
+  to: string,
+  props: PriceChangeEmailProps,
+): Promise<EmailContent> {
+  return message(to, priceChangeSubject(props), createElement(PriceChangeEmail, props));
 }
 
 /** What an admin has to know of a payment of the tenant's customer, ready for `sendEmail`. */

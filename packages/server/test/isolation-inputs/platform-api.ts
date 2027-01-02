@@ -3,7 +3,7 @@
 // its member, invitation and subscription ids, which name no tenant, signup or host anywhere.
 import { createHash } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import type { IdKind, PlatformInputs } from './types.ts';
+import type { IdKind, PlatformArg, PlatformInputs } from './types.ts';
 
 /** Ids of tenant B that are not ids of the argument's kind: they must reach nothing. */
 const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
@@ -35,6 +35,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the subscriptions of every tenant a region serves whose end or renewal is late (migration 5991): takes a region and no tenant id, answers tenant id, Stripe id, planned day and one flag',
   billing_end_wishes_take:
     'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
+  tenant_prices_due:
+    'the prices staff gave companies a region serves that something is to be done about (migration 4246): takes a region and no tenant id, answers tenant id, the id of the row, what is to be done and a Stripe id',
   hostnames_leaving:
     'the names of its own of every workspace a region serves whose deletion waits for them (migrations 2091 and 4503), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
   hostnames_connected:
@@ -53,6 +55,24 @@ export const ACROSS_TENANTS: Record<string, string> = {
   billing_price_differs:
     'the alert that a price at Stripe is not what its line says (migration 4220): takes the id of a line and one of three reasons, writes the plan key and the reason, answers nothing',
 };
+
+/** The tenant and the row of a price staff gave it, the subscription it is meant for, and what is paid on it. */
+const GRANT: PlatformArg[] = [
+  { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+  { type: 'uuid', value: () => newId() },
+];
+const GRANT_SUBSCRIPTION: PlatformArg = {
+  type: 'text',
+  value: (t) => t.subscriptionId,
+  id: 'subscriptionId',
+  swap: ['subscriptionId'],
+};
+const GRANT_PAID: PlatformArg[] = [
+  { type: 'bigint', value: () => 900 },
+  { type: 'text', value: () => 'EUR' },
+  { type: 'text', value: () => 'month' },
+  { type: 'text', value: () => 'exclusive' },
+];
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
 export const PLATFORM_TEST = newId();
@@ -378,6 +398,29 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => null },
     ],
   },
+  // A price staff gave one company (migration 4246): each takes the tenant beside the id of the row, and a row of
+  // another tenant is none; that, with a row of B's own, is a case in platform-api.test.ts. The first takes a
+  // region and no tenant id (ACROSS_TENANTS): its own case there.
+  tenant_prices_due: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
+  },
+  tenant_price_get: { args: GRANT },
+  tenant_price_telling: { args: [...GRANT, GRANT_SUBSCRIPTION, ...GRANT_PAID] },
+  tenant_price_told: { args: [...GRANT, GRANT_SUBSCRIPTION] },
+  tenant_price_back_told: { args: GRANT },
+  tenant_price_may_change: {
+    args: [
+      ...GRANT,
+      GRANT_SUBSCRIPTION,
+      ...GRANT_PAID,
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  tenant_price_applied: { args: [...GRANT, GRANT_SUBSCRIPTION] },
+  tenant_price_missed: { args: [...GRANT, { type: 'text', value: () => 'nobody' }] },
   // By user id (migration 5989): a workspace of B, open or closed, is no row of A's owner; B's ids of
   // another kind name no user.
   closed_tenants_of: {

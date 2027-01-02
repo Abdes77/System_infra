@@ -17,7 +17,9 @@
 //
 // Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
 // 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe),
-// `billing_end_refused` (5994), which also ends by itself, and `billing_price_differs` (4220), written when
+// `billing_end_refused` (5994), `billing_price_untold` and `billing_price_refused` (4246: a price staff gave one
+// company that it could not be told of, or that is not on its subscription), which also end by themselves, and
+// `billing_price_differs` (4220), written when
 // nothing was sold because the price at Stripe is not what our line says. `resolveAlertByHand` closes those
 // and no other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
@@ -364,6 +366,9 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_end_refused', { rule: 'billing_end_refused' }],
   // Nobody looks at Stripe by itself whether the price is right again (migration 4220).
   ['billing_price_differs', { rule: 'billing_price_differs' }],
+  // Both end by themselves too, once the company was told, or pays the price or is not due for it (4246).
+  ['billing_price_untold', { rule: 'billing_price_untold' }],
+  ['billing_price_refused', { rule: 'billing_price_refused' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */

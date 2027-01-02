@@ -203,6 +203,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_notices_claim_region',
       'billing_ends_to_check',
       'billing_end_wishes_take',
+      'tenant_prices_due',
       'hostnames_leaving',
       'hostnames_connected',
       'intake_profiles_by_signature',
@@ -1324,10 +1325,83 @@ describe('the platform functions, as erp_client', () => {
         expect(written(was, await writesOf(c))).toContain('platform.tenant_prices update');
         expect(
           await c.query(
-            'select id::text as id from platform.tenant_prices where applied_at is not null and id = $1::uuid',
+            // (Since 4246 it is B's subscription's from then on, and applied only once that was read.)
+            `select id::text as id from platform.tenant_prices
+              where applied_at is null and stripe_subscription_id = 'sub_' || $1 and id = $1::uuid`,
             [given],
           ),
         ).toEqual([{ id: given }]);
+      });
+      await bUnchanged();
+    });
+
+    it('platform functions of a price staff gave B (migration 4246): named with A none finds or writes B’s row; the sweep of another region is not handed it, and never why or by whom', async () => {
+      const [line, given, maker] = [newId(), newId(), newId()];
+      const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
+      await rolledBack('migrator', async (c) => {
+        const [tenant] = await c.query<{ plan: string }>(
+          'select plan_key as plan from platform.tenants where id = $1::uuid',
+          [b],
+        );
+        await c.query(
+          `select platform_api.plan_price_add(
+             $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+          [line, tenant?.plan],
+        );
+        await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [
+          line,
+          `price_${line}`,
+        ]);
+        await c.query('delete from auth.subscription where reference_id = $1::uuid', [b]);
+        await c.query(
+          `insert into platform.tenant_prices (id, tenant_id, price_id, reason, given_by)
+           values ($1::uuid, $2::uuid, $3::uuid, 'B alone was promised it', $4::uuid)`,
+          [given, b, line, maker],
+        );
+        const ofA: [string, unknown][] = [
+          [`select * from platform_api.tenant_price_get($1::uuid, $2::uuid)`, []],
+          [
+            `select * from platform_api.tenant_price_telling(
+               $1::uuid, $2::uuid, null, 1, 'EUR', 'month', 'exclusive')`,
+            [],
+          ],
+          [`select platform_api.tenant_price_told($1::uuid, $2::uuid, null) as r`, [{ r: false }]],
+          [`select platform_api.tenant_price_back_told($1::uuid, $2::uuid) as r`, [{ r: false }]],
+          [
+            `select platform_api.tenant_price_may_change(
+               $1::uuid, $2::uuid, 'sub_x', 1, 'EUR', 'month', 'exclusive', now()) as r`,
+            [{ r: 'gone' }],
+          ],
+          [
+            `select platform_api.tenant_price_applied($1::uuid, $2::uuid, 'sub_x') as r`,
+            [{ r: false }],
+          ],
+          [
+            `select platform_api.tenant_price_missed($1::uuid, $2::uuid, 'nobody') as r`,
+            [{ r: false }],
+          ],
+        ];
+        const was = await writesOf(c);
+        for (const [text, answer] of ofA) {
+          expect(await c.query(text, [a, given]), text).toEqual(answer);
+        }
+        expect(written(was, await writesOf(c))).toEqual([]);
+
+        const due = 'select * from platform_api.tenant_prices_due($1::text, $2::int)';
+        expect(await c.query(due, ['na', BIG])).toEqual([]);
+        const mid = await writesOf(c);
+        const rows = (await c.query(due, ['eu', BIG])).filter((r) => r.tenant_id === b);
+        expect(rows).toEqual([
+          { tenant_id: b, id: given, todo: 'tell', stripe_subscription_id: null },
+        ]);
+        expect(written(mid, await writesOf(c))).toEqual(['platform.tenant_prices update']);
+        // To B itself: what it is for and how far, never why or by whom.
+        const own = await c.query(
+          'select * from platform_api.tenant_price_get($1::uuid, $2::uuid)',
+          [b, given],
+        );
+        expect(own).toHaveLength(1);
+        expect(JSON.stringify(own)).not.toMatch(new RegExp(`promised|${maker}`));
       });
       await bUnchanged();
     });
