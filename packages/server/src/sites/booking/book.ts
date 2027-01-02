@@ -31,6 +31,7 @@ import {
 import { ScheduleTypeNotBoundError } from '../../schedule/records.ts';
 import {
   askAgain,
+  askProof,
   type Confirm,
   type DoorDeps,
   doorRefusal,
@@ -87,8 +88,11 @@ type Answer =
   | { state: 'errors'; errors: BookingFieldError[] }
   /** `again`: the times are to be asked for anew. `nothing`: no booking is there, and none was made. */
   | { state: 'again' | 'closed' | 'call_us' | 'nothing' };
-/** `other_words`: the door's question. `no_answer`: nobody knows; the same once more goes on. */
-type Outcome = Answer | 'other_words' | 'no_answer';
+/**
+ * `other_words`: the door's question. `unproven`: the door's sum, for a script. `no_answer`: nobody
+ * knows; the same once more goes on.
+ */
+type Outcome = Answer | 'other_words' | 'unproven' | 'no_answer';
 
 /** One sending the door let through, with everything that is decided before anything is stored. */
 interface Sending {
@@ -224,7 +228,7 @@ async function asItStands(wanted: Wanted): Promise<Outcome> {
 async function outcomeOf(sending: Sending): Promise<Outcome> {
   const { request, site, deps, sent, from } = sending;
   if (!takesBookings(site)) return { state: 'closed' };
-  const { ticket, body, suspect } = sent;
+  const { ticket, body, suspect, proven } = sent;
   const fields = readBooking(typedBooking(body));
   if (!fields.ok) return { state: 'errors', errors: fields.errors };
   const cookie = readBookingCookie(request);
@@ -261,6 +265,8 @@ async function outcomeOf(sending: Sending): Promise<Outcome> {
       site,
       ticket,
       suspect,
+      proven,
+      canProve: !wantsPage(request),
       slotId,
       tokenHash,
       person,
@@ -275,6 +281,8 @@ async function outcomeOf(sending: Sending): Promise<Outcome> {
       return bookFor(wanted, stored.entryId);
     case 'barred':
       return { state: 'call_us' };
+    case 'unproven':
+      return 'unproven';
     case 'before':
       return asItStands(wanted);
     case 'other':
@@ -353,10 +361,9 @@ async function pageOf(sending: Sending, answer: Answer): Promise<Response> {
 export async function book(request: Request, site: LiveSite, deps: DoorDeps): Promise<Response> {
   const since = nowOf(deps).getTime();
   const page = wantsPage(request);
-  const line = ruleOf('booking');
-  // Once half of the site's day is taken a script solves a sum for each. One without script cannot, and
-  // is served as the door's own numbers have it.
-  const rule = page ? line : ruleNow('bookings', line, site, deps);
+  // Once half of the site's day is taken, a sending without a solved sum is `suspect` and takes no time; a
+  // script is asked for the sum, solves it and books.
+  const rule = ruleNow('bookings', ruleOf('booking'), site, deps);
   const sent = await openDoor(request, site, rule, deps);
   if (!sent.ok) {
     return 'ticket' in sent
@@ -373,6 +380,7 @@ export async function book(request: Request, site: LiveSite, deps: DoorDeps): Pr
   if (answer === 'other_words') {
     return question(request, site, askAgain(site, sent, deps), from);
   }
+  if (answer === 'unproven') return refused(request, site, await askProof(site, sent, deps));
   if (answer === 'no_answer') {
     return page ? refusalPage(request, site, 'no_answer') : plainAnswer(503);
   }

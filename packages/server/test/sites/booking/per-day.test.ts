@@ -94,7 +94,7 @@ beforeEach(async () => {
   forgetBookingDays();
   Object.assign(table, { distrust: false, dayDown: false });
   fails.telling = false;
-  clock.at = Date.UTC(2031, 2, new Date(clock.at).getUTCDate() + 1, 12);
+  clock.at = Math.floor(clock.at / DAY + 1) * DAY + DAY / 2;
   counts = fakeCounts(now);
   app = newApp();
   at = await bookingSite(company);
@@ -116,7 +116,7 @@ let times = 0;
 async function visitor(over: Fields = {}, site = at) {
   times += 1;
   const cookie = newBookingCookie();
-  const from = new Date(Date.parse('2031-03-20T00:00:00Z') + times * 30 * MINUTE);
+  const from = new Date(Date.parse('2031-04-14T04:00:00Z') + times * 30 * MINUTE);
   const [slot = ''] = await offeredTo(site, cookie, from, new Date(clock.at));
   const _ticket = ticketFor(site, 'booking', door);
   return {
@@ -171,6 +171,15 @@ const topics = (topic: string): Promise<{ payload: { siteId?: string; over?: str
   );
 const told = async () =>
   (await topics('job.sites.bookings.full')).filter(({ payload }) => payload.siteId === at.siteId);
+
+const plain = { accept: PAGE };
+/** A person without script whose ticket the page before gave. */
+const press = async (fields: Fields, cookie: string, site = at) => {
+  const asked = await book({ ...fields, _ticket: '' }, { ...plain, cookie }, site);
+  const { form } = read(await asked.text());
+  clock.at += 3_000;
+  return { ...fields, _ticket: form?.fields._ticket ?? '' };
+};
 
 describe('one sender', () => {
   it('an address books 5 an hour, and 5 a day; above it the attempt is stored and nothing is booked', async () => {
@@ -355,15 +364,6 @@ describe('the day of a website', () => {
 });
 
 describe('an attempt that takes no time', () => {
-  const plain = { accept: PAGE };
-  /** A person without script whose ticket the page before gave. */
-  const press = async (fields: Fields, cookie: string) => {
-    const asked = await book({ ...fields, _ticket: '' }, { ...plain, cookie });
-    const { form } = read(await asked.text());
-    clock.at += 3_000;
-    return { ...fields, _ticket: form?.fields._ticket ?? '' };
-  };
-
   it('of a sender the door does not trust is stored as a doubtful form is, and told to the company', async () => {
     await setPerDay(company.tenantId, 30);
     const one = await visitor();
@@ -417,20 +417,147 @@ describe('an attempt that takes no time', () => {
 });
 
 describe('once a part of the day is taken', () => {
-  it('half of the bookings: a script solves a sum for each, a person without script books as before', async () => {
+  const script = async (site = at) => {
+    const { fields, cookie } = await visitor({}, site);
+    return asScript('/_s/book', fields, { cookie }, site);
+  };
+  /** A person without script: the page asks once, and the button is pressed. */
+  const person = async (site = at) => {
+    const { fields, cookie, slot } = await visitor({}, site);
+    const answer = await book(await press(fields, cookie, site), { ...plain, cookie }, site);
+    return { status: answer.status, html: await answer.text(), slot };
+  };
+  const FREE = { asked: false, state: 'booked' };
+  const SOLVED = { asked: true, state: 'booked' };
+  const holds = async () =>
+    (await asMigrator(company.tenantId, 'select 1 from tenant.schedule_holds')).length;
+  /** Takes a part of the day of the website without a question to its door. */
+  const taken = async (n: number) => {
+    for (let i = 0; i < n; i += 1) {
+      const key = `booking-made:site:${at.t.tenantId}:${at.siteId}:${new Date(clock.at).toISOString().slice(0, 10)}`;
+      await counts.count(key, { window: 86_400, max: 500 });
+    }
+  };
+
+  it('below half of the bookings nobody is asked for a sum; from the half on a script solves one for each', async () => {
     await setPerDay(company.tenantId, 6);
-    const script = async (site = at) => {
-      const { fields, cookie } = await visitor({}, site);
-      return asScript('/_s/book', fields, { cookie }, site);
-    };
-    for (let i = 0; i < 3; i += 1)
-      expect(await script()).toEqual({ asked: false, state: 'booked' });
-    expect(await script()).toEqual({ asked: true, state: 'booked' });
-    const { fields, cookie } = await visitor();
-    expect((await book(fields, { cookie, accept: PAGE })).status).toBe(303);
-    expect(await script(await bookingSite(company))).toEqual({ asked: false, state: 'booked' });
+    expect(await script()).toEqual(FREE);
+    expect((await person()).status).toBe(303);
+    // The one that takes the last of the half, and the first after it.
+    expect(await script()).toEqual(FREE);
+    expect(await script()).toEqual(SOLVED);
+    expect(await script(await bookingSite(company))).toEqual(FREE);
     clock.at += DAY;
-    expect(await script()).toEqual({ asked: false, state: 'booked' });
+    expect(await script()).toEqual(FREE);
+  }, 30_000);
+
+  it('from the half on a page sending without a sum is kept for the company and told how to reach it', async () => {
+    await setPerDay(company.tenantId, 6);
+    expect(await several(2)).toEqual(all(2, 'booked'));
+    // Just below the half.
+    expect((await person()).status).toBe(303);
+    expect(await last()).toMatchObject(HELD);
+
+    const before = { holds: await holds(), outcomes: (await outcomesOf(at.t)).length };
+    const made = counts.writes.filter((key) => key.startsWith('booking-made:')).length;
+    const { status, html, slot } = await person();
+    expect(status).toBe(200);
+    expect(read(html).text).toContain(sv['booking.callUs']);
+    expect(html).toMatch(/href="tel:/);
+    expect(html).toMatch(/href="mailto:/);
+    expect(await last()).toMatchObject({ ...TRIED, reference: slot });
+    expect({ holds: await holds(), outcomes: (await outcomesOf(at.t)).length }).toEqual(before);
+    expect(counts.writes.filter((key) => key.startsWith('booking-made:'))).toHaveLength(made);
+    // A script that does not solve the sum books nothing either, and nothing is stored.
+    const stored = (await siteEntriesOf(at)).length;
+    const one = await visitor();
+    expect(await json(book(one.fields, { cookie: one.cookie }))).toMatchObject({
+      code: 'proof_needed',
+    });
+    expect((await book(one.fields, { ...plain, cookie: one.cookie })).status).toBe(429);
+    expect(await siteEntriesOf(at)).toHaveLength(stored);
+    expect(await holds()).toBe(before.holds);
+
+    // Another website of the company, and this one tomorrow.
+    expect((await person(await bookingSite(company))).status).toBe(303);
+    clock.at += DAY;
+    expect((await person()).status).toBe(303);
+  }, 30_000);
+
+  it('the same sending of a page again has the first answer, whatever part is taken since', async () => {
+    await setPerDay(company.tenantId, 4);
+    const { fields, cookie } = await visitor();
+    const sent = await press(fields, cookie);
+    expect((await book(sent, { ...plain, cookie })).status).toBe(303);
+    expect(await several(2)).toEqual(all(2, 'booked'));
+    const entries = (await siteEntriesOf(at)).length;
+    expect((await book(sent, { ...plain, cookie })).status).toBe(303);
+    expect(await siteEntriesOf(at)).toHaveLength(entries);
+  });
+
+  it('a company that cannot open what is sent to its websites: the same answer, and nothing stored', async () => {
+    await setPerDay(company.tenantId, 2);
+    expect(await script()).toEqual(FREE);
+    const open = await person();
+    await setFeatures(company.tenantId, { 'sites.forms': false });
+    try {
+      app = newApp();
+      const entries = (await siteEntriesOf(at)).length;
+      const before = await holds();
+      const shut = await person();
+      const text = ({ status, html }: typeof shut) => [status, read(html).text];
+      expect(text(shut)).toEqual(text(open));
+      expect(read(shut.html).text).toContain(sv['booking.callUs']);
+      expect(await siteEntriesOf(at)).toHaveLength(entries);
+      expect(await holds()).toBe(before);
+      expect(await script()).toEqual(SOLVED);
+    } finally {
+      await setFeatures(company.tenantId, { 'sites.forms': true });
+    }
+  }, 30_000);
+
+  it('bookings without a sum take the half and no more, also at once and in processes that did not count', async () => {
+    await setPerDay(company.tenantId, 6);
+    const eight = await Promise.all(Array.from({ length: 8 }, () => visitor()));
+    const before = await holds();
+    const said = await Promise.all(
+      eight.map(({ fields, cookie }) => json(book(fields, { cookie }))),
+    );
+    const states = said.map(({ state, code }) => state ?? code);
+    expect(states.toSorted()).toEqual([...all(3, 'booked'), ...all(5, 'proof_needed')]);
+    expect((await holds()) - before).toBe(3);
+    expect(await siteEntriesOf(at)).toHaveLength(3);
+
+    // A process that knows nothing of this day asks a script for the sum, and then books.
+    forgetBookingDays();
+    expect(await script()).toEqual(SOLVED);
+    forgetBookingDays();
+    const { status, html } = await person();
+    expect([status, read(html).text.includes(sv['booking.callUs'])]).toEqual([200, true]);
+    expect(await last()).toMatchObject(TRIED);
+    // With a solved one it asks nothing more.
+    const { fields, cookie } = await visitor();
+    const ip = newAddress();
+    const { challenge } = await json(book(fields, { cookie, ip }));
+    forgetBookingDays();
+    const _proof = await proofOf(challenge as never);
+    expect((await json(book({ ...fields, _proof }, { cookie, ip }))).state).toBe('booked');
+    // The day itself is not over: none of those asked for a sum used it up.
+    expect(await script()).toEqual(SOLVED);
+    expect(await script()).toEqual({ asked: true, state: 'call_us' });
+  }, 30_000);
+
+  it('a higher number of the company holds at once: below its half nobody is asked', async () => {
+    await setPerDay(company.tenantId, 2);
+    expect(await script()).toEqual(FREE);
+    await setPerDay(company.tenantId, 20);
+    expect(await script()).toEqual(SOLVED);
+    expect(await script()).toEqual(FREE);
+    expect((await person()).status).toBe(303);
+    // Five more elsewhere, then the one that takes the last of the half.
+    await taken(5);
+    expect((await person()).status).toBe(303);
+    expect((await person()).status).toBe(200);
   }, 30_000);
 
   it('a quarter of the answers with times: the same', async () => {

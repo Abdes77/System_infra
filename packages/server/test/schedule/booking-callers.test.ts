@@ -899,6 +899,30 @@ describe('TSCH2-KS5 attacks', () => {
       }
     });
 
+    it('whose time was given back before its record was written books nothing more', async () => {
+      // As the sweep leaves what a process that died held.
+      const guest = { ...visitor(a), command: newId() };
+      const slotId = await firstOffered(guest);
+      const start = new Date(`${slotId.slice(0, -1)}:00Z`);
+      await asMigrator(
+        a.t.tenantId,
+        `insert into tenant.schedule_holds (tenant_id, booking_id, type_id, starts_at, ends_at, state,
+           source, command_id, caller_kind, caller_key)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, 'cancelled', 'manual',
+           $6::uuid, 'website_visitor', $7)`,
+        [
+          ...[a.t.tenantId, newId(), a.sys.bindings.schedule_booking.typeId],
+          ...[start.toISOString(), new Date(start.getTime() + HOUR / 2).toISOString()],
+          ...[guest.command, createHash('sha256').update(guest.visitorToken).digest('hex')],
+        ],
+      );
+      const before = await holdsOf(a.t.tenantId);
+      for (let i = 0; i < 2; i += 1) {
+        expect(await book(guest, slotId)).toEqual(refusal('schedule_slot_unavailable'));
+      }
+      expect(await holdsOf(a.t.tenantId)).toEqual(before);
+    });
+
     it('many times at once makes one booking', async () => {
       const guest = { ...visitor(a), command: newId() };
       const slotId = await firstOffered(guest);

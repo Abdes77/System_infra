@@ -6,8 +6,11 @@
 // network or person can use up the day of everybody else.
 //
 // Once a part of the site's number is taken, the door asks each script for a sum for the rest of that
-// UTC day (`asksProof`), as it does for a form whose day is over. Each process remembers that for itself
-// when it counts, so a few more than the part may pass without one.
+// UTC day (`ruleNow`), as it does for a form whose day is over, and a sending without a solved one is
+// `suspect`. For free times that means nothing (./routes.ts); a booking then takes no time and is stored
+// for the company, as every suspect one is (./stored.ts). Each process remembers that for itself when it
+// counts; the bookings without one have a number of their own beside it, which all processes count
+// together and which is that part, so that they never take more, also when many come at once.
 import { commitChange, getTenantDb, platformApi, TenantNotFoundError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { clientIp } from '../../middleware/client-ip.ts';
@@ -42,14 +45,14 @@ export const SITES_BOOKINGS_FULL_JOB = 'sites.bookings.full';
 
 /** The most websites of which a process remembers something, for each kind. */
 const KEPT = 10_000;
-/** Of which sites the part is taken, and on which day. */
-const partTaken = new Map<string, string>();
+/** Of which sites the part is taken, on which day and of which number. */
+const partTaken = new Map<string, { day: string; max: number }>();
 /** Of which sites the company should have been told of a day, and was not. */
 const untold = new Map<string, string>();
 
-function keep(into: Map<string, string>, key: string, day: string): void {
+function keep<T>(into: Map<string, T>, key: string, value: T): void {
   into.delete(key);
-  into.set(key, day);
+  into.set(key, value);
   for (const oldest of into.keys()) {
     if (into.size <= KEPT) break;
     into.delete(oldest);
@@ -69,7 +72,7 @@ const dayOf = (deps: DoorDeps): string => new Date(clockOf(deps)).toISOString().
 
 /** The rule of the door as it holds for this site now: with a sum for each script, or as its line has it. */
 export const ruleNow = (what: What, line: DoorRule, site: At, deps: DoorDeps): DoorRule =>
-  partTaken.get(`${what}:${nameOf(site)}`) === dayOf(deps) ? { ...line, proofAfter: 0 } : line;
+  partTaken.get(`${what}:${nameOf(site)}`)?.day === dayOf(deps) ? { ...line, proofAfter: 0 } : line;
 
 interface Ceiling {
   key: string;
@@ -96,7 +99,10 @@ async function countAtSite(
   // No counter takes a limit of none: the first one is over it already.
   const rule = { window: DAY_SECONDS, max: Math.max(1, max) };
   const { count } = await countDoor(`${word}:site:${nameOf(site)}:${day}`, rule, deps);
-  if (count >= max * PROOF_FROM[what]) keep(partTaken, `${what}:${nameOf(site)}`, day);
+  const part = `${what}:${nameOf(site)}`;
+  if (count >= max * PROOF_FROM[what]) keep(partTaken, part, { day, max });
+  // The company set its number higher since, and the part is not taken any more.
+  else if ((partTaken.get(part)?.max ?? max) < max) partTaken.delete(part);
   return { allowed: count <= max, first: count === max + 1 };
 }
 
@@ -169,16 +175,28 @@ export const countingOnce = (deps: DoorDeps): DoorDeps => ({
   count: deps.count ?? doorTable(deps.env).count,
 });
 
+export interface MayBook {
+  /** False above a number: then no time may be taken. */
+  allowed: boolean;
+  /** This is the one the company is told of (`tellFull`). */
+  first: boolean;
+  /** Not allowed for want of a solved sum alone: what may be taken without one is taken. */
+  unproven?: boolean;
+}
 /**
- * Counts one booking for who wants it; `allowed` false above a number, and then no time may be taken.
- * `first`: this is the one the company is told of (`tellFull`). Only for a sending that was not there
- * before. Throws `DoorUnavailable` when it cannot be counted.
+ * Counts one booking for who wants it. Only for a sending that was not there before. Throws
+ * `DoorUnavailable` when it cannot be counted.
  */
 export async function mayBook(
-  { request, person, perDay }: { request: Request; person: EntryPerson; perDay: number },
+  {
+    request,
+    person,
+    proven,
+    perDay,
+  }: { request: Request; person: EntryPerson; proven: boolean; perDay: number },
   site: SiteRef,
   deps: DoorDeps,
-): Promise<{ allowed: boolean; first: boolean }> {
+): Promise<MayBook> {
   const hashed = hasherOf(site, deps);
   if (hashed === null) return { allowed: false, first: false };
   const [address, ...networks] = ofSender(request, 'booking-made', BOOKINGS_A_DAY, hashed) as [
@@ -196,6 +214,15 @@ export async function mayBook(
   }));
   if (!(await allHold([hour, address, ...networks, ...people], deps))) {
     return { allowed: false, first: false };
+  }
+  if (!proven) {
+    const day = dayOf(deps);
+    // As the site's own number: no counter takes a limit of none.
+    const max = Math.max(1, Math.ceil(perDay * PROOF_FROM.bookings));
+    if (!(await allHold([{ key: `booking-unproven:site:${nameOf(site)}:${day}`, max }], deps))) {
+      keep(partTaken, `bookings:${nameOf(site)}`, { day, max: perDay });
+      return { allowed: false, first: false, unproven: true };
+    }
   }
   return countAtSite('bookings', 'booking-made', perDay, site, deps);
 }

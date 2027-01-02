@@ -32,6 +32,10 @@ export interface Attempt {
   site: LiveSite;
   ticket: Ticket;
   suspect: boolean;
+  /** A sum was solved for it. */
+  proven: boolean;
+  /** Whoever sent it can be asked for a sum: the script of the page. */
+  canProve: boolean;
   slotId: string;
   /** What the schedule keeps of the visitor's token. */
   tokenHash: string;
@@ -46,6 +50,8 @@ export type Stored =
   | { was: 'held'; entryId: string }
   /** No time may be taken for it; the company may see it. */
   | { was: 'barred' }
+  /** It takes a time with a solved sum only; nothing was stored, and its ticket is as good as before. */
+  | { was: 'unproven' }
   /** These words came with this ticket before. */
   | { was: 'before' }
   /** Other words came with it; nothing was stored. */
@@ -55,7 +61,7 @@ export type Stored =
 
 /** Thrown inside the change, which then rolls back. */
 class NotStored extends Error {
-  constructor(readonly was: 'barred' | 'before' | 'forgotten') {
+  constructor(readonly was: 'barred' | 'unproven' | 'before' | 'forgotten') {
     super('site booking: nothing is stored');
   }
 }
@@ -114,9 +120,14 @@ export async function storeBooking(attempt: Attempt, given: DoorDeps): Promise<S
         apply: async (tx) => {
           let may = false;
           if (!suspect) {
-            const { allowed, first } = await mayBook({ request, person, perDay }, ref, deps);
+            const { allowed, first, unproven } = await mayBook(
+              { request, person, proven: attempt.proven, perDay },
+              ref,
+              deps,
+            );
+            if (unproven && attempt.canProve) throw new NotStored('unproven');
             may = allowed;
-            over = { any: !allowed, first };
+            over = { any: !allowed && !unproven, first };
           }
           if (!may) {
             // Who cannot open what was sent can neither call back nor discard it.

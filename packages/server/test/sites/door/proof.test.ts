@@ -7,6 +7,7 @@ import { type Challenge, createChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import { describe, expect, it } from 'vitest';
 import {
+  askProof,
   type DoorDeps,
   type DoorResult,
   type DoorRule,
@@ -108,6 +109,42 @@ describe('a challenge', () => {
       const result = await send({ ticket, ...over });
       expect(result).toMatchObject({ ok: true, suspect: true });
     }
+  });
+});
+
+describe('a sum the endpoint asks for', () => {
+  it('opens the door with the ticket that came, and the sending says that it was solved', async () => {
+    const own = newStandNow();
+    const rule = newRule();
+    const ticket = ticketOf(site, rule, own.deps);
+    const first = await send({ ticket }, own.deps, rule);
+    if (!first.ok) throw new Error(first.code);
+    expect(first.proven).toBe(false);
+    const asked = await askProof(site, first, own.deps);
+    expect(asked).toMatchObject({ ok: false, status: 429, code: 'proof_needed' });
+    const proof = await proofOf(challenged(asked));
+    expect(await send({ ticket, proof }, own.deps, rule)).toMatchObject({
+      ok: true,
+      suspect: false,
+      proven: true,
+      ticket: { command: first.ticket.command, digest: first.ticket.digest },
+    });
+    // For another ticket it is no proof.
+    const other = ticketOf(site, rule, own.deps);
+    expect(await send({ ticket: other, proof }, own.deps, rule)).toMatchObject({ proven: false });
+  });
+
+  it('is only for what the door let through at this site, and none without the key', async () => {
+    const rule = newRule();
+    const opened = await send({ ticket: ticketOf(site, rule, s.deps) }, s.deps, rule);
+    if (!opened.ok) throw new Error(opened.code);
+    await expect(askProof(newSite(), opened, s.deps)).rejects.toThrow(TypeError);
+    await expect(askProof(site, { ...opened }, s.deps)).rejects.toThrow(TypeError);
+    expect(await askProof(site, opened, { ...s.deps, env: {} })).toEqual({
+      ok: false,
+      status: 403,
+      code: 'door_closed',
+    });
   });
 });
 

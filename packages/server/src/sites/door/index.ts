@@ -92,7 +92,14 @@ export type Confirm = {
   body: FormValues;
 };
 /** `suspect`: let through without trust; the caller may hold it back from people's lists. */
-export type Opened = { ok: true; body: FormValues; ticket: Ticket; suspect: boolean };
+export type Opened = {
+  ok: true;
+  body: FormValues;
+  ticket: Ticket;
+  suspect: boolean;
+  /** A sum was solved for it, asked for or not. */
+  proven: boolean;
+};
 export type DoorResult =
   | Opened
   /** `challenge`: with `proof_needed` and only there. */
@@ -212,6 +219,27 @@ export function nextTicket(
   return keys && newTicket(keys, site, data, (deps.now ?? Date.now)());
 }
 
+/**
+ * The sum of `proof_needed` for a sending of a script that the door let through without one, when the
+ * endpoint finds by a count of its own that it takes this one with a solved sum only. Nothing may have
+ * been stored with the ticket, which then opens the door once more; for a `caller` endpoint alone. What
+ * bounds the sums made here is that count: the endpoint asks it for the address first.
+ */
+export async function askProof(
+  site: SiteRef,
+  sent: Opened,
+  deps: DoorDeps = {},
+): Promise<Exclude<DoorResult, { ok: true } | Confirm>> {
+  checkSite(site);
+  if (openings.get(sent) !== openingAt(site)) {
+    throw new TypeError('askProof: the door did not say ok to this for this site');
+  }
+  const keys = doorKeys(deps.env);
+  if (keys === null) return { ok: false, status: 403, code: 'door_closed' };
+  const challenge = await newChallenge(keys, sent.ticket.id, (deps.now ?? Date.now)());
+  return { ok: false, status: 429, code: 'proof_needed', challenge };
+}
+
 const json = (status: number, value: object, headers: Record<string, string> = {}): Response =>
   Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } });
 
@@ -328,6 +356,7 @@ export async function openDoor(
     body,
     ticket: { id, command, door: rule.name, digest: digestOf(keys.digest, body), ...place },
     suspect: !(trusted && inside),
+    proven,
   };
   openings.set(opened, openingAt(site));
   return opened;

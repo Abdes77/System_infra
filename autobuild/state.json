@@ -4,16 +4,7 @@
   "started_at": "2027-01-02T13:48:32Z",
   "runner": "01LiNex2prPD7zwtfATw3o1U",
   "lean": true,
-  "current": {
-    "id": "TWS2S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "98669f4722089170efc82bc1dcd0e0535ab67af9",
-    "issued": false,
-    "issued_at": "2027-01-02T15:49:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS2S01": {
       "status": "done",
@@ -40,15 +31,25 @@
       "review": "applied"
     },
     "TWS2S02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "10da514c6cdb6ac7b9d924d6c6bdc1a469ec9e2b",
           "at": "2027-01-02T17:32:31Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "the checks of the step do not run typecheck, lint, check",
+          "at": "2027-01-02T18:54:49Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T18:54:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS2S03": {
       "status": "todo",
