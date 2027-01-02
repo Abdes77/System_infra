@@ -1,5 +1,5 @@
 // The GitHub workflows, in two halves. The check `ci-workflow` holds each live file to its reviewed
-// copy, byte for byte. The tests below hold the copies: read key by key they are the three literals
+// copy, byte for byte. The tests below hold the copies: read key by key they are the four literals
 // here, and they meet the few rules that say why this is right.
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub's own expressions, as text
 import { spawnSync } from 'node:child_process';
@@ -26,6 +26,7 @@ const copyOf = (name: string) => readFileSync(join(repo, 'tools/checks/ci-workfl
 const CI = copyOf('ci.yml');
 const GENERATED = copyOf('generated-migrations.yml');
 const FINDER = copyOf('finder-catalogue.yml');
+const SLOW = copyOf('slow-tests.yml');
 
 // ---------- the check ----------
 
@@ -90,6 +91,16 @@ describe('the check', () => {
       'a missing import of the finder',
       (root: string) => rmSync(join(root, live, 'finder-catalogue.yml')),
       `${live}/finder-catalogue.yml is missing`,
+    ],
+    [
+      'a changed nightly run of the slow tests',
+      (root: string) => writeFileSync(join(root, live, 'slow-tests.yml'), `${SLOW}\n`),
+      `${live}/slow-tests.yml differs from`,
+    ],
+    [
+      'a missing nightly run of the slow tests',
+      (root: string) => rmSync(join(root, live, 'slow-tests.yml')),
+      `${live}/slow-tests.yml is missing`,
     ],
     [
       'another workflow, whatever its check is called',
@@ -905,6 +916,29 @@ fi`,
   },
 };
 
+/** Every key and value of slow-tests.yml (docs/HOWTO.md, "Keep pnpm verify under its limit"). */
+const SLOW_REVIEWED: Tree = {
+  name: 'slow-tests',
+  on: { schedule: [{ cron: '41 5 * * *' }], workflow_dispatch: null },
+  permissions: { contents: 'read' },
+  concurrency: { group: 'slow-tests', 'cancel-in-progress': 'false' },
+  jobs: {
+    slow: {
+      ...MACHINE,
+      'timeout-minutes': '60',
+      strategy: { 'fail-fast': 'false', matrix: { part: '[unnamed, suites]' } },
+      services: SERVICES,
+      env: PG_ENV,
+      steps: [
+        ...start(HISTORY),
+        SETUP,
+        MIGRATE,
+        step('Slow tests', 'node tools/test/slow-night.mjs ${{ matrix.part }}'),
+      ],
+    },
+  },
+};
+
 // ---------- why it is right ----------
 
 type Job = Tree & { steps: Tree[]; env?: Tree; concurrency?: Tree; strategy?: Tree };
@@ -945,14 +979,19 @@ const MIGRATE_SECRETS: Record<string, Record<string, string>> = {
 };
 
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
-const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> = {
+const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree, slow: Tree) => boolean> = {
   // pull_request_target and workflow_run would give a pull request the secrets of main.
   'ci.yml starts on pushes to main and on every pull request, on nothing else': (ci) =>
     isDeepStrictEqual(ci.on, { push: { branches: '[main]' }, pull_request: null }),
   // Pull requests wait for the checks of these names: a second one could stand in for it.
-  'no job of any workflow but the gates is keyed or named verify or e2e': (ci, hourly, finder) =>
-    ['verify', 'e2e'].every((gate) => [hourly, finder].every((w) => !(gate in jobsOf(w)))) &&
-    [ci, hourly, finder].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
+  'no job of any workflow but the gates is keyed or named verify or e2e': (
+    ci,
+    hourly,
+    finder,
+    slow,
+  ) =>
+    ['verify', 'e2e'].every((gate) => [hourly, finder, slow].every((w) => !(gate in jobsOf(w)))) &&
+    [ci, hourly, finder, slow].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
   // GitHub takes a skipped job for a passed one: the gate must run and be red, not be skipped.
   'verify always runs, needs every part and wants a success of each': (ci) => {
     const { needs, if: when, steps } = jobsOf(ci).verify as Job;
@@ -1024,8 +1063,8 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       );
     }),
   // A tag can be moved to other code, which would then run with the secrets of a release.
-  'every action is pinned to a commit': (ci, hourly, finder) =>
-    [ci, hourly, finder].every((w) =>
+  'every action is pinned to a commit': (ci, hourly, finder, slow) =>
+    [ci, hourly, finder, slow].every((w) =>
       Object.values(jobsOf(w)).every(
         (j) =>
           !('uses' in j) &&
@@ -1327,18 +1366,62 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       (finder.concurrency as Tree | undefined)?.['cancel-in-progress'] === 'false'
     );
   },
+  // On a pull request or a push it would be a second, slow gate that nobody waits for.
+  'the slow tests start by the clock and by hand, on nothing else': (_ci, _hourly, _finder, slow) =>
+    isDeepStrictEqual(Object.keys(slow.on as Tree).sort(), ['schedule', 'workflow_dispatch']),
+  // It runs the code of whatever branch a run by hand names.
+  'the slow tests may only read the repository, and get no secret, token or environment': (
+    _ci,
+    _hourly,
+    _finder,
+    slow,
+  ) =>
+    isDeepStrictEqual(slow.permissions, { contents: 'read' }) &&
+    Object.values(jobsOf(slow)).every((j) => !('permissions' in j) && !('environment' in j)) &&
+    !/\bsecrets\b|github\.token/.test(text(slow)),
+  'the slow tests run in every part, and a part that fails is red': (
+    _ci,
+    _hourly,
+    _finder,
+    slow,
+  ) => {
+    const job = jobsOf(slow).slow;
+    return (
+      isDeepStrictEqual(job?.strategy?.matrix, { part: '[unnamed, suites]' }) &&
+      job.steps.at(-1)?.run === 'node tools/test/slow-night.mjs ${{ matrix.part }}' &&
+      [job, ...job.steps].every((part) => !('if' in part) && !('continue-on-error' in part))
+    );
+  },
+  // In another's group it could cancel a release that waits.
+  'the slow tests run one at a time, in a group of their own, and end by themselves': (
+    ci,
+    hourly,
+    finder,
+    slow,
+  ) =>
+    groupsOf(slow).length === 1 &&
+    ![ci, hourly, finder].flatMap(groupsOf).includes(groupsOf(slow)[0] as Value & string) &&
+    (slow.concurrency as Tree | undefined)?.['cancel-in-progress'] === 'false' &&
+    Object.values(jobsOf(slow)).every((j) => Number(j['timeout-minutes']) <= 60),
 };
 
 /** What is wrong with the texts: the rules they break, and whether they are the reviewed ones. */
-function faults(ciText: string, hourlyText: string, finderText = FINDER): string[] {
+function faults(
+  ciText: string,
+  hourlyText: string,
+  finderText = FINDER,
+  slowText = SLOW,
+): string[] {
   try {
     const [ci, hourly, finder] = [parse(ciText), parse(hourlyText), parse(finderText)];
+    const slow = parse(slowText);
     return [
       ...(isDeepStrictEqual(ci, CI_REVIEWED) ? [] : ['not the reviewed ci.yml']),
       ...(isDeepStrictEqual(hourly, GENERATED_REVIEWED) ? [] : ['not the reviewed hourly file']),
       ...(isDeepStrictEqual(finder, FINDER_REVIEWED) ? [] : ['not the reviewed import']),
+      ...(isDeepStrictEqual(slow, SLOW_REVIEWED) ? [] : ['not the reviewed slow tests']),
       ...Object.entries(RULES).flatMap(([rule, holds]) =>
-        holds(ci, hourly, finder) ? [] : [rule],
+        holds(ci, hourly, finder, slow) ? [] : [rule],
       ),
     ];
   } catch (error) {
@@ -1354,12 +1437,13 @@ function change(whole: string, after: string, from: string, to: string): string 
 }
 
 describe('the copies', () => {
-  it('are ci.yml, generated-migrations.yml and finder-catalogue.yml, as the workflows are', () => {
+  it('are the four files of the list, as the workflows are', () => {
     for (const folder of [live, 'tools/checks/ci-workflow']) {
       expect(readdirSync(join(repo, folder)).sort()).toEqual([
         'ci.yml',
         'finder-catalogue.yml',
         'generated-migrations.yml',
+        'slow-tests.yml',
       ]);
     }
   });
@@ -1368,6 +1452,7 @@ describe('the copies', () => {
     expect(parse(CI)).toEqual(CI_REVIEWED);
     expect(parse(GENERATED)).toEqual(GENERATED_REVIEWED);
     expect(parse(FINDER)).toEqual(FINDER_REVIEWED);
+    expect(parse(SLOW)).toEqual(SLOW_REVIEWED);
   });
 
   it('meet every rule', () => {
@@ -1375,7 +1460,7 @@ describe('the copies', () => {
   });
 
   it('name the version tag of every pinned action in the line above it', () => {
-    for (const text of [CI, GENERATED, FINDER]) {
+    for (const text of [CI, GENERATED, FINDER, SLOW]) {
       const lines = text.split('\n');
       const uses = lines.flatMap((l, i) => (l.includes('uses:') ? [lines[i - 1]] : []));
       expect(uses.length).toBeGreaterThan(0);
@@ -1469,6 +1554,19 @@ describe('the copies', () => {
   ])('finder-catalogue.yml: refuses %j changed to %j', (from, to) => {
     const found = faults(CI, GENERATED, change(FINDER, 'on:', from, to));
     expect(found[0]).toMatch(/^(not the reviewed import|unread)/);
+  });
+
+  it.each([
+    ['41 5 * * *', '*/5 * * * *'],
+    ['runs-on: ubuntu-24.04', 'runs-on: self-hosted'],
+    ['    steps:\n', '    env:\n      BASH_ENV: x\n    steps:\n'],
+    ['run: pnpm db:migrate\n', 'run: pnpm db:migrate || true\n'],
+    ['${{ matrix.part }}\n', '${{ matrix.part }} --list\n'],
+    ['${{ matrix.part }}\n', '${{ matrix.part }} || true\n'],
+    ['--frozen-lockfile', '--no-frozen-lockfile'],
+  ])('slow-tests.yml: refuses %j changed to %j', (from, to) => {
+    const found = faults(CI, GENERATED, FINDER, change(SLOW, 'on:', from, to));
+    expect(found[0]).toMatch(/^(not the reviewed slow tests|unread)/);
   });
 
   // The rules by themselves: they hold also when the literals above are changed with the files.
@@ -1815,6 +1913,32 @@ describe('the copies', () => {
   });
 
   // The command of the gate, run as GitHub runs it (`bash -e`), for every result a job can have.
+  const SLOW_JOB = '    runs-on';
+  it.each([
+    ['every action', ACTIONS.node, 'actions/setup-node@v4'],
+    ['no job of any', '  slow:\n', '  verify:\n    steps:\n      - run: a\n  slow:\n'],
+    ['no job of any', SLOW_JOB, '    name: e2e\n    runs-on'],
+    ['the slow tests start', '  workflow_dispatch:\n', '  workflow_dispatch:\n  push:\n'],
+    ['the slow tests start', '  workflow_dispatch:\n', ''],
+    ['the slow tests may', 'contents: read', 'contents: write'],
+    ['the slow tests may', SLOW_JOB, '    permissions: write-all\n    runs-on'],
+    ['the slow tests may', SLOW_JOB, '    environment: finder-import\n    runs-on'],
+    ['the slow tests may', 'PGPASSWORD: postgres', `PGPASSWORD: ${secret('A')}`],
+    ['the slow tests may', 'PGPASSWORD: postgres', 'PGPASSWORD: ${{ github.token }}'],
+    ['the slow tests run in', '[unnamed, suites]', '[suites]'],
+    ['the slow tests run in', '${{ matrix.part }}', 'suites'],
+    ['the slow tests run in', SLOW_JOB, '    continue-on-error: true\n    runs-on'],
+    ['the slow tests run in', SLOW_JOB, '    if: false\n    runs-on'],
+    ['the slow tests run one', 'group: slow-tests', 'group: release-${{ github.ref }}'],
+    ['the slow tests run one', 'group: slow-tests', 'group: generated-migrations'],
+    ['the slow tests run one', 'cancel-in-progress: false', 'cancel-in-progress: true'],
+    ['the slow tests run one', 'timeout-minutes: 60', 'timeout-minutes: 360'],
+    ['the slow tests run one', '    timeout-minutes: 60\n', ''],
+  ])('slow-tests.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
+    const found = faults(CI, GENERATED, FINDER, change(SLOW, 'on:', from, to));
+    expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
+  });
+
   it('let the step of verify pass only when every part is a success', () => {
     const command = String(jobsOf(parse(CI)).verify?.steps[0]?.run);
     const results = ['success', 'failure', 'cancelled', 'skipped', ''];

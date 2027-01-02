@@ -24,7 +24,7 @@ import { finish, repoRoot } from './lib.mjs';
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
 const live = '.github/workflows';
 const copies = 'tools/checks/ci-workflow';
-const names = ['ci.yml', 'generated-migrations.yml', 'finder-catalogue.yml'];
+const names = ['ci.yml', 'generated-migrations.yml', 'finder-catalogue.yml', 'slow-tests.yml'];
 
 const errors = [];
 
