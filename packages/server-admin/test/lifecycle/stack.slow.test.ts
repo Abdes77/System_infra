@@ -33,6 +33,7 @@ import { readFakeInboxSince } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
+import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { finishArchiveRuns } from '../../../db/src/archive-drop.ts';
 import { maintainDatedPartsOn } from '../../../db/src/dated-parts.ts';
 import { idAt } from '../../../db/test/dated/parts-support.ts';
@@ -118,6 +119,14 @@ const filesUnder = (dir: string): string[] =>
     : [];
 
 const hourOf = (t: Date) => t.toISOString().slice(0, 13);
+
+// The product's admin host can ask Stripe, and a part of a tick that asks it may leave its turn to a host
+// that can. One stand-in for both ways: the process keeps the client it made first (`stripeClient`).
+let stripe: StripeMock;
+beforeAll(async () => {
+  stripe = await startStripeMock({ port: 0 });
+});
+afterAll(() => stripe?.close());
 
 describe.each([
   { way: 'without a worker: only the cron route', label: 'cron', worker: false },
@@ -265,6 +274,8 @@ describe.each([
     vi.stubEnv('NEON_API_KEY', 'neon-stand-in-key');
     vi.stubEnv('NEON_API_URL', mock.apiUrl);
     vi.stubEnv('NEON_PROJECT_ID', PROJECT);
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    vi.stubEnv('STRIPE_MOCK_URL', stripe.url);
 
     const mig = db.connect('migrator');
     const [row] = await mig.unsafe('select now() as now');
