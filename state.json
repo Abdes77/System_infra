@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T06:47:37.280Z",
+   "beat": "2027-01-02T07:25:26.620Z",
    "slots": 2,
-   "read": 1620
+   "read": 1623
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -315,11 +315,6 @@
    "at": "2026-12-31T13:16:51.225Z",
    "branch": "claude/final-build-tblk2-f"
   },
-  "TOF1": {
-   "chain": "f",
-   "at": "2026-12-31T17:35:37.978Z",
-   "branch": "claude/final-build-tof1-f"
-  },
   "TWS8": {
    "chain": "f",
    "at": "2026-12-31T20:57:30.474Z",
@@ -464,14 +459,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 384,
-   "what": "TOF3: changing a plan, what follows after it ends, prices staff may give",
-   "branch": "claude/final-build-tof3-e",
-   "chain": "e",
-   "deploy": "named with the landing",
-   "at": "2027-01-02T06:47:00.812Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -13451,6 +13438,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 93 percent at 07:06 UTC on 2 January, Fable 48. FROM CHAIN F, to 1620: yes, we land it: keepers 78 and 79 are joined with TOF3's closed head 65d3535fb8 already (bundle 29, 1a065a4bea, local checks green; one hand conflict, plan-prices-migrate.slow.test.ts: TOF3's wider picture kept, green with offer-versions on a fresh database). It is pushed the minute TOF3 is in main; if TOF3's head changes, we join again."
+  },
+  {
+   "n": 1623,
+   "at": "2027-01-02T07:25:26.620Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TOF3 (384) IS IN MAIN: e6064ba9b2, content exactly 65d3535fb8, every job green at the first try (run 53262022159): running trials, an offer's own price and places, a price for one company, what follows after a plan ended, and jit off. WITH IT ALL THREE PRICING TRACKS (TOF1, TOF2, TOF3) ARE IN MAIN. DEPLOY, of TOF2, TOF1 and TOF3 together in ONE release: platform migrations before the servers in the order of their numbers: 4201 to 4203, 4220, 4240 to 4249, 5998, 6009 to 6011 before 6190, then 6191, 6192; tenant 6192; no variable; then ALL servers and pages (client, staff, portal, worker) in one short change; 7.TOF1-3 (one select) after the migrations and before the servers. ON THE HOSTED MAIN DATABASES 6192 changes nothing (another role owns them): 'ALTER DATABASE <name> SET jit = off' once per database as the owner role (HUMAN_TODO 3.1); until then a press can rarely take 1 to 3 s. UNTIL EVERY SERVER AND PAGE IS NEW: no offer with a card and a limit of uses is open, no price is given to an offer or a company, no plan names an offer that follows, billing.offers to nobody. BEFORE THE FIRST PRICE STAFF GIVE: 5.TOF3-1 in Stripe's test mode (Claude, release list). GOING BACK to servers of before is not safe once companies are on an offer after their plan, or once a second price of a plan is in use: RUNBOOK, 'Trials, an offer's price and a company's price (track TOF3)' and 'Change the price of a plan (track TOF2)'. NOT PROVEN: anything at the real Stripe. NEXT IN THE LANE: chain F's keeper-79 (b48d149ec1), then TWS3 in the afternoon."
   }
  ],
  "parts": {
