@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: DONE
 
 # TOF3S09 · After a cancelled plan: what the database answers
 
@@ -37,7 +37,18 @@ Red first: packages/db/test/platform/offer-after-plan.test.ts: 22 of 22, `HAS_SU
 
 ## Done when
 
-RUNS_TABLE
+The gate of the step (`autobuild/steps/tof3-gate.mjs` and the short commands of the plan), one part after another, at `f614502b0c`. The first five lines began at `489d1825b2`, which differs by one comment of a test; the check was run again for it.
+
+| What | Result |
+|---|---|
+| frozen, typecheck, lint, check | exit 0 (`check` was red first, for a word in that comment) |
+| `packages/db/`, `packages/api-contract/`, `packages/api-contract-admin/`, 2 parts | 7,126 passed |
+| `packages/server/`, 6 parts | 45,235 passed |
+| `packages/server-admin/`, 2 parts | 5,288 passed, **1 failed** |
+
+**The one that failed is of TOF3S06 and not of this step:** `staff-roles/matrix.test.ts`, `tenants.price.give as support`. The procedure asks for a second permission that the matrix does not know. This step changes neither file; the track's session was told.
+
+Whole run owed: it is the track's one run over S06, S07 and the join of this step, on its head (board order 1263). Its number is written here by the track's session.
 
 Deploy: **`6009` (chain F) before `6190` on every database.** `pnpm db:migrate` before the servers: `4247` and `6190`. The new servers need `6190`: the webhook asks a function of it. Nothing changes for anybody until staff name an offer for a plan, which S10 makes possible. A server of before works on it: it gets the same columns.
 

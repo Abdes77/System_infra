@@ -24,7 +24,7 @@ By the same reviewer. No must in the code: the repairs hold. Checked anew with i
 
 | | Finding | What was done |
 |---|---|---|
-| SHOULD 1 | That `6009` comes before `6190` is held by words on a live database | Asked of the chain: this step joins `main` only after `6009`; the case in the tests stays |
+| SHOULD 1 | That `6009` comes before `6190` is held by words on a live database | `6009` is in `main` since `a87690a442`; the order stands on the board for `main` and for every database; the case in the tests stays |
 | SHOULD 2 | The report had open places | Filled with the gate |
 | NOTE 3 | Money, small: a case of several events that never arrive | Left, on the reviewer's advice; told to the chain |
 | NOTE 4 | Money, small, older than this step | Left; told to the chain |
