@@ -2418,7 +2418,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         {
           "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts packages/server-admin/test/ops",
@@ -2442,51 +2442,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS10 decides' autobuild/reports/T12HS09b.md || { echo 'T12HS09b: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS09b.md || { echo 'T12HS09b: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS09b.md || { echo 'T12HS09b: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2564,7 +2521,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
@@ -2602,51 +2559,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS10.md || { echo 'T12HS10: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS10.md || { echo 'T12HS10: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS10.md || { echo 'T12HS10: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2754,7 +2668,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2826,7 +2741,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/ops/queue-overview.test.ts",
         {
@@ -2857,7 +2772,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS11b.md || { echo 'T12HS11b: the report lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS11b.md || { echo 'T12HS11b: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS11b.md || { echo 'T12HS11b: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2933,7 +2849,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/reach/no-tenant-db.test.ts && test -f packages/db/test/tenant/refused.test.ts",
         {
@@ -2967,51 +2883,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS12.md || { echo 'T12HS12: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/i18n/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS12.md || { echo 'T12HS12: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS12.md || { echo 'T12HS12: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3168,7 +3041,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/lifecycle/export-notice.test.ts && test -f packages/server/test/staff-access/export-email.test.ts",
         {
@@ -3193,7 +3066,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3295,39 +3169,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS15b decides' autobuild/reports/T12HS14.md || { echo 'T12HS14: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS14.md || { echo 'T12HS14: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS14.md || { echo 'T12HS14: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3402,7 +3245,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "grep -q '^In state B: ' autobuild/reports/T12HS15.md && grep -q '^Product gaps: ' autobuild/reports/T12HS15.md",
         "bash -c 'bad=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E \"^(packages/[^/]+/src/|apps/[^/]+/(src|server)/)\" | grep -v \"^packages/db/src/testing.ts$\"); [ -z \"$bad\" ] || { echo \"product code changed: $bad\"; exit 1; }'",
@@ -3436,7 +3279,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS15b decides' autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3510,7 +3354,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14 T12HS15; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/ops/start-check.test.ts",
         {
@@ -3534,51 +3378,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS15b.md || { echo 'T12HS15b: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS15b.md || { echo 'T12HS15b: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS15b.md || { echo 'T12HS15b: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3682,11 +3483,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS16b decides' autobuild/reports/T12HS15c.md || { echo 'T12HS15c: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS15c.md || { echo 'T12HS15c: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS15c.md || { echo 'T12HS15c: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3761,7 +3559,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/db/test/ops-role/revoke.test.ts",
         {
@@ -3794,51 +3592,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS16b decides' autobuild/reports/T12HS16a.md || { echo 'T12HS16a: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS16a.md || { echo 'T12HS16a: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS16a.md || { echo 'T12HS16a: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3915,7 +3670,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && for t in dev test split multi; do pnpm db:migrate --target $t || exit 1; done; pnpm db:migrate --target moved --no-generated && for t in dev test split multi moved; do pnpm db:ops-reach --check --target $t || exit 1; done",
           "timeout_s": 900
@@ -3965,51 +3720,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS16b.md || { echo 'T12HS16b: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS16b.md || { echo 'T12HS16b: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS16b.md || { echo 'T12HS16b: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -4170,51 +3882,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS17.md || { echo 'T12HS17: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS17.md || { echo 'T12HS17: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS17.md || { echo 'T12HS17: the report lacks its Named tests: line'; exit 1; }"
       ],
       "protect": [
         ".github",

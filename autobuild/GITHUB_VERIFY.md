@@ -16,6 +16,11 @@ T12HS08d, T12HS10, T12HS13, T12HS15b and T12HS16b, at T12HS18 and at the closing
 of the block before has its line here (T12HS11b, added on 1 January 2027, belongs to the block that ends at T12HS13). This replaces "a step more than three before" in the next paragraph, which stands
 for the steps before T12HS08b.
 
+**Since 1 January 2027, 22:34 UTC (board order 1574), for T12HS09b and every step after it:** each step closes on its own whole green
+GitHub run on exactly the commit it closes on (or on a later commit that holds it and nothing but joined, reviewed work), in place
+of the local package tests. The next step may be built meanwhile; its gate stays shut until the line is here. Pull requests of the
+lane go first. This replaces the blocks of the paragraph above.
+
 Since 25 December 2026, 13:40 UTC (chain F's chain session): **one local full run proves up to four steps.** Each step
 keeps its own checks, typecheck, lint, check and review; the full run follows on the head of the last of them, and the
 steps are reported closed together when it exits 0 (each gets its line, with the commit that was run). A step's gate stays
@@ -42,3 +47,4 @@ closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
 | T12HS08b | afa15d99e24c7fd336e31f1ca4d13803b8fab961 | 53179757182 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |
 | T12HS08c | afa15d99e24c7fd336e31f1ca4d13803b8fab961 | 53179757182 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |
 | T12HS08d | afa15d99e24c7fd336e31f1ca4d13803b8fab961 | 53179757182 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |
+| T12HS15c | afa15d99e24c7fd336e31f1ca4d13803b8fab961 | 53179757182 | success | yes | 5a021f0f7d585dbf124af3fa33922f9ba940a6b2 |

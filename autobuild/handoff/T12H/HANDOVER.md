@@ -1,21 +1,19 @@
-# Hand-over of track T12H (1 January 2027, 06:10 UTC)
+# Hand-over of track T12H (2 January 2027, 00:20 UTC)
 
 Chain E builds it: branch `claude/final-build-t12h-e`, session 01LiNex2PjHXpvggELkkWZx1 (its chain session: 01LiNex3EWvEKm6pVDSwp3dq).
-Pull request 281 is the old draft of this track; the new one is opened for the first whole GitHub run. **18 of 34 steps are done**, T12HS01 to T12HS08d.
+Pull request 281 is the old draft of this track; the new one is opened for the first whole GitHub run. State below.
 
 ## State
 
-- Main 2efc83bb8f is merged, reviewed on Fable and repaired (`autobuild/reports/T12HmergeMain8.md`, `.review.md`, `T12Hrepair8.md`, `.review.md`). Whole `pnpm verify` exit 0 on 55f20eaebf (5,442 s).
-- The Fable reviews owed for the five merges before it are done: `autobuild/reports/T12HmergesOwed.review.md`.
-- T12HS08b: closed, both gates green. Its whole run is owed together with T12HS08c and T12HS08d (`autobuild/GITHUB_VERIFY.md`, order 1263).
-- Main 4321c84b0e and ebd0f9b280 are merged (c2869d855c, 4b9ce65c83) and repaired (3e5b39cf11, `autobuild/reports/T12HmergeMain9.md`). Its independent review on Fable
-  (`T12HmergeMain9.review.md`) is done: approved. The run goes on with T12HS08c.
-- T12HS08c: closed, both gates green; its review ran on Opus and is owed on Fable (`autobuild/FABLE_OWED.md`), as every review from now on while Fable stands near 70 percent (order 1420).
-- `autobuild/ab.mjs` holds the keeper's short gate after a review (order 1469, cherry-picked 59ac544988).
-- Main 5a021f0f7d is merged, repaired and reviewed (8372ec6540, a2930e671e, a1b434b9e0; `autobuild/reports/T12HmergeMain10.md`, `.review.md`; owed on Fable).
-- The plan has shared gates (orders 1214, 1454): T12HS08d with 09a; 11, 11b and 12; 13 with 14; 15 with 15b. T12HS08d is closed. **Under way:** the whole run for T12HS08b, 08c and 08d on GitHub, in the track's own draft pull request (base `claude/final-build-bundle-18-a`, whose head is contained here: a draft against main cannot run while it conflicts). Green: three lines in `autobuild/GITHUB_VERIFY.md`, then the gate of T12HS09a opens.
-- The next join: main a068347301 (bundle 7) or newer, between two steps. **The restore rule:** our 4583 runs behind main's 3817 (TWS8, `site_entries`) and 3818 (TWS3, `tenant.site_consents`) and would take their tables out again.
-  The join that brings one of them makes the rule once more from the newest body, with `staff_reach.staff_role()`, as tenant 4588 (4589 for a later one), and adds it to the lists of T12HS17.
+- **19 of 34 steps are closed by the run**, T12HS01 to T12HS09a. T12HS15c (1757c3f619) and T12HS16a (5542712fcc), built and reviewed beside the run on chain F's machine, are joined; `ab.mjs` still shows them
+  as open, and their briefs say what the run does when it reaches them. T12HS15b is being built there too (`claude/final-build-t12h-e-2`, from 5542712fcc): join it between two steps.
+- Main 5a021f0f7d is merged and reviewed (`autobuild/reports/T12HmergeMain10.md`). **The next join comes after T12HS10:** a87690a442 or newer (TWS12, TOF2, TAB3, TUI26 and others), with one review. **The restore rule:** our tenant 4583 runs behind
+  main's 3817 (TWS8, `site_entries`) and 3818 (TWS3, `tenant.site_consents`) and would take their tables out again. The join that brings one of them makes the rule once more from the newest body, with
+  `staff_reach.staff_role()`, as tenant 4588 (4589 for a later one), and adds it to the lists of T12HS17.
+- **The way of a step since order 1574:** build; an independent reviewer (Opus, high) reads it without a change; the builder repairs; gate (own checks, typecheck, lint, check, minutes only); review; gate; push. Then one whole
+  GitHub run on the closing commit, in the track's draft pull request 390; green: its line in `autobuild/GITHUB_VERIFY.md`. The next step is built meanwhile; its gate stays shut until the line is there. Runs the gate of a build starts are cancelled;
+  pull requests of the lane go first. Every review is owed on Fable (`autobuild/FABLE_OWED.md`).
+- **Under way:** the whole run on the head that closes T12HS09a with T12HS16a joined; T12HS09b is being built.
 
 ## Next commands
 
@@ -37,11 +35,9 @@ and lets its own gate pass them. All other open steps stand on each other.
 - **Never run a test from a second worktree:** its migrations stay in the shared test databases. Repair, with no test running: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, then `pnpm db:setup`, `pnpm db:migrate --target test`.
 - A push without `[skip ci]` in its newest commit starts a GitHub run once a pull request is open (order 1031: one run per track).
 - **The whole `pnpm verify` takes more than two hours here** (about 4,440 test files), longer than a background command may run: `node tools/verify.mjs --only typecheck|lint|check`, then `--only test --shard 1/2` and `2/2`, as GitHub splits it, on one commit.
-- A gate takes 77 to 86 minutes: repeat `gate --wait 540` in the background until it is no longer `running`.
 
 ## Open findings
 
-- Chain F builds on `claude/final-build-t12h-e-2` (order 1471): T12HS15c is joined (1757c3f619); T12HS16a is being built there, join it between two steps. `ab.mjs` still shows T12HS15c as open: the brief says what the run does when it reaches it.
 - KWS20 (`pnpm kpi:payments`) cannot run: T12HS17 repairs it.
 - `packages/server-admin/test/lifecycle/stack.slow.test.ts`: known reds, T12HS17.
 - `packages/server/test/auth/signin-second-factor.test.ts`, "an altered, expired, foreign-keyed or malformed value reads as none": red once in the gate of T12HS08b, green in the repeat; the file is main's.
