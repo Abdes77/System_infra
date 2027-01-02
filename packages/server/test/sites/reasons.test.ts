@@ -13,6 +13,7 @@ import { parseSync } from '@swc/core';
 import { describe, expect, it } from 'vitest';
 import { siteReason } from '../../../../apps/client/src/views/websites/reason.ts';
 import { MAX_PICTURE_BYTES } from '../../src/images/header.ts';
+import { quotaExceededError } from '../../src/limits/quota.ts';
 import { siteAnswer } from '../../src/procedures/sites.ts';
 import { SitePictureError, type SitePictureErrorCode } from '../../src/sites/images.ts';
 import { SiteStoreError, type SiteStoreErrorCode } from '../../src/sites/store.ts';
@@ -227,6 +228,23 @@ describe('words for the refusals of the websites', () => {
     const reasons = new Set(written.filter(({ name }) => name === 'reason').map((w) => w.word));
     expect([...reasons]).toEqual(expect.arrayContaining(['site_image_gone', 'hostname_taken']));
     for (const reason of reasons) wordsFor(answers.CONFLICT?.({ data: { reason } }), reason);
+  });
+
+  it('a limit that is used up: each that the procedures ask for', async () => {
+    const asked = FILES.flatMap(nodesOf)
+      .filter((node) => node.type === 'CallExpression')
+      .filter((node) => (node.callee as Node).value === 'checkQuota')
+      .map((node) => (node.arguments as { expression: Node }[])[1]?.expression.value as string);
+    expect(asked).toContain('storage.bytes');
+    for (const key of asked) {
+      const answer = await answerTo(quotaExceededError({ key, used: 5, limit: 5 }));
+      expect(wordsFor(answer, key)).toMatch(/limit/);
+    }
+    // One that came without its key, or with an unknown one, is no error of the page.
+    for (const data of [null, {}, { key: 'other' }]) {
+      const answer = Object.assign(new Error('402'), { code: 'QUOTA_EXCEEDED', data });
+      expect(siteReason(answer)).toBe(GENERIC);
+    }
   });
 
   it('a code that means two things has two texts; one text holds for every wait', async () => {

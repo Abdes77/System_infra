@@ -2,7 +2,7 @@
 // `siteDomains`, `siteVisitors`): `siteReason(error)` is the key of a text, never the server's code.
 // A code another page had a text for before keeps that text; the others are `sites:reasons.*`.
 // packages/server/test/sites/reasons.test.ts holds every code of those procedures against this list.
-import { conflictReason, issuesOf } from '@erp/ui/problem';
+import { conflictReason, errorCode, issuesOf } from '@erp/ui/problem';
 
 /** For whatever has no text of its own, also when no answer came. */
 const GENERIC = 'sites:reasons.generic';
@@ -50,12 +50,23 @@ const TEXTS: ReadonlyMap<string, string> = new Map([
   ['picture_time', 'sites:reasons.picture.time'],
   ['picture_busy', 'sites:reasons.picture.busy'],
   ['picture_unavailable', 'sites:reasons.picture.unavailable'],
+  ['storage.bytes', 'limits:quota.storage.bytes'],
 ]);
+
+/** What a refusal is about: the reason of a conflict, a limit that is used up, or the issues. */
+function refusalsOf(error: unknown): { path: string; code: string }[] {
+  const reason = conflictReason(error);
+  if (reason !== undefined) return [{ path: '', code: reason }];
+  if (errorCode(error) === 'QUOTA_EXCEEDED') {
+    const { data } = error as { data?: { key?: unknown } | null };
+    return [{ path: '', code: String(data?.key) }];
+  }
+  return issuesOf(error);
+}
 
 /** The key of the text for a refused call: that of the first refusal that has one. */
 export function siteReason(error: unknown): string {
-  const conflict = conflictReason(error);
-  const refused = conflict === undefined ? issuesOf(error) : [{ path: '', code: conflict }];
+  const refused = refusalsOf(error);
   for (const { path, code } of refused) {
     const key = TEXTS.get(`${path}:${code}`) ?? TEXTS.get(code);
     if (key !== undefined) return key;

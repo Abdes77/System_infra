@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S16",
-    "phase": "review",
-    "attempt": 1,
-    "base": "def435a4c0a417b76f39f3ec236fc972fb484d32",
-    "issued": false,
-    "issued_at": "2027-01-02T05:32:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -171,15 +162,25 @@
       "review": "applied"
     },
     "TWS3S16": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "649a56305e9697c54740677dee3c0e8f8e9ea565",
           "at": "2027-01-02T06:01:09Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: apps/client/src/views/websites/reason.ts (M), autobuild/handoff/TWS3/github-green.sh (M), docs/DECISIONS.md (M), packages/i18n/locales/ar-XB.json (M), packages/i18n/locales/en.json (M) and 5 more",
+          "at": "2027-01-02T07:10:10Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T07:10:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS3S17": {
       "status": "todo",
@@ -227,5 +228,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "two repairs go into the brief for the reviewer of S16"
+  "reason": "note for S17"
 }

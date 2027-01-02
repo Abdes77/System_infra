@@ -23,6 +23,6 @@ while read -r H ID STATUS END; do
   # The same files, or a later commit of this line that holds that state whole: what is in it was tested there.
   git diff --quiet "$P" "$H" -- ':!autobuild' || { git merge-base --is-ancestor "$P" "$H" && git merge-base --is-ancestor "$H" HEAD; } || continue
   echo "run $ID on $H: $STATUS $END"
-  [ "$END" = success ] && { echo "GREEN: $2 was built on $P ($1 closed by $CLOSED), GitHub run $ID"; exit 0; }
+  [ "$END" = success ] && { echo "GREEN: tested was $H, merged by GitHub with main as it was then; it holds $P, on which $2 was built ($1 closed by $CLOSED); run $ID"; exit 0; }
 done <<< "$RUNS"
 echo "no green run yet for $P, on which $2 was built"; exit 1
