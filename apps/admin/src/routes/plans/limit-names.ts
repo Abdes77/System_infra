@@ -84,7 +84,11 @@ const SERVER_DEFAULT = new Set([
 const QUOTAS = new Set<string>(QUOTA_KEYS);
 
 /** 0 and 1 are the two states of these, not an amount. */
-const SWITCHES = new Set<string>([FAIR_USE.aiOverage.key, FAIR_USE.limitsEnforce.key]);
+const SWITCHES = new Set<string>([
+  FAIR_USE.aiOverage.key,
+  FAIR_USE.limitsEnforce.key,
+  FAIR_USE.limitsEnforceQuotas.key,
+]);
 
 /** What holds without a value. `platform`: a default whose figure is not known here. */
 export type Unset = { kind: 'noLimit' } | { kind: 'default'; value: number } | { kind: 'platform' };

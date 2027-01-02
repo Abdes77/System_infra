@@ -1,0 +1,2 @@
+erase-importers check failed:
+  packages/records/src/index.ts:2: imports ./store/erase.ts, which empties a record without asking for a permission (allowed: tools/checks/erase-importers.json)

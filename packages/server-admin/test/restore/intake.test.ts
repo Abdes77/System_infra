@@ -103,8 +103,10 @@ type Fields = JsonObject;
 async function add(tenant: RestoreTestTenant, table: Table | 'imports', fields: Fields) {
   const factory = tenantRows[table];
   if (!factory) throw new Error(`no row factory for ${table}`);
-  // A project's plan was saved once, so that a restore has a version to raise.
-  const saved: Fields = table === 'intake_projects' ? { version: 1 } : {};
+  // A project's plan was saved once, so that a restore has a version to raise. It is the tenant
+  // owner's, as whom `storeOf` writes: only the writes of a project's owner are its import's.
+  const saved: Fields =
+    table === 'intake_projects' ? { version: 1, owner_user_id: tenant.ownerId } : {};
   const { row } = factory(tenant.tenantId);
   const { text, params } = insertSql(table, { ...row, ...saved, ...fields });
   await onTenant(tenant.tenantId, (q) => q(text, params));
@@ -774,6 +776,15 @@ async function expectStopped(
   // The ledger is settled from the restored history: the second row was written after the point,
   // and its record is gone, although the command log still knows its id.
   const actor = { userId: null, staffId: null, requestId: 'restore-intake-settle' };
+  // The import ended this moment, by the restore: a slice that was at work may still write (F5).
+  expect(await settleRun(db, actor, i.load)).toEqual({ done: false, written: 0, refused: 0 });
+  await onTenant(tenant.tenantId, (q) =>
+    q(
+      `update tenant.imports set finished_at = finished_at - interval '1 minute'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenant.tenantId, i.importId],
+    ),
+  );
   expect(await settleRun(db, actor, i.load)).toEqual({ done: true, written: 1, refused: 2 });
   const ends = (await ledgerOf(db, i.load)).map((r) => [r.sourceKey, r.state, r.version]);
   expect(ends).toEqual([

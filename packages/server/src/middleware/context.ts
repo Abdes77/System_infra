@@ -119,6 +119,11 @@ export interface RequestContext {
    * `permissionsVersion`.
    */
   attributesHash: string;
+  /**
+   * A text for the kinds of record the member's policy is narrowed to, because the tenant's offer
+   * names them (`kindsKeyOf`, ../limits/offer-kinds.ts); absent: all. `me.get` hands it on.
+   */
+  kindsKey?: string | undefined;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
   /** The request buckets that count this request (`limits.status` reads them); default the process's. */
@@ -136,6 +141,12 @@ export interface RequestContext {
    * `invoicing.documents.post` refuses a call that does not name the total.
    */
   toModel?: boolean | undefined;
+  /**
+   * Only for a call of `records.create` that its door let pass at a used-up limit of records because
+   * the command of this id was carried out before. The door read the id before the input was parsed,
+   * so the handler refuses a call whose own `commandId` is another (`procedures/records.ts`).
+   */
+  repeats?: string | undefined;
   /**
    * Set when the assistant runs the procedure, for a handler whose answer holds records without
    * their type (`recordView`): it tells their type and ids here, those of every row, also of none.

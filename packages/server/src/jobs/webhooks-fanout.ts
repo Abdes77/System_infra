@@ -4,7 +4,9 @@
 //   1. A topic that is no event to subscribe to, a workspace that is not active, without
 //      `webhooks.core` or the event's own feature, or in stage `restricted` or `shut`: nothing.
 //   2. A read asks whether any endpoint wants the event (its topic, its record type, not
-//      disabled). None: nothing, and no transaction for a write.
+//      disabled). None: nothing, and no transaction for a write. Nor for a record an import
+//      wrote, unless its project chose `webhooks` (../intake/mark.ts): asked before a row exists,
+//      for a held one would go out later.
 //   3. One `ctx.commit` (audit action and event `webhook.queue`, ids and the topic only) reads the
 //      endpoints again `for share`, so a pause or `resume` under way ends first and the status
 //      that counts is the one in force: an `active` endpoint gets a `queued` row with its job
@@ -14,6 +16,7 @@ import type { Json, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { defineJob, enqueueJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
 import { registerRecordReaction } from '../assistant/reactions.ts';
+import { isQuiet, type Written } from '../intake/mark.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { WEBHOOKS_FANOUT_JOB, webhookEvent, webhookEvents } from '../webhooks/events.ts';
 import { WANTS, type Wanted, wantedBy, webhooksReact } from '../webhooks/reaction.ts';
@@ -73,6 +76,12 @@ async function runFanout(ctx: JobContext): Promise<void> {
   if (!subject && event.topic.startsWith('record.')) return;
   const wanted: Wanted = { topic: event.topic, typeId: subject?.typeId ?? null };
   if (!(await ctx.db.read((tx) => wantedBy(tx, wanted)))) return;
+  if (subject && event.topic.startsWith('record.')) {
+    // `subject` leaves the version out. A payload without one names no write, so no import's.
+    const { version } = event.payload as unknown as Written;
+    const written = { typeId: subject.typeId, id: subject.recordId, version };
+    if (await isQuiet(ctx.db, written, 'webhooks')) return;
+  }
   try {
     await ctx.commit<{ queued: string[]; held: string[] }>({
       actor: ctx.actor,

@@ -451,6 +451,7 @@
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "endPreviewLinks": "End the private links to a version of a website",
         "entries": {
           "accept": "Make a lead of an enquiry from the website",
           "discard": "Delete an enquiry from the website",
@@ -466,7 +467,7 @@
         "resume": "Put a website online again",
         "saveVersion": "Save a version of a website",
         "versions": "List the versions of a website",
-        "withdraw": "Take back an approval of a website"
+        "withdraw": "Take back an approval of a website and end its private links"
       }
     },
     "card": {

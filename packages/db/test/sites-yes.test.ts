@@ -1,4 +1,4 @@
-// The yes of a website, kept by the database (migrations 4502, 4503, 4504, 4508; step TWS1S02;
+// The yes of a website, kept by the database (migrations 4502, 4503, 4504, 4508, 4509; step TWS1S02;
 // autobuild/SPEC.md Q45.103; docs/design/part-45.md section 4): what the triggers refuse to somebody
 // who holds the app's role (`erp_client`), by insert and by update of `tenant.sites`, one after the
 // other and two at once, and what staff (`erp_admin`) may do. Every refusal is SQLSTATE 42501 with one
@@ -16,6 +16,7 @@ const STOPPED = '42501:SITE_STOPPED';
 const FLAGGED = '42501:SITE_FLAGGED';
 const FIXED = '42501:SITE_ROW_FIXED';
 const STAFF_ONLY = '42501:SITE_STAFF_ONLY';
+const PERSON_ONLY = '42501:SITE_PERSON_ONLY';
 const VERSION_LIVE = '42501:SITE_VERSION_LIVE';
 const ROUNDS = 50;
 const SHA = 'a'.repeat(64);
@@ -239,11 +240,16 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
   const all = (word: string) => Object.fromEntries(ways.map(([name]) => [name, word]));
 
   describe('a pointer names a valid yes', () => {
-    it('is taken in every way when the yes is valid, for going live and for a test', async () => {
+    it('is taken in every way when the yes is valid and to going live, from the company alone', async () => {
       const { site, version, yes } = await agreed();
       expect(await tryAll(site, yes)).toEqual(all('ok'));
       const test = await decide(site, version, 'yes', { purpose: 'test' });
-      expect(await tryAll(site, test)).toEqual(all('ok'));
+      expect(await tryAll(site, test)).toEqual(all(NO_YES));
+      for (const approval of [yes, test]) {
+        const word = approval === yes ? PERSON_ONLY : NO_YES;
+        expect(await tryAll(site, approval, 'admin')).toEqual(all(word));
+      }
+      expect(await siteNow(site)).toEqual({ status: 'new', live: null, previous: null });
       await must('client', site.tenant, goLive(site.id, yes));
       expect(await siteNow(site)).toEqual({ status: 'live', live: yes, previous: null });
     });
@@ -517,9 +523,28 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
       expect(await change('admin', `stopped_code = 'other'`)).toBe('ok');
       expect(await change('admin', `${free} 'paused'`)).toBe('ok');
       expect(await as('client', site.tenant, goLive(site.id, yes))).toBe('ok');
+      // One that was live ends its stop in the pause and in no other state.
+      await must('admin', site.tenant, stop(site.id));
+      expect(await change('admin', `${free} 'new'`)).toBe(PERSON_ONLY);
+      expect(await change('admin', `${free} 'new', live_approval_id = null`)).toBe(PERSON_ONLY);
+      expect(await change('admin', `${free} 'live'`)).toBe(PERSON_ONLY);
+      expect(await siteNow(site)).toMatchObject({ status: 'stopped', live: yes });
+      // Nor is it made one that never was: nobody empties the live pointer, in no state.
+      for (const role of ['client', 'admin'] as const) {
+        expect(await change(role, 'live_approval_id = null'), role).toBe(FIXED);
+      }
+      expect(await change('admin', `${free} 'paused', live_approval_id = null`)).toBe(FIXED);
+      await must('admin', site.tenant, setSite(site.id, `${free} 'paused'`));
+      const emptied = `status = 'stopped', stopped_code = 'fake_bank', live_approval_id = null`;
+      expect(await change('admin', emptied)).toBe(FIXED);
+      expect(await change('admin', 'live_approval_id = null')).toBe(FIXED);
+      // One that never was ends it as `new` too.
+      const other = await agreed();
+      await must('admin', other.site.tenant, stop(other.site.id));
+      await must('admin', other.site.tenant, setSite(other.site.id, `${free} 'new'`));
     });
 
-    it('goes back online by staff only with a yes that still holds', async () => {
+    it('goes back online by a person of the company, after the stop, with a yes that holds', async () => {
       const { site, version, yes } = await agreed();
       await must('client', site.tenant, goLive(site.id, yes));
       await must('admin', site.tenant, stop(site.id));
@@ -529,7 +554,12 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
       expect(await as('admin', site.tenant, live)).toBe(FLAGGED);
       await decide(site, version, 'staff_cleared');
       expect(await as('client', site.tenant, live)).toBe(STAFF_ONLY);
-      expect(await as('admin', site.tenant, live)).toBe('ok');
+      expect(await as('admin', site.tenant, live)).toBe(PERSON_ONLY);
+      // Nor in two steps, out of the pause.
+      await must('admin', site.tenant, setSite(site.id, `status = 'paused', stopped_code = null`));
+      expect(await as('admin', site.tenant, live)).toBe(PERSON_ONLY);
+      expect(await as('client', site.tenant, live)).toBe('ok');
+      await must('admin', site.tenant, setSite(site.id, `name = 'Renamed'`));
     });
   });
 
@@ -690,6 +720,51 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
     await flag(site, flagged);
     const evidence = `delete from tenant.site_versions ${where(flagged)}`;
     expect(await as('client', site.tenant, (c) => c.query(evidence))).toBe(FIXED);
+  });
+
+  it('a version that a running private link names is not deleted, one whose links are over is', async () => {
+    const site = await newSite();
+    const version = await newVersion(site);
+    const link = (over: JsonObject) =>
+      add('site_previews', {
+        tenant_id: site.tenant,
+        token_hash: `${newId()}${newId()}`.replaceAll('-', ''),
+        version_id: version,
+        ...over,
+      });
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const gone = `delete from tenant.site_versions where id = '${version}'`;
+    const remove = (role: Role) => as(role, site.tenant, (c) => c.query(gone));
+    await must('client', site.tenant, link({ expires_at: inDays(-1) }));
+    await must('client', site.tenant, link({ expires_at: inDays(1) }));
+    expect(await remove('client')).toBe(FIXED);
+    expect(await remove('admin')).toBe(FIXED);
+    // A link that is being made holds the version, as the store takes it: the deletion waits for it.
+    const other = await newVersion(site);
+    const making = heldConn('client', target);
+    try {
+      await making.run(async (c) => {
+        await begin(c, site.tenant);
+        await c.query('select 1 from tenant.site_versions where id = $1::uuid for key share', [
+          other,
+        ]);
+        await link({ version_id: other, expires_at: inDays(1) })(c);
+        const waits = as('client', site.tenant, (d) =>
+          d.query(`delete from tenant.site_versions where id = '${other}'`),
+        );
+        await pause(100);
+        await c.query('commit');
+        expect(await waits).toBe(FIXED);
+      });
+    } finally {
+      making.close();
+    }
+    await must('client', site.tenant, (c) =>
+      c.query(`delete from tenant.site_previews where expires_at > now() and version_id = $1`, [
+        version,
+      ]),
+    );
+    expect(await remove('client')).toBe('ok');
   });
 
   it('the triggers cannot be switched off by an app role, and run as the role that writes', async () => {

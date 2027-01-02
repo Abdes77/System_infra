@@ -418,6 +418,49 @@ describe('the rules', () => {
       ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
       ['site_entries_stuck', 'info', 'tenant', 3600, { tenantId: 'uuid', count: 'count' }],
       [
+        'sites_main_domain',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          siteId: 'uuid',
+          reason: ['not_active', 'staff_lost', 'more_than_one'],
+        },
+      ],
+      ['sites_flagged_live', 'critical', 'tenant', 300, { tenantId: 'uuid', siteId: 'uuid' }],
+      ['sites_flagged', 'warning', 'tenant', 300, { tenantId: 'uuid', siteId: 'uuid' }],
+      [
+        'sites_look_failed',
+        'warning',
+        'tenant',
+        300,
+        { tenantId: 'uuid', siteId: 'uuid', count: 'count' },
+      ],
+      [
+        'sites_reported',
+        'critical',
+        'tenant',
+        300,
+        { tenantId: 'uuid', siteId: 'uuid', count: 'count' },
+      ],
+      [
+        'sites_failing',
+        'warning',
+        'platform',
+        300,
+        {
+          requests: 'count',
+          errors: 'count',
+          errorsPercent: 'number',
+          slow: 'count',
+          slowPercent: 'number',
+          sites: 'count',
+        },
+      ],
+      ['sites_refusing', 'warning', 'platform', 300, { count: 'count', sites: 'count' }],
+      ['sites_entries_failing', 'warning', 'platform', 300, { count: 'count', sites: 'count' }],
+      [
         'ads_wrong_account',
         'critical',
         'tenant',
@@ -720,7 +763,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 26 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 34 });
     const opened = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; rule: string; severity: string }>(
         `select key, rule, severity from platform.alerts

@@ -448,7 +448,8 @@ describe('the quota on the request path', () => {
   const create = { typeId: 'no-such-type', values: {} };
 
   it('enforce: 402 QUOTA_EXCEEDED { key, used, limit } at the limit; under it the handler answers', async () => {
-    const full = await tenantWith({ 'records.count': 3, 'limits.enforce': 1 }, 3);
+    // Above 5,000, where the measured number counts.
+    const full = await tenantWith({ 'records.count': 6000, 'limits.enforce': 1 }, 6000);
     const app = testApp({ usage: async () => {} });
     const refused = await app.as(full.session, full.tenant.host).call('records.create', create);
     expect(refused.status).toBe(402);
@@ -456,12 +457,12 @@ describe('the quota on the request path', () => {
       defined: true,
       code: 'QUOTA_EXCEEDED',
       status: 402,
-      data: { key: 'records.count', used: 3, limit: 3 },
+      data: { key: 'records.count', used: 6000, limit: 6000 },
     });
     // A procedure without the quota is not refused.
     expect((await app.as(full.session, full.tenant.host).call('me.get', {})).status).toBe(200);
 
-    const room = await tenantWith({ 'records.count': 3, 'limits.enforce': 1 }, 2);
+    const room = await tenantWith({ 'records.count': 6000, 'limits.enforce': 1 }, 5999);
     const passed = await app.as(room.session, room.tenant.host).call('records.create', create);
     expect(passed.status).not.toBe(402);
   });

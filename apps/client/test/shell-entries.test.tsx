@@ -871,7 +871,7 @@ describe('the page of a locked module', () => {
     const app = await mountApp('/module/domain');
     await until(() => expect(app.host.textContent).toContain('Ask your administrator'));
     expect(app.host.textContent).toContain(en.shell.modules.trialNote);
-    expect(app.host.textContent).toContain('Not in the free trial');
+    expect(app.host.textContent).toContain('Not in your present offer');
     // The plan offered is the plan in force: its price is not said twice.
     expect(app.host.textContent).not.toContain('You pay now');
   });

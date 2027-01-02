@@ -111,7 +111,9 @@
         "sites.clean",
         "sites.entries.resume",
         "sites.entries.clean",
-        "sites.entries.tell"
+        "sites.entries.tell",
+        "sites.look",
+        "sites.states"
       ]
     },
     {

@@ -9,8 +9,9 @@ import { eraseKeys, onSitePersonErased } from './erase.ts';
 import { loaderKeys } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
+import { lookTwice, lookWithin } from './risk-look.ts';
 import { passEveryLook, standInAllowed } from './stand-in.ts';
-import { riskCheckSet } from './store.ts';
+import { riskCheckSet, setRiskCheck } from './store.ts';
 import { consentKeys, onConsentBack, visitorSeams } from './visitor.ts';
 
 let registered = false;
@@ -23,14 +24,15 @@ export function registerSites(): void {
   onConsentBack('outcomes', clearOutcomeVisitor);
   onSitePersonErased('entries', eraseEntryPerson);
   onSitePersonErased('outcomes', eraseOutcomePerson);
-  if (process.env.SITES_RISK_CHECK === 'stand-in') {
-    // The process goes on: its other work does not depend on it, and no site goes online.
-    if (standInAllowed()) passEveryLook();
-    else
-      console.error(
-        'sites: SITES_RISK_CHECK=stand-in is ignored: APP_ENV is not development or test, or this is a hosted deployment',
-      );
+  const standIn = process.env.SITES_RISK_CHECK === 'stand-in';
+  if (standIn && !standInAllowed()) {
+    // The process goes on, and the real look decides what goes online.
+    console.error(
+      'sites: SITES_RISK_CHECK=stand-in is ignored: APP_ENV is not development or test, or this is a hosted deployment',
+    );
   }
+  if (standIn && standInAllowed()) passEveryLook();
+  else setRiskCheck(lookTwice(lookWithin));
   registered = true;
 }
 

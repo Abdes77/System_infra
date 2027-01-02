@@ -38,3 +38,27 @@ export function ttlCache<V>(
     },
   };
 }
+
+/**
+ * Whoever asks for a key while it is being made waits for the same one. What fails does so for those who
+ * waited; the next to ask begins again. With `maxMs`, nobody joins what was begun that long ago: what
+ * is kept from its question on is then no older for those who waited.
+ */
+export function onceAtATime<V>(
+  maxMs = Number.POSITIVE_INFINITY,
+  now: () => number = Date.now,
+): (key: string, make: () => Promise<V>) => Promise<V> {
+  const making = new Map<string, { begun: number; made: Promise<V> }>();
+  return (key, make) => {
+    const running = making.get(key);
+    if (running !== undefined && now() - running.begun < maxMs) return running.made;
+    const mine = {
+      begun: now(),
+      made: make().finally(() => {
+        if (making.get(key) === mine) making.delete(key);
+      }),
+    };
+    making.set(key, mine);
+    return mine.made;
+  };
+}

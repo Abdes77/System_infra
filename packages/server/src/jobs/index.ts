@@ -23,7 +23,10 @@ import { registerSiteEntryCleanJobs } from '../sites/entries/clean-job.ts';
 import { registerSiteEntryJobs } from '../sites/entries/job.ts';
 import { registerSiteEntryTellJob } from '../sites/entries/tell.ts';
 import { registerSitesJobs } from '../sites/jobs.ts';
+import { registerSiteLookJob } from '../sites/look-job.ts';
 import { registerSites } from '../sites/register.ts';
+import { registerSiteStateJobs } from '../sites/state-job.ts';
+import { registerSiteTellJob } from '../sites/tell-job.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -148,5 +151,8 @@ export function registerServerJobs(): void {
   registerSiteEntryJobs();
   registerSiteEntryCleanJobs();
   registerSiteEntryTellJob();
+  registerSiteStateJobs();
+  registerSiteLookJob();
+  registerSiteTellJob();
   registerOutboxHandlers(outboxHandlers);
 }

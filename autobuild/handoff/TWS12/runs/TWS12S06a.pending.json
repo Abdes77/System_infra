@@ -1,0 +1,17 @@
+{
+ "step": "TWS12S06a",
+ "kind": "pending",
+ "run": "53102481335",
+ "commit": "6b64b5545c52175bbc5bd306b1817007d0605d96",
+ "code": "fe54b767c12b31b453a08d76",
+ "checks": [
+  {
+   "command": "node tools/checks/frozen.mjs --reviewed",
+   "exit": 0
+  },
+  {
+   "command": "node tools/checks/e2e-gate.mjs --reviewed",
+   "exit": 0
+  }
+ ]
+}

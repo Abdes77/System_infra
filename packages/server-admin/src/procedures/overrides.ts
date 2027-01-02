@@ -15,6 +15,7 @@ import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { daysLeft, lockAtOf } from '@erp/server';
 import { storableText } from '../audit.ts';
 import { endOf } from '../auth/subscription-end.ts';
+import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { type AdminContext, impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
@@ -250,6 +251,32 @@ async function changing(
   return current(errors, tenantId);
 }
 
+/**
+ * Refuses a later end that changes nothing: the tenant was closed by its deletion, or is closed beside one, and that
+ * one has begun to remove (docs/RUNBOOK.md, "The line after which nothing stops a deletion"). Under the tenant's lock,
+ * which the line takes too: a date saved before it ends the deletion instead.
+ */
+async function refuseDatesOnceDeleting(
+  tx: SqlRunner,
+  errors: unknown,
+  tenantId: string,
+  fields: string[],
+): Promise<void> {
+  if (fields.length === 0) return;
+  const [begun] = await tx.query(
+    `select 1 from platform.tenants t
+       join platform.tenant_operations o on o.tenant_id = t.id
+      where t.id = $1::uuid and t.status = 'closed' and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
+  );
+  if (begun) {
+    refuseAll(
+      errors,
+      fields.map((path) => ({ path, code: 'deletion_started' })),
+    );
+  }
+}
+
 export const overridesGet = impl.overrides.get.handler(async ({ input, errors }) => {
   checkId(errors, input.tenantId);
   return current(errors, input.tenantId);
@@ -349,7 +376,11 @@ export const overridesSetGrace = impl.overrides.setGrace.handler(
       if (Number.isNaN(at.getTime())) invalid(errors, 'shutUntil', 'invalid_date');
       shutUntil = at.toISOString();
     }
+    const given = (['graceUntil', 'shutUntil'] as const).filter(
+      (f) => typeof input[f] === 'string',
+    );
     return changing(context, errors, input.tenantId, async (tx) => {
+      await refuseDatesOnceDeleting(tx, errors, input.tenantId, given);
       await tx.query(
         `update platform.tenant_overrides
             set grace_days = coalesce($2::int, grace_days),
@@ -430,6 +461,8 @@ export const overridesSetStage = impl.overrides.setStage.handler(
       errors,
       input.tenantId,
       async (tx) => {
+        const given = (['graceUntil', 'shutUntil'] as const).filter((f) => times[f]);
+        await refuseDatesOnceDeleting(tx, errors, input.tenantId, given);
         if (typeof input.policy === 'string') {
           const [policy] = await tx.query(
             'select 1 from platform.billing_policy where key = $1 for key share',

@@ -616,6 +616,38 @@ describe('the place that settles an alert', () => {
     expect(row('p1').textContent).toContain(tx('alerts.about.database', { id: 'main' }));
   });
 
+  const priceDiffers = alertOf('p1', {
+    rule: 'billing_price_differs',
+    code: 'billing_price_differs',
+    params: { planKey: 'gold', reason: 'archived' },
+    resolvable: true,
+  });
+
+  it('of a price that differs is the plan, with the reason in words', async () => {
+    await open('/alerts?id=p1', [priceDiffers]);
+    expect(hrefs(row('p1'))).toEqual(['/plans/gold']);
+    const text = row('p1').textContent;
+    expect(text).toContain(tx('alerts.about.plan', { plan: 'gold' }));
+    expect(text).toContain(
+      tx('alerts.billing.billing_price_differs.cause.archived', { plan: 'gold' }),
+    );
+    expect(text).toContain(tx('alerts.billing.billing_price_differs.next.archived'));
+    expect(text).toContain(tx('alerts.place.plan.link'));
+    // The page's own words, not the server's, and nothing about a subscription to cancel.
+    expect(text).not.toContain('Body p1');
+    expect(row('p1').querySelector('[data-slot="alert-details"]')).toBeNull();
+    await click(button(row('p1'), tx('alerts.close.button')));
+    expect(dialog().textContent).not.toMatch(/subscription/i);
+  });
+
+  it('of a price that differs is a sentence without the permission to see plans', async () => {
+    await open('/alerts?id=p1', [priceDiffers], {}, ['fleet.read']);
+    expect(hrefs(row('p1'))).toEqual([]);
+    expect(row('p1').textContent).toContain(
+      tx('alerts.place.plan.who', { permission: tx('permissions.tenants.read.label') }),
+    );
+  });
+
   it('is left out for a rule this page does not know', async () => {
     await open('/alerts?id=p1', [
       alertOf('p1', { rule: 'later_rule', subjectKind: 'operation', subjectId: 'o1' }),

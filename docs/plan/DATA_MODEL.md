@@ -290,8 +290,8 @@ The rows for the audit log, record history, a closed account and backups follow 
 | On-demand exports and report PDFs | 7 days unless attached to a record | No |
 | AI conversations | 90 days; usage figures kept for billing | Yes |
 | A tenant at any stage of non-payment | Kept in full: non-payment never deletes data, and paying restores access (`docs/REQUIREMENTS.md` section 9) | No |
-| A trial that ended without payment | Read-only for 30 days, then closed and deleted as a closed account (`docs/REQUIREMENTS.md` section 14, C9) | No; staff can extend |
-| A tenant that closed its account | Deleted 30 days after closing: by staff, or by itself where staff have switched that on for the tenant, for now nowhere (`docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it") | Staff can extend |
+| A trial that ended without payment | Read-only for 30 days, then closed, and deleted at the earliest 30 days after the closing (`docs/REQUIREMENTS.md` section 9, C9) | No; staff can extend |
+| A customer who cancelled or closed the account | Deleted at the earliest 90 days after the closing or the last paid day, whichever is later: by staff, or by itself where staff have switched that on for the tenant, for now nowhere (`docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it") | Staff can extend |
 | Backups | The database host's restore history of up to 30 days, and from launch nightly copies at a second provider, 30 daily and 3 monthly (checklist item 1.12), so deleted data leaves the last backup after about four months. The standby copy in a second region, a later improvement (S7), follows the live data, so deleted data leaves it at once | No |
 | Old months of history and logs | Moved from the database to file storage after 13 months (S5) | No |
 

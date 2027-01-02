@@ -30,6 +30,7 @@ import {
   currentDbRole,
   getTenantDb,
   isRegionalDeployment,
+  offerInForce,
   platformApi,
   type Signup,
   type TenantDb,
@@ -210,10 +211,13 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
     );
   }
 
-  // A run again over a provisioned card-less trial: only such a tenant has a `closeAt`.
-  const cardless =
-    trial ||
-    (signup.status === 'provisioned' && (await platform.billing_state(tenantId)).closeAt !== null);
+  // A run again over a workspace that was made without a payment: only a card-less trial has a
+  // `closeAt`, and only an offer without an end is in force while the state is `active`.
+  const unpaid = async () => {
+    const billing = await platform.billing_state(tenantId);
+    return billing.closeAt !== null || (billing.state === 'active' && offerInForce(billing));
+  };
+  const cardless = trial || (signup.status === 'provisioned' && (await unpaid()));
   if (!cardless) await platform.funnel_track(signupId, tenantId, 'payment_completed');
   return result();
 }

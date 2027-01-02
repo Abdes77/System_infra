@@ -218,6 +218,33 @@ describe('cancelled, a debt or not (D13)', () => {
     }
   });
 
+  it('the late end of one that was left behind counts by its period, as while it was left behind', async () => {
+    await rolledBack(async (c) => {
+      for (const since of [null, days(-60)]) {
+        for (const status of ['unpaid', 'paused']) {
+          for (const [asked, leftSince] of [
+            [true, days(-200)],
+            [false, days(-2)],
+          ] as const) {
+            const over = sub('canceled', { ended: days(-20), periodEnd: days(-20), asked: true });
+            const behind = sub(status, { periodEnd: leftSince, unpaid: true });
+            const w = await put(c, [over, behind], { since });
+            const before = await about(c, w);
+            expect(before.cancelled, status).toBe(asked);
+            await save(c, [[w, { ...behind, status: 'canceled', ended: 0 }]]);
+            expect(await noted(c, behind)).toEqual({ asked: false, unpaid: true });
+            expect((await about(c, w)).cancelled, `${status} that ended late`).toBe(asked);
+          }
+        }
+      }
+      // One whose period was paid counts by the day it ended, as ever.
+      const over = sub('canceled', { ended: days(-20), periodEnd: days(-20), asked: true });
+      const paid = sub('canceled', { ended: days(-1), periodEnd: days(-200), noted: true });
+      const w = await put(c, [over, paid], { since: days(-60) });
+      expect((await about(c, w)).cancelled).toBe(false);
+    });
+  });
+
   it('one still runs, or it is cancelled to a day to come: false', async () => {
     const left = () => sub('canceled', { ended: days(-9), periodEnd: days(-9), atPeriodEnd: true });
     for (const since of [null, days(-20)]) {

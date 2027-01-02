@@ -3,8 +3,8 @@
 // clean picture (`seedSite`). Every id is swapped alone, so a version or a file of B is also asked for
 // beside A's own site. The valid calls run in this order: `withdraw` last, for a yes to be there.
 //
-// `sites.approve` says yes for a test: nobody looks at suspicious websites in the suite, so a yes to
-// going online is refused for every version (its tests: procedures/sites.test.ts).
+// `sites.approve` says yes for a test: a yes to going online would move the site's `rev`, which later
+// calls name (its tests: procedures/sites.test.ts).
 // `saveVersion` answers 200 with B's version in `basedOn`: it is kept as none, and nothing of B comes
 // back. `siteDomains.request` has no swap of the subdomain: it would succeed and echo the name.
 import type { SiteDoc } from '@erp/site';
@@ -62,6 +62,7 @@ export const procedures: ProcedureInputs = {
       await claimSiteSubdomain(t.tenantId, t.siteId, t.subdomain);
     },
   },
+  'sites.endPreviewLinks': { input: version, swap: swapVersion },
   'sites.approve': {
     input: (t) => ({
       ...version(t),

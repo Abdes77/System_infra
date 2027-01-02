@@ -65,6 +65,11 @@ export const meSchema = z.object({
   /** The published configuration version. */
   configVersion: z.number().int(),
   /**
+   * The same text as long as the workspace may add to and change the same kinds of record, because its
+   * offer names them; absent: all kinds. The client reads the configuration again when it changes.
+   */
+  kindsKey: z.string().optional(),
+  /**
    * Only for the tenant's billing user, while a payment is overdue. `lockAt` is the day the
    * workspace stops accepting changes (`readOnlyAt`).
    */

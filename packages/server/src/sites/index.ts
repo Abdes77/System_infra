@@ -8,6 +8,12 @@
 export { createSiteApp, type SiteApp } from './app.ts';
 export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
 export {
+  type SiteBuilder,
+  type SiteBuildRequest,
+  setSiteBuilder,
+  siteBuilder,
+} from './builder.ts';
+export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
   SiteDomainMissingError,
@@ -38,6 +44,7 @@ export {
   siteEntry,
   unreadable,
 } from './health.ts';
+export { YES_HOLDS } from './holds.ts';
 export {
   dropSiteHost,
   isOwnSite,
@@ -67,6 +74,14 @@ export {
 } from './images.ts';
 export { registerSiteLoader, type SiteLoader, siteLoader } from './loaders.ts';
 export {
+  addSiteMeasures,
+  measured,
+  type SiteCount,
+  type SiteMeasures,
+  siteMeasures,
+} from './measures.ts';
+export { LookFailedError, lookAtVersion } from './night-look.ts';
+export {
   changeSiteOutcome,
   recordSiteOutcome,
   type SiteOutcome,
@@ -76,13 +91,18 @@ export {
 export { pickVersion, setVersionPicker, type VersionPicker } from './pick.ts';
 export {
   assertPreviewable,
+  endPreviews,
   makePreview,
   openPreview,
   PREVIEW_PATH,
   PREVIEW_TTL_MS,
+  PREVIEWS_PER_SITE,
   previewUrl,
 } from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';
+export { REPORT_ROUTES } from './report.ts';
+export { type RiskFinding, riskFindings, type ShownPage, shownPages } from './risk.ts';
+export { LOOK_UNFINISHED, siteHosts } from './risk-look.ts';
 export { BASE_SITE_ROUTES } from './routes.ts';
 export {
   aroundSite,
@@ -104,6 +124,7 @@ export { SITES_MODULE, type UnpaidWebsite, unpaidWebsite } from './settings.ts';
 export { passEveryLook } from './stand-in.ts';
 export {
   approveVersion,
+  changeSite,
   createSite,
   DECISIONS_PER_HOUR,
   flagVersion,
@@ -132,6 +153,7 @@ export {
   setRiskCheck,
   stopSite,
   VERSIONS_PAGE,
+  WAITS_FOR_STAFF,
   withdrawApproval,
 } from './store.ts';
 export {

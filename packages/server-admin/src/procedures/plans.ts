@@ -26,8 +26,10 @@ const STAFF_FEATURE = 'admin.core';
  * given to a plan (its description in FEATURES, docs/DECISIONS.md "OWNER: `staff` entitlement").
  */
 const OVERRIDE_ONLY_FEATURE = 'staff';
+/** The export of a company's records, which an offer without an end never lacks (./trials.ts). */
+const EXPORT_FEATURE = 'records.csv';
 /** A language tag of a description: `en`, `nl`, `pt-BR`. */
-const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
+export const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 const NAME_MAX = 200;
 const DESCRIPTION_MAX = 2000;
 /** The range of a PostgreSQL `int`. */
@@ -124,7 +126,7 @@ export async function readPlan(
 }
 
 /** The plan of `key`, or `VALIDATION` (`invalid_key` for a malformed key, else `unknown_plan`). */
-async function existing(errors: unknown, key: string): Promise<Plan> {
+export async function existing(errors: unknown, key: string): Promise<Plan> {
   refuse(errors, PLAN_KEY.test(key) ? [] : [{ path: 'key', code: 'invalid_key' }]);
   const plan = await readPlan(key);
   if (!plan) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
@@ -284,6 +286,28 @@ export async function setPlanFeature(
   );
 }
 
+/**
+ * Whether an offer without an end stands on this plan: one that is given to new visitors, or that a company
+ * on the plan is on. Such a company may stay for good, so it always has the export (part 42, 4.5). The
+ * plan's row is locked, which a save of an offer waits for.
+ */
+async function needsExport(tx: SqlRunner, planKey: string): Promise<boolean> {
+  const [found] = await tx.query(
+    `select 1 from platform.trial_offers o
+      where o.plan_key = $1 and o.days is null
+        and (o.status = 'active'
+             or exists (select 1 from platform.tenant_billing b
+                          join platform.tenants t on t.id = b.tenant_id
+                         cross join lateral platform_api.billing_state(t.id) s
+                         where b.trial_offer_id = o.id and t.plan_key = $1 and t.status = 'active'
+                           -- The offer is in force: over with the first subscription (5998).
+                           and s.trial_limits is not null))
+      limit 1`,
+    [planKey],
+  );
+  return found !== undefined;
+}
+
 export const plansSetFeature = impl.plans.setFeature.handler(async ({ input, context, errors }) => {
   const feature = FEATURES.find((f) => f.key === input.feature && f.key !== STAFF_FEATURE);
   refuse(errors, [
@@ -294,9 +318,12 @@ export const plansSetFeature = impl.plans.setFeature.handler(async ({ input, con
       : []),
   ]);
   const info = feature as FeatureInfo;
-  return changingPlan(context, errors, input.key, (tx) =>
-    setPlanFeature(tx, input.key, info, input.on),
-  );
+  return changingPlan(context, errors, input.key, async (tx) => {
+    if (!input.on && input.feature === EXPORT_FEATURE && (await needsExport(tx, input.key))) {
+      conflict(errors, 'offer_needs_export');
+    }
+    await setPlanFeature(tx, input.key, info, input.on);
+  });
 });
 
 export const plansSetLimit = impl.plans.setLimit.handler(async ({ input, context, errors }) => {

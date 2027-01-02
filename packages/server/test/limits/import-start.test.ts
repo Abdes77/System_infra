@@ -5,7 +5,9 @@
 // procedures (no bypass), the chunks of 500 rows with one command id per row, the job event,
 // `NOT_FOUND` for anyone but the importer and for another tenant's import, a cancel that deletes
 // the chunks, and the 200-row rule of `importCsv` in `enforce` and in `observe`.
-// Tenant W enforces (`records.count` 5,000); tenant O observes, with `import.rows` 50.
+// Tenant W enforces (`records.count` 6,000: above 5,000 the measured number counts, which the
+// cases set; a smaller limit is held against the records there are, `exact-count.test.ts`);
+// tenant O observes, with `import.rows` 50.
 import type { UsageItem, UsageNow } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
@@ -44,7 +46,7 @@ interface Status {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const W_LIMITS = { 'limits.enforce': 1, 'records.count': 5000 };
+const W_LIMITS = { 'limits.enforce': 1, 'records.count': 6000 };
 const O_LIMITS = { 'limits.enforce': 0, 'import.rows': 50 };
 
 let w: Workspace;
@@ -194,13 +196,13 @@ describe('records.importStart refuses as records.importCsv does', () => {
 
 describe('the quota records.count, by the rows that would create a record', () => {
   it('mode create: every row', async () => {
-    recordsUsed(5000 - 10);
+    recordsUsed(6000 - 10);
     expect((await started(w.members.admin, w, deals(10, 'q'))).rows).toBe(10);
     const over = await start(w.members.admin, w, deals(11, 'q'));
     expect(over.status).toBe(402);
     expect(over.data).toMatchObject({
       code: 'QUOTA_EXCEEDED',
-      data: { key: 'records.count', used: 4990, limit: 5000 },
+      data: { key: 'records.count', used: 5990, limit: 6000 },
     });
   });
 
@@ -235,23 +237,23 @@ describe('the quota records.count, by the rows that would create a record', () =
     const plusOne = `${file},upsert h,lead\r\n`;
 
     // Room for exactly 5: both procedures take the file, neither takes one row more.
-    recordsUsed(5000 - 5);
+    recordsUsed(6000 - 5);
     expect((await started(admin, w, file, 'upsert')).rows).toBe(8);
     const startOver = await start(admin, w, plusOne, 'upsert');
     expect([startOver.status, (startOver.data as Failure).data]).toEqual([
       402,
-      { key: 'records.count', used: 4995, limit: 5000 },
+      { key: 'records.count', used: 5995, limit: 6000 },
     ]);
     const csvOver = await importCsv(admin, w, plusOne, 'upsert');
     expect([csvOver.status, (csvOver.data as Failure).data]).toEqual([
       402,
-      { key: 'records.count', used: 4995, limit: 5000 },
+      { key: 'records.count', used: 5995, limit: 6000 },
     ]);
     expect(await dealCount(w, 'upsert h')).toBe(0);
     // A dry run writes nothing and checks no quota.
     expect((await importCsv(admin, w, plusOne, 'upsert', true)).status).toBe(200);
 
-    recordsUsed(5000 - 5);
+    recordsUsed(6000 - 5);
     const csvOk = await importCsv(admin, w, file, 'upsert');
     expect(csvOk.status, JSON.stringify(csvOk.data)).toBe(200);
     // O's id is taken in another tenant's table only: the row is created with it or refused,

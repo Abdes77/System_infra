@@ -8,15 +8,18 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { portalTokenHash } from '../../src/portal/session.ts';
 import {
   approveVersion,
+  endPreviews,
   flagVersion,
   makePreview,
   openPreview,
   PREVIEW_TTL_MS,
+  PREVIEWS_PER_SITE,
   passEveryLook,
   pauseSite,
   previewUrl,
   setRiskCheck,
   stopSite,
+  withdrawApproval,
 } from '../../src/sites/index.ts';
 import { inChange } from './seams-support.ts';
 import { clear, docOf, emptySite, person, rowsOf, save, staff, tracesOf } from './store-support.ts';
@@ -114,7 +117,8 @@ describe('a private link', () => {
     expect(await open()).toBeNull();
     await expires('1 hour');
     expect((await open())?.versionId).toBe(versionId);
-    await tenantSql(t, 'client', [
+    // The app's role cannot delete it while the link runs (4509); a restore can.
+    await tenantSql(t, 'migrator', [
       [
         'delete from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
         [t.tenantId, versionId],
@@ -190,6 +194,205 @@ describe('a private link', () => {
     await expect(makePreview(db(), person(), { siteId, versionId })).rejects.toEqual(
       code('site_stopped'),
     );
+  });
+});
+
+const linksOf = async (versionId: string): Promise<number> =>
+  (
+    await rowsOf(
+      t,
+      'select 1 from tenant.site_previews where tenant_id = $1::uuid and version_id = $2::uuid',
+      [t.tenantId, versionId],
+    )
+  ).length;
+
+describe('the look before a private link', () => {
+  const make = (siteId: string, versionId: string) =>
+    makePreview(db(), person(), { siteId, versionId });
+  const flagsOf = (versionId: string) =>
+    rowsOf(
+      t,
+      `select codes, source from tenant.site_flags
+        where tenant_id = $1::uuid and version_id = $2::uuid`,
+      [t.tenantId, versionId],
+    );
+
+  it('is taken for each link and never when one is opened', async () => {
+    const { siteId, versionId, open } = await shown();
+    const seen: unknown[] = [];
+    setRiskCheck((doc, site) => {
+      seen.push([doc.name, site]);
+      return [];
+    });
+    await make(siteId, versionId);
+    expect(seen).toEqual([['Example Consulting preview', { tenantId: t.tenantId, siteId }]]);
+    await open();
+    await open();
+    expect(seen).toHaveLength(1);
+  });
+
+  it('what it finds is flagged, no link is made, and those made before open nothing', async () => {
+    const { siteId, versionId, open } = await shown();
+    let asked = 0;
+    setRiskCheck(() => {
+      asked += 1;
+      return ['fake_bank'];
+    });
+    await expect(make(siteId, versionId)).rejects.toEqual(code('site_waits_for_staff'));
+    expect(await flagsOf(versionId)).toEqual([{ codes: ['fake_bank'], source: 'saved' }]);
+    expect((await tracesOf(t, siteId)).audit.at(-1)).toEqual({
+      action: 'site.version.flag',
+      detail: { versionId, codes: ['fake_bank'] },
+    });
+    expect(await linksOf(versionId)).toBe(1);
+    expect(await open()).toBeNull();
+    // It waits now, and is not looked at again; nor is one that staff have cleared.
+    await expect(make(siteId, versionId)).rejects.toEqual(code('site_waits_for_staff'));
+    await clear(t, siteId, versionId);
+    await make(siteId, versionId);
+    expect(asked).toBe(1);
+    expect(await flagsOf(versionId)).toHaveLength(1);
+  });
+
+  it('without one, or when it fails: no link, and nothing is noted of the version', async () => {
+    const { siteId, versionId } = await shown();
+    const before = await tracesOf(t, siteId);
+    setRiskCheck(null);
+    await expect(make(siteId, versionId)).rejects.toEqual(code('site_check_missing'));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setRiskCheck(() => Promise.reject(new Error('the list did not load')));
+    await expect(make(siteId, versionId)).rejects.toEqual(code('site_check_missing'));
+    said.mockRestore();
+    expect(await linksOf(versionId)).toBe(1);
+    expect(await flagsOf(versionId)).toEqual([]);
+    expect(await tracesOf(t, siteId)).toEqual(before);
+  });
+
+  it('holds no lock of the site, and what happens meanwhile counts', async () => {
+    const { siteId, versionId } = await shown();
+    setRiskCheck(async () => {
+      await stopSite(getTenantDb(t.tenantId, 'admin'), staff(), { siteId, code: 'fake_bank' });
+      return [];
+    });
+    await expect(make(siteId, versionId)).rejects.toEqual(code('site_stopped'));
+    expect(await linksOf(versionId)).toBe(1);
+  });
+});
+
+describe('the end of private links', () => {
+  it('the withdrawal of a yes ends those of its version, in the same change', async () => {
+    const { siteId, versionId, sha256, open } = await shown();
+    const other = await save(t, siteId, 'other');
+    const kept = await makePreview(db(), person(), { siteId, versionId: other.versionId });
+    await approveVersion(db(), person(), {
+      siteId,
+      versionId,
+      sha256,
+      purpose: 'test',
+      expectedRev: 1,
+    });
+    await withdrawApproval(db(), person(), { siteId, versionId });
+    expect(await open()).toBeNull();
+    expect(await linksOf(versionId)).toBe(0);
+    expect((await openPreview(siteRef(t, siteId), kept.token))?.versionId).toBe(other.versionId);
+  });
+
+  it('all of a version at once, for the company and for support too; nothing to end writes nothing', async () => {
+    const { siteId, versionId, open } = await shown();
+    await makePreview(db(), person(), { siteId, versionId });
+    const other = await save(t, siteId, 'other');
+    const kept = await makePreview(db(), person(), { siteId, versionId: other.versionId });
+    const support = { ...person(), staffId: newId() };
+    expect(await endPreviews(db(), support, { siteId, versionId })).toBe(2);
+    expect(await open()).toBeNull();
+    expect((await openPreview(siteRef(t, siteId), kept.token))?.versionId).toBe(other.versionId);
+    const after = await tracesOf(t, siteId);
+    expect(after.audit.at(-1)).toEqual({
+      action: 'site.preview.end',
+      detail: { versionId, links: 2 },
+    });
+    expect(after.events.at(-1)).toEqual({
+      topic: 'site.preview.ended',
+      payload: { siteId, versionId },
+    });
+    expect(await endPreviews(db(), person(), { siteId, versionId })).toBe(0);
+    expect(await tracesOf(t, siteId)).toEqual(after);
+  });
+
+  it('one that is over goes without a word, and is not counted beside one that runs', async () => {
+    const { siteId, versionId } = await shown();
+    const over = () =>
+      tenantSql(t, 'migrator', [
+        [
+          `update tenant.site_previews set expires_at = now() - interval '1 second'
+            where tenant_id = $1::uuid and version_id = $2::uuid`,
+          [t.tenantId, versionId],
+        ],
+      ]);
+    await over();
+    const before = await tracesOf(t, siteId);
+    expect(await endPreviews(db(), person(), { siteId, versionId })).toBe(0);
+    expect(await tracesOf(t, siteId)).toEqual(before);
+    await makePreview(db(), person(), { siteId, versionId });
+    await over();
+    await makePreview(db(), person(), { siteId, versionId });
+    expect(await endPreviews(db(), person(), { siteId, versionId })).toBe(1);
+    expect(await linksOf(versionId)).toBe(0);
+    expect((await tracesOf(t, siteId)).audit.at(-1)).toEqual({
+      action: 'site.preview.end',
+      detail: { versionId, links: 1 },
+    });
+  });
+
+  it('a version of another site or tenant is not there, and its links stay', async () => {
+    const mine = await shown();
+    const elsewhere = await emptySite(t);
+    const notThere = { code: 'NOT_FOUND' };
+    const ofMine = { siteId: mine.siteId, versionId: mine.versionId };
+    await expect(
+      endPreviews(db(), person(), { ...ofMine, siteId: elsewhere }),
+    ).rejects.toMatchObject(notThere);
+    await expect(endPreviews(getTenantDb(other.tenantId), person(), ofMine)).rejects.toMatchObject(
+      notThere,
+    );
+    expect((await mine.open())?.versionId).toBe(mine.versionId);
+  });
+
+  it('a site has 20 that run at most, over all its versions and for many at once', async () => {
+    expect(PREVIEWS_PER_SITE).toBe(20);
+    const siteId = await emptySite(t);
+    const [one, two] = [await save(t, siteId, 1), await save(t, siteId, 2)];
+    const make = (versionId: string) => makePreview(db(), person(), { siteId, versionId });
+    const made = await Promise.allSettled(
+      Array.from({ length: PREVIEWS_PER_SITE + 3 }, (_, n) =>
+        make(n % 2 === 0 ? one.versionId : two.versionId),
+      ),
+    );
+    const refused = made.filter((m) => m.status === 'rejected');
+    expect(refused.map((m) => (m as PromiseRejectedResult).reason)).toEqual(
+      Array(3).fill(
+        expect.objectContaining({
+          code: 'VALIDATION',
+          issues: [{ path: 'versionId', code: 'too_many' }],
+        }),
+      ),
+    );
+    // Another site of the company has places of its own.
+    const sister = await emptySite(t);
+    const theirs = await save(t, sister, 1);
+    await makePreview(db(), person(), { siteId: sister, versionId: theirs.versionId });
+    // One that is over counts no more.
+    await tenantSql(t, 'migrator', [
+      [
+        `update tenant.site_previews set expires_at = now() - interval '1 second'
+          where tenant_id = $1::uuid and token_hash in (
+            select token_hash from tenant.site_previews
+             where tenant_id = $1::uuid and version_id = $2::uuid limit 1)`,
+        [t.tenantId, one.versionId],
+      ],
+    ]);
+    await make(two.versionId);
+    await expect(make(two.versionId)).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 });
 

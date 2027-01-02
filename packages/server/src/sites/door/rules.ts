@@ -15,6 +15,13 @@ export const DOOR_RULES: readonly DoorRule[] = [
     proofAfter: 30,
     usedBy: 'caller',
   },
+  {
+    name: 'report',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 500 },
+    proofAfter: 30,
+    usedBy: 'door',
+  },
 ];
 
 /** For each rule `usedBy: 'caller'` the tenant table that keeps `ticket.command`, unique. */

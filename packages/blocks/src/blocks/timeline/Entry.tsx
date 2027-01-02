@@ -213,13 +213,27 @@ function useFieldName(): (change: FieldChange) => string {
   return ({ field }) => pickText(field.name, i18n.language) || field.key;
 }
 
-/** The old and the new value of one field; its name before them when the entry has several. */
+/**
+ * The old and the new value of one field, or that they were erased; its name before them when the
+ * entry has several.
+ */
 function ChangedValue({ change, named }: { change: FieldChange; named: boolean }) {
   const { t } = useTranslation('records');
   const nameOf = useFieldName();
+  const name = named ? <span className="font-medium">{nameOf(change)}</span> : null;
+  if (change.erased) {
+    return (
+      <li data-field={change.field.id} className="flex flex-wrap items-baseline gap-x-2">
+        {name}
+        <span data-slot="timeline-erased" className="min-w-0 text-muted-foreground">
+          {t('timeline.erased')}
+        </span>
+      </li>
+    );
+  }
   return (
     <li data-field={change.field.id} className="flex flex-wrap items-baseline gap-x-2">
-      {named ? <span className="font-medium">{nameOf(change)}</span> : null}
+      {name}
       <span className="sr-only">{t('timeline.before')}</span>
       <span data-slot="timeline-old" className="min-w-0 text-muted-foreground">
         <Value field={change.field} value={change.old} />
@@ -256,7 +270,8 @@ function Change({ entry, names }: { entry: Extract<Entry, { kind: 'change' }>; n
       : nameOf(actor.userId);
   // The first values of a new record are its details: they are not listed again.
   const changed = action === 'update' ? fields : [];
-  const values = changed.filter((c) => c.field.type !== 'longText');
+  // A long text is not drawn, but that it was erased is said.
+  const values = changed.filter((c) => c.erased || c.field.type !== 'longText');
   return (
     <>
       <p>

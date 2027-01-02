@@ -17,8 +17,11 @@
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
 // `staff_not_enrolled` of keeper repairs 16 (`staff-enrolment.ts`, warning, platform, 3600 s),
 // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
-// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), `site_entries_stuck` of track
-// TWS8 (`site-rules.ts`, info, tenant, 3600 s), and one of track TAB2 (`../experiments/figures.ts`):
+// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), `sites_main_domain` of track
+// TWS12 (`../sites/alert-rules.ts`, critical, tenant, 300 s) with `sites_flagged_live` (critical),
+// `sites_flagged`, `sites_look_failed` (warning), `sites_reported` (critical) and, for all websites
+// together, `sites_failing`, `sites_refusing` and `sites_entries_failing` (warning, platform) of the same
+// file, `site_entries_stuck` of track TWS8 (`site-rules.ts`, info, tenant, 3600 s), and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -64,6 +67,7 @@ import {
   servesNoteFresh,
 } from '@erp/jobs';
 import { PLAN_KEY } from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
 import { deployMode } from '@erp/server/domain';
 import { pendingCreditMonths } from '../credits/run.ts';
 import {
@@ -84,6 +88,16 @@ import {
 } from '../experiments/alerts.ts';
 import { figuresMissingRule } from '../experiments/figures.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
+import {
+  SITES_ENTRIES_FAILING_RULE,
+  SITES_FAILING_RULE,
+  SITES_FLAGGED_LIVE_RULE,
+  SITES_FLAGGED_RULE,
+  SITES_LOOK_FAILED_RULE,
+  SITES_MAIN_DOMAIN_RULE,
+  SITES_REFUSING_RULE,
+  SITES_REPORTED_RULE,
+} from '../sites/alert-rules.ts';
 import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
@@ -93,6 +107,7 @@ import {
   defineAlertRule,
   evaluateRules,
   fitsParamKind,
+  mailWrittenAlerts,
 } from './alerts.ts';
 import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
@@ -613,6 +628,14 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,
   SITE_ENTRIES_STUCK_RULE,
+  SITES_MAIN_DOMAIN_RULE,
+  SITES_FLAGGED_LIVE_RULE,
+  SITES_FLAGGED_RULE,
+  SITES_LOOK_FAILED_RULE,
+  SITES_REPORTED_RULE,
+  SITES_FAILING_RULE,
+  SITES_REFUSING_RULE,
+  SITES_ENTRIES_FAILING_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 
@@ -631,10 +654,16 @@ export function ruleSlot(now: Date, everySeconds: number): string {
   return new Date(Math.floor(now.getTime() / ms) * ms).toISOString();
 }
 
+/** How often the alerts that no rule writes are looked through for the mail. */
+const WRITTEN_EVERY_SECONDS = 60;
+
 /**
  * The `rules` part of the fleet tick: each rule whose interval is due is claimed
  * (`<prefix>.rule.<code>`, one statement) and evaluated, one rule per unit, while at least
- * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction.
+ * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction. After the
+ * rules, so that a mail that hangs keeps none of them from being evaluated, a tick without that
+ * restriction mails the alerts the server of the clients wrote (`mailWrittenAlerts`): once a minute,
+ * claimed like a rule (`<prefix>.written_alerts`), so of two ticks at once only one sends them.
  */
 export function rulesPart(
   rules: readonly AlertRule[] = FLEET_RULES,
@@ -670,7 +699,22 @@ export function rulesPart(
         totals.resolved += result.resolved;
         totals.emailed += result.emailed;
       }
-      return totals.evaluated > 0
+      if (ctx.tenantIds === undefined && ctx.left() >= FLEET_STOP_MARGIN_MS) {
+        try {
+          const slot = ruleSlot(ctx.now, WRITTEN_EVERY_SECONDS);
+          if (await claimSlot(`${ctx.cursorPrefix}.written_alerts`, slot)) {
+            totals.emailed += await mailWrittenAlerts({
+              now: ctx.now,
+              forMs: ctx.left(),
+              ...(deps.alert ? { deps: deps.alert } : {}),
+            });
+          }
+        } catch (error) {
+          // The next claim looks again.
+          console.error(`fleet: alert.written_failed ${scrubError(error)}`);
+        }
+      }
+      return totals.evaluated + totals.emailed > 0
         ? { ran: true, units: totals.evaluated, detail: { ...totals } }
         : { ran: false, units: 0 };
     },

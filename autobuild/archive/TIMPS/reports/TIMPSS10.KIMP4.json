@@ -1,0 +1,22 @@
+{
+ "id": "TIMPSS10",
+ "what": "KIMP4",
+ "head": "406d3a32461e447d99de9b1c079e900ef71fe079",
+ "files": {
+  "package.json": "3c4b1949306b7877245d0b3223add63572261a2d",
+  "packages/server/src/intake/preview-read.ts": "54e50d265c8882e3ceec7a1558a8a38c674c4dc9",
+  "packages/server/test/intake/load-once.slow.test.ts": "b2061c1cf15845526ebc36233cb6b8a6798b0b67",
+  "tools/kpi/intake-load.mjs": "05ff5f11ffaff20b50a45a58081a5c58a55a0a70",
+  "tools/kpi/test/intake-load.test.ts": "b7cafbb11f13d64c330f0a6c04c7408062ac5028"
+ },
+ "mark": "214cd1c5ce996729c0e07fa6535243d2da109871856d123df8c3c3f07f9307fc",
+ "startedAt": 1798758071337,
+ "seconds": 238,
+ "exit": 0,
+ "tenants": {
+  "before": 99,
+  "after": 99
+ },
+ "log": ".tmp/timps-TIMPSS10-KIMP4.log",
+ "changedDuring": []
+}

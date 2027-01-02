@@ -11,6 +11,7 @@ import { getTenantDb } from '@erp/db';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, restrictStore } from '../binding/by-keys.ts';
+import { withinOffer } from '../limits/offer-kinds.ts';
 import {
   INBOX_TYPE_KEYS,
   type InboxBindingIssue,
@@ -46,6 +47,12 @@ export interface InboxRecords {
   /** The binding the store was built for; frozen. */
   bindings: InboxBindings;
   /**
+   * Whether the tenant's offer has all three kinds of record a message becomes. Without one of them
+   * the store refuses to add or change it (`ForbiddenError`), so a received message waits as it
+   * arrived (`ingest.ts`, `sweep.ts`) until the tenant has them.
+   */
+  offered: boolean;
+  /**
    * The same store for a record whose choice field `fieldId` holds `option`, which a publish took from
    * the field since: a save that carries the value unchanged is not refused for it, so that a change of
    * the field by somebody else is a conflict (`leads/write.ts`).
@@ -79,12 +86,18 @@ export async function inboxRecords(
       : new InboxBindingError('inbox_not_bound');
   }
   const bindings = freezeDeep(structuredClone(state.bindings));
+  const policy = await withinOffer(tenantId, systemPolicy(), schema);
+  const offered = INBOX_TYPE_KEYS.every((key) => {
+    const { typeId } = bindings[key];
+    const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+    return entry?.create.allow === true;
+  });
   const storeOn = (types: SchemaView): RecordStore =>
     restrictStore(
       createRecordStore({
         db,
         schema: types,
-        policy: systemPolicy(),
+        policy,
         actor: { userId: null, staffId: null, requestId: options.requestId ?? 'inbox' },
         ...(options.now ? { now: options.now } : {}),
       }),
@@ -95,6 +108,7 @@ export async function inboxRecords(
   return {
     store,
     bindings,
+    offered,
     keeping: (typeId, fieldId, option) => {
       const field = schema.types
         .find((type) => type.id === typeId)

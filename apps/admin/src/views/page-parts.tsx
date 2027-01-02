@@ -315,6 +315,13 @@ function useReturnFocus() {
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
+      // While it closed the focus went on, to a field that was refused after the question, say: that
+      // is the place to be, and not the button the question was asked from. A title or a dialog itself
+      // is no such place: only `focusElsewhere` puts the focus there, for want of a better one.
+      const at = document.activeElement;
+      const closed = event.target instanceof Node ? event.target : null;
+      const stopgap = at === null || at === document.body || at.matches('h1, [role="dialog"]');
+      if (!stopgap && !closed?.contains(at)) return;
       const back = opener.current;
       if (back && canFocus(back)) {
         back.focus();
@@ -399,7 +406,10 @@ const onButton = (run: () => void) => (event: MouseEvent) => {
  * `readOnly`: why nothing can be changed; fields are disabled. While `busy` they are too, so that
  * nothing typed during a save is lost with the drawer. A form is sent once, however often clicked:
  * `onSubmit` makes `busy` true at once, or sets a `problem`, or returns its promise when it asks or
- * reads something before it saves; while that runs the drawer is busy too.
+ * reads something before it saves; while that runs the drawer is busy too. `submit`: what the button
+ * that sends it is called, when that is not "Save". `second`: another way to send it, as the main
+ * button beside that one; Enter in a field still sends it the first way. `note`: what a save will
+ * do, above the buttons where it is seen wherever the fields are scrolled to ('': nothing now).
  */
 export function FormDrawer({
   open,
@@ -410,6 +420,9 @@ export function FormDrawer({
   busy,
   problem,
   readOnly,
+  submit,
+  second,
+  note,
   children,
 }: {
   open: boolean;
@@ -420,6 +433,9 @@ export function FormDrawer({
   busy: boolean;
   problem?: ReactNode;
   readOnly?: string | undefined;
+  submit?: string | undefined;
+  second?: { label: string; onSubmit: () => Send } | undefined;
+  note?: string | undefined;
   children: ReactNode;
 }) {
   const { t } = useTranslation('admin');
@@ -470,6 +486,15 @@ export function FormDrawer({
     sent.current = false;
     again();
   };
+  const send = (how: () => Send) => {
+    if (readOnly) return;
+    once(() => {
+      before.current = document.activeElement as HTMLElement | null;
+      sent.current = true;
+      saving.current = false;
+      return how();
+    });
+  };
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <SheetContent
@@ -488,13 +513,7 @@ export function FormDrawer({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            if (readOnly) return;
-            once(() => {
-              before.current = document.activeElement as HTMLElement | null;
-              sent.current = true;
-              saving.current = false;
-              return onSubmit();
-            });
+            send(onSubmit);
           }}
           onInput={changed}
         >
@@ -516,7 +535,17 @@ export function FormDrawer({
               {children}
             </fieldset>
           </div>
-          <div className="flex justify-end gap-2 border-t px-6 py-4">
+          {note === undefined || readOnly ? null : (
+            // Always there, so that a reader is told when it gets its text.
+            <p
+              role="status"
+              data-slot="form-note"
+              className={cn('m-0 text-sm', note === '' ? 'sr-only' : 'border-t px-6 pt-3')}
+            >
+              {note}
+            </p>
+          )}
+          <div className={cn('flex flex-wrap justify-end gap-2 px-6 py-4', note ? '' : 'border-t')}>
             <Button type="button" variant="outline" onClick={close}>
               {readOnly ? t('common:close') : t('common:cancel')}
             </Button>
@@ -525,12 +554,23 @@ export function FormDrawer({
               <Button
                 ref={save}
                 type="submit"
+                variant={second ? 'outline' : 'default'}
                 aria-disabled={working || undefined}
                 aria-busy={working}
               >
-                {t('common:save')}
+                {submit ?? t('common:save')}
               </Button>
             )}
+            {second && !readOnly ? (
+              <Button
+                type="button"
+                aria-disabled={working || undefined}
+                aria-busy={working}
+                onClick={() => send(second.onSubmit)}
+              >
+                {second.label}
+              </Button>
+            ) : null}
           </div>
         </form>
         {/* Last in the order, so that the first field gets the focus and not this button. */}

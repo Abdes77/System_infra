@@ -63,7 +63,7 @@ const unnamed = (folders: readonly string[], processes: readonly SeamProcess[]):
   folders.filter((f) => !WITHOUT_SEAMS.includes(f) && !processes.some((p) => p.app === f));
 
 /** What `registerSites()` adds in every process. */
-const SEAMS = ['consent:entries', 'consent:outcomes', 'erase:entries', 'erase:outcomes'];
+const SEAMS = ['consent:entries', 'consent:outcomes', 'erase:entries', 'erase:outcomes', 'look'];
 
 const SPAWN_TIMEOUT = 60_000;
 
@@ -71,8 +71,11 @@ const SPAWN_TIMEOUT = 60_000;
 function runOf(
   { name, loads, env: own = {} }: SeamProcess,
   env: Record<string, string> = {},
-): { keys: string[]; log: string } {
+): { keys: string[]; log: string; look: string } {
+  // Which look it is: the stand-in passes what the real one cannot look at without a database.
   const code = `${loads}
+    const { lookOf } = await import('./packages/server/test/sites/which-look.ts');
+    process.stdout.write('\\nlook ' + (await lookOf()) + '\\n');
     const { siteSeamKeys } = await import('./packages/server/src/sites/index.ts');
     process.stdout.write('\\nkeys ' + JSON.stringify(siteSeamKeys()) + '\\n', () => process.exit(0));`;
   const run = spawnSync(
@@ -89,7 +92,12 @@ function runOf(
   if (run.status !== 0 || line === undefined) {
     throw new Error(`${name} printed no keys (exit ${run.status}): ${run.stderr}`);
   }
-  return { keys: JSON.parse(line.slice('keys '.length)) as string[], log: run.stderr };
+  const look = run.stdout.split('\n').find((l) => l.startsWith('look '));
+  return {
+    keys: JSON.parse(line.slice('keys '.length)) as string[],
+    log: run.stderr,
+    look: look?.slice('look '.length) ?? '',
+  };
 }
 const keysOf = (process: SeamProcess): string[] => runOf(process).keys;
 
@@ -130,6 +138,7 @@ describe('the seams of the websites in every process', () => {
         'made up lacks consent:entries',
         'made up lacks consent:outcomes',
         'made up lacks erase:entries',
+        'made up lacks look',
       ]);
       expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);
     },
@@ -137,12 +146,15 @@ describe('the seams of the websites in every process', () => {
   );
 
   it(
-    'the look: the stand-in in every process that is told so, and in production in none',
+    'the look: the real one in every process, but the stand-in where it is asked for outside production',
     () => {
       for (const process of PROCESSES) {
-        expect(runOf(process).keys, process.name).not.toContain('look');
+        const real = runOf(process);
+        expect(real.keys, process.name).toContain('look');
+        expect(real.look, process.name).toBe('real');
         const told = runOf(process, { SITES_RISK_CHECK: 'stand-in' });
         expect(told.keys, process.name).toContain('look');
+        expect(told.look, process.name).toBe('stand-in');
         expect(told.log).not.toContain('SITES_RISK_CHECK');
       }
       // The registration itself: a whole process in production asks for more than this test has.
@@ -152,12 +164,14 @@ describe('the seams of the websites in every process', () => {
         loads: `(await import('./packages/server/src/sites/index.ts')).registerSites();`,
       };
       for (const env of [{ APP_ENV: 'production' }, { APP_ENV: '', VERCEL_ENV: 'production' }]) {
-        const { keys, log } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
+        const { keys, log, look } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
         expect(keys).toEqual(SEAMS);
+        expect(look).toBe('real');
         expect(log.match(/SITES_RISK_CHECK/g)).toHaveLength(1);
       }
       const other = runOf(registers, { SITES_RISK_CHECK: 'yes' });
       expect(other.keys).toEqual(SEAMS);
+      expect(other.look).toBe('real');
     },
     8 * SPAWN_TIMEOUT,
   );

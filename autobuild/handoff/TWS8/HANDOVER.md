@@ -1,3 +1,29 @@
+# TWS8: hand-over
+
+## State on 2 January 2027 (chain F; read this part first)
+
+Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.md` has every ruling with its time, the newest at the end.
+
+| Step | State | Commit |
+| --- | --- | --- |
+| S01a, S01b, S02, S03, S05, S02n | closed | 7bc5c77e7e and before |
+| S04n Reading, deciding, telling | closed: built, reviewed (five faults repaired), both gates | 9b6795e8e8 |
+| Main cd920b8bac merged | done | the merge commit after it |
+| KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
+| **S06n Measured, and once through a browser** | **issued**; what is left: two repairs, KWS8 on the merged code, the browser test, the whole verify `verify-run.sh S06` | |
+| S07n The attack and the review over the whole range (Opus; the Fable one is owed: a row in autobuild/FABLE_OWED.md) | after S06n | |
+| S08n Acceptance and documents | last | |
+
+**To go on:** `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`, then `node autobuild/ab.mjs takeover` if the session is another one, then `node autobuild/ab.mjs next`. Before S06n's builder starts, ask the chain session for the two repairs: they are not written here, for the repository is public. Tell its reviewer that the range holds the merge of main, and where the step begins (NOTES.md).
+
+**No pull request is open. `sites.forms` is off and stays off** until these are done: the two repairs of S06n, the one waiting run of `sites.entries.tell` (S07n), the wider list of forbidden fields (S07n), the owed review.
+
+**Deploy line so far:** tenant migrations 3817 and 4510 first, then the apps; no new variable; `sites.forms` stays off.
+
+The rest below is the hand-over of 1 January to chain E, kept for its details.
+
+---
+
 # TWS8 to chain E: hand-over (1 January 2027, order 1420)
 
 **Superseded at 13:00 UTC (orders 1473, 1479): the track stays with chain F and goes on here.** Main with TWS1 is merged (2b0ea2c34f); the rest below still tells where things stand. The review over the whole range runs on Opus, and the Fable review is owed.

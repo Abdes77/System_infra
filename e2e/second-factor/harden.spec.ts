@@ -2,9 +2,9 @@
 // and somebody with a bad connection use them, against the real server: no page tells of an address,
 // nobody leaves the app or lands in a workspace that was not named, nothing of one person is there
 // for the next, no secret is where it does not belong, and an interruption locks nobody out.
-import { expect, type Page, type Response, test } from '@playwright/test';
+import { expect, type Page, type Request, test } from '@playwright/test';
 import { totpCode } from '../admin/helpers';
-import { browserFetch, call, unique } from '../helpers';
+import { browserFetch, call, signIn, unique } from '../helpers';
 import { neverPainted, SHELL, seenNow, watch } from '../two-users-witness';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
 import {
@@ -32,6 +32,7 @@ import {
   setPassword,
   signInHere,
   signInThroughApi,
+  untilBack,
   view,
 } from './people';
 
@@ -81,34 +82,45 @@ interface Told {
 }
 
 /**
- * Nothing is asked any more. The sign-up reads its first refusal by the status alone, so for the
- * browser that answer never ends; its form is there only once everything was answered.
+ * The page is open. The sign-up reads its first refusal by the status alone, so for the browser that
+ * answer never ends, and its form stands for it. It is no sign that everything was answered: React
+ * runs the effects of a page twice on this stack, so the sign-up asks twice who is signed in and shows
+ * its form once the first time is answered; and the browser may tell of an answer after the page has it.
  */
 async function atRest(page: Page): Promise<void> {
   await expect(page.locator('form')).toBeVisible();
   if (!page.url().includes('/signup')) await page.waitForLoadState('networkidle');
 }
 
-/** Notes after each step what the page shows, and what is asked and answered, without `email`. */
-async function listen(page: Page, email: string) {
+/**
+ * Notes after each step what the page shows, and what is asked and answered, without `email`. Begun
+ * before the page is opened, and by the question, which is told before the page can have its answer:
+ * one that began later, or went by the answers, had those of the opening in one round and not in the next.
+ */
+function listen(page: Page, email: string) {
   const plain = (text: string) =>
     text.replaceAll(email, '<address>').replaceAll(encodeURIComponent(email), '<address>');
   const told: Told[] = [];
   const traffic: Promise<unknown>[] = [];
-  const note = (response: Response) => {
-    const request = response.request();
+  const note = (request: Request) => {
     const { pathname, search } = new URL(request.url());
     if (!/^\/api\/(auth|signin)\//.test(pathname)) return;
-    const describe = async () => ({
-      asked: `${request.method()} ${pathname}${plain(search)}`,
-      size: request.postData()?.length ?? 0,
-      status: response.status(),
-      headers: Object.keys(await response.allHeaders()).sort(),
-      body: plain(await response.text()),
-    });
+    const describe = async () => {
+      const asked = `${request.method()} ${pathname}${plain(search)}`;
+      const size = request.postData()?.length ?? 0;
+      const response = await request.response();
+      if (!response) return { asked, size, failed: request.failure()?.errorText };
+      return {
+        asked,
+        size,
+        status: response.status(),
+        headers: Object.keys(await response.allHeaders()).sort(),
+        body: plain(await response.text()),
+      };
+    };
     traffic.push(describe());
   };
-  page.on('response', note);
+  page.on('request', note);
   return {
     /** Does it, waits until the page can be used again, and notes. */
     async step(after: string, act: () => Promise<void>): Promise<void> {
@@ -135,12 +147,15 @@ async function listen(page: Page, email: string) {
     },
     async end() {
       await atRest(page);
-      page.off('response', note);
-      return { told, traffic: await Promise.all(traffic) };
+      const answered = [];
+      // One that is asked while the others are waited for counts too.
+      for (const each of traffic) answered.push(await each);
+      page.off('request', note);
+      return { told, traffic: answered };
     },
   };
 }
-type Listening = Awaited<ReturnType<typeof listen>>;
+type Listening = ReturnType<typeof listen>;
 
 /** Asks for a code and gives wrong ones, one more than the server takes. */
 async function byCode(page: Page, { step }: Listening, email: string, submit = 'Sign in') {
@@ -214,9 +229,9 @@ for (const [name, open, act] of STRANGER) {
     const told: Record<string, Awaited<ReturnType<Listening['end']>>> = {};
     await freshDevice(page);
     for (const [is, email] of Object.entries(who)) {
+      const listening = listen(page, email);
       await page.goto(address);
       await atRest(page);
-      const listening = await listen(page, email);
       await listening.step('the page is open', () =>
         expect(page.getByLabel('Email')).toBeVisible(),
       );
@@ -466,7 +481,7 @@ test('through a passkey, Google and Microsoft, with such addresses', async ({ pa
     const email = newMember('acme', 'globex');
     await atProvider(page, provider, email);
     // The address has a number of no start: the start makes its own, and that one counts.
-    await page.goto(at(APP, set, { method: provider, again: '1' }));
+    await untilBack(page, () => page.goto(at(APP, set, { method: provider, again: '1' })));
     await arrived(page, email);
     if (provider === 'google') continue;
     // "Back" to the address the provider led back to: its number is used up. The person is asked
@@ -567,13 +582,13 @@ test('Google as somebody else, from the workspace: its open page, the account pa
 }) => {
   const { email, typed } = await first(page);
   await watch(page, [email, typed], SHELL);
+  // Signed in by the calls and not by the page, whose sign-in is not what is looked at here.
   const account = await context.newPage();
-  await signInOnPage(account, APP, email);
-  await expect(account).toHaveURL(`http://${APP}/`);
+  await account.goto(`http://${APP}/api/health`);
+  await signIn(account, email, APP);
   const picker = await context.newPage();
-  await picker.goto(`http://${APP}/`);
+  await Promise.all([picker.goto(`http://${APP}/`), account.goto(ACCOUNT)]);
   await expect(picker.locator('[data-slot="picker-owner"]')).toHaveText(email);
-  await account.goto(ACCOUNT);
   await button(account, 'Add a passkey').click();
   await account.getByLabel('Name of the passkey').fill(typed);
 
@@ -581,7 +596,7 @@ test('Google as somebody else, from the workspace: its open page, the account pa
   const tab = await context.newPage();
   await atProvider(tab, 'google', second);
   await tab.goto(`http://${ACME}/login?again=1`);
-  await tab.getByRole('link', { name: 'Sign in with Google' }).click();
+  await untilBack(tab, () => tab.getByRole('link', { name: 'Sign in with Google' }).click());
   await inside(tab, ACME);
   await expect(account.getByText(`Signed in as ${second}.`)).toBeVisible();
   await expect(picker.locator('[data-slot="picker-owner"]')).toHaveText(second);

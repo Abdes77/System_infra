@@ -10,7 +10,7 @@ import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from
 import { canonicalSite, type SiteDoc } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
-import { flagVersion } from '../../src/sites/index.ts';
+import { flagVersion, passEveryLook, setRiskCheck } from '../../src/sites/index.ts';
 import { registerSiteLoader } from '../../src/sites/loaders.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
@@ -52,6 +52,9 @@ afterAll(async () => {
 const profile = { fails: false };
 let t: TestTenant;
 let other: TestTenant;
+// A private link is made after the look.
+beforeAll(passEveryLook);
+afterAll(() => setRiskCheck(null));
 beforeAll(async () => {
   vi.stubEnv('SITES_DOMAIN', SITES);
   useLocalStore();
@@ -156,8 +159,12 @@ describe('a private link', () => {
           const html = await open(app, `${link}${path}`);
           expect(html).toContain(`<html lang="${language}"`);
           expect(html).toContain('<meta name="robots" content="noindex"/>');
-          // Its links stay inside: every address at this host lies below the link.
-          for (const address of within(html, one)) {
+          // Its links stay inside: every address at this host lies below the link, but the one to
+          // report it, which names the version and never the token.
+          const report = `https://${one.host}/_s/report?lang=${language}&amp;version=${one.versionId}`;
+          const all = within(html, one);
+          expect(all.filter((address) => address === report)).toHaveLength(1);
+          for (const address of all.filter((each) => each !== report)) {
             expect(address === link || address.startsWith(`${link}/`), address).toBe(true);
             files.add(address);
           }

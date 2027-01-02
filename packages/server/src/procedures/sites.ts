@@ -4,9 +4,9 @@
 // yes, how a refusal is answered, and the site as the caller is shown it.
 //
 // Three calls put something online: `approve`, `back` and `resume`; `previewLink` makes an address
-// that works for days without a sign-in. They need a person of the tenant, so a support session and
-// the preview of a role are `FORBIDDEN` before anything is read; the store refuses a yes of an actor
-// without a person once more. No private link and no yes is an action of the assistant
+// that works for days without a sign-in; `feedback` is what a person says. They need a person of the
+// tenant, so a support session and the preview of a role are `FORBIDDEN` before anything is read; the
+// store refuses a yes and a feedback of an actor without a person once more. No private link and no yes is an action of the assistant
 // (`../assistant/rules/sites.ts`).
 //
 // What an answer needs of the platform is asked before the change, so that a change that was made is
@@ -28,7 +28,7 @@ import {
   SitePictureError,
   sitePictureOf,
 } from '../sites/images.ts';
-import { assertPreviewable, makePreview, previewUrl } from '../sites/preview.ts';
+import { assertPreviewable, endPreviews, makePreview, previewUrl } from '../sites/preview.ts';
 import { SITES_DOMAINS_FEATURE, siteAllowance } from '../sites/serve.ts';
 import {
   approveVersion,
@@ -95,7 +95,9 @@ function onlyThePerson(t: TenantContext): void {
 async function addressesOf(t: TenantContext): Promise<(siteId: string) => Addresses> {
   const names = await platformApi().site_domain_list(t.tenant.id);
   const { held, features, limits, billing } = t.runtime;
-  const served = siteAllowance({ features: [...(held ?? features)], limits }, billing).features;
+  // The features alone, which do not go by the seats that were bought.
+  const at = { features: [...(held ?? features)], limits };
+  const served = siteAllowance(at, billing, null).features;
   const own = served.includes(SITES_DOMAINS_FEATURE)
     ? names
         .filter((name) => name.kind === 'custom' && name.status === 'active' && name.verifiedAt)
@@ -207,6 +209,14 @@ export const sites = {
     }),
   ),
 
+  // Support too, as with `withdraw`: it only ends something.
+  endPreviewLinks: impl.sites.endPreviewLinks.handler(({ context, input, errors }) =>
+    siteAnswer(errors, async () => {
+      const t = tenantContext(context);
+      return { ended: await endPreviews(t.db, t.actor, input) };
+    }),
+  ),
+
   approve: impl.sites.approve.handler(({ context, input, errors }) =>
     siteAnswer(errors, async () => {
       const t = tenantContext(context);
@@ -225,6 +235,7 @@ export const sites = {
   feedback: impl.sites.feedback.handler(({ context, input, errors }) =>
     siteAnswer(errors, async () => {
       const t = tenantContext(context);
+      onlyThePerson(t);
       return changed(t, input.siteId, () => giveFeedback(t.db, t.actor, input));
     }),
   ),

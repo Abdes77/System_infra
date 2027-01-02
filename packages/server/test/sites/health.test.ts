@@ -10,7 +10,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect } from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { UnsafeDbRoleError, WrongRegionError } from '@erp/db';
+import { type RoleHearer, UnsafeDbRoleError, WrongRegionError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, pollUntil, purgeTenant, unsafeDbEnv, withConn } from '@erp/db/testing';
 import { siteCss } from '@erp/site';
@@ -25,6 +25,8 @@ import {
   FOREIGN_SECRETS,
   foreignSecrets,
   ROLE_RETRY_MS,
+  ROLE_TTL_MS,
+  ROLE_UNSEEN_MS,
   ROLE_WAIT_MS,
   SITE_HEALTH_PATH,
   SITE_SECRETS,
@@ -223,29 +225,38 @@ describe('what is answered before the websites', () => {
     });
   });
 
-  it('a secret that does not belong here is named, without its value; pages are served', async () => {
+  it('a secret that does not belong here is told once, and its name in the log only; pages are served', async () => {
     const value = 'made-up-value-0123456789';
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const names = [...FOREIGN_SECRETS].sort();
     await withEnv(Object.fromEntries(names.map((name) => [name, value])), async () => {
       const answer = await entry()(get());
       expect(answer.status).toBe(503);
       const text = await answer.text();
-      expect(JSON.parse(text).problems).toEqual(names.map((name) => `foreign_key:${name}`));
-      expect(text).not.toContain(value);
+      expect(JSON.parse(text).problems).toEqual(['foreign_key']);
+      for (const name of names) expect(text).not.toContain(name);
+      // Each name once in the life of the process, whatever asks for its health again.
+      await entry()(get());
+      const lines = said.mock.calls.map(([line]) => line);
+      expect(lines).toEqual(names.map((name) => `site app: ${name} does not belong here`));
+      expect(text + lines.join()).not.toContain(value);
       expect(await (await entry()(get('/'))).text()).toBe('a page');
     });
     // An address of the migrator is one too; which others are: packages/db/test/env-urls.test.ts.
     const strong = URLS.find((name) => name.startsWith('MIGRATOR_')) ?? '';
     await withEnv({ [strong]: value }, async () => {
-      expect(await problemsOf(await entry()(get()))).toEqual([`foreign_key:${strong}`]);
+      expect(await problemsOf(await entry()(get()))).toEqual(['foreign_key']);
     });
+    expect(said).toHaveBeenLastCalledWith(`site app: ${strong} does not belong here`);
+    said.mockRestore();
     expect(foreignSecrets({ STRIPE_SECRET_KEY: ' ', AUTH_SECRET: '' })).toEqual([]);
     expect(foreignSecrets(Object.fromEntries(SITE_SECRETS.map((name) => [name, value])))).toEqual(
       [],
     );
   });
 
-  it("the owner's addresses a database gives its project by itself are named, each alone", async () => {
+  it("the owner's addresses a database gives its project by itself are found, each alone", async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     for (const name of [
       'DATABASE_URL',
       'DATABASE_URL_UNPOOLED',
@@ -258,10 +269,13 @@ describe('what is answered before the websites', () => {
     ]) {
       await withEnv({ [name]: 'postgres://owner:made-up@db.example.test/main' }, async () => {
         const text = await (await entry()(get())).text();
-        expect(JSON.parse(text).problems, name).toEqual([`foreign_key:${name}`]);
-        expect(text).not.toMatch(/made-up|db\.example/);
+        expect(JSON.parse(text).problems, name).toEqual(['foreign_key']);
+        expect(text).not.toContain(name);
+        expect(foreignSecrets()).toEqual([name]);
       });
     }
+    expect(said.mock.calls.join()).not.toMatch(/made-up|db\.example/);
+    said.mockRestore();
     // Names of the same kind that open nothing.
     expect(
       foreignSecrets({ PGHOST: 'x', PGUSER: 'x', POSTGRES_USER: 'x', POSTGRES_DATABASE: 'x' }),
@@ -368,17 +382,19 @@ describe('what is answered before the websites', () => {
       expect((await ask(get('/'))).status).toBe(503);
       expect(served).not.toHaveBeenCalled();
       await vi.waitFor(async () => expect((await ask(get('/'))).status).toBe(200));
-      // Once safe, no visitor's request asks again.
-      vi.advanceTimersByTime(600_000);
-      await ask(get('/'));
+      // Safe: for a minute no visitor's request asks again.
+      vi.advanceTimersByTime(59_000);
+      for (let i = 0; i < 5; i += 1) await ask(get('/'));
       expect(role).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('a page waits one second for the role, and asks again after one', () => {
-    expect([ROLE_WAIT_MS, ROLE_RETRY_MS]).toEqual([1_000, 1_000]);
+  it('a page waits one second for the role; when it is asked again', () => {
+    expect([ROLE_WAIT_MS, ROLE_RETRY_MS, ROLE_UNSEEN_MS, ROLE_TTL_MS]).toEqual([
+      1_000, 1_000, 5_000, 60_000,
+    ]);
   });
 
   it('a clock that is set back or forth stops no retry and keeps no finding longer', async () => {
@@ -472,6 +488,191 @@ describe('what is answered before the websites', () => {
     expect(role).toHaveBeenCalledTimes(1);
     end();
     await vi.waitFor(async () => expect((await ask(get('/'))).status).toBe(503));
+  });
+
+  it('an unsafe role counts from the moment it is found, not from the end of the check', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let end = () => {};
+    const role = vi.fn(async (hear?: RoleHearer) => {
+      await new Promise((done) => setTimeout(done, 50));
+      hear?.({ found: 'unsafe', databaseId: null });
+      await new Promise<void>((done) => (end = done));
+      throw new UnsafeDbRoleError('bypassrls');
+    });
+    const ask = entry({ role, ping: async () => {} });
+    served.mockClear();
+    const from = performance.now();
+    const answers = await Promise.all(Array.from({ length: 5 }, () => ask(get('/'))));
+    expect(answers.map(({ status }) => status)).toEqual(Array(5).fill(503));
+    expect(performance.now() - from).toBeLessThan(ROLE_WAIT_MS);
+    expect((await ask(get('/legal'))).status).toBe(503);
+    expect(served).not.toHaveBeenCalled();
+    end();
+    await new Promise((done) => setTimeout(done, 0));
+    expect((await ask(get('/'))).status).toBe(503);
+    expect(role).toHaveBeenCalledTimes(1);
+  });
+
+  it('a safe role is asked again after a minute, by one check beside the pages', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      let end = () => {};
+      const role = vi.fn(async (_hear?: RoleHearer) => {});
+      const ask = entry({ role, ping: async () => {} });
+      expect((await ask(get('/'))).status).toBe(200);
+      role.mockImplementation(async () => {
+        await new Promise<void>((done) => (end = done));
+        throw new UnsafeDbRoleError('superuser');
+      });
+      vi.advanceTimersByTime(ROLE_TTL_MS - 1);
+      expect((await ask(get('/'))).status).toBe(200);
+      expect(role).toHaveBeenCalledTimes(1);
+      // No page waits for the check, and there is one at a time however long it takes.
+      for (let i = 0; i < 5; i += 1) {
+        vi.advanceTimersByTime(ROLE_RETRY_MS);
+        const pages = await Promise.all(Array.from({ length: 10 }, () => ask(get('/'))));
+        expect(new Set(pages.map(({ status }) => status))).toEqual(new Set([200]));
+      }
+      expect(role).toHaveBeenCalledTimes(2);
+      end();
+      await vi.waitFor(async () => expect((await ask(get('/'))).status).toBe(503));
+      // One that fails later says nothing of the role: the refusal stands.
+      role.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.1'));
+      vi.advanceTimersByTime(ROLE_TTL_MS);
+      for (let i = 0; i < 3; i += 1) expect((await ask(get('/'))).status).toBe(503);
+      expect(role).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a check that did not see all is made again soon, until one did', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      const unseen = (databaseId: string | null) => async (hear?: RoleHearer) =>
+        hear?.({ found: 'unseen', databaseId });
+      const role = vi.fn(unseen(null));
+      const ask = entry({ role, ping: async () => {} });
+      const pages = async (ms: number) => {
+        vi.advanceTimersByTime(ms);
+        const all = await Promise.all(Array.from({ length: 10 }, () => ask(get('/'))));
+        await new Promise((done) => setTimeout(done, 0));
+        return [...new Set(all.map(({ status }) => status))];
+      };
+      // It refuses nothing, and is not made again by every page.
+      expect(await pages(0)).toEqual([200]);
+      expect(await pages(ROLE_UNSEEN_MS - 1)).toEqual([200]);
+      expect(role).toHaveBeenCalledTimes(1);
+      role.mockImplementation(unseen('eu2'));
+      expect(await pages(1)).toEqual([200]);
+      expect(role).toHaveBeenCalledTimes(2);
+      role.mockImplementation(async () => {});
+      expect(await pages(ROLE_UNSEEN_MS)).toEqual([200]);
+      expect(role).toHaveBeenCalledTimes(3);
+      expect(await pages(ROLE_UNSEEN_MS)).toEqual([200]);
+      expect(role).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a refusal stands until the database it was about was seen again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      const role = vi.fn(async (hear?: RoleHearer): Promise<void> => {
+        hear?.({ found: 'unsafe', databaseId: 'eu2' });
+        throw new UnsafeDbRoleError('bypassrls');
+      });
+      const ask = entry({ role, ping: async () => {} });
+      const after = async (ms: number) => {
+        vi.advanceTimersByTime(ms);
+        await ask(get('/'));
+        await new Promise((done) => setTimeout(done, 0));
+        return (await ask(get('/'))).status;
+      };
+      expect(await after(0)).toBe(503);
+      for (const [n, databaseId] of [null, 'eu2'].entries()) {
+        role.mockImplementation(async (hear) => hear?.({ found: 'unseen', databaseId }));
+        expect(await after(ROLE_TTL_MS), String(databaseId)).toBe(503);
+        expect(role).toHaveBeenCalledTimes(n + 2);
+      }
+      // Another one that is away is no reason.
+      role.mockImplementation(async (hear) => hear?.({ found: 'unseen', databaseId: 'na1' }));
+      expect(await after(ROLE_UNSEEN_MS)).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a refusal stands for each database it was about until that one was seen, whatever else was found', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      for (const word of [
+        { found: 'unseen', databaseId: 'eu2' },
+        { found: 'unseen', databaseId: null },
+      ] as const) {
+        const role = vi.fn(async (_hear?: RoleHearer): Promise<void> => {});
+        const ask = entry({ role, ping: async () => {} });
+        const after = async (ms: number, check: (hear: RoleHearer) => void, unsafe: boolean) => {
+          role.mockImplementation(async (hear) => {
+            if (hear) check(hear);
+            if (unsafe) throw new UnsafeDbRoleError('bypassrls');
+          });
+          vi.advanceTimersByTime(ms);
+          await ask(get('/'));
+          await new Promise((done) => setTimeout(done, 0));
+          return (await ask(get('/'))).status;
+        };
+        const unsafeAt =
+          (databaseId: string, ...more: Parameters<RoleHearer>[0][]) =>
+          (hear: RoleHearer) => {
+            for (const said of [{ found: 'unsafe', databaseId } as const, ...more]) hear(said);
+          };
+        const statuses = [
+          await after(0, unsafeAt('eu2'), true),
+          // Another one is refused, and the first was not looked at.
+          await after(ROLE_TTL_MS, unsafeAt('na1', word), true),
+          await after(ROLE_TTL_MS, (hear) => hear({ ...word, databaseId: 'eu2' }), false),
+          // Seen safe, and so it is no more part of a later refusal.
+          await after(ROLE_TTL_MS, () => {}, false),
+          await after(ROLE_TTL_MS, unsafeAt('na1', word), true),
+          await after(ROLE_TTL_MS, (hear) => hear({ ...word, databaseId: 'eu2' }), false),
+        ];
+        expect(statuses, JSON.stringify(word)).toEqual([503, 503, 503, 200, 503, 200]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('once the role was known, a check that fails is made again after 5 s, whoever asks', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      const role = vi.fn(async (): Promise<void> => {});
+      const ask = entry({ role, ping: async () => {} });
+      expect((await ask(get('/'))).status).toBe(200);
+      role.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.1'));
+      vi.advanceTimersByTime(ROLE_TTL_MS);
+      const second = async () => {
+        const page = (await ask(get('/'))).status;
+        await new Promise((done) => setTimeout(done, 0));
+        const told = await problemsOf(await ask(get()));
+        vi.advanceTimersByTime(1_000);
+        return [page, told, role.mock.calls.length];
+      };
+      for (const checks of [2, 2, 2, 2, 2, 3]) {
+        expect(await second()).toEqual([200, ['database'], checks]);
+      }
+      role.mockImplementation(async () => {});
+      vi.advanceTimersByTime(ROLE_UNSEEN_MS);
+      expect((await ask(get())).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('what names two hosts or an address with dots in its path is not read', async () => {
@@ -774,10 +975,10 @@ describe('the start of the entry', () => {
         expect(status).toBe(503);
         expect(JSON.parse(body.toString()).problems).toEqual([
           'sites_domain_missing',
-          'foreign_key:STRIPE_SECRET_KEY',
+          'foreign_key',
           'database',
         ]);
-        expect(body.toString()).not.toMatch(/sk_test|127\.0\.0\.1/);
+        expect(body.toString()).not.toMatch(/sk_test|STRIPE|127\.0\.0\.1/);
         expect((await askPort(port, 'a.example.test', '/')).status).toBe(503);
       } finally {
         child.kill('SIGKILL');

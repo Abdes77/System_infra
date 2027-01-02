@@ -52,6 +52,10 @@
       "title": "The end of a customer's older subscription is not right at Stripe",
       "body": "Workspace {{tenantId}} has an older subscription {{subscriptionId}} that is unpaid and holds a debt, and its end at Stripe is not as it should be ({{reason}}, code {{code}}). The customer has nothing to do. What to do depends on the reason. refused (Stripe answered no) or no_answer (Stripe gave no answer): the workspace is cancelled, and this subscription should end after the last paid day, but Stripe did not set that; until it has that end, whoever pays the old debt can be charged for it again every period. It is asked for again; if it stays for three days, open the subscription in Stripe and set it to cancel on a day after the last paid day. back_refused or back_no_answer: the customer goes on, with another plan say, and Stripe did not take back the end we had set; when that end comes first, the debt is no longer held. It is asked for again every 10 minutes; do it the same day: open the subscription in Stripe and remove the planned cancellation, and set no other day. ends_too_early: somebody set an end at Stripe on or before the last paid day, and from that day the debt is no longer held; we never change an end that staff set. If it is not meant, move it at Stripe to a day after the last paid day, or remove it. Never cancel the subscription at once and do not void its invoice while the debt is open: the debt stays owed. This alert closes when the end is right, the debt is paid or the subscription is over. If you close it by hand, you do not hear of the same reason again."
     },
+    "billing_price_differs": {
+      "title": "The plan {{planKey}} is not sold: its price at Stripe is not ours",
+      "body": "Somebody wanted to buy the plan {{planKey}} and could not: the price at Stripe is not what our price says ({{reason}}). Nobody was charged a wrong amount. Until this is put right nobody can buy at this price; a company that pays already goes on as before. archived: the price was archived at Stripe; activate it there again. differs: its currency, tax, interval or amount at Stripe is another than ours, or it can also be paid in a second currency; take away at Stripe what was added, or, where Stripe does not let you change it, make a new price in the staff app and put it in use. missing: Stripe does not know the price; check first that the payment key of this server is the one of the right account, and only then make a new price and put it in use. Open the plan in the staff app (/plans/{{planKey}}): beside each price stands what Stripe says of it now. Then close this alert with a note. It does not close by itself, and it opens again when somebody wants to buy and the price is still wrong."
+    },
     "finder_canary_missing": {
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
@@ -83,6 +87,38 @@
     "site_entries_stuck": {
       "title": "Enquiries from a website do not become leads",
       "body": "Tenant {{tenantId}}: {{count}} enquiries that visitors sent through its website wait with an error. Most often the workspace has no record type chosen for leads, or a required field of it that a form does not ask for, so the lead is refused; a search for the lead that did not finish is tried again by itself. The tenant's administrators get a daily notice and can accept the enquiries again once the setting is right. Offer help when the number stays."
+    },
+    "sites_main_domain": {
+      "title": "The main domain is with a company that may not have it: {{reason}}",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: this website has the platform's own domain or the www. before it, and only the one active company with the entitlement staff may have that. not_active: the company is closed. staff_lost: its entitlement staff is off. more_than_one: another active company has staff too, so nobody can say which one the owner is. Nothing was taken off: the website is still shown there, unless another rule hides it. If a switch was a mistake, put it right: give staff back to the owner's company, or take it from the other one. If not, take the names off: open Websites in the staff console at its own address, then this website, and press \"Take off the main domain\". Where the page does not open, call staff.sites.giveMainDomain for this tenant and website with on: false. Both need a sign-in of the last 15 minutes and no right of the company. The alert ends at the next look, within 5 minutes."
+    },
+    "sites_flagged_live": {
+      "title": "A website that is online looks suspicious",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the look at suspicious websites found something in a version of this website, and the website is online. It can be the version visitors see, or another one of this website that they do not see now: the one before it, one in a test, or a newer one. Nothing was taken off: a changed list must not take an honest company off the web. Open Websites in the staff console, read what was found, and stop the website if it deceives people, or clear the version if it does not. This alert ends within minutes after either."
+    },
+    "sites_flagged": {
+      "title": "A version of a website waits for staff",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the look at suspicious websites found something in a version of this website. The website is not online, and this version cannot go online before staff clear it. Open Websites in the staff console and read what was found: clear the version if it is honest, or stop the website. This alert ends within minutes after either, and when the company saves a version in which nothing is found."
+    },
+    "sites_look_failed": {
+      "title": "Versions of a website could not be looked at last night",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the nightly look at suspicious websites failed for {{count}} versions of this website. None of them was marked suspicious for it, and what is online stays online. The next night looks again by itself. If this alert stays for more than one night, search the server's log for sites.look_failed: it names the version and the kind of error."
+    },
+    "sites_reported": {
+      "title": "Several visitors reported a website",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: {{count}} reports of different senders are open, and at least three of them came within 24 hours. Nothing was taken off, and the company was not told. Open Websites in the staff console and read the reports: stop the website if it deceives or harms people, or mark the reports as worked off if it does not. This alert ends within minutes after either."
+    },
+    "sites_failing": {
+      "title": "The websites of the companies fail or are slow",
+      "body": "All websites together in the last 60 minutes: {{requests}} requests, {{errors}} of them ended in an error of ours ({{errorsPercent}} %) and {{slow}} took longer than a second ({{slowPercent}} %). {{sites}} websites are concerned. Look at the error reports of the site app and at the databases. What one website had in the last 24 hours stands on its page in the staff console. The alert ends by itself when the shares are small again."
+    },
+    "sites_refusing": {
+      "title": "The websites refuse very many requests as robots",
+      "body": "All websites together in the last 60 minutes: {{count}} sendings were refused as those of robots, on {{sites}} websites. The door does its work and nothing was stored. Somebody is trying the forms: see whether honest visitors are refused too, and whether one website is the target. The alert ends by itself when it stops."
+    },
+    "sites_entries_failing": {
+      "title": "Entries from websites are not stored",
+      "body": "All websites together in the last 60 minutes: {{count}} entries of visitors could not be stored, on {{sites}} websites. People filled in a form and it did not arrive. Look at the error reports of the site app and at the databases at once. The alert ends by itself when entries are stored again."
     },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
@@ -188,6 +224,10 @@
       "title": "A deletion waits for domains that are still at the hosting",
       "body": "The data of tenant {{tenantId}} is deleted, but the deletion has waited for 6 hours to finish: domains of the workspace that are still at the hosting: {{names}}. It goes on by itself when they are gone. What to do: docs/RUNBOOK.md, \"A deletion waits for domains\"."
     },
+    "deletion_subscription": {
+      "title": "A deleted workspace still has a subscription at Stripe",
+      "body": "The data of tenant {{tenantId}} is deleted, but for 6 hours Stripe has not ended a subscription that is left, so the deletion does not finish. It tries again every minute and goes on by itself. What to do: docs/RUNBOOK.md, \"A deletion waits for Stripe\"."
+    },
     "deletion_advertising": {
       "title": "A deletion waits for prepaid advertising money",
       "body": "Tenant {{tenantId}} is to be deleted, but its prepaid advertising money is not settled, and that takes longer than it should. The deletion goes on by itself once it is. Usually a refund failed: pay it back again or book it out on the page of its money. What to do: docs/RUNBOOK.md, \"A deletion waits for advertising money\"."
@@ -215,6 +255,7 @@
   },
   "email": {
     "linkLabel": "Open the alert",
+    "planLinkLabel": "Open the plan",
     "reason": "You get this email because your address is on the platform's alert list (ALERT_EMAILS)."
   }
 }
