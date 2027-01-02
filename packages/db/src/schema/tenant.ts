@@ -5085,11 +5085,12 @@ export const personalPages = tenantSchema.table(
   ],
 );
 
-// ---------- websites (TWS1, migrations 4502 to 4508) ----------
+// ---------- websites (TWS1, migrations 4502 to 4509) ----------
 //
 // The triggers `tenant_fn.sites_guard`, `site_versions_guard`, `site_approvals_guard` and
 // `site_flags_guard` refuse what is not allowed with SQLSTATE 42501 and one of the words
-// SITE_NO_YES, SITE_STOPPED, SITE_FLAGGED, SITE_ROW_FIXED, SITE_STAFF_ONLY, SITE_VERSION_LIVE.
+// SITE_NO_YES, SITE_STOPPED, SITE_FLAGGED, SITE_ROW_FIXED, SITE_STAFF_ONLY, SITE_PERSON_ONLY,
+// SITE_VERSION_LIVE.
 
 /** A website. `liveApprovalId` names the yes whose version visitors see; the trigger checks it. */
 export const sites = tenantSchema.table(

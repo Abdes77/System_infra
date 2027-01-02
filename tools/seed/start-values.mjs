@@ -10,7 +10,8 @@ export const START_PLANS = [
     key: 'limited',
     name: 'Limited',
     public: false,
-    features: ['core', 'records.csv', 'records.search'],
+    // `billing.self_service`: whoever pays chooses a paid plan on `/billing` without asking anybody.
+    features: ['core', 'billing.self_service', 'records.csv', 'records.search'],
   },
 ];
 

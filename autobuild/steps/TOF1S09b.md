@@ -2,7 +2,7 @@
 
 **Waits for `main`: the first part of TUI26 and TOF2 up to its S09.** The track session merges `main` first. If `billing.cancel` is not in the contract, or `billing.status` has no `toPay` or `e2e/plan-prices.spec.ts` is missing, change nothing and report `STATUS: BLOCKED` with what is missing. Functions are named, not lines: this brief was written from TUI26's commit `75f01f5a0f` and TOF2's plan at `4636fc74e5`, and **is checked again against the merged code before the step starts**.
 
-Depends on: TOF1S09a. Requirements Q42.109, Q42.111. This is a change of permissions and of what a company gets for its money: `docs/REQUIREMENTS.md` section 12.
+Depends on: TOF1S09ab. Requirements Q42.109, Q42.111. This is a change of permissions and of what a company gets for its money: `docs/REQUIREMENTS.md` section 12.
 
 ## Outcome
 

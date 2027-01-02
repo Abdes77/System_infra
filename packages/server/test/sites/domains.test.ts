@@ -228,6 +228,14 @@ describe("a website's own domain", () => {
     expect(await verify(a, site, n)).toBeNull();
   });
 
+  it('a free address is there at once in this process, also when it was asked for before', async () => {
+    const host = `at-once-${run}.${SITES}`;
+    expect(await resolveSiteHost(host)).toBeNull();
+    const site = newId();
+    expect(await claimSiteSubdomain(a.tenantId, site, `At once ${run}`)).toBe(host);
+    expect((await resolveSiteHost(host))?.site).toMatchObject({ siteId: site });
+  });
+
   it('takes three names for one site, and not a fourth', async () => {
     const site = newId();
     const names = [1, 2, 3].map((i) => name(`three${i}`));
@@ -498,6 +506,8 @@ describe('the free address', () => {
 
   it('is never given in production under a domain of the app, the workspaces or the portals', async () => {
     vi.stubEnv('APP_ENV', 'production');
+    // Names are held by a hash, whose key has no default in production.
+    vi.stubEnv('HOSTNAME_HASH_KEY', 'made-up-key-of-this-test-0123456789');
     vi.stubEnv('APP_DOMAIN', `app-${run}.example`);
     vi.stubEnv('TENANT_DOMAIN', `tenants-${run}.example`);
     vi.stubEnv('PORTAL_DOMAIN', `portals.${run}.example`);

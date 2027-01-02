@@ -1,5 +1,6 @@
 // The scheduled job `domain-notes` (docs/THREAT_MODEL.md, row PD-10): notes every connected name of a
-// customer's own as held (`holdName`, `./domain-proof.ts`), whatever the state of its workspace. Names
+// customer's own and every free address of a website as held (`holdName`, `./domain-proof.ts`), whatever
+// the state of its workspace. Names
 // are noted when they are activated, looked at hourly or taken away; the hourly look visits active
 // workspaces alone, and asks the hosting first. This walk needs neither: it reaches the names connected
 // before notes were kept, those of closed workspaces, and all of them again after the key of the notes

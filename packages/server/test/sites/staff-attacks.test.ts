@@ -694,12 +694,16 @@ describe('6. the look', () => {
     }
   });
 
-  it('a version from before anybody looked gets its look at the yes, and one in a test at night', async () => {
+  it('nothing is saved while nobody looks; what the look of the save passed is looked at at the yes, and in a test at night', async () => {
     const siteId = await emptySite(t);
     setRiskCheck(null);
+    await expect(save(t, siteId)).rejects.toMatchObject({ code: 'site_check_missing' });
+    setRiskCheck(() => []);
     const [bad, tested] = [await save(t, siteId), await save(t, siteId)];
     setRiskCheck(() => ['brand_0000000a']);
     await expect(say(t, siteId, bad)).rejects.toMatchObject({ code: 'site_waits_for_staff' });
+    // A yes for a test takes the same look (TWS1 repairs 1): what the lists find later is for the night.
+    setRiskCheck(() => []);
     await say(t, siteId, tested, 'test');
     await night(() => ['brand_0000000a']);
     await expect(

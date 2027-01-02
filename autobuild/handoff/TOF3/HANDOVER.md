@@ -15,9 +15,10 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 | S04c, staff's save with a price | **done**, reviewed | |
 | S05 | **done**, reviewed (`autobuild/reports/TOF3S05.review.md`) | |
 | S06, another price for one company (`4245`) | **done**, reviewed with a second look (`autobuild/reports/TOF3S06.review.md`) | the whole of TOF1 and TOF2 |
-| S07, the mail and the change at Stripe (`4246`) | being built | S06 |
-| S08, its pages | waits | S07 |
-| S09 (`4247`, `6190`), then S10 | being built on a second machine, on `claude/final-build-tof1-s09-e`, each with its own review; joined here | |
+| S07, the mail and the change at Stripe (`4246`) | built, **its independent review runs** (`autobuild/reports/TOF3S07.md`) | S06 |
+| S08, its pages | being built beside that review | S07 |
+| S09, what the database answers after a cancelled plan (`4247`, `6190`) | **done**, reviewed (`autobuild/reports/TOF3S09.review.md`), joined as `4f455e4cd7` | |
+| S10, taking the offer and the mails | being built on a second machine, on `claude/final-build-tof1-s09-e`, with its own review; joined here | S09 |
 | S11 | waits | S08, S10 |
 | S12 | waits | all |
 
@@ -27,4 +28,5 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 - **Release:** S09a, S09ab and S09b of TOF1 go into `main` together, and with them what of TOF3 stands on them. `4240`, `4242`, `4243` and `4244` go out only together with the server of S03b.
 - **The join of 1 January 2027, 17:00 UTC, was tested here:** types, lint and `pnpm check` exit 0; billing, signup, offers, contracts, isolation, `packages/db`, staff pages and staff server: 18,064 passed. Five were red in the long runs for time (`offer-state.test.ts` four times over 5 s, `ended-debt.test.ts` waiting for a test lock); alone both files pass, twice. The repair of `offer-state.test.ts` comes with TOF1S09b.
 - **Numbers:** `4245` S06, `4246` S07, `4247` and `6190` to `6199` S09, `4248` the join with TOF1S09b (goes out with `4242`), `4249` to `4259` free.
-- **Main:** `468f041ce8` (TWS12, chain F's bundle 26, TOF2) is joined. Next to land before this track: chain F's `6009`, then TOF1's second half, whose review changed `5998` in place: make the local databases anew at that join.
+- **Main:** `b752dd3993` (TOF1's second half, TWS1's repairs with `6009` to `6011`) is joined, and `2558d6a973` (two test files of keeper 73). Databases: `6009` before `6190`; `4245`, `5998` were changed in place, so make the local databases anew.
+- **Owed:** one whole GitHub run over S06, S07, S09 and the joins; its number goes into the reports of S06, S07 and S09 (`Whole run:`).

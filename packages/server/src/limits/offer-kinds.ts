@@ -9,6 +9,8 @@ import { platformApi } from '@erp/db';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 
 export const OFFER_KINDS_TTL_MS = 30_000;
+/** How old the last answer may be that stands in for a reading that fails. */
+export const OFFER_KINDS_STALE_MS = 300_000;
 /** The most companies an answer is kept for; the one read longest ago goes first. */
 const OFFER_KINDS_MAX = 20_000;
 
@@ -22,8 +24,8 @@ export interface OfferKindsReader {
 
 /**
  * A reader with a cache of its own. One reading at a time per company: whoever asks meanwhile waits
- * for it. A reading that fails gives the last answer again and is tried anew by the next `get`;
- * without an answer it throws, as a failed `tenant_runtime` does, and is never taken for "all".
+ * for it. A reading that fails gives the last answer again, of the last five minutes, and is tried anew
+ * by the next `get`; without such an answer it throws, as a failed `tenant_runtime` does, and is never taken for "all".
  */
 export function offerKindsReader(
   read: (tenantId: string) => Promise<OfferKinds>,
@@ -50,7 +52,7 @@ export function offerKindsReader(
       return kinds;
     } catch (error) {
       const last = kept.get(tenantId);
-      if (last === undefined) throw error;
+      if (last === undefined || now() - last.at > OFFER_KINDS_STALE_MS) throw error;
       return last.kinds;
     }
   };

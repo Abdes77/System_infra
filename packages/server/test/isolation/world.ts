@@ -111,7 +111,7 @@ import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { createShare } from '../../src/share/store.ts';
-import { approveVersion, saveVersion } from '../../src/sites/index.ts';
+import { approveVersion, passEveryLook, saveVersion } from '../../src/sites/index.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
@@ -2949,8 +2949,8 @@ function configurePush(): void {
 /**
  * The tenant's website (TWS1S09), named after it: live, with a version before the live one, and a
  * third that is only approved for a test, which a call can withdraw, comment on or show. Beside it a
- * clean picture of the owner that no record and no website holds. The pointers are written as the
- * migrator: nobody looks at suspicious websites in the suite, so no yes puts anything online.
+ * clean picture of the owner that no record and no website holds. The look at suspicious websites is
+ * the stand-in from here on, for the calls of the suite too.
  */
 async function seedSite(
   tenantId: string,
@@ -2965,7 +2965,8 @@ async function seedSite(
     'insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, $3)',
     [tenantId, siteId, `${sentinel} website`],
   );
-  const agreed = async (n: number) => {
+  passEveryLook();
+  const agreed = async (n: number, purpose: 'go_live' | 'test' = 'go_live') => {
     const doc = siteDocOf(`${sentinel} ${n}`);
     const saved = await saveVersion(
       db,
@@ -2974,17 +2975,12 @@ async function seedSite(
       FEATURE_KEYS,
     );
     const { versionId, sha256 } = saved;
-    const yes = { siteId, versionId, sha256, purpose: 'test', expectedRev: 1 } as const;
+    const yes = { siteId, versionId, sha256, purpose, expectedRev: n } as const;
     return { ...saved, ...(await approveVersion(db, actor, yes)) };
   };
-  const [previous, live, spare] = [await agreed(1), await agreed(2), await agreed(3)];
-  await asBuildOwner(
-    tenantId,
-    `update tenant.sites
-        set status = 'live', live_approval_id = $3::uuid, previous_approval_id = $4::uuid
-      where tenant_id = $1::uuid and id = $2::uuid`,
-    [tenantId, siteId, live.approvalId, previous.approvalId],
-  );
+  await agreed(1);
+  await agreed(2);
+  const spare = await agreed(3, 'test');
 
   const siteFileId = newId();
   const bytes = pngOfRaster(quarters(64, 48));
@@ -3008,7 +3004,7 @@ async function seedSite(
   return {
     siteVersionId: spare.versionId,
     siteVersionSha: spare.sha256,
-    siteRev: 1,
+    siteRev: spare.rev,
     siteFileId,
   };
 }
@@ -3270,6 +3266,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.tenant_operations': [
       'x::text',
       'platform.tenant_operations x where x.tenant_id = $1::uuid',
+    ],
+    // Staff code alone writes it; the making of a signup or a workspace asks it for a name (6011).
+    'platform.deletion_certificates': [
+      'x::text',
+      'platform.deletion_certificates x where x.tenant_id = $1::uuid',
     ],
     'platform.payment_accounts': [
       'x::text',

@@ -120,13 +120,13 @@ describe('who says yes, and to what', () => {
     const siteId = await emptySite(t);
     const v = await save(t, siteId, 1);
     await flag(v);
+    const second = await emptySite(t);
+    const w = await save(t, second, 1);
     setRiskCheck(null);
     const bad = { sha256: 'x', expectedRev: 9 };
     await stopSite(admin(), staff(), { siteId, code: 'fake_bank' });
     await expect(yesTo(siteId, v, bad)).rejects.toEqual(code('site_stopped'));
 
-    const second = await emptySite(t);
-    const w = await save(t, second, 1);
     await flag(w);
     await expect(yesTo(second, w, bad)).rejects.toEqual(code('site_changed'));
     await expect(yesTo(second, w, { sha256: 'x' })).rejects.toEqual(code('site_other_content'));
@@ -145,18 +145,37 @@ describe('who says yes, and to what', () => {
 });
 
 describe('the look at the yes', () => {
-  it('without a check nothing goes online; a yes for a test is still possible', async () => {
-    setRiskCheck(null);
+  it('without a check there is no yes, neither to going online nor for a test', async () => {
     const siteId = await emptySite(t);
     const v = await save(t, siteId, 1);
-    await expect(yesTo(siteId, v)).rejects.toEqual(code('site_check_missing'));
+    setRiskCheck(null);
+    for (const purpose of ['go_live', 'test'] as const) {
+      await expect(yesTo(siteId, v, { purpose })).rejects.toEqual(code('site_check_missing'));
+    }
     expect(await decisionsOf(siteId)).toEqual([]);
-    await yesTo(siteId, v, { purpose: 'test' });
     expect(await online(t, siteId)).toBeNull();
   });
 
-  it('a version saved before the check and found bad at the yes is flagged and refused', async () => {
-    setRiskCheck(null);
+  it('a yes for a test takes the same look: what it finds is flagged and refused', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 'bank');
+    setRiskCheck(() => ['fake_bank']);
+    await expect(yesTo(siteId, v, { purpose: 'test' })).rejects.toEqual(
+      code('site_waits_for_staff'),
+    );
+    expect(await flagsOf(v)).toEqual([{ codes: ['fake_bank'], source: 'saved' }]);
+    expect(await decisionsOf(siteId)).toEqual([]);
+  });
+
+  it('a yes for a test that stands already is answered without writing', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 1);
+    const first = await yesTo(siteId, v, { purpose: 'test' });
+    expect(await yesTo(siteId, v, { purpose: 'test' })).toEqual(first);
+    expect(await decisionsOf(siteId)).toHaveLength(1);
+  });
+
+  it('a version that passed when it was saved and is found bad at the yes is flagged and refused', async () => {
     const siteId = await emptySite(t);
     const v = await save(t, siteId, 'bank');
     const seen: unknown[] = [];
@@ -268,6 +287,8 @@ describe('the look at the yes', () => {
     // A yes for a test, taken back: the yes to going online is the later word.
     expect(
       await during(async (siteId, v) => {
+        // The yes for a test takes a look of its own, which finds nothing.
+        passEveryLook();
         await yesTo(siteId, v, { purpose: 'test', expectedRev: 2 });
         await withdrawApproval(db(), person(), { siteId, versionId: v.versionId });
         expect(await decisionsOf(siteId)).toHaveLength(3);
@@ -276,7 +297,6 @@ describe('the look at the yes', () => {
   });
 
   it('cleared while another yes still looked: staff do not clear the same twice', async () => {
-    setRiskCheck(null);
     const siteId = await emptySite(t);
     const v = await save(t, siteId, 1);
     setRiskCheck(async () => {

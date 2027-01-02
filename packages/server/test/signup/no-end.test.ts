@@ -317,7 +317,8 @@ describe('an offer without an end', () => {
 
 describe('what follows an offer', () => {
   it('is what really follows: nothing, the next offer, read-only, or the charge', async () => {
-    const planKey = await plan();
+    // Going on is a feature of the plan the company is on.
+    const planKey = await plan({ features: ['core', 'records.csv', 'billing.offers'] });
     const who = await visitor();
     const title = { en: 'Small', de: 'Klein' };
     const nextOf = async (more: Partial<OfferInput>) =>
@@ -346,13 +347,16 @@ describe('what follows an offer', () => {
         { days: 14, next: await nextOf({ plan: await plan({ status: 'retired' }) }) },
         { kind: 'read_only' },
       ],
+      // Without the feature nobody can go on: it is left out by the offer, or missing in its plan.
+      [{ days: 14, next: published, featuresOff: ['billing.offers'] }, { kind: 'read_only' }],
+      [{ days: 14, next: published, plan: await plan() }, { kind: 'read_only' }],
       [{ days: 14, card: true }, { kind: 'charged' }],
       // With a card there is a subscription: the price is charged, whatever offer is named as the next.
       [{ days: 14, card: true, next: published }, { kind: 'charged' }],
     ];
     for (const [more, after] of cases) {
       const { code } = await offer({ plan: planKey, ...more });
-      const said = await terms(who, { planKey, offer: code });
+      const said = await terms(who, { planKey: more.plan ?? planKey, offer: code });
       expect(said.after, JSON.stringify(more)).toEqual(after);
     }
   });

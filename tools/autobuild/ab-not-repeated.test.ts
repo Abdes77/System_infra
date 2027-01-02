@@ -726,5 +726,8 @@ it('code that names the folder of the reports or briefs is on the list of the sc
         .replace(f.endsWith('.sql') ? /^\s*--.*$/gm : /^\s*(\/\/|\*\s).*$/gm, '');
       return /autobuild['"`]?(,\s*['"`]|\/)(reports|steps)\b/.test(code);
     });
-  expect(found.sort()).toEqual(known);
+  // The recorded exceptions of e2e-gate name a review each while there are any: the file stays on the
+  // list when it is empty, and may be found or not. Every other one has to be found.
+  const exceptions = 'tools/e2e-gate-allow.json';
+  expect([...new Set([...found, exceptions])].sort()).toEqual(known);
 });

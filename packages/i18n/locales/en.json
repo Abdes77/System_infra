@@ -63,7 +63,8 @@
       "leave": "Leave without saving"
     },
     "websites": {
-      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform."
+      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform.",
+      "rate_limited": "This website was saved or checked very often in a short time, so nothing was saved and nothing went online now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
     }
   },
   "auth": {
@@ -4852,6 +4853,7 @@
         "nothing": "Nothing was saved: no field of this plan was changed.",
         "plan_exists": "A plan with this key exists already. Choose another key.",
         "plan_in_use": "Nothing was saved: workspaces are on this plan, so it cannot be retired.",
+        "offer_needs_export": "Nothing was saved: an offer without an end stands on this plan, and its companies always keep the export of their data. End the offer first; while a company is on it, the export stays.",
         "unknown_plan": "This plan no longer exists.",
         "unknown_policy": "This billing policy no longer exists.",
         "invalid_language": "This language is not known.",
@@ -7898,7 +7900,7 @@
       "removeKind": "Remove the kind {{name}}",
       "kindsNote": "A plan with an inbox or bookings also stores messages and appointments. Those kinds must be in the list for them to go on.",
       "noNext": "Read-only, then closed",
-      "nextHelp": "What a company gets when this offer ends and it does not pay.",
+      "nextHelp": "What a company can go on with when this offer ends and it does not pay. Its plan needs the feature billing.offers; without it, visitors are not told of the next offer and nobody can take it.",
       "offersFailed": "The other offers could not be loaded.",
       "versionsFailed": "The earlier versions of this offer could not be loaded.",
       "publishedMeanwhile": "Someone else published this draft. For whom it is, its code and its plan are now as they were published, in place of what you typed.",
@@ -11001,6 +11003,7 @@
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "endPreviewLinks": "End the private links to a version of a website",
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -11009,7 +11012,7 @@
         "resume": "Put a website online again",
         "saveVersion": "Save a version of a website",
         "versions": "List the versions of a website",
-        "withdraw": "Take back an approval of a website"
+        "withdraw": "Take back an approval of a website and end its private links"
       }
     },
     "card": {

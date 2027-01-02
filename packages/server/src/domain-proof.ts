@@ -3,7 +3,8 @@
 // alone, which looks at where the name points: a DNS record a former customer left behind would
 // prove it for anybody. So a name another workspace of ours held before, also one deleted since, is
 // given to a new one only while a TXT record stands beside it whose value is that workspace's own.
-// A name nobody held before needs nothing of this, nor does a workspace that takes its own back.
+// A name nobody held before needs nothing of this, nor does a workspace that takes its own back. The
+// free address of a website is held the same way; nobody can prove one, so it is never given on.
 //
 // `platform.hostname_holds` (migration 2090) knows the names by a keyed hash only. The key is
 // derived from `HOSTNAME_HASH_KEY`, or from `AUTH_SECRET` where that is empty; the database never

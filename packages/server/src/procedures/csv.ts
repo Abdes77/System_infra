@@ -67,6 +67,7 @@ import { cancelImport, prepareImport, writeImport } from '../imports/start.ts';
 import { limitsMode, over } from '../limits/mode.ts';
 import { checkQuota } from '../limits/quota.ts';
 import { liveRecordsOf } from '../limits/record-count.ts';
+import { isRecordsFull, needImportRoom } from '../limits/record-room.ts';
 import { type StoreDeps, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { stillPreparing, trackingAsOf } from '../reporting-as-of.ts';
 import { impl } from './base.ts';
@@ -411,6 +412,8 @@ export const csvProcedures = {
       const dry = input.dryRun
         ? dryRowOf(ctx, type, rule, writer.locked, writer.entities)
         : undefined;
+      /** The refusal of the first new row that found no room. */
+      let full: Error | null = null;
       /** Reads and writes one row, with `writer`; throws `ConfigMoved` when another one is due. */
       const importRow = async (rowNumber: number, cells: string[]): Promise<void> => {
         const { store: rows, keyOf, locked, entities } = writer;
@@ -427,12 +430,26 @@ export const csvProcedures = {
           return;
         }
         try {
-          const done = await writeRow(rows, writer.type, input.mode, parsed, { dry });
+          const done = await writeRow(rows, writer.type, input.mode, parsed, {
+            dry,
+            // A small limit is asked again before each new record, as by the job of an import: others
+            // write at the same time, and the question at the start was about the file alone.
+            // Once it was full, the new rows after that one are not asked for again.
+            beforeCreate: async () => {
+              if (full) throw full;
+              await needImportRoom(ctx.tenant.id, undefined, ctx.limits);
+            },
+          });
           if (done === 'updated') updated += 1;
           else if (done === 'created') created += 1;
         } catch (error) {
           if (error instanceof ConfigMoved) throw error;
           failed += 1;
+          if (isRecordsFull(error)) {
+            full = error as Error;
+            fail(rowNumber, null, 'quota_exceeded');
+            return;
+          }
           for (const e of rowErrors(error, keyOf)) fail(rowNumber, e.field, e.message);
         }
       };

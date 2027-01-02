@@ -1566,8 +1566,8 @@ export interface PlatformApi {
   ): Promise<boolean>;
   /**
    * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
-   * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
-   * names of each. `INVALID_LIMIT`.
+   * any and that the region serves, closed ones included (migration 6001; the free address of a website
+   * too since 6010), by the workspaces' ids; all names of each. `INVALID_LIMIT`.
    */
   hostnames_connected(
     region: string,

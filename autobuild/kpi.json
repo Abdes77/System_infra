@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5734 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 432 of 432; tenant jobs covered 96 of 96"
+    "detail": "5807 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 434 of 434; tenant jobs covered 96 of 96"
   },
   "K2": {
     "value": 100,
@@ -21,22 +21,22 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5418 requests (60/s over 92 s; A 1650, B 3768; latency p50 8699 ms, p95 12440 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1592 ms; jobs: 1627 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/4565_site_reports.sql, platform/4566_site_states.sql, platform/4567_site_main_domain.sql, platform/4568_site_measures.sql (release before: main at 13f5841fd8e5)"
+    "detail": "0 failed of 5115 requests (60/s over 85 s; A 1616, B 3499; latency p50 4072 ms, p95 7714 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1536 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/4201_offers.sql, platform/4201_offers_code_idx.sql, platform/4201_offers_family_idx.sql, platform/4201_offers_plan_idx.sql, platform/4201_offers_unique_old.sql, platform/4201_offers_uses_idx.sql, platform/4202_offer_versions_fixed.sql, platform/4203_next_offer.sql, platform/5998_offer_state.sql (release before: main at a87690a44212)"
   },
   "K5": {
-    "value": 7.9,
+    "value": 11.62,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 7.9 s end to end, provisioning 1.19 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 11.62 s end to end, provisioning 2.18 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 60,
-      "shellKb": 328.17
+      "navP95Ms": 88.6,
+      "shellKb": 328.34
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 60 ms (visited 60 ms over 60, hovered 55.2 ms over 20, 12 pages); shell 328.17 kB gzip (production build)"
+    "detail": "navigation p95 88.6 ms (visited 88.6 ms over 60, hovered 83.7 ms over 20, 12 pages); shell 328.34 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -837,23 +837,17 @@
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
   },
-  "TOF3-KOF4": {
-    "value": 0.379,
-    "target": "at 5,000 companies on trials and 50 offers of two versions: p95 of a page of trials.running <= 50 ms, first and last; p95 of the figures of all offers <= 150 ms",
-    "pass": true,
-    "detail": "5000 running trials: p95 of the first page 19 ms, of the last (100) 15.4 ms; figures of 50 offers of two versions over 10000 companies 45.8 ms; 100 calls each"
-  },
   "TOF1-KOF1": {
-    "value": 0.043,
+    "value": -0.17,
     "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
     "pass": true,
-    "detail": "records.list p95 20.603 ms with kinds, 20.56 ms without (p50 18.108 / 18.041), 1000 interleaved calls each; reading the kinds p95 0.689 ms (p50 0.483) over 1000 of 5000 companies"
+    "detail": "records.list p95 30.669 ms with kinds, 30.838 ms without (p50 19.701 / 19.569), 1000 interleaved calls each; reading the kinds p95 0.753 ms (p50 0.651) over 1000 of 5000 companies"
   },
   "TOF1-KOF2": {
-    "value": 2.966,
+    "value": 3.894,
     "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
     "pass": true,
-    "detail": "the count at 5000 records p95 2.966 ms (p50 2.312), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused"
+    "detail": "the count at 5000 records p95 3.894 ms (p50 3.112), 1000 times; 50 creates at once at 499 of 500: 30 made, 20 refused, 529 records (at most 549), the next one refused"
   },
   "KAS4": {
     "value": 100,
@@ -896,12 +890,6 @@
     "target": "5,000 generated pairs: new things visible, nothing hidden back, the order of the user kept",
     "pass": true,
     "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources d226ab5fe6bd163f"
-  },
-  "TOF2-KOF3": {
-    "value": 200,
-    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
-    "pass": true,
-    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 30 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS6": {
     "value": {
@@ -953,12 +941,6 @@
     "pass": false,
     "detail": "missed: records.list 1.204 times, at most 1.05. the control load, which does nothing of ours, misses the target too. reading 1: records.list 1.522 with the websites (95 % interval 1.251 to 2.038) and 1.143 with the control load (p95 26.8 ms alone, 40.79, 30.65; at least 1296 each); the home page 1.355 with the websites (95 % interval 1.121 to 1.626) and 1.151 with the control load (p95 79.01 ms alone, 107.03, 90.92; at least 324 each); quietRatio 0.792. reading 2: records.list 1.156 with the websites (95 % interval 0.780 to 1.554) and 0.918 with the control load (p95 32.94 ms alone, 38.09, 30.25; at least 1296 each); the home page 0.803 with the websites (95 % interval 0.659 to 1.252) and 0.709 with the control load (p95 116.2 ms alone, 93.27, 82.36; at least 324 each); quietRatio 0.960. reading 3, which counts: records.list 1.204 with the websites (95 % interval 0.921 to 1.438) and 1.073 with the control load (p95 28.91 ms alone, 34.82, 31.03; at least 1296 each); the home page 1.029 with the websites (95 % interval 0.861 to 1.198) and 0.979 with the control load (p95 87.98 ms alone, 90.57, 86.16; at least 324 each); quietRatio 0.947. 12 turns of 10 s for each state in an order that is drawn, 90 s before and after; 12 lists and 3 pages a second, 500 requests a second for websites. 1.14 statements for one request of a website, 1.15 for one of the control. the home page: rpc/me/get + rpc/branding/get + branding/colors, then rpc/config/resolved, then rpc/records/totals + rpc/records/list + rpc/records/totals + rpc/records/list. core 0 the client API, 1 its people, 2 the visitors and the way to the database, 3 the website server or the control, the database free; busy in percent: before 30/6/8/8, control 32/12/13/11, load 35/17/22/33, quiet 30/9/6/7, after 28/6/8/8; load of the machine before 5.02, cores kept awake. 5051 companies, 10101 websites, 503 MB. first load of the client app 342599 bytes, 342582 at 2efc83bb8f; without the 3 feature keys registered since (sites.core, sites.domains, sites.edit) 342582, and 0 of its 181 files have another text than there; 0 of its 4737 inputs are of packages/site"
   },
-  "TOF3-KOF5": {
-    "value": 20,
-    "target": "of 50 people at once at the last place of an offer, with and without a card, exactly 1 has it, in 20 of 20 rounds",
-    "pass": true,
-    "detail": "20 of 20 rounds with exactly one of 50 people at the last place; 10 got it with a card and paid, 10 without; 980 were told that it is gone"
-  },
   "KIMP5": {
     "value": {
       "loadMinutes": 19.26,
@@ -967,6 +949,12 @@
     "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
     "pass": true,
     "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
+  },
+  "TOF2-KOF3": {
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "pass": true,
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 28 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS23": {
     "value": {
@@ -977,6 +965,18 @@
     "target": "from a stop to the last page at most 90 s, one website and all, behind the stand-in of the network's cache; list of 10,000 websites p95 at most 300 ms",
     "pass": true,
     "detail": "one: last page 67.6 s after the answer (middle 53.9 s), 50 websites with 200 addresses, 39648 pages before it, 38281 of them out of the network's memory, 158749 answers in all, 11 pages again after a 404; the 50 websites beside them were served 79442 pages; all: last page 66.7 s after the answer (middle 56.7 s), 100 websites with 400 addresses, 39657 pages before it, 38288 of them out of the network's memory, 156621 answers in all, 0 pages again after a 404; list: p95 24.8 ms over 400 calls, 4 at a time, 16 filters, slowest call 50.4 ms, slowest first call of a filter 50.4 ms, slowest filter paused (p95 33.1 ms); load before the start 1.20, 179 s in all"
+  },
+  "TOF3-KOF4": {
+    "value": 0.379,
+    "target": "at 5,000 companies on trials and 50 offers of two versions: p95 of a page of trials.running <= 50 ms, first and last; p95 of the figures of all offers <= 150 ms",
+    "pass": true,
+    "detail": "5000 running trials: p95 of the first page 19 ms, of the last (100) 15.4 ms; figures of 50 offers of two versions over 10000 companies 45.8 ms; 100 calls each"
+  },
+  "TOF3-KOF5": {
+    "value": 20,
+    "target": "of 50 people at once at the last place of an offer, with and without a card, exactly 1 has it, in 20 of 20 rounds",
+    "pass": true,
+    "detail": "20 of 20 rounds with exactly one of 50 people at the last place; 10 got it with a card and paid, 10 without; 980 were told that it is gone"
   },
   "TOF3-KOF6": {
     "value": 200,

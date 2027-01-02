@@ -5523,6 +5523,16 @@ report in `docs/ai-eval/`. Without a key it says "not live", exits 2 and writes 
 `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
 KAS16 at their targets (`docs/HUMAN_TODO.md` 46.TAS1-2).
 
+## Add a limit an offer can hold
+
+An offer can hold any limit of a plan: its `limits` are laid over the company's own while it is in force (`applyTrial`). So a new limit needs nothing for the offers themselves. What is left:
+
+1. Define it as a quota or a fair-use key ("Add a quota", "Add a fair-use limit key") and read it from the limits of the request or of `tenantAllowance`, never from `tenant_runtime` alone: that one does not know the offer.
+2. Should it refuse for one company while the installation only counts, ask `amountsHold(limits)` (`packages/server/src/limits/quota.ts`), not `limitsMode`.
+3. Name it for staff in `apps/admin/src/routes/plans/limit-names.ts` and `admin.limitNames` of the catalog; the page `/trials` then offers it under "Limit to add".
+4. Where a trial without the limit would be open to abuse, give it a default in `packages/config/src/trial-defaults.ts`: an offer that leaves it out is stored with that.
+5. Test it with a company on an offer: `offerOf` and `putOn` of `packages/server/test/offers/support.ts`.
+
 ## Add a hard limit
 
 A limit is an act, a fact about it, a comparison and a value (track TAB3; `docs/ARCHITECTURE.md`, "Tests of everything:

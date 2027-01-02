@@ -6,18 +6,19 @@
 // is missing or does not belong here never takes the websites of all tenants away. This project
 // holds the database addresses of the role `client` with `DATABASE_SECRET_KEYS`, the object store and
 // the keys of the websites; `secrets.json` names every other secret and `foreignDbUrls` the addresses
-// of other roles, and one that is set is a `foreign_key`. tools/dev and the deploy-build check read
+// of other roles, and one that is set is a `foreign_key`, whose name is in the log. tools/dev and the deploy-build check read
 // the same file.
 import {
   appRegionProblem,
   assertSafeDbRole,
   foreignDbUrls,
+  keepAlive,
   pingDb,
+  type RoleHearer,
   UnsafeDbRoleError,
 } from '@erp/db';
 import { getPath } from 'hono/utils/url';
 import { databaseKeysMissing } from '../domain.ts';
-import { ttlCache } from '../middleware/cache.ts';
 import { hostnameOf } from '../middleware/host.ts';
 import { siteAssets } from './assets.ts';
 import { doorState } from './door/index.ts';
@@ -29,18 +30,26 @@ import secrets from './secrets.json' with { type: 'json' };
 /** Answered on every host before the order, so no website can show a page of its own there. */
 export const SITE_HEALTH_PATH = '/api/health';
 
-/** How long a database role found safe or unsafe is not asked again. */
-const ROLE_TTL_MS = 60_000;
+/** How long a database role found safe or unsafe is not asked again, when every database was seen. */
+export const ROLE_TTL_MS = 60_000;
 
 /**
  * How long a page waits, from its start, for the check that tells the role for the first time: it
- * takes less time than the first page needs of the database. A database that does not answer is no
- * reason to refuse: after this the page goes on, and most likely ends as a 503 of its own.
+ * takes less time than the first page needs of the database. A role found unsafe meanwhile refuses
+ * at once. A database that does not answer is no reason to refuse: after this the page goes on, and
+ * most likely ends as a 503 of its own.
  */
 export const ROLE_WAIT_MS = 1_000;
 
 /** How long after the start of a check that found nothing out a page starts the next one. */
 export const ROLE_RETRY_MS = 1_000;
+
+/**
+ * How long a role found safe counts when the check could not see every database, and how long after
+ * one that failed nothing is asked once the role was known: each look opens a connection to all of
+ * them, so not as often as after one that found nothing out in a new process.
+ */
+export const ROLE_UNSEEN_MS = 5_000;
 
 /** Every secret this process may hold; the last one comes with TWS15. */
 export const SITE_SECRETS: readonly string[] = secrets.allowed;
@@ -57,6 +66,23 @@ export const foreignSecrets = (env: NodeJS.ProcessEnv = process.env): string[] =
     ...FOREIGN_SECRETS.filter((name) => (env[name] ?? '').trim() !== ''),
     ...foreignDbUrls(env),
   ].sort();
+
+/** The names already told in the log of this process. */
+const toldForeign = new Set<string>();
+
+/**
+ * `foreign_key` once, however many there are: the answer is public, so the names stand in the log, each
+ * once in the life of the process.
+ */
+function foreignKeyProblem(): string[] {
+  const names = foreignSecrets();
+  for (const name of names) {
+    if (toldForeign.has(name)) continue;
+    toldForeign.add(name);
+    console.error(`site app: ${name} does not belong here`);
+  }
+  return names.length === 0 ? [] : ['foreign_key'];
+}
 
 /** What makes every address of this process answer 503. */
 function settingsProblems(): string[] {
@@ -80,8 +106,11 @@ export interface SiteHealth {
 
 /** The database as the health answer asks it; tests give others. */
 export interface SiteDatabase {
-  /** Throws `UnsafeDbRoleError` for a role that could see across tenants. */
-  role(): Promise<void>;
+  /**
+   * Throws `UnsafeDbRoleError` for a role that could see across tenants. `hear` is told of it at
+   * once, and of what was not looked at.
+   */
+  role(hear?: RoleHearer): Promise<void>;
   ping(): Promise<void>;
 }
 
@@ -90,8 +119,9 @@ interface DatabaseCheck {
   answers(): Promise<boolean>;
   /**
    * Whether the role was found unsafe, asked before each page. Until a check came to an end it is
-   * waited for, `ROLE_WAIT_MS` at most; a role once found safe costs a page nothing any more, and
-   * one found unsafe stays refused until a check says otherwise.
+   * waited for, `ROLE_WAIT_MS` at most, and an unsafe role counts from the moment it is found. Later
+   * no page waits: a finding that is older than it may be is checked beside the pages, and one that
+   * refuses stands until a check says otherwise.
    */
   refused(): Promise<boolean>;
 }
@@ -99,41 +129,69 @@ interface DatabaseCheck {
 function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
   // A clock nobody sets: with the time of day one set back would stop the retries and keep a finding.
   const now = (): number => performance.now();
-  const roles = ttlCache<boolean>(ROLE_TTL_MS, now);
-  /** What the last check that came to an end found. */
+  /** What was found last, and until when it is not asked again. */
   let safe: boolean | undefined;
-  /** The check that runs, and what ends with it or after `ROLE_WAIT_MS`; it never rejects. */
+  let countsUntil = Number.NEGATIVE_INFINITY;
+  /** Until when a check that failed is not made again; the role was known before. */
+  let failedUntil = Number.NEGATIVE_INFINITY;
+  /** The databases the refusal is about: each found unsafe and not seen safe since. */
+  let unsafeAt: ReadonlySet<string | null> = new Set();
+  /** The check that runs, and what ends with its finding or after `ROLE_WAIT_MS`. */
   let checking: { done: Promise<boolean>; waited: Promise<void> } | undefined;
   let asking: Promise<boolean> | undefined;
-  let requestsAskFrom = Number.NEGATIVE_INFINITY;
+  let pagesAskFrom = Number.NEGATIVE_INFINITY;
 
-  const check = async (): Promise<boolean> => {
+  const check = async (found: () => void): Promise<boolean> => {
+    const unsafe = new Set<string | null>();
+    const unseen = new Set<string | null>();
+    /** Those the refusal is about that this check did not look at. */
+    const left = (): (string | null)[] =>
+      [...unsafeAt].filter((id) => unseen.has(null) || unseen.has(id));
+    const settle = (isSafe: boolean, ms: number): boolean => {
+      safe = isSafe;
+      countsUntil = now() + ms;
+      return isSafe;
+    };
     try {
-      await role();
-      safe = true;
+      await role((word) => {
+        if (word.found !== 'unsafe') {
+          unseen.add(word.databaseId);
+          return;
+        }
+        unsafe.add(word.databaseId);
+        safe = false;
+        found();
+      });
     } catch (error) {
-      if (!(error instanceof UnsafeDbRoleError)) throw error;
+      if (!(error instanceof UnsafeDbRoleError)) {
+        if (safe !== undefined) failedUntil = now() + ROLE_UNSEEN_MS;
+        throw error;
+      }
       console.error(`site app: unsafe database role (${error.reason})`);
-      safe = false;
+      unsafeAt = new Set([...unsafe, ...left()]);
+      return settle(false, ROLE_TTL_MS);
     }
-    roles.set('', safe);
-    return safe;
+    // Nothing unsafe among what was seen; a database the refusal is about may not have been.
+    unsafeAt = new Set(left());
+    return settle(unsafeAt.size === 0, unseen.size === 0 ? ROLE_TTL_MS : ROLE_UNSEEN_MS);
   };
   const roleIsSafe = async (): Promise<boolean> => {
-    const kept = roles.get('');
-    if (kept !== undefined) return kept;
+    if (safe !== undefined && now() < countsUntil) return safe;
+    if (now() < failedUntil) throw new Error('site app: the database role could not be checked');
     if (checking === undefined) {
-      const done = check();
-      const waited = new Promise<void>((go) => {
-        const limit = setTimeout(go, ROLE_WAIT_MS);
-        const ended = () => {
-          clearTimeout(limit);
-          checking = undefined;
-          go();
-        };
-        done.then(ended, ended);
+      let go = (): void => {};
+      const waited = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const limit = setTimeout(go, ROLE_WAIT_MS);
+      const done = check(go).finally(() => {
+        clearTimeout(limit);
+        checking = undefined;
+        go();
       });
       checking = { done, waited };
+      // A hosted function may be frozen once it has answered the page that started the check.
+      keepAlive(done.catch(() => {}));
     }
     return checking.done;
   };
@@ -154,9 +212,8 @@ function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
       return asking;
     },
     async refused() {
-      if (safe === true) return false;
-      if (now() >= requestsAskFrom) {
-        requestsAskFrom = now() + ROLE_RETRY_MS;
+      if (now() >= Math.max(countsUntil, pagesAskFrom)) {
+        pagesAskFrom = now() + ROLE_RETRY_MS;
         // A database that is away is no reason to refuse: the app says so itself.
         roleIsSafe().catch(() => {});
       }
@@ -207,7 +264,7 @@ export const unreadable = (status: 400 | 500 = 400): Response =>
 export function siteEntry(
   app: { fetch(request: Request): Response | Promise<Response> },
   database: SiteDatabase = {
-    role: () => assertSafeDbRole('client'),
+    role: (hear) => assertSafeDbRole('client', hear),
     ping: () => pingDb('client'),
   },
 ): (request: Request, sent?: SentMessage) => Promise<Response> {
@@ -217,7 +274,7 @@ export function siteEntry(
     const problems = [
       ...settingsProblems(),
       ...(appRegionProblem() === null && databaseKeysMissing() ? ['database_keys_missing'] : []),
-      ...foreignSecrets().map((name) => `foreign_key:${name}`),
+      ...foreignKeyProblem(),
       ...((await answers()) ? [] : ['database']),
     ];
     const ok = problems.length === 0;

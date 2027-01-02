@@ -489,6 +489,7 @@ describe('the feature, the grant and the input', () => {
     'sites.create': { name: 'Example' },
     'sites.rename': { siteId: ids.siteId, name: 'Example' },
     'sites.previewLink': { siteId: ids.siteId, versionId: ids.versionId },
+    'sites.endPreviewLinks': { siteId: ids.siteId, versionId: ids.versionId },
     'sites.approve': {
       siteId: ids.siteId,
       versionId: ids.versionId,
@@ -564,7 +565,7 @@ describe('the feature, the grant and the input', () => {
     const [one, two] = [await save(siteId, 1, poor), await save(siteId, 2, poor)];
     await ok('sites.approve', yes(siteId, one), poor);
     await ok('sites.approve', yes(siteId, two, 1 + 1, 'test'), poor);
-    const ending = ['sites.get', 'sites.pause', 'sites.withdraw'];
+    const ending = ['sites.get', 'sites.pause', 'sites.withdraw', 'sites.endPreviewLinks'];
     for (const [days, code] of [
       [15, 'TENANT_READ_ONLY'],
       [31, 'TENANT_LOCKED'],
@@ -712,6 +713,7 @@ describe('what is refused, and with which code', () => {
       const before = await left(other.id, ws);
       const versionCalls: [string, Record<string, unknown>][] = [
         ['sites.previewLink', {}],
+        ['sites.endPreviewLinks', {}],
         ['sites.approve', { sha256: v.sha256, purpose: 'test', expectedRev: 1 }],
         ['sites.feedback', { text: 'x' }],
         ['sites.withdraw', {}],
@@ -771,10 +773,15 @@ describe('who says yes: a person of the workspace, in a session of their own', (
       const link = { siteId, versionId: site.three.versionId };
       const made = await asked('sites.previewLink', link);
       expect([who, made.status, made.data.code]).toEqual([who, 403, 'FORBIDDEN']);
+      // What they said would read as the word of the member.
+      const word = { ...link, text: 'Shorter' };
+      const said = await asked('sites.feedback', word);
+      expect([who, said.status, said.data.code]).toEqual([who, 403, 'FORBIDDEN']);
       // It does not even say whether the site is there.
       for (const [path, input] of [
         ['sites.approve', approvals(site)[0]],
         ['sites.previewLink', link],
+        ['sites.feedback', word],
       ] as const) {
         const none = await asked(path, { ...input, siteId: newId() });
         expect([who, path, none.status]).toEqual([who, path, 403]);
@@ -789,6 +796,11 @@ describe('who says yes: a person of the workspace, in a session of their own', (
     // What only ends something support may do.
     const paused = await as(support)('sites.pause', { siteId });
     expect(paused.status).toBe(200);
+    const ended = await as(support)('sites.endPreviewLinks', {
+      siteId,
+      versionId: site.three.versionId,
+    });
+    expect([ended.status, ended.data]).toEqual([200, { ended: 0 }]);
     // The admin whose session it was can.
     expect(await ok('sites.resume', { siteId })).toMatchObject({ status: 'live' });
     await ok('sites.previewLink', { siteId, versionId: site.three.versionId });
@@ -1082,6 +1094,30 @@ describe('a private link', () => {
     expect(stored).toHaveLength(1);
     expect(JSON.stringify(stored)).not.toContain(token);
   });
+
+  it('20 of a site at most; the company ends those of a version, and has places again', async () => {
+    const { id: siteId } = await make();
+    const v = await save(siteId, 1);
+    const input = { siteId, versionId: v.versionId };
+    const links: string[] = [];
+    for (let n = 0; n < 20; n += 1) {
+      links.push((await ok<{ url: string }>('sites.previewLink', input)).url);
+    }
+    const before = await left(siteId);
+    const more = await call('sites.previewLink', input);
+    expect([more.status, ...refusal(more)]).toEqual([422, ...invalid('versionId', 'too_many')]);
+    expect(await left(siteId)).toEqual(before);
+    expect(await ok('sites.endPreviewLinks', input)).toEqual({ ended: 20 });
+    for (const url of links) {
+      const { host, pathname } = new URL(url);
+      const token = pathname.split('/').at(-1) as string;
+      expect(await openPreview({ tenantId: a.tenantId, siteId, host }, token)).toBeNull();
+    }
+    const after = await left(siteId);
+    expect(await ok('sites.endPreviewLinks', input)).toEqual({ ended: 0 });
+    expect(await left(siteId)).toEqual(after);
+    await ok('sites.previewLink', input);
+  }, 60_000);
 
   it('a site without a free address: our error, and no link is made; a version that is not there stays that', async () => {
     const siteId = await emptySite(target(a));

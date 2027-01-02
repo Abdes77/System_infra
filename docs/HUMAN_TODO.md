@@ -587,8 +587,9 @@ itself.
    It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
-7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
-   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner, and only when the
+   release that brings TOF1S08b is live and **no older server runs any more**: an older staff app cannot
+   list a draft) **Add the first trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
    without it):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
@@ -601,17 +602,20 @@ itself.
      offers on `/trials`, the second with the word "Draft"; staff change the values there.
 7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
    **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
-   tasks, no AI and no mail to outside addresses. It can be published once the release with "offers
+   tasks, no AI and no mail to outside addresses. Whoever pays for such a company sees your public
+   plans with their prices on `/billing` and can buy one without asking you. It can be published once the release with "offers
    without an end" is live; until then the page refuses an offer without a number of days.
    1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
       what you like, and press "Publish". Its link can then be copied from its row.
-   2. So that a company can go on with it after the trial: open the trial of the plan Standard. Under
+   2. So that a company can go on with it after the trial: open the plan Standard on `/plans` and switch
+      on `billing.offers`. If it is not in the list, the release that brings it is not live, or
+      `pnpm seed:platform` has not run after it. Without it the signup does not name the free version as
+      what follows, and nobody can take it.
+   3. Open the trial of the plan Standard. Under
       "Limit to add" choose "Enforce amounts such as records and storage (1 yes)", press "Add limit" and
       type 1 in its field. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
       slow down whoever works fast. Choose the free version under "What follows", and save. Companies
       that are in a trial keep what they have; new ones get this.
-   3. Open the plan Standard on `/plans` and switch on `billing.offers`. If it is not in the list, the
-      release that brings it is not live, or `pnpm seed:platform` has not run after it.
    - Confirm: open the copied link in a private window. The page names the offer, says that it has no
      end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
      ends, and a third user is refused with a sentence that says why.
@@ -1756,7 +1760,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - **`sites.core`:** it was to stay off for everybody until tenant migrations 3811 to 3814 were in `main` together. They are, and the way they closed was tried again and found closed (step TWS1S12), so that is no longer a reason. The look at suspicious websites, the second reason, exists since TWS12. One reason stands: 12.TWS1-3.
    - **Who may read the hosting logs:** the hosting company's log of requests holds the full address of a private preview link, with its secret part. Anyone who can read the log can open the preview for up to 7 days. Give access only to those who need it.
    - **Check before the first site goes live:** that the hosting network keeps pages with our cache headers, carries a wildcard domain and thousands of customers' own domains (design `docs/design/part-45.md` section 18). The account has the Pro plan (`docs/ACCOUNTS.md`); whether that is enough has not been tried.
-   - Confirm: `https://<any name under the domain>/api/health` answers `200` and begins with `{"ok":true` (a `503` names what is wrong; `docs/RUNBOOK.md`, "The website server answers 503"); an unknown name answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
+   - Confirm: `https://<any name under the domain>/api/health` answers `200` and begins with `{"ok":true` (a `503` names what is wrong; for `foreign_key` the log of the project names the variables; `docs/RUNBOOK.md`, "The website server answers 503"); an unknown name answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
 12.TWS1-3 (Claude, after 12.TWS1-2 and **before `sites.core` is switched on for any company**) **Measure again whether the websites slow the app down**, with the database on a machine of its own, as it is on the hosting. On the build machine, where the database shares the processors with the app, this target was missed on 1 January 2027: the record list took 1.20 times as long with the websites beside it (1.38 in the run before), the home page 1.03 (1.27); allowed is 1.05 (`docs/KPI_LOG.md`, KWS7). Until it is met, `sites.core` stays off and is in no plan.
    - Command: `node tools/kpi/sites.mjs --only KWS7 --part timing --gate`. It makes its database on the PostgreSQL server of the machine it runs on, so it has to be given one on another machine first; that is part of this work.
    - Confirm: the record list and the home page at most 1.05 times, in a reading that counts.
