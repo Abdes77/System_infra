@@ -380,7 +380,7 @@ async function sales2TakesOver(context: BrowserContext): Promise<void> {
       // As a person does; a click in a tab behind another one waits a second for its frame.
       await second.bringToFront();
       const before = messagesTo(people.sales2.email).length;
-      await second.getByRole('button', { name: 'Send code' }).click();
+      await second.getByRole('button', { name: 'Send code', exact: true }).click();
       await second.getByLabel('Code').fill(await emailedCode(people.sales2.email, before));
       await second.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expect(menu(first)).toContainText(people.sales2.label, TOLD);

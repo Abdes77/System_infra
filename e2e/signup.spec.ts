@@ -14,7 +14,7 @@ const APP = 'app.localhost:3000';
 async function signInOnSignup(page: Page, email: string): Promise<void> {
   await page.goto(`http://${APP}/signup`);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 }

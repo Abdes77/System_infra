@@ -32,7 +32,7 @@ export default defineConfig({
   workers: 2,
   fullyParallel: false,
   retries: 0,
-  reporter: [['list']],
+  reporter: [['list'], ['./tools/e2e/failed-page.mjs']],
   use: {
     trace: 'off',
     baseURL: 'http://nordic.portal.localhost:3002',

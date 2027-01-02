@@ -29,7 +29,7 @@ const NEXT_PASSWORD = 'another long passphrase';
 async function setHere(page: Page, email: string, password: string): Promise<void> {
   const before = messagesTo(email).length;
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await expect(page.getByText('Setting a password signs you out on every device.')).toBeVisible();
   await page.getByLabel('Code').fill(await emailedPasswordCode(email, before));
   await page.getByLabel('New password', { exact: true }).fill(password);
