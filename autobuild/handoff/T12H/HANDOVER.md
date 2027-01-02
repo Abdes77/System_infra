@@ -1,15 +1,15 @@
-# Hand-over of track T12H (2 January 2027, 05:50 UTC)
+# Hand-over of track T12H (2 January 2027, 10:10 UTC)
 
 Chain E's session 01LiNex2PjHXpvggELkkWZx1 builds on (woken again at 06:34 UTC); nobody else takes the run over while the board says so. Branch `claude/final-build-t12h-e`, draft pull request 390 (only for whole
-runs; base `claude/final-build-bundle-18-a`, contained here). Chain F builds T12HS13 on `claude/final-build-t12h-e-2` from 71db630816; it is joined between two steps.
+runs; base `claude/final-build-bundle-18-a`, contained here).
 
 ## State
 
-- **20 of 34 steps are closed by the run**, T12HS01 to T12HS09b; **T12HS15c and T12HS16a**, built and reviewed beside the run, are joined (`ab.mjs` still shows them open; their briefs say what the run does when it reaches them).
-- **T12HS09b:** closing commit `3691439d8f`, main's repair of the `pg_restore` locks after it (c9c64a68a2, 965e70c05d, cherry-picked); the whole GitHub run of both is green in every job at the first try (53256771821 on 71db630816); the line stands in `autobuild/GITHUB_VERIFY.md`, so the gate of the next step is open.
-- **T12HS15b** (2e0b79ec46) is joined (139fea6ab0), 2,984 tests around it green here; its whole GitHub run comes with that of T12HS10.
-- **Main 5a021f0f7d** is merged and reviewed (`autobuild/reports/T12HmergeMain10.md`, `.review.md`). Not merged: everything since, 95b113c9f6 at the time of writing.
-- The plan (34 steps) and the briefs are right for this head. **Under way: T12HS10 is being built.**
+- **21 of 34 steps are closed by the run**, T12HS01 to T12HS10 (closing commit of T12HS10: 3a4d24723b). Built and reviewed beside it and **joined**: T12HS13 (a39d39838c), T12HS15b (2e0b79ec46), T12HS15c, T12HS16a; `ab.mjs` still shows
+  these four open, and the run confirms them when it reaches them (T12HS15c and T12HS16a have the text for it in their briefs; for 13 and 15b the same holds).
+- **The whole GitHub run** for T12HS10, 13 and 15b goes on the commit that brings this hand-over; green: three lines in `autobuild/GITHUB_VERIFY.md`.
+- **Main 5a021f0f7d** is merged and reviewed (`autobuild/reports/T12HmergeMain10.md`, `.review.md`). Not merged: everything since, 9b0cbaafe0 at the time of writing. **The join with main is the next piece of work.**
+- The plan and the briefs are right for this head. The run is paused, nothing is issued.
 
 ## Next commands
 
@@ -18,24 +18,10 @@ runs; base `claude/final-build-bundle-18-a`, contained here). Chain F builds T12
 3. `node autobuild/ab.mjs takeover --lean`, own check-in and `watchdog <id>`.
 4. `resume`, `next`: the open step.
 
-## For chain F: T12HS13, then T12HS10
-
-- **Who runs the run.** Only one session may drive `ab.mjs`. Going on alone with the whole track: a copy of this branch and steps 1 to 5 above. Only beside it (T12HS13 alone): as with T12HS15b, from the brief and its checks in `plan.json`, without `ab.mjs`.
-- **T12HS13** needs nothing but this head. In the run it stands after T12HS12 in the plan; built earlier, it is joined, and the run confirms it when it gets there.
-- **T12HS10** ("one-off upgrades run through the rollout tick; plan and rollbacks as staff tasks"): the brief is `autobuild/steps/T12HS10.md`, whole, with its sections "From the review of T12HS08d" and "The gate since 1 January 2027". What it may change stands under
-  "Owns" and, as paths it may not touch, in `protect` of `plan.json`. It brings the three migrations the brief names. To be held:
-  - the pattern is `packages/server-admin/src/staff-tasks/` as it stands now: `runStaffTask` for one tenant, `runStaffTasksOf` for several (T12HS08d); the request never opens a tenant, the runner does, by the reach; `perRequest` and the repeat with the header `x-staff-task` as in T12HS08c;
-  - `rollouts.rollback` answers `rollout_busy` before it makes or joins any task; two calls at one moment do not both pass;
-  - lists of rollouts, health, alerts and candidates leave one-offs out or mark them: today's numbers stay;
-  - a request has 30 s on the hosting and a staff task waits at most 8 s in it; 500 tenants in one call are at the edge (T12HS17 makes the audit rows one statement);
-  - it does not touch `lifecycle/` and `restore/` (T12HS09b), `procedures/reporting.ts` and the queue reads (T12HS11b).
-- **Main** is merged after T12HS10 is closed, as one join with one review (section below); not before T12HS13, which is small.
-
 ## The open steps, in the order proposed
 
-1. **T12HS10** (big), then **the join with main** (next section), then 11, 11b, 12, **T12HS13** (needs only T12HS09b: it may be built on a second machine at any time; its files: the end of `lifecycle/export.ts`, a new handler and email in
-   `packages/server/src`, one line in `cron.ts`, its two new test files, one case in `isolation/jobs.test.ts`), 14, 15, then 15b, 15c, 16a (confirm only), 16b, 17, 18, 19 and the closing.
-2. All others stand on each other; a second machine helps with T12HS13 alone.
+1. **The join with main** (below), then 11, 11b, 12, 13 (confirm only), 14, 15, then 15b, 15c, 16a (confirm only), 16b, 17, 18, 19 and the closing.
+2. All of them stand on each other: a second machine does not help any more.
 3. Time, measured: a build 25 to 170 minutes, the reading review 2 to 6, a short gate 5 to 12, a whole GitHub run about 40.
 
 **The way of a step** (board order 1574): build; an independent reviewer (Opus, high) reads it and changes nothing (`READ.md` in this folder is the task); the builder repairs (SendMessage to the same agent); gate; formal review by the reader
@@ -43,7 +29,7 @@ runs; base `claude/final-build-bundle-18-a`, contained here). Chain F builds T12
 Runs that the gate of a build starts are cancelled (`gh api -X POST repos/abdes77/system_infra/actions/runs/<id>/cancel`); pull requests of the lane go first; a known chance red gets one `rerun-failed-jobs`.
 The `--reviewed` checks (`tools/checks/frozen.mjs`, `tools/checks/e2e-gate.mjs`) run here, GitHub runs them for base `main` only.
 
-## The join with main (after T12HS10, 95b113c9f6 or newer, one review)
+## The join with main (next; 9b0cbaafe0 or newer, one review)
 
 - Write the task after `MERGE.md`, the review after `MERGE-REVIEW.md` (this folder; commits, numbers and what main changed to be brought up to date). The last joins took about 3 hours each with the review.
 - **The restore rule.** Our tenant 4583 runs behind main's 3817 (TWS8, `site_entries`) and 3818 (TWS3, `tenant.site_consents`) and would take their tables out again. The join that brings one of them makes `tenant_fn.rule_of_restore` once more from the
@@ -64,10 +50,9 @@ The `--reviewed` checks (`tools/checks/frozen.mjs`, `tools/checks/e2e-gate.mjs`)
 
 ## Decisions of this session
 
-- Reviews on Opus since order 1420; every one is a line in `autobuild/FABLE_OWED.md` (merge 10, T12HS08c, 08d, 09a, 09b, 15c, 16a; 15b's line comes with its join). Done on Fable: the owed merges 2 to 7, merges 8 and 9, the repairs after 8, T12HS08b.
+- Reviews on Opus since order 1420; every one is a line in `autobuild/FABLE_OWED.md` (merge 10, T12HS08c, 08d, 09a, 09b, 10, 13, 15b, 15c, 16a). Done on Fable: the owed merges 2 to 7, merges 8 and 9, the repairs after 8, T12HS08b.
 - New step T12HS11b (the queue reads and `reporting.status` leave the request); T12HS12 is the guard and its test alone.
-- T12HS10 must refuse a second `rollouts.rollback` before it makes or joins a task (its brief, from T12HS08d's review).
-- For the release, T12HS17's `Deploy:` line: the admin project and the staff worker get this release together (T12HS09b: an older process that takes the first slice of a new export writes no row in the customer's log; older processes know neither
+- For the release, T12HS17's `Deploy:` line: the client side and its worker before the staff side (T12HS13); the admin project and the staff worker get this release together (T12HS09b: an older process that takes the first slice of a new export writes no row in the customer's log; older processes know neither
   `entryDue` nor `cancelDue`); the staff worker needs the hosting variables of the regions it makes workspaces in (T12HS09a); the credential `ops` of registry databases.
 
 ## Open findings

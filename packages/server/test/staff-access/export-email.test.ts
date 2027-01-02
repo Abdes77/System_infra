@@ -21,6 +21,8 @@ import { writeUserSettings } from '../../src/notifications/prefs.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 
+afterAll(removeSupportStaff);
+
 const actor = { userId: null, staffId: null, requestId: 'export-email-test' };
 const EXPORTED_AT = '2026-12-30T08:15:42.000Z';
 
@@ -53,7 +55,6 @@ describe('the email about a staff export', () => {
     // Two admins: the "mover" beside the one of the workspace, who reads German.
     await setUserRoles(ws.db, actor, ws.mover.userId, [ROLE_IDS.viewer, ROLE_IDS.admin]);
     await change('test.language', (tx) => writeUserSettings(tx, ws.mover.userId, { locale: 'de' }));
-    return removeSupportStaff;
   }, 120_000);
 
   afterEach(() => {

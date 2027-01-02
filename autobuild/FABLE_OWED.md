@@ -406,9 +406,5 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - T12HS09a (89a69c3d16 and the review's 969bb84de6; making a tenant, the count before a deletion, the isolation run and the events of a reopened workspace as staff tasks): reviewed on opus high (board order 1420); three findings repaired — `autobuild/reports/T12HS09a.review.md`
 - T12HS16a (5542712fcc, built beside the run; the operator's command that takes `erp_admin` its rights and gives them back): reviewed on opus high (board order 1420); eight repairs by the reviewer — `autobuild/reports/T12HS16a.review.md`
 - T12HS09b (a256c4d74c and the review's closing commit after it; exports, deletions and restores leave the request through their queues: tenant isolation, staff rights, money of a deletion): read before its gate and reviewed on opus high (board order 1420); one medium and eleven low findings, all repaired or written down — `autobuild/reports/T12HS09b.review.md`
-<<<<<<< HEAD
 - T12HS15b (`git log --oneline --grep '^T12HS15b'`; the start check of the staff API: `erp_admin` with a right in a database in state B, replica mode for everybody, rights of `erp_ops` past row security; tenant isolation and permissions): reviewed on opus high, because the account's Fable usage is at its limit (board order 1420) — `autobuild/reports/T12HS15b.md`, `autobuild/reports/T12HS15b.review.md`
-=======
 - T12HS13 (`git log --oneline --grep '^T12HS13'`; companies are told of a staff export: a row and an event in the tenant's own database, an email to its admins; tenant isolation): built on the second machine and reviewed on opus high (board order 1420) — `autobuild/reports/T12HS13.md`, `autobuild/reports/T12HS13.review.md`
->>>>>>> a39d39838c
-- T12HS13 (a39d39838c, built beside the run; tenants are told of a staff export): read and reviewed on opus high by chain F (board order 1420); findings 12 to 17 repaired — `autobuild/reports/T12HS13.review.md`
