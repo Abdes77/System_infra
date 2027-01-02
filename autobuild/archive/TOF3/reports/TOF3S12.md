@@ -99,8 +99,8 @@ test mode. The places of S11 were filled when it was joined (`97dc2ff80b`).
 
 ## What a release needs, and what is owed
 
-Whole run: the closing run on GitHub on the head of pull request 384; its number is in the message to the chain session and in the pull request. Before it: 53243831312 (S06 to S10, one test over its 5 s) and 53256686747 (S01 to S11).
-K4: exit 0, twice. 0 failed of 7,147 and of 6,497 requests; no job lost or run twice; the old browser session went on working. The answers take long on this machine (p50 22.5 s, the second time with nothing beside it), and so they do with `main` (`95b113c9f6`), measured on it right after: 0 failed of 6,438, p50 22.1 s.
+Whole run: the closing run on GitHub on the head of pull request 384; its number is in the message to the chain session and in the pull request. Before it: 53243831312 (S06 to S10, one test over its 5 s) and 53256686747 (S01 to S11 at `97dc2ff80b`, every job green).
+K4: exit 0, three times. 0 failed of 7,147 and of 6,497 requests; no job lost or run twice; the old browser session went on working. The answers take long on this machine (p50 22.5 s, the second time with nothing beside it), and so they do with `main` (`95b113c9f6`), measured on it right after: 0 failed of 6,438, p50 22.1 s. Once more on the last tree, with `6192`: 0 failed of 5,949, 1,786 events of jobs, 0 lost, 0 run twice, p50 15.2 s.
 K5: exit 0. Signup 11.24 s, making the workspace 2.22 s of it, with other tests on the machine.
 K6: exit 0. Navigation p95 105.6 ms; the shell 328.39 kB gzip (at most 350). A first try beside other tests (load 15 on 4 processors) ended with a page that had no content after 10 s; nothing was recorded of it.
 KPIs: TOF3-KOF4 0.379 of the target, TOF3-KOF5 20 of 20, TOF3-KOF6 200 of 200 (`autobuild/kpi.json`); K4, K5, K6 above; KOF4, KOF5, KOF6, K1, K2: by the gate

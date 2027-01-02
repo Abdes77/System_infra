@@ -4142,3 +4142,4 @@ fails unless this table has a row for that KPI.
 | 2027-01-02 | S066 | K5 | signup 11.24 s; provisioning 2.22 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2027-01-02 | S081 | K6 | navigation p95 105.6 ms; shell 328.39 kB gzip | target met; visited p95 89.4 ms, hovered p95 105.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-02 | S083 | K4 | 0 failed of 6497; old session worked; jobs 1950 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 22480 ms, p95 26668 ms; queue empty after 26 s | target met; pnpm rehearse:upgrade |
+| 2027-01-02 | S083 | K4 | 0 failed of 5949; old session worked; jobs 1786 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 15223 ms, p95 17752 ms; queue empty after 30 s | target met; pnpm rehearse:upgrade |

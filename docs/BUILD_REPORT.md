@@ -11474,7 +11474,7 @@ Reports and reviews: `autobuild/archive/TOF3/reports/TOF3S*.md`.
 | TOF3-KOF4, 5,000 running trials | p95 of the first page 19 ms, of the last 15.4 ms; figures of 50 offers 45.8 ms |
 | TOF3-KOF5, the last place | 20 of 20 rounds with exactly one of 50 people |
 | TOF3-KOF6, a price for one company | 200 of 200 billed right, 0 charges in between |
-| K4, upgrade under load | 0 failed of 6,497 requests, no job lost or run twice |
+| K4, upgrade under load | 0 failed of 5,949 requests, no job lost or run twice |
 | K5, signup to a workspace | signup 11.24 s, provisioning 2.22 s |
 | K6, client size and navigation | navigation p95 105.6 ms; shell 328.39 kB gzip (target at most 350) |
 
