@@ -10,7 +10,8 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 - **Main is merged** up to 9751f78ce8, the head of track TWS3 that holds main 9b0cbaafe0 and lands next: e3a96c6884, repairs up to e7b56290bb (`autobuild/reports/T12HmergeMain11.md`). Its review (`.review.md`) and the whole GitHub run are
   **under way** on the commit that brings this hand-over. Green and approved: lines in `autobuild/GITHUB_VERIFY.md` for T12HS10, T12HS13 and T12HS15b.
 - The whole run before it (53282571297 on c0e4caab9f) was red in one test, `packages/server/test/isolation/audit-log.test.ts`, because of T12HS13's new row; repaired in the join.
-- **The plan lacks one step:** seven calls `staff.sites.*` still open a tenant in the request (brief of T12HS12, last section). Before T12HS11 is issued: one agent brings the open briefs up to date after this merge (as `autobuild/reports/T12HmergeMain11.md` lists it)
+- **T12H may not land without step T12HS11c.** Seven staff calls on a company's websites open its database in the request, as `erp_admin`, and are refused with `42501` in state B. They stand in `packages/server-admin/src/procedures/sites.ts`
+  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). Before T12HS11 is issued: one agent brings the open briefs up to date after this merge (as `autobuild/reports/T12HmergeMain11.md` lists it)
   and adds the step (T12HS11c, opus high, before T12HS12), then `validate`, `replan`. The run is paused, nothing is issued.
 
 ## Next commands
