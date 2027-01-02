@@ -44,6 +44,7 @@ import {
 } from '@erp/scheduling';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { z } from 'zod';
+import { isRecordsFull } from '../limits/record-room.ts';
 import { isPortalToken, newPortalToken, portalTokenHash } from '../portal/session.ts';
 import { readScheduleBinding, type ScheduleBindings } from './binding.ts';
 import {
@@ -496,6 +497,8 @@ const BOOK_REFUSALS: readonly string[] = [
 function refusalOf(error: unknown): BookingRefusal | null {
   if (error instanceof ScheduleSlotTakenError) return error.reason;
   if (error instanceof ScheduleBindingError) return 'schedule_unavailable';
+  // How many records a company keeps is nothing a lead, a visitor or the assistant learns.
+  if (isRecordsFull(error)) return 'schedule_unavailable';
   if (!(error instanceof ValidationError)) return null;
   const [issue] = error.issues;
   if (issue?.path === 'slotId' && issue.code === 'schedule_caller_gone') {

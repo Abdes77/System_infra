@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5734 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 432 of 432; tenant jobs covered 96 of 96"
+    "detail": "5807 cases, 0 failed; tenant tables covered 181 of 181; tenant procedures covered 434 of 434; tenant jobs covered 96 of 96"
   },
   "K2": {
     "value": 100,
@@ -21,22 +21,22 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5418 requests (60/s over 92 s; A 1650, B 3768; latency p50 8699 ms, p95 12440 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1592 ms; jobs: 1627 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/4565_site_reports.sql, platform/4566_site_states.sql, platform/4567_site_main_domain.sql, platform/4568_site_measures.sql (release before: main at 13f5841fd8e5)"
+    "detail": "0 failed of 5115 requests (60/s over 85 s; A 1616, B 3499; latency p50 4072 ms, p95 7714 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1536 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/4201_offers.sql, platform/4201_offers_code_idx.sql, platform/4201_offers_family_idx.sql, platform/4201_offers_plan_idx.sql, platform/4201_offers_unique_old.sql, platform/4201_offers_uses_idx.sql, platform/4202_offer_versions_fixed.sql, platform/4203_next_offer.sql, platform/5998_offer_state.sql (release before: main at a87690a44212)"
   },
   "K5": {
-    "value": 9.75,
+    "value": 11.62,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 9.75 s end to end, provisioning 1.73 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 11.62 s end to end, provisioning 2.18 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 78.5,
-      "shellKb": 328.07
+      "navP95Ms": 88.6,
+      "shellKb": 328.34
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 78.5 ms (visited 75.5 ms over 60, hovered 78.5 ms over 20, 12 pages); shell 328.07 kB gzip (production build)"
+    "detail": "navigation p95 88.6 ms (visited 88.6 ms over 60, hovered 83.7 ms over 20, 12 pages); shell 328.34 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -837,6 +837,18 @@
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
   },
+  "TOF1-KOF1": {
+    "value": -0.17,
+    "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
+    "pass": true,
+    "detail": "records.list p95 30.669 ms with kinds, 30.838 ms without (p50 19.701 / 19.569), 1000 interleaved calls each; reading the kinds p95 0.753 ms (p50 0.651) over 1000 of 5000 companies"
+  },
+  "TOF1-KOF2": {
+    "value": 3.894,
+    "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
+    "pass": true,
+    "detail": "the count at 5000 records p95 3.894 ms (p50 3.112), 1000 times; 50 creates at once at 499 of 500: 30 made, 20 refused, 529 records (at most 549), the next one refused"
+  },
   "KAS4": {
     "value": 100,
     "target": "stand-in only, no live reading: 100% of >= 10 assistant questions and conversations, every tenth of 92",
@@ -937,6 +949,12 @@
     "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
     "pass": true,
     "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
+  },
+  "TOF2-KOF3": {
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "pass": true,
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 28 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS23": {
     "value": {

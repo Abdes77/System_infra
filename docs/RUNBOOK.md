@@ -57,6 +57,8 @@ into a new branch, look at it, and only then switch to it.
 6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
    it in the console.
 
+**When a tenant database alone was put back,** and the platform database was not: a website made after that moment is missing in it, while its address still stands in the platform database, and the daily job `sites.clean` takes a free address (`kind` `subdomain`) without a website for one that was never used. So look before step 5, with the moment in place of `<moment>`: `psql "$PLATFORM_DATABASE_URL" -c "select tenant_id, site_id, kind, hostname from platform.site_domains where requested_at > '<moment>' order by requested_at"` (the address of the admin project), and for each row in the restored database, as `erp_migrator`: `psql "$RESTORE_URL" -c "set app.tenant_id = '<tenant_id>'" -c "select id from tenant.sites where id = '<site_id>'"` (without the first statement no row is ever shown). No row: the website is gone. Its free address is given to no other company, for it stays held. Once the job has taken it back, which the first query then shows (within about a day after the switch), tell the company to make the website again under the same name: it gets the address again. Made earlier it gets another ending. A domain of its own (`kind` `custom`) is not given back by the job.
+
 If any plan or tenant has had `ai.overage`: switch the client project's cron off before step 5 and
 follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before
 switching it on again, or AI use is lost or billed twice.
@@ -1173,8 +1175,12 @@ application open the tenant, then Overrides. Each feature shows whether the plan
 override (none, on, off) and the result with its source (plan, override on, override off). Limits
 (seats, records and so on) show the plan value, the override and the value in force. Change an
 override and save: it applies within a minute and is recorded in the audit log. Setting an
-override back to "none" returns to the plan. The same page holds the grace-days override
-(see "Extend a tenant's grace period").
+override back to "none" returns to the plan. While the customer is in a trial or on an offer
+without an end, the limits the offer names and the features it switches off win over an override,
+until they pay. For a limit the offer does not name, the override and the plan count as always. For
+a new customer who is to have other amounts, make a prospect offer for their address before they
+sign up ("Make a trial offer"). One who is on the offer already gets more by a paid plan.
+The same page holds the grace-days override (see "Extend a tenant's grace period").
 
 ## Upgrade a customer to a new template version, and roll it back
 
@@ -1937,7 +1943,7 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
   was in them (only names, sizes, times and versions).
 - `AUTH_SECRET` is also the key of the note of names that customers had connected
-  (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
+  (`platform.hostname_holds`, free website addresses too) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
   value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
   region, the same value in each, and leave it there. Without it
   the domains of customers who left are forgotten; those connected now, closed workspaces included,
@@ -2848,7 +2854,7 @@ psql "$PLATFORM_DATABASE_URL" -c "select tenant_id, site_id, sum(count) from pla
 
 - **Stop:** on the website's page "Stop the website", choose "Reason the company is told", write your own "Reason" (3 to 500 characters, kept in the platform's log), press "Stop". It works whatever the company's bill. Nobody of the company can put it online again.
 - **A stop is of one website.** The company can make another one, also at the same address. To take all websites of one company off: the company's page, tab "Plan" (`/tenants/<tenant id>?tab=plan`), under "Features", `sites.core`, "Switch off". **First note what stands under "Source"**, for it says how to undo it: "Switch on" where it was "Override on", "Use the plan" where it was "Plan".
-- **End a stop:** "End the stop", give a reason. The website is then paused (new if it was never online), **not online**: the company puts it online itself. The version that would go online is looked at first; what is found makes it wait for staff. If that look fails, the stop stands: try again later.
+- **End a stop:** "End the stop", give a reason. The website is then paused (new if it was never online), **not online**: the company puts it online itself. The version that would go online is looked at first; what is found makes it wait for staff. If that look fails, the stop stands: try again later. Private links to it that have not run out open again with the end of the stop, unless their version waits for staff.
 - **Clear:** "Look at it", then "Clear this version" in the drawer, give a reason, press "Clear". Nothing goes online by it: the company approves the version itself. It holds for this version only; a later version with the same words waits again.
 
 ### All websites off, and on again
@@ -2996,9 +3002,10 @@ it again.
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
 state `cancelled`, `billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, and
-`billing_end_refused` (below; it needs no refund). Every
+`billing_end_refused` and `billing_price_differs` (both below; they need no refund). Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
-alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
+alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others);
+only `billing_price_differs` opens again while its cause is there.
 
 - **Look in Stripe before you close.** The subscription the alert names must say "Canceled". For
   `billing_unattached`, `billing_unmatched` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
@@ -3012,7 +3019,7 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
     something else, the customer may have bought that properly: then nothing is cancelled or refunded, and the note says so. If
     the link is sold to anybody who puts a signup's number into its address, switch it off in Stripe;
   - `other_purchase`: another price or number of seats than the signup chose. Around the release this can be an
-    honest customer, on a page that was opened before it and whose price was replaced meanwhile by one of another product;
+    honest customer, on a page that was opened before it and whose price was replaced meanwhile (another line of the plan, or a price of another product);
   - `other_subscription`, `unknown_signup`: staff copied our data onto something in Stripe, or the signup was
     deleted.
 
@@ -3059,8 +3066,29 @@ reasons say what is wrong with it, each with what to do below: `back_refused`, `
 - If Stripe refuses it in the dashboard too: close the alert with a note, and tell Claude Code Stripe's words. The end is
   still asked for every day; the same reason raises no new alert.
 
+**`billing_price_differs`: a plan is not sold, because its price at Stripe is not what our price says.** (Track TOF2,
+migration `4220`.) Somebody wanted to buy and was refused, before anything was charged. It is the one payment alert that is
+also mailed (`ALERT_EMAILS`); the mail opens the plan's page. Companies that pay already go on as before. Nobody can buy
+at this price until it is right, and a company in its trial that holds this price cannot pay either. There is one
+alert for each price; it names the plan and the last reason. `plans.prices` says for each price of the plan what Stripe
+says of it now (`check`).
+
+- **`archived`: somebody archived the price at Stripe.** Open the plan's product in Stripe, find the price and activate it
+  again. If it was archived because the plan shall cost something else: make the new price in the staff app, put it in use,
+  and activate the old one all the same while a company in its trial still holds it.
+- **`differs`: the price at Stripe says something else than ours** (amount, currency, month or year, tax), or it can also be
+  paid in a second currency. Stripe lets nobody change the amount of a price, so mostly something was added: take the
+  second currency away at Stripe. What Stripe does not let you change stays wrong: make a new price in the staff app and put
+  it in use; a company in its trial that holds the old one then needs a word from you.
+- **`missing`: Stripe does not know the price.** Look first whether other prices are `missing` too. Then the key of this
+  server (`STRIPE_SECRET_KEY`) is most likely the one of another Stripe account: put the right key back and make no new
+  price. Only when the key is right: make a new price and put it in use.
+- **Then close the alert with a note.** It does not close by itself. Closed while the price is still wrong, it opens again,
+  with a new mail, at the next try to buy.
+- Never move or set a lookup key at Stripe to get around it: the subscriptions of today are recognised by it.
+
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
-page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
+page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent, except for `billing_price_differs`. The query below reads the same,
 reading only, on the platform database:
 
 ```sql
@@ -3068,7 +3096,7 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
        coalesce(a.params ->> 'tenantId', 'none') as workspace, coalesce(a.params ->> 'signupId', 'none') as signup,
        coalesce(a.params ->> 'duplicateSubscriptionId', a.params ->> 'subscriptionId') as subscription,
        a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
-       a.params ->> 'sessionId' as payment_page, a.acknowledged_at,
+       a.params ->> 'sessionId' as payment_page, a.params ->> 'planKey' as plan, a.acknowledged_at,
        case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
          when 'billing_duplicate cancelled' then 'refund the invoice at Stripe; the payer may not see it in his portal and nobody told him: write to him; close'
          when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, and write to the payer; close'
@@ -3088,11 +3116,14 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_end_refused back_no_answer' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
          when 'billing_end_refused ends_too_early' then 'an end set at Stripe comes before the last paid day: move it to a day after that, or leave it if it is meant and close'
          when 'billing_end_refused no_answer' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
+         when 'billing_price_differs archived' then 'the plan is not sold: activate its price at Stripe again, or make a new price in the staff app and put it in use; then close'
+         when 'billing_price_differs differs' then 'the plan is not sold: take away at Stripe what was added to its price, or make a new price in the staff app and put it in use; then close'
+         when 'billing_price_differs missing' then 'the plan is not sold: see first whether STRIPE_SECRET_KEY is of the right account; only then make a new price and put it in use; then close'
          else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
-   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused')
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused', 'billing_price_differs')
  order by a.first_seen_at;
 ```
 
@@ -3466,6 +3497,21 @@ failed": the hosting did not take the name off either. The pending row keeps the
 verify the name and use it. "The hosting did not remove a domain" (a connected name was removed) is not repeated:
 take the name off the project's domains by hand, or nobody can connect it again.
 
+**A name that nobody can add (`hostname_taken`), though no workspace has it.** The hosting still holds it
+without a row of ours: a removal got no answer, the process ended between the removal of the row and the call,
+or an adding was carried out late. Every kind of name can be left so, and no job looks for it.
+
+1. Look for a row, in the platform database: `select 'workspace' as what, tenant_id from platform.tenant_domains where
+   hostname = '<hostname>' union all select 'portal', tenant_id from platform.portal_domains where hostname =
+   '<hostname>' union all select 'website', tenant_id from platform.site_domains where hostname = '<hostname>';`.
+   A row means that somebody has the name: stop here.
+2. Look for a call under way: `select until from platform.hosting_calls where hostname = '<hostname>' and until >
+   now();`. With a row, wait until that time and begin again at 1.
+3. Look at the domains of the client, the portal and the website project at the hosting, in each region. Take
+   the name off the project that holds it. A name that none of them holds belongs to somebody else at the
+   hosting: leave it.
+4. Ask the customer to add the name again.
+
 **The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
 (7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
 was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
@@ -3798,9 +3844,19 @@ days), or do as in step 4 of the section above.
 
 The staff pages are described in "Plans, trials and presets on the staff pages" below. Behind them stand the staff API procedures named here (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
 
-**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a price: a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3), or, once one was taken over or made, a price in use ("Change the price of a plan (track TOF2)"). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. A change of seats keeps the price the customer pays, active at Stripe or not. To pay for the first time, as after a trial, needs the customer's price active at Stripe (`no_price` otherwise), so archive no price there that a workspace in its trial or on an offer without an end still holds. Every other plan that is not public stays closed. Of the plans the seed makes only `limited`, the one of the free version, has the feature `billing.self_service`; for the others the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
-**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. An offer with a card may not name more users than the fewest seats its plan sells (`card_seats`), and one without an end needs a plan with the export (`no_export`); both are asked again when an ended offer is made active or an earlier version is offered again, by the plan as it is then. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+
+**What an offer can be, on `/trials`.** How long it lasts: days, or "No end" (then no card). "Kinds of record": all, or only those you name by their key; others can be read, exported and deleted, not added or changed. "What follows": the offer a company may go on with by itself, which needs the feature `billing.offers` in its plan. "Save as draft" gives it to nobody; "Publish" does. Once published, a change of what it gives makes a new version for new visitors, and an earlier one can be offered again from the offer itself. Numbers that only count by default (records, storage) refuse for the companies on an offer that holds `limits.enforce_quotas` 1.
+
+**What a company at a limit sees.** One person more than allowed: the invitation is refused with both numbers. One record more: adding is refused with the number used and the limit, everything else goes on, and a customer's message waits until there is room. A kind that is not in the offer: no "New record" and no import there. The assistant where the offer leaves it out: it is not there. `/settings/usage` shows the numbers.
+
+**Switch offers off.** For everybody new: end the offer on `/trials`, or offer its earlier version again; companies on it keep what they have. Going on with a next offer: take `billing.offers` from the plan, or switch it off for one customer. For one company that is on an offer: it leaves it by buying a plan.
+
+**Going back to servers of before this release.** The migrations stay; they work with the older servers. But those apply an offer only while a trial runs: a company on an offer without an end would have all features, kinds and amounts of its plan until the newer servers are back, and their staff app cannot list the offers while a draft exists. So before going back end the drafts and the offers without an end on `/trials`, so that nobody new comes onto one; the companies on them are `select tenant_id from platform.tenant_billing b join platform.trial_offers o on o.id = b.trial_offer_id where o.days is null and b.trial_ends_at is null and not exists (select 1 from auth.subscription s where s.reference_id = b.tenant_id and s.status not in ('incomplete', 'incomplete_expired', 'paused'));`. Once the newer servers run again, their offers hold again within 30 seconds; records made meanwhile stay.
+
+**Releasing offers without an end.** TOF1S09a, TOF1S09ab and TOF1S09b go into `main`, and so to customers, together: S09a makes a signup on such an offer work, S09ab lets staff publish one, and S09b lets a company go on with the next offer, which the signup page already names. Before that release, look at the offers that ask for a card (`docs/HUMAN_TODO.md` item 7.TOF1-3): such an offer never allows more people than the seats it sells.
 
 **Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old. The two dates end with the debt: they are cleared when the overdue payment is settled (migration `5985`), while the policy and the day counts stay; given to a tenant that owes nothing they stay, and count for its next debt unless they passed before that began.
 
@@ -5213,7 +5269,19 @@ Never write `closed_for` by hand.
 
 **Releasing and rolling back while a deletion waits for domains.** A staff process of a release before this phase does not know it and would begin the deletion anew and finish it with the domains still at the hosting. So both staff processes (the admin project and the staff worker) get this release together; while one is older, set `LIFECYCLE_TICKS=off` on it. The staff worker needs `APP_ENV=production` like the admin project; without it a deletion it runs does not wait for the domains, and its log says `deletion.domains_not_awaited`. Do not roll the staff project back while `lifecycle.operations` shows a deletion with `progress.phase` `names`.
 
-**What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
+**What else is kept of its domains.** For each domain of its own that was connected, and for the free address of each of its websites, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else, and a website address people know must not show somebody else's website ("Give a held website address to another company"). The name cannot be read from it without the key.
+
+**A deleted workspace's name stays taken.** Nobody gets the subdomain of a deleted workspace: links, bookmarks and messages with its address go on existing. A signup and the staff application both answer that it is taken, as for a workspace that is there. The certificate holds the name, with no end. Without a certificate it is free: a workspace deleted before certificates were kept, or one that a restore of the platform database left without ("After a restore: deleted workspaces that stand again").
+
+To give it free, for the same customer who comes back or when you know that nobody uses the old address any more:
+
+1. Look at who had it, as `erp_migrator` in the platform database: `select tenant_id, name, deleted_at, name_freed_at from platform.deletion_certificates where subdomain = '<subdomain>' order by deleted_at;`
+2. Somebody else asks for it: do not, unless the earlier customer agreed.
+3. Look for a signup that still waits for the name, or it gets it: `select id, email, status, created_at from platform.signups where subdomain = '<subdomain>' and tenant_id is null and status in ('paid', 'trial');`. Somebody began it before the earlier workspace had the name. Settle each first: pay a `paid` one back at Stripe (the alert `billing_unprovisioned`), tell the person, and then remove it: `delete from platform.funnel_events where signup_id = '<id>' and tenant_id is null;` and `delete from platform.signups where id = '<id>' and tenant_id is null;`.
+4. `update platform.deletion_certificates set name_freed_at = now() where subdomain = '<subdomain>' and name_freed_at is null;`
+5. Write down who asked and why, where you keep the customer's file: the row says only when. From now on anybody who signs up can take the name, so make the workspace at once.
+
+When the next workspace of that name is deleted, the name is taken again. After a restore of the platform database to a moment before step 4, repeat it.
 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 
@@ -5485,10 +5553,15 @@ again. The alert `deletion_subscription`: "A deletion waits for Stripe" in "Dele
 
 **This whole part goes once the release is over**, with its two queries.
 
-The migrations are 5990 to 5999, 6002 and 6005. They run **before** the servers and **in one go**: one `pnpm db:migrate` with all of them in the
+The migrations are 5990 to 5999, 6002, 6005 and 6009. They run **before** the servers and **in one go**: one `pnpm db:migrate` with all of them in the
 folder. Between 5999 and 6002 no job may run that sends mail, since 6002 would bring forward a day that was told in between. When the
 migration stops between the two, switch the cron of the client project off ("Cron off" in the part on backups says what that is) until it has gone through. The new servers
 follow within the hour: an old one claims the new kinds of mail and cannot send them, and after three tries nobody is told.
+
+**A database that already has 5999 and not 6002** (a release made from `main` between the two landings of 1 January 2027). `select name from meta.schema_migrations where kind = 'platform'` on the platform database
+says which files it has. Do not wait for the next release: (1) switch the cron of the client project off and let a running job end; (2) `pnpm db:migrate`, which brings
+6002 and 6005; (3) run the query of step 4 below and give each workspace it names its days; (4) switch the cron on again. Step 1, the list for before, is not
+needed there: the hold began with 5990.
 
 1. **Before the migration**, run this list and keep its answer. It needs nothing that the release brings. `open_after_release` says what the
    migration will do. No workspace changes its state in that moment.
@@ -5944,7 +6017,7 @@ The procedures and their rules are in "Plans, trial offers, stage overrides and 
 
 **Give a preset.** First make a named preset on `/setting-presets` (`plans.write`) and give it at least one value. Then `/tenants/<id>?tab=plan`, "Preset", "Change preset": the named preset replaces the preset of its plan; choosing the plan's preset takes it back. A value the workspace set itself still wins.
 
-**What a change of a live plan does.** A plan is one row that all its workspaces read. A change on `/plans/<key>` reaches every workspace on it at once; the page asks first and says how many. To leave them as they are, make a new plan. There are no versions of a plan and no kept prices yet. The price is kept in Stripe under the plan's key; the page shows none. A change of seats moves a customer on an old price to today's.
+**What a change of a live plan does.** A plan is one row that all its workspaces read. A change on `/plans/<key>` reaches every workspace on it at once; the page asks first and says how many. To leave them as they are, make a new plan. There are no versions of a plan. Its prices are a section of the same page ("Change the price of a plan (track TOF2)"): who holds a price keeps it, also through a change of seats.
 
 ## Tax setup and VAT checks (track T15K)
 
@@ -6893,10 +6966,13 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 - `seed:platform <n> features, plan standard, 2 staff roles`
 - `seed:platform start values: trial of plan standard added`, or `... kept` when the plan `standard` already has a plan offer in any status, an ended one too. Running it again changes nothing.
+- `seed:platform start values: plan limited added` and `... offer start-free of plan limited added as a draft`, or `... kept`: the plan stays as it is when there is one with that key, the offer when any offer has that code, in whatever status.
+
+**The draft `start-free`.** It is the free version as a first proposal: no end, no card, 2 users, 500 records, contacts and tasks. A draft is given to nobody, neither by its code nor by its plan, until staff press "Publish" on `/trials` (`docs/HUMAN_TODO.md` 7.TOF1-2 says what belongs to it). Its plan `limited` is not public and has no price; whoever pays for such a company chooses a paid plan by themselves on `/billing`. If nobody wants a free version, the draft can stay or be ended; the command does not add it again while an offer has its code.
 
 **It says that there is no staff owner** (`seed:platform: a staff owner is needed first, nothing was written: ...`, exit code 1): neither the offer nor the ordinary seed was written. Create the owner with `pnpm staff:owner` (on a new database run `pnpm seed:platform` without the option once before it), then run the command again. An owner who is banned does not count.
 
-**Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
+**Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. A change of what the offer gives (days, card, limits, what is left out) makes a new version for new visitors; a company that is on the offer keeps the version it took. An override does not change a company while it is on an offer ("Turn a feature on or off for one customer"). The days, limits and other values of the start offer are a first offer to test.
 
 **A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.
 
@@ -6958,6 +7034,33 @@ Set `"on" = true` to bring them back. This statement leaves no line in the staff
 
 **When a company's database gives no answer,** pause and staff stop cannot be read, and the hosting network goes on showing the page it holds for up to about 11 minutes. The switch and `sites.core` stand in the platform's data and do not depend on that database: use these if it must be gone for sure. A visitor's browser keeps style sheets and pictures it has already loaded.
 
+## Give a held website address to another company (track TWS1)
+
+The free address of a website (`<label>.<SITES_DOMAIN>`) stays held for the company that had it, without an end and also after its deletion. Another company that wants the same label gets the next ending (`-2`). Staff can free one by hand.
+
+**When:** the company that had it was deleted or has agreed in writing, no website stands at the address, and the other company has a good reason for exactly this label (it took over the business, say). **When not:** while the address is connected; when people may still look for the former company there (its address is printed or linked, or it took data by forms); for a company that only likes the label better. For a domain of a customer's own never: whoever has that domain proves it with the TXT record the screen shows.
+
+1. In a clone with `pnpm install` done, set the key of the notes: the value of `HOSTNAME_HASH_KEY` of the client project, or, where that is empty there, of `AUTH_SECRET`. With another key the hash is another one and step 3 finds no row. Then the name, in lower case, and its hash:
+
+   ```
+   read -rs HOSTNAME_HASH_KEY && export HOSTNAME_HASH_KEY
+   NAME=<label>.<SITES_DOMAIN>
+   HASH=$(node --import tsx --input-type=module -e "const { hostnameHash } = await import('./packages/server/src/domain-proof.ts'); console.log(hostnameHash(process.argv[1]))" "$NAME")
+   ```
+2. Only `erp_migrator` may read and delete the notes; the roles of the product may not. Set `MIGRATOR_PLATFORM_DATABASE_URL` to its direct address.
+3. Look who holds it. An empty `tenant_id`: that company was deleted. One row is expected; none: the label is not held, or the key is another one.
+
+   ```
+   psql "$MIGRATOR_PLATFORM_DATABASE_URL" -c "select h.tenant_id, t.name, t.status, h.held_at from platform.hostname_holds h left join platform.tenants t on t.id = h.tenant_id where h.name_hash = '$HASH'"
+   ```
+4. Free it. `DELETE 1` is right; `DELETE 0` with a row in step 3 means that a website still has the address: stop.
+
+   ```
+   psql "$MIGRATOR_PLATFORM_DATABASE_URL" -c "delete from platform.hostname_holds h where h.name_hash = '$HASH' and not exists (select from platform.site_domains d where d.hostname = '$NAME') returning h.tenant_id, h.held_at"
+   ```
+5. Have the other company make its website now, with the label as its name: an address is chosen when a website is made, and one that exists keeps the address it has. Until then anybody may take the label. From then on it is held for that company.
+6. This leaves no line in the staff audit: note who did it, when, for whom and why. Then `unset HOSTNAME_HASH_KEY`.
+
 ## The website server answers 503 (track TWS1)
 
 Ask `https://<any website address>/api/health`. `200` with `"ok":true` is healthy; `503` names what is wrong in `problems`. A page answers 503 for the first three words below and for an unsafe database role; the other words make only the health answer 503.
@@ -6968,11 +7071,92 @@ Ask `https://<any website address>/api/health`. `200` with `"ok":true` is health
 | `sites_domain_invalid` | it is no hostname, or, in production, not a domain apart from the app's, the workspaces' and the portals' | correct it |
 | `app_region_invalid` | `APP_REGION` is no region with a deployment of its own | `eu`, empty or `na` |
 | `database_keys_missing` | a deployment of another region than `eu` without `DATABASE_SECRET_KEYS`, or with keys that cannot be read | set the same keys as the client project of that region |
-| `foreign_key:<NAME>` | a secret or a database address that must not be in this project | remove the variable, then change the secret where it belongs, for this project could read it |
-| `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client`; else look at the database's own status at the hosting provider |
+| `foreign_key` | one or more secrets or database addresses that must not be in this project. The answer is public, so the names are in the log of the project only, one line each, once after a process starts: `site app: <NAME> does not belong here` | remove each variable, then change the secret where it belongs, for this project could read it |
+| `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client` (pages are served again at most about a minute after the role is right). A line `db.role_unsafe {"id":…}` beside it names a database of the registry. Once that one was found unsafe the 503 stays, also while the database gives no answer, until it was seen safe or is out of service: repair its role, or, when no tenant is on it, `pnpm db:databases set --id <id> --state disabled` (refused while tenants are on it). If its address or role was wrong and you store another credential (`pnpm db:databases set-credential`), a process may use the one before for up to 5 minutes more. Without any such line look at the database's own status at the hosting provider |
 
 Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY` is missing or shorter than 32 characters, so every public form refuses; pages are served) and `assets.missing` (the script or a font is not in the build: build again).
 
 **A single page answers 503 while health is fine:** with `Retry-After`, the company had no free database connection or its database is being moved; with `X-Request-Id`, the database did not answer. Nothing keeps such an answer, and the network shows the page it had.
 
 **A website is a 404 and should not be:** that is every "off" at once. Look in this order: the switch above; `sites.core` (and `sites.domains` for an own domain); whether the company is closed, behind with payment or cancelled; whether the site is paused, stopped or was never approved.
+
+## Change the price of a plan (track TOF2)
+
+A price is a line of our own. Its amount never changes, no line is removed, and who holds a price keeps it:
+a company that pays keeps the price on its subscription, also when it adds a user; one that began its trial
+keeps the price its signup was shown. Everybody else gets the price in use: new customers, a company that changes
+to this plan or comes back after its subscription ended, and a workspace that staff made after the takeover and
+that has not paid yet. Moving a company to another price is not built.
+
+**Before the first change of a plan**
+- The release that carries TOF2 is out, with migration `4220` run before the code. Nobody puts a second
+  price in use before that, and once one is in use nobody goes back to a release before TOF2: that code knows
+  no line, so it would sell at the price by lookup key again, also to somebody who was shown another one.
+- A restricted Stripe key needs write for Products and Prices on the staff app (`docs/HUMAN_TODO.md` 1.TUI08-8).
+- The staff app and the client app need `STRIPE_SECRET_KEY` of the same mode and the same Stripe account. A
+  line made under a test key does not exist under a live key, and the other way round.
+- Set today's price's tax behaviour at Stripe (Products, the price: "tax is added" is `exclusive`). A price
+  whose tax nobody set cannot be taken over.
+- **Take over today's price first**: staff app, `/plans/<key>`, section "Prices", "Take over this price".
+  It stores the price the plan is sold at by its lookup key as it is. Nobody pays anything else by that; who
+  began a trial at it keeps it. Without this step "Put in use" answers that today's price has to be taken
+  over (`take_over_first`), because otherwise nothing would record what those before were shown. Do it once
+  per plan, in test mode and again in live mode.
+
+**Change it**
+1. "Make a price": currency, amount per user, per month or year, whether tax is added. It is made at
+   Stripe as a new price of the plan's product, and it is **not in use**: nobody sees it. A draft stops no
+   sale. A price that says "Not finished" was cut short: "Finish" goes on with it.
+2. Look at the line: amount, currency, interval, tax, and "Matches" under "At Stripe".
+3. "Put in use". Read the question: the old amount, the new one, how many companies keep their price, and
+   who gets the new one. A plan is sold in one currency and per month before per year, so a price of another
+   currency or a yearly one beside a monthly one may reach nobody; the question says so.
+4. **Stop** a price with "Stop". With no line in use the plan cannot be bought. It never goes back to the
+   price by lookup key. Companies that have a price keep it.
+5. **Go back to the old price**: "Put in use" on its line, which says "Stopped". Companies that got the new
+   price in between keep the new one.
+
+**What the refusals mean.** None of them put a price in use or took one out. After "Make a price" a line can stay
+behind as "Not finished" (`price_differs`, `not_answered`, `stripe_refused`).
+
+| The page says (code) | What it means, what to do |
+| --- | --- |
+| `stale` | The plan or its prices changed meanwhile. Look at the list and do it again |
+| `take_over_first` | Today's price has to be taken over first |
+| `seen_differs` | Today's price at Stripe is another one than the page showed. Look again |
+| `taken_over` | Somebody put a price in use already |
+| `no_price` | There is no price at Stripe under the plan's key that can be taken over |
+| `tax_unspecified` | Set the tax behaviour at Stripe first |
+| `price_differs` | Stripe's price is not what the line says, or a line cannot say it (by use, second currency, parts of the smallest unit) |
+| `price_exists` | These values or this Stripe price are on a line already. Close the form and look |
+| `not_answered` | Stripe did not answer. Try again |
+| `stripe_refused` | Stripe will not take this price. Make another one |
+| `not_ready` | The price is not finished: "Finish" |
+| `other_mode` | A line of the other mode can only be read |
+| `payments_not_set_up` | The server has no payment key |
+| `currency_not_supported` | Stripe cannot charge that amount in that currency |
+
+A price of nothing at Stripe cannot be taken over, and no other price can be put in use before it is
+archived at Stripe. A line Stripe refuses for good stays "Not finished"; no line is removed.
+A new price is sold by the one active row of `platform.sellers`. With none or two active, making and taking over
+fail without a code, and the server's log says `prices: there is not exactly one active seller`.
+
+**A customer** can see `terms_changed` at signup (the price changed between the page and the button; the page
+shows the new one) and `amount_changed` at a change of plan (the same). A payment page is refused
+(`no_price`) when the price at Stripe is not what the line says: staff get the alert
+`billing_price_differs` ("`billing_price_differs`: a plan is not sold" above).
+
+**What a customer on the old price is told** on `/billing`: "You keep this price. New customers pay another
+one." When they choose another plan: "The price you have kept so far ends when you change to this plan." A
+plan they leave and come back to costs the price of then. Their portal at Stripe offers no change of price or
+plan: that goes through `/billing`.
+
+**Never tried against Stripe itself** (the build used the stand-in only): that an idempotency key used again,
+or forgotten after a day, behaves as the stand-in does (a first request that Stripe answered with a failure of
+its own can be repeated as that failure until the key is forgotten); when a new price shows up in a list;
+which currencies are refused, and with which error; that a change of users on an archived price is accepted;
+that `currency_options` is answered when asked for. Try these in test mode before the first live change.
+
+**Before a plan is sold by the year or in a second currency**: `salePrice` takes the plan's sale currency and
+the month before the year, whatever a company pays now. And `plans.sale_currency` is one value for both modes: a
+price put in use in test mode can change which of several live currencies is sold. That has to be settled first.

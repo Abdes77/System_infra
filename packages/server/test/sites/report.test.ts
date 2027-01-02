@@ -11,6 +11,7 @@ import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
 import { countDoor, DoorUnavailable } from '../../src/sites/door/index.ts';
+import { passEveryLook, setRiskCheck } from '../../src/sites/index.ts';
 import { MEASURES_EVERY_MS, measured, siteMeasures } from '../../src/sites/measures.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { REPORTS_PER_HOUR, reportRoutes } from '../../src/sites/report.ts';
@@ -81,6 +82,9 @@ async function newTenant(): Promise<TestTenant> {
 const newSite = async (key: Parameters<typeof example>[0] = 'craftsman'): Promise<Online> =>
   onlineSite(example(key), { t: await newTenant() });
 
+// A private link is made after the look.
+beforeAll(passEveryLook);
+afterAll(() => setRiskCheck(null));
 beforeAll(() => {
   vi.stubEnv('SITES_DOMAIN', SITES);
   vi.stubEnv('SITES_SIGNING_KEY', KEY);

@@ -2,7 +2,7 @@
 // `stripe_customer_id` of an organization (docs/contracts/tenancy.md §1.3). Reached only through
 // the keyed functions of migration 0107 (finding F-01, docs/design/part-01.md section 3.1), never
 // table SQL; a subscription belongs to the organization whose id is the tenant id.
-import { type AuthDb, authDb } from '@erp/db';
+import { type AuthDb, authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { recordAuthCall } from '../auth/keys.ts';
 
@@ -196,9 +196,12 @@ export async function saveSubscription(
  * The seat quantity of the tenant's current subscription (active, trialing or past due; the
  * newest period first), or null when it has none.
  */
-export async function subscriptionSeats(tenantId: string, given?: AuthDb): Promise<number | null> {
+export async function subscriptionSeats(
+  tenantId: string,
+  given?: SqlRunner,
+): Promise<number | null> {
   recordAuthCall('subscription', 'subscriptionSeats', 'reference_id');
-  const [row] = await db(given).query(
+  const [row] = await (given ?? authDb()).query(
     'select platform_api.auth_subscription_seats($1::uuid) as seats',
     [tenantId],
   );

@@ -213,6 +213,7 @@ export const PLATFORM_TABLES = [
       'updated_at',
       'trial_ends_at',
       'trial_offer_id',
+      'offer_taken_at',
       'state',
       'state_since',
     ],
@@ -253,6 +254,11 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     table: 'tenant_billing',
     column: 'clock_event_at',
     reason: 'when the clock of non-payment was last written, to order the writes',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'price_id',
+    reason: 'a copy for the lists of staff; it never decides a charge',
   },
   {
     table: 'tenant_billing',

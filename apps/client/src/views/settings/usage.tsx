@@ -193,15 +193,18 @@ export function UsagePage() {
     if (billing.isError) void billing.refetch();
   };
   const enforced = limits.data?.mode === 'enforce';
+  const hasInbox = me.data?.features.includes('inbox.core') === true;
   const noteOf = (item: Item) => {
     const period = item.period === 'month' ? t('usage.periodMonth') : t('usage.periodNow');
     // Such use is not refused: it goes on the bill, whatever the mode is.
     if (item.billedBeyond && item.limit !== null) {
       return t('usage.noteEnforced', { period, rule: t('usage.billedBeyond') });
     }
-    return enforced && item.limit !== null
-      ? t('usage.noteEnforced', { period, rule: t(`usage.enforce.${item.period}`) })
-      : period;
+    if (!enforced || item.limit === null) return period;
+    const note = t('usage.noteEnforced', { period, rule: t(`usage.enforce.${item.period}`) });
+    // A full workspace still gets its messages; they come in once there is room (order of chain E, TOF1S07).
+    const full = item.key === 'records.count' && item.used !== null && item.used >= item.limit;
+    return full && hasInbox ? `${note} ${t('usage.messagesWait')}` : note;
   };
   const amounts = limits.data?.items.filter((item) => !isSpeed(item)) ?? [];
   const speed = limits.data?.items.filter(isSpeed) ?? [];

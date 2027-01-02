@@ -378,6 +378,33 @@ describe('what the terms say', () => {
     }
   });
 
+  it('a price without a total (an amount that is rounded up): per seat, no total line, and it goes on', async () => {
+    const price: Price = { amount: 2991, currency: 'huf', interval: 'month', tax: 'unspecified' };
+    stub.terms.mockResolvedValue(answer({ price, seats: 3, total: null }));
+    stub.start.mockResolvedValue(paid);
+    await open();
+    const said = host.querySelector('[data-slot="signup-terms-price"]')?.textContent ?? '';
+    expect(said).toContain('2,991 per seat and month');
+    // No total is made up from the amount per seat: the payment page shows what is charged.
+    expect(host.querySelector('[data-slot="signup-terms-total"]')).toBeNull();
+    expect(terms()).not.toContain('Total');
+    expect(terms()).not.toContain('8,973');
+    expect(said).toContain(tx('taxAdded'));
+    expect(terms()).not.toContain(tx('planUnpayable'));
+    expect(unavailable()).toBe(false);
+    expect(accessProblems(host)).toEqual([]);
+    await send();
+    expect(stub.start.mock.calls[0]?.[0].seen).toEqual({
+      offerId: null,
+      days: null,
+      amount: 2991,
+      currency: 'huf',
+      interval: 'month',
+      tax: 'unspecified',
+    });
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
   it('a price that cannot be read now, without a card: said, and it goes on', async () => {
     stub.terms.mockResolvedValue(cardless({}, { price: null, priceUnknown: true }));
     stub.start.mockResolvedValue(startCode);
@@ -403,10 +430,159 @@ describe('what the terms say', () => {
     expect(unavailable()).toBe(false);
   });
 
-  it('a code that gives no offer is said beside the terms at once', async () => {
+  it('a code that was not applied is said beside what applies instead', async () => {
+    for (const without of [answer(), withCard({ days: 9 })]) {
+      stub.terms.mockResolvedValue({ ...without, codeUnused: true });
+      await open({ offer: 'old' });
+      expect(terms()).toContain(tx('codeUnused'));
+      expect(terms()).toContain(without.offer ? tx('freeFor', { count: 9 }) : tx('noFreeDays'));
+      expect(stub.start).not.toHaveBeenCalled();
+      expect(accessProblems(host)).toEqual([]);
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+    // Only the answer says it: a code beside terms without an offer is no such case by itself.
+    stub.terms.mockResolvedValue(answer());
     await open({ offer: 'old' });
-    expect(terms()).toContain(tx('offerGone'));
-    expect(stub.start).not.toHaveBeenCalled();
+    expect(terms()).not.toContain(tx('codeUnused'));
+  });
+});
+
+describe('an offer without an end and without a card', () => {
+  const endless = (over: Partial<Offer> = {}, more: Partial<Terms> = {}) =>
+    cardless({ days: null, ...over }, { after: null, ...more });
+  const startEndless = { signupId: 's1', trial: { cardRequired: false }, verify: true };
+  /** What would speak of an end, a trial or a charge. */
+  const WRONG = /trial|\bdays?\b|read-only|is charged|Total for/i;
+
+  it('says "No end. No card.", and nothing of a charge or of what follows', async () => {
+    for (const more of [
+      {},
+      { price: null },
+      { price: null, priceUnknown: true as const },
+      // An older server said this of every offer without a card.
+      { after: { kind: 'read_only' } },
+    ]) {
+      stub.terms.mockResolvedValue(endless({ limits: { seats: 2, records: 50 } }, more));
+      await open();
+      expect(terms()).toContain(tx('termsNoEnd'));
+      expect(terms()).toContain(tx('cardNotNeeded'));
+      expect(terms()).toContain('At most 2 users.');
+      expect(terms()).not.toMatch(WRONG);
+      expect(terms()).not.toContain(tx('noPriceNow'));
+      expect(unavailable()).toBe(false);
+      expect(submit().textContent).toBe(tx('verify'));
+      expect(accessProblems(host)).toEqual([]);
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  it('names the price as that of a later choice, without a total', async () => {
+    stub.terms.mockResolvedValue(endless({}, { seats: 3 }));
+    await open({ seats: 3 });
+    expect(terms()).toContain(tx('priceLater', { price: '€9.00 per seat and month' }));
+    expect(section()?.querySelector('[data-slot="signup-terms-total"]')).toBeNull();
+  });
+
+  it('the step of the code speaks of no trial and no days; the right code goes on', async () => {
+    const verified = vi.fn();
+    stub.terms.mockResolvedValue(endless());
+    stub.start.mockResolvedValue(startEndless);
+    stub.verify.mockResolvedValue({ ok: true });
+    await render(<SignupPage cancelled={false} asked={{}} onVerified={verified} />);
+    await send();
+    expect(stub.start.mock.calls[0]?.[0].seen).toMatchObject({ offerId: 'o1', days: null });
+    expect(alerts()).toEqual([]);
+    expect(text()).toContain(tx('termsNoEnd'));
+    expect(text()).toContain(tx('codeMailedNoEnd'));
+    expect(text()).not.toMatch(WRONG);
+    expect(submit().textContent).toBe(tx('createWorkspace'));
+    expect(accessProblems(host)).toEqual([]);
+    await type('trial-code', '123456');
+    await press(submit());
+    expect(verified).toHaveBeenCalledWith('s1');
+  });
+
+  it('an end that was not shown, or is there no more, is said, with what follows by the answer', async () => {
+    stub.terms.mockResolvedValue(cardless());
+    stub.start.mockResolvedValue(startEndless);
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('startDiffers')]);
+    expect(text()).toContain(tx('termsNoEnd'));
+    expect(text()).not.toContain(tx('termsUnpaid'));
+    act(() => root.unmount());
+    root = createRoot(host);
+    stub.terms.mockResolvedValue(endless());
+    stub.start.mockResolvedValue(startCode);
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('startDiffers')]);
+    expect(text()).toContain(tx('termsDays', { count: 14 }));
+    expect(text()).toContain(tx('termsUnpaid'));
+  });
+
+  it('right to left, every text from the catalog', async () => {
+    app.env = 'development';
+    stub.terms.mockResolvedValue(endless({}, { codeUnused: true }));
+    stub.start.mockResolvedValue(startEndless);
+    await open({ offer: 'old' });
+    await act(async () => {
+      const select = host.querySelector<HTMLSelectElement>('select[aria-label]');
+      if (!select) throw new Error('no language switch');
+      select.value = 'ar-XB';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+    expect(document.documentElement.dir).toBe('rtl');
+    for (const key of ['termsNoEnd', 'cardNotNeeded', 'codeUnused']) {
+      expect(tx(key)).toMatch(/^⟦.*⟧$/);
+      expect(terms()).toContain(tx(key));
+    }
+    await send();
+    expect(text()).toContain(tx('codeMailedNoEnd'));
+    expect(submit().textContent).toBe(tx('createWorkspace'));
+    expect(accessProblems(host)).toEqual([]);
+  });
+});
+
+describe('what follows an offer, and the seats it is sold with', () => {
+  it('the next offer is named by its title, before and after start', async () => {
+    const after = { kind: 'next_offer', title: { en: 'Small' } };
+    stub.terms.mockResolvedValue(cardless({}, { after }));
+    stub.start.mockResolvedValue(startCode);
+    await open();
+    expect(times(tx('nextOffer', { title: 'Small' }))).toBe(1);
+    expect(terms()).not.toContain(tx('unpaidLater'));
+    expect(terms()).not.toContain(tx('termsAfterOther'));
+    await send();
+    expect(times(tx('nextOffer', { title: 'Small' }))).toBe(1);
+    expect(accessProblems(host)).toEqual([]);
+  });
+
+  it('a next offer without a readable title gets the general sentence', async () => {
+    stub.terms.mockResolvedValue(cardless({}, { after: { kind: 'next_offer' } }));
+    await open();
+    expect(terms()).toContain(tx('termsAfterOther'));
+  });
+
+  it('too few seats for an offer with a card: said at the field, and nothing can be confirmed', async () => {
+    stub.terms.mockRejectedValue(refused('seats', 'offer_seats', '5'));
+    await open({ offer: 'spring' });
+    expect(alerts()).toEqual([tx('seatsOfOffer', { limit: '5' })]);
+    expect(input('seats').getAttribute('aria-invalid')).toBe('true');
+    expect(unavailable()).toBe(true);
+    expect(accessProblems(host)).toEqual([]);
+  });
+
+  it('/signup/done: the offer was refused and its plan has no price: it cannot go on, and the way back', async () => {
+    stub.status.mockRejectedValue(refused('planKey', 'no_price'));
+    await render(<SignupDonePage signupId="s1" />);
+    await act(async () => new Promise((r) => setTimeout(r, 1100)));
+    await settle();
+    expect(text()).toContain(tx('cannotGoOn'));
+    expect(host.querySelector('a')?.textContent).toBe(tx('backToSignup'));
     expect(accessProblems(host)).toEqual([]);
   });
 });

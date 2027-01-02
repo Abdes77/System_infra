@@ -9,7 +9,8 @@
 // tenant, read by `updated_at` (the table's index `(tenant_id, state, updated_at)`):
 //   - `in`, `staged`, older than 5 minutes: a new `inbox.message.staged` event. The ingest
 //     (`ingest.ts`) reads the row again and finishes a half-done one from the ids and command ids
-//     stored on it, so nothing is created twice.
+//     stored on it, so nothing is created twice. None while the tenant's offer leaves out a kind of
+//     record a message becomes (`stagedSlice`).
 //   - `out`, `queued`, older than 5 minutes, whose message record exists (the inbox's system
 //     store answers it): a new `job.inbox.send` event. A message a gate of the send job holds back
 //     (the mailbox's limit, a paused channel) has a job that waits: its `updated_at` is the time
@@ -71,12 +72,13 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { registerRecordReaction } from '../assistant/reactions.ts';
+import { roomForRecords } from '../limits/record-room.ts';
 import { deadTurns } from './ai/reply/claim.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
 import { leftOver, leftUnanswered } from './ai/reply/job.ts';
 import { leftConversations } from './ai/reply/meeting.ts';
 import { tellUnsentMeetings } from './ai/reply/unsent.ts';
-import { readBinding, typeIdsOf } from './binding.ts';
+import { INBOX_TYPE_KEYS, readBinding, typeIdsOf } from './binding.ts';
 import { readLeadBinding } from './leads/binding.ts';
 import type { AssessState } from './leads/job.ts';
 import {
@@ -233,13 +235,11 @@ async function sweepMeetings(ctx: JobContext, options: SweepOptions): Promise<vo
 
 /** The four rules on the message rows, the merges and the lead writes, in one change. */
 async function sweepRows(ctx: JobContext, options: SweepOptions): Promise<JobResult> {
-  const staged = await candidates(ctx.db, 'staged');
+  const staged = await stagedSlice(ctx, options);
   const queued = await queuedSlice(ctx, options);
   const sending = await candidates(ctx.db, 'sending');
   const drafts = await lostDrafts(ctx, options);
-  const merging = await staleMerges(ctx.db, 'merging');
-  const open = await staleMerges(ctx.db, 'open');
-  const writes = await staleLeadWrites(ctx, options);
+  const { merging, open, writes } = await leadSlices(ctx, options);
   const more = [staged, queued, sending, drafts, merging, open, writes].some((s) => s.more);
 
   const { withRecord, without } = queued;
@@ -419,6 +419,33 @@ const STALE_MERGES: Record<'merging' | 'open', string> = {
                  where s.tenant_id = m.tenant_id and s.lead_binding <> '{}'::jsonb)`,
 };
 
+/**
+ * The merges and the lead writes that wait too long. None that a job would go on with while the
+ * tenant's offer leaves out a kind of record the inbox writes (`InboxRecords.offered`): those jobs
+ * then leave them as they are (`leads/job.ts`, `leads/merge.ts`), and the first sweep after the
+ * tenant has the kinds starts them. Without a usable binding they are as they were.
+ */
+async function leadSlices(ctx: JobContext, options: SweepOptions) {
+  const merging = await staleMerges(ctx.db, 'merging');
+  const open = await staleMerges(ctx.db, 'open');
+  const writes = await staleLeadWrites(ctx, options);
+  if (merging.ids.length + open.ids.length + writes.again.length === 0) {
+    return { merging, open, writes };
+  }
+  try {
+    const { offered } = await inboxRecords(ctx.tenantId, {
+      requestId: ctx.idempotencyKey,
+      ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
+    });
+    if (offered) return { merging, open, writes };
+  } catch (error) {
+    if (error instanceof InboxBindingError) return { merging, open, writes };
+    throw error;
+  }
+  const none = { ids: [], more: false };
+  return { merging: none, open: none, writes: { ...writes, again: [], more: false } };
+}
+
 /** The merge suggestions of a slice, the longest waiting first, at most `SWEEP_BATCH`. */
 async function staleMerges(
   db: TenantDb,
@@ -559,6 +586,38 @@ async function lostDrafts(
     const last = found.at(-1);
     if (found.length < SWEEP_BATCH || !last) return { without, more: false };
     found = await page(last);
+  }
+}
+
+/**
+ * The staged slice: none while the tenant's offer leaves out a kind of record a message becomes
+ * (`InboxRecords.offered`), or while its limit of records has no room for all a message may become
+ * (a lead, a conversation, the message); then only the messages that have their record already. The
+ * ingest would leave the others as they are, so an event every five minutes would change nothing for
+ * ever; the first sweep after the tenant has the kinds, or the room, starts them.
+ * Without a usable binding the slice is as it was: the ingest's failure says so.
+ */
+async function stagedSlice(
+  ctx: JobContext,
+  options: SweepOptions,
+): Promise<{ rows: Candidate[]; more: boolean }> {
+  const found = await candidates(ctx.db, 'staged');
+  if (found.rows.length === 0) return found;
+  try {
+    const { store, bindings, offered } = await inboxRecords(ctx.tenantId, {
+      requestId: ctx.idempotencyKey,
+      ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
+    });
+    if (!offered) return { rows: [], more: false };
+    if (await roomForRecords(ctx.tenantId, INBOX_TYPE_KEYS.length)) return found;
+    // A message whose record was saved before its run was cut off needs no room.
+    const ids = found.rows.map((row) => row.messageId);
+    const saved = await store.getMany(bindings.inbox_message.typeId, ids);
+    const savedIds = new Set(saved.map((record) => record.id));
+    return { rows: found.rows.filter((row) => savedIds.has(row.messageId)), more: false };
+  } catch (error) {
+    if (error instanceof InboxBindingError) return found;
+    throw error;
   }
 }
 

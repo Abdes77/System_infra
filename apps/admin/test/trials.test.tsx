@@ -158,6 +158,13 @@ const pill = (filter: string, value: string) => {
   return found;
 };
 const save = () => click(button(dialog(), 'Save'));
+/** A new offer has no "Save": it is published, and the question is answered where one comes. */
+const publish = async () => {
+  await click(button(dialog(), label('publish')));
+  if (dialogs() > 1) await click(button(dialog(), label('publish')));
+};
+/** What a save says of the fields of S06b that the offer does not use. */
+const PLAIN = { recordTypes: null, nextFamily: null, title: null, description: null };
 const problem = () => dialog().querySelector('[data-slot="form-problem"]')?.textContent ?? null;
 const said = () => page.host.querySelector('[data-slot="page-said"]')?.textContent;
 const lastSaved = () => fake.save.mock.calls.at(-1)?.[0] as TrialOfferSaveInput;
@@ -430,6 +437,8 @@ describe('the list', () => {
 });
 
 describe('a new offer', () => {
+  const save = publish;
+
   it('each kind has its own field only, and the others are sent as null', async () => {
     await draw();
     await openNew();
@@ -454,11 +463,13 @@ describe('a new offer', () => {
       days: 14,
       cardRequired: false,
       ...TRIAL_DEFAULTS,
+      ...PLAIN,
       maxUses: null,
       validUntil: null,
+      status: 'active',
     });
     expect(dialogs()).toBe(0);
-    expect(said()).toBe(tx('trialsPage.saved', { who: 'bo@client.test' }));
+    expect(said()).toBe(tx('trialsPage.published', { who: 'bo@client.test' }));
     expect(row('o9')?.textContent).toContain('bo@client.test');
   });
 
@@ -492,8 +503,10 @@ describe('a new offer', () => {
       cardRequired: true,
       featuresOff: ['domains.custom', 'records.pdf'],
       limits: { ...TRIAL_DEFAULTS.limits, 'records.count': 100 },
+      ...PLAIN,
       maxUses: 5,
       validUntil: new Date('2027-01-31T18:00').toISOString(),
+      status: 'active',
     });
   });
 
@@ -615,7 +628,7 @@ describe('a new offer', () => {
     await choose(planSelect(), 'pro');
     await type(field(dialog(), named('days')), '14');
     await save();
-    expect(said()).toBe(tx('trialsPage.saved', { who: 'summer' }));
+    expect(said()).toBe(tx('trialsPage.published', { who: 'summer' }));
     answer();
     await settle();
     expect(rowIds()).toEqual(['o9', 'o1']);
@@ -706,7 +719,7 @@ describe('a new offer', () => {
     );
     await draw();
     await openOffer('spring-24');
-    await save();
+    await click(button(dialog(), 'Save'));
     expect(problem()).toContain(tx('trialsPage.issue.immutable'));
   });
 });
@@ -731,6 +744,7 @@ describe('a change of an offer', () => {
       cardRequired: false,
       featuresOff: ['records.csv'],
       limits: { 'made.up_key': 7, 'records.count': 500 },
+      ...PLAIN,
       maxUses: 10,
       validUntil: CAMPAIGN.validUntil,
     });
@@ -824,6 +838,59 @@ describe('a change of an offer', () => {
     expect(problem()).toBeNull();
     await save();
     expect(lastSaved()).toMatchObject({ days: 60, expectedVersion: 'v2' });
+  });
+
+  it('a save that makes a version: it takes the place of the one before, and the next save is on it', async () => {
+    const first = { ...CAMPAIGN, family: 'o1', offered: true };
+    const second = { ...first, id: 'o1b', days: 45, version: 'w1' };
+    stored = [first, PERSON, OLD];
+    fake.save.mockImplementationOnce(async () => {
+      stored = [second, { ...first, offered: false }, PERSON, OLD];
+      return structuredClone(second);
+    });
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    await save();
+    expect(dialogs()).toBe(0);
+    for (const read of ['the answer', 'the list, read again']) {
+      expect(row('o1'), read).toBeNull();
+      expect(row('o1b')?.textContent, read).toContain('45');
+      await act(async () => {
+        await page.client.invalidateQueries({ queryKey: offersQuery({}).queryKey });
+      });
+      await settle();
+    }
+    await openOffer('spring-24');
+    await type(field(dialog(), named('maxUses')), '20');
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1b', expectedVersion: 'w1', maxUses: 20 });
+  });
+
+  it('stale because a colleague made a version: theirs is the newest, and the next save is on it', async () => {
+    const first = { ...CAMPAIGN, family: 'o1', offered: true };
+    stored = [first, PERSON, OLD];
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    stored = [
+      { ...first, id: 'o1b', days: 60, version: 'w1' },
+      { ...first, offered: false, version: 'v2' },
+      PERSON,
+      OLD,
+    ];
+    await save();
+    expect(problem()).toContain(tx('pageParts.issue.stale'));
+    const days = field(dialog(), named('days'));
+    expect(days.value).toBe('45');
+    expect(dialog().querySelector(`#${days.id}-help`)?.textContent).toContain(
+      tx('pageParts.newest', { value: '60' }),
+    );
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    await type(field(dialog(), named('maxUses')), '20');
+    fake.save.mockImplementationOnce(async () => structuredClone(stored[0] as TrialOffer));
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1b', expectedVersion: 'w1', days: 60, maxUses: 20 });
   });
 
   it('stale because a colleague ended it: it can then only be read', async () => {
@@ -1074,7 +1141,7 @@ describe('without a pointer', () => {
     await tabTo(stop(quarter));
   });
 
-  it('reaches "Save" from there, and saves with it', async () => {
+  it('reaches "Save as draft" from there, and saves with it', async () => {
     await draw();
     const opener = button(page.host, label('create'));
     await openNew();
@@ -1082,7 +1149,7 @@ describe('without a pointer', () => {
     await choose(planSelect(), 'pro');
     await type(field(dialog(), named('days')), '7');
     field(dialog(), named('maxUses')).focus();
-    await tabTo(button(dialog(), 'Save'));
+    await tabTo(button(dialog(), label('saveDraft')));
     await press('Enter');
     madeFrom(opener);
   });
@@ -1122,7 +1189,7 @@ describe('accessProblems finds nothing', () => {
     await draw();
     await openNew();
     await type(field(dialog(), named('days')), '0');
-    await save();
+    await publish();
     expect(refusalAt(field(dialog(), named('days')))).toBeDefined();
     expect(accessProblems(dialog())).toEqual([]);
   });

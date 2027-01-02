@@ -7,7 +7,7 @@ import { newId } from '@erp/db/id';
 import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
-import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+import { EXACT_RECORDS_MAX, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { callAs } from '../isolation/api.ts';
@@ -41,7 +41,10 @@ afterAll(async () => {
 afterAll(removeSupportStaff);
 useJobs();
 
-/** A workspace that holds at most 10 records; `imports`: whether it may import any. */
+/** Above what is counted at each question: held against the last measure, which `recordsUsed` sets. */
+const FULL = EXACT_RECORDS_MAX + 10;
+
+/** A workspace that holds at most `FULL` records; `imports`: whether it may import any. */
 async function open(imports = true): Promise<Desk> {
   const desk = await openDesk(() => ({ app }));
   await grantTenantFeature(desk.tenantId, 'intake.core');
@@ -49,9 +52,13 @@ async function open(imports = true): Promise<Desk> {
     c.query(
       `update platform.tenant_overrides
           set features = features || $2::jsonb,
-              limits = '{"intake.projects": 1000, "limits.enforce": 1, "records.count": 10}'
+              limits = $3::jsonb
         where tenant_id = $1::uuid`,
-      [desk.tenantId, JSON.stringify({ 'records.csv': imports })],
+      [
+        desk.tenantId,
+        JSON.stringify({ 'records.csv': imports }),
+        JSON.stringify({ 'intake.projects': 1000, 'limits.enforce': 1, 'records.count': FULL }),
+      ],
     ),
   );
   return desk;
@@ -142,7 +149,7 @@ describe('intake.load.start', () => {
   it('answers each refusal with its own code and reason, in the order of the contract', async () => {
     const project = await everything();
     const { projectId, previewRunId } = project;
-    recordsUsed(10);
+    recordsUsed(FULL);
     const before = await loads();
 
     // Everything is wrong at once, and is put right one after the other.
@@ -206,12 +213,12 @@ describe('intake.load.start', () => {
     confirm.unusedColumns = [column];
     expect(await start(project, confirm)).toMatchObject({
       status: 402,
-      data: { code: 'QUOTA_EXCEEDED', data: { key: 'records.count', used: 10, limit: 10 } },
+      data: { code: 'QUOTA_EXCEEDED', data: { key: 'records.count', used: FULL, limit: FULL } },
     });
 
     expect(await loads(), 'a refusal started a run').toEqual(before);
     expect(reported, 'a refusal is no failure').toEqual([]);
-    recordsUsed(9);
+    recordsUsed(FULL - 1);
     const { runId } = okOf<{ runId: string }>(await start(project, confirm), 'intake.load.start');
     await d.runJobs();
     expect(await d.run(runId)).toMatchObject({ kind: 'load', state: 'done', error: null });

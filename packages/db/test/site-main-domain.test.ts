@@ -311,6 +311,32 @@ describe('refusals', () => {
     expect(await give()).toBe(true);
     await refused(() => give({ site: second }), 'HOSTNAME_TAKEN', 'the other site');
   });
+
+  it('HOSTNAME_TAKEN: a call of another company to the hosting is under way for one of the names', async () => {
+    const begin = (t: TestTenant, hostname: string) =>
+      platformApi().hosting_call_begin(t.tenantId, hostname, newId(), 600);
+    for (const hostname of BOTH) {
+      expect(await begin(other, hostname)).toBe(true);
+      await refused(() => give(), 'HOSTNAME_TAKEN', hostname);
+      expect(await holders()).toEqual([]);
+      await sql(
+        `update platform.hosting_calls set until = now() - interval '1 second'
+          where tenant_id = $1::uuid and hostname = $2`,
+        [other.tenantId, hostname],
+      );
+      expect(await give()).toBe(true);
+      expect(await holders()).toEqual(held(siteId));
+      await give({ on: false });
+    }
+    // A call for the owner's own company holds nobody up.
+    for (const hostname of BOTH) expect(await begin(owner, hostname)).toBe(true);
+    expect(await give()).toBe(true);
+    await sql(
+      `delete from platform.hosting_calls
+        where tenant_id = any($1::uuid[]) and hostname = any($2::text[])`,
+      [[owner.tenantId, other.tenantId], [...BOTH]],
+    );
+  });
 });
 
 describe('who may call it', () => {

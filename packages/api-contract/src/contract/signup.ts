@@ -82,20 +82,28 @@ export const signup = {
           .nullable(),
         /** The number of users the answer is for. */
         seats: z.number().int(),
-        /** `price.amount` for all `seats`, per `interval`; null without a price. */
+        /**
+         * `price.amount` for all `seats`, per `interval`; null without a price, and when that amount is
+         * rounded up, because the total would then not be what the payment page asks for.
+         */
         total: z.number().int().nullable(),
         /**
          * Only ever `true`: the price could not be read at this moment. Never said when the signup
          * would have to pay or give a card: then the call fails.
          */
         priceUnknown: z.literal(true).optional(),
-        /** What follows the offer; null without an offer. */
+        /**
+         * Only ever `true`: a code was sent, and the answer is what applies without it, be that an
+         * offer for everybody or none. It never says why. Absent: no code was sent, or it gives `offer`.
+         */
+        codeUnused: z.literal(true).optional(),
+        /** What follows the offer; null without an offer, and when nothing follows: it has no end. */
         after: z
           .object({
             /**
              * `charged`: the price is charged by itself. `read_only`: the workspace can be read and
-             * not changed until somebody pays. More may come: a client says something general for
-             * one it does not know.
+             * not changed until somebody pays. `next_offer`: the company can go on with the offer of
+             * `title`. More may come: a client says something general for one it does not know.
              */
             kind: z.string(),
             /** The title of what follows, a language map, where it has one. */
@@ -143,8 +151,13 @@ export const signup = {
         signupId: z.string(),
         /** Where the browser goes next; absent for a card-less trial (`verify` is true). */
         checkoutUrl: z.string().optional(),
-        /** The trial the signup got: a plan, prospect or campaign offer. Absent: no trial. */
-        trial: z.object({ days: z.number().int(), cardRequired: z.boolean() }).optional(),
+        /**
+         * The offer the signup got: a plan, prospect or campaign offer. Absent: none. `days` absent: it
+         * has no end.
+         */
+        trial: z
+          .object({ days: z.number().int().optional(), cardRequired: z.boolean() })
+          .optional(),
         /** Whether a six-digit code must be checked next (a card-less trial). */
         verify: z.boolean().optional(),
       }),

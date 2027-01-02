@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
 import { type SqlRunner, withConn } from '@erp/db/testing';
 import { expect, it } from 'vitest';
+import { beginBefore4202 } from './before-4202.ts';
 
 const DIR = new URL('../../migrations/platform/', import.meta.url);
 const TEXT = readFileSync(new URL('0646_limits_text.sql', DIR), 'utf8');
@@ -13,7 +14,7 @@ const ZERO = readFileSync(new URL('0646_limits_zero.sql', DIR), 'utf8');
 /** Runs `fn` as the migrator in a transaction that is rolled back. */
 const rolledBack = (fn: (c: SqlRunner) => Promise<void>) =>
   withConn('migrator', 'platform', async (c) => {
-    await c.query('begin');
+    await beginBefore4202(c);
     try {
       await fn(c);
     } finally {
@@ -21,13 +22,16 @@ const rolledBack = (fn: (c: SqlRunner) => Promise<void>) =>
     }
   });
 
-/** An offer whose limits are exactly `limits`, given as the text of a JSON value. */
+/**
+ * An offer whose limits are exactly `limits`, given as the text of a JSON value. A draft: 0646 runs long
+ * before 4202, which fixes the limits of a published offer, and these tests run on a finished database.
+ */
 async function offerWith(c: SqlRunner, limits: string): Promise<string> {
   const [plan, id] = [`text${newId().replaceAll('-', '').slice(-10)}`, newId()];
   await c.query('insert into platform.plans (key, name) values ($1, $1)', [plan]);
   await c.query(
-    `insert into platform.trial_offers (id, scope, plan_key, days, card_required, limits,
-       created_by) values ($1::uuid, 'plan', $2, 14, false, ($3::text)::jsonb, $1::uuid)`,
+    `insert into platform.trial_offers (id, scope, plan_key, days, card_required, limits, status,
+       created_by) values ($1::uuid, 'plan', $2, 14, false, ($3::text)::jsonb, 'draft', $1::uuid)`,
     [id, plan, limits],
   );
   return id;

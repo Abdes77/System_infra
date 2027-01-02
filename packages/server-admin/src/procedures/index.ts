@@ -127,6 +127,13 @@ import {
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
+import {
+  plansPriceAdopt,
+  plansPriceMake,
+  plansPriceStop,
+  plansPrices,
+  plansPriceUse,
+} from './plan-prices.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -216,7 +223,13 @@ import {
   totalsRollupsSetEnabled,
   totalsRollupsTenant,
 } from './totals-rollups.ts';
-import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
+import {
+  trialsExtend,
+  trialsOffersEnd,
+  trialsOffersList,
+  trialsOffersReoffer,
+  trialsOffersSave,
+} from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
 import { views } from './views/index.ts';
@@ -373,10 +386,20 @@ export const implemented: Tree = {
     save: plansSave,
     setFeature: plansSetFeature,
     setLimit: plansSetLimit,
+    prices: plansPrices,
+    priceMake: plansPriceMake,
+    priceAdopt: plansPriceAdopt,
+    priceUse: plansPriceUse,
+    priceStop: plansPriceStop,
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
   trials: {
-    offers: { list: trialsOffersList, save: trialsOffersSave, end: trialsOffersEnd },
+    offers: {
+      list: trialsOffersList,
+      save: trialsOffersSave,
+      reoffer: trialsOffersReoffer,
+      end: trialsOffersEnd,
+    },
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },

@@ -43,6 +43,30 @@ export const definers: DefinerInputs = {
     ],
   },
   'platform_api.revenue_workspaces_of': { args: [{ type: 'uuid[]', value: (t) => [t.ownerId] }] },
+  // The staff's functions of price lines, erp_admin only (migration 4220): a new line of the world's
+  // plan; the others name no line and are refused (PRICE_NOT_FOUND). Every session is rolled back.
+  'platform_api.plan_price_add': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => 'us' },
+      { type: 'boolean', value: () => false },
+      { type: 'text', value: () => 'EUR' },
+      { type: 'bigint', value: () => 900 },
+      { type: 'text', value: () => 'month' },
+      { type: 'text', value: () => 'exclusive' },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  'platform_api.plan_price_ready': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'price_k1' },
+    ],
+  },
+  'platform_api.plan_price_use': { args: [{ type: 'uuid', value: () => newId() }] },
+  'platform_api.plan_price_stop': { args: [{ type: 'uuid', value: () => newId() }] },
+  'platform_api.plan_price_hold_started': { args: [{ type: 'uuid', value: () => newId() }] },
   // erp_admin only (migration 4567): takes a name no website has from a site nobody has.
   'platform_api.site_domain_give_main': {
     args: [

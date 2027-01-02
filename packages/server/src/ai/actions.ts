@@ -44,6 +44,7 @@ import { atPoint } from '../assistant/turns/points.ts';
 import { previewAsked } from '../device/mode.ts';
 import { readable } from '../feed/filter.ts';
 import { type QuotaRefusal, quotaRefusal } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import {
   ButtonStartError,
@@ -910,7 +911,12 @@ export async function confirmProposal(
   }
   if (row.kind === 'create') {
     const quota = await quotaRefusal(
-      { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
+      {
+        tenantId: ctx.tenant.id,
+        limits: ctx.limits,
+        usage: ctx.usage,
+        count: liveRecordsOf(ctx.tenant.id),
+      },
       'records.count',
     );
     if (quota) return refuse(new ProposalRefusal('quota', quota));

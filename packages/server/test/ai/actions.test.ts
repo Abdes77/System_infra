@@ -1390,20 +1390,21 @@ describe('confirmProposal and dismissProposal', () => {
   });
 
   it('leaves a create open while the quota of records is used up, and lets an update pass', async () => {
+    // Above 5,000, where the measured number counts.
     const full = await memberContext(ws.members.admin, {
-      limits: { 'records.count': 5, 'limits.enforce': 1 },
+      limits: { 'records.count': 6000, 'limits.enforce': 1 },
     });
     const day = new Date().toISOString().slice(0, 10);
     const was = setQuotaUsage(
       quotaUsageCache({
-        read: async () => [{ metric: 'records', latestDay: day, latest: 5, monthSum: 5 }],
+        read: async () => [{ metric: 'records', latestDay: day, latest: 6000, monthSum: 6000 }],
       }),
     );
     try {
       const p = await proposed(me, createAction());
       expect(await refusal(confirmProposal(full, p.id))).toEqual({
         ...refusedWith('quota'),
-        data: { key: 'records.count', used: 5, limit: 5 },
+        data: { key: 'records.count', used: 6000, limit: 6000 },
       });
       expect(await rowOf(p.id)).toEqual(UNTOUCHED);
       const row = await stored({});
@@ -1811,15 +1812,15 @@ describe('ai.actionConfirm and ai.actionDismiss', () => {
     const day = new Date().toISOString().slice(0, 10);
     const was = setQuotaUsage(
       quotaUsageCache({
-        read: async () => [{ metric: 'records', latestDay: day, latest: 5, monthSum: 5 }],
+        read: async () => [{ metric: 'records', latestDay: day, latest: 6000, monthSum: 6000 }],
       }),
     );
-    await grant(ws.tenantId, {}, { 'records.count': 5, 'limits.enforce': 1 });
+    await grant(ws.tenantId, {}, { 'records.count': 6000, 'limits.enforce': 1 });
     try {
       expect(refusedOf(await send('ai.actionConfirm', p.id, { through: testApp() }))).toEqual({
         status: 402,
         code: 'QUOTA_EXCEEDED',
-        data: { key: 'records.count', used: 5, limit: 5 },
+        data: { key: 'records.count', used: 6000, limit: 6000 },
       });
     } finally {
       setQuotaUsage(was);

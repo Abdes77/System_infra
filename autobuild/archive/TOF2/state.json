@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-31T21:06:35Z",
+  "runner": "01LiNex2i4r1x2pMGT5sV69A",
+  "lean": false,
+  "current": null,
+  "steps": {
+    "TOF2S02": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TOF2S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T04:58:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF2S03b": {
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/"
+      ],
+      "done_at": "2027-01-01T07:53:50Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF2S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T08:59:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T11:51:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF2S02a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2027-01-01T02:13:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOF2S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T13:19:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOF2S10": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/4"
+      ],
+      "done_at": "2027-01-01T19:53:27Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TOF2S02a",
+    "TOF2S03a",
+    "TOF2S03b",
+    "TOF2S04",
+    "TOF2S05",
+    "TOF2S09",
+    "TOF2S10"
+  ],
+  "watchdog": "trig_01VjPz3LpeyFwWXQAEhQBHR6",
+  "runner_started_at": "2026-12-31T21:06:39Z",
+  "taken_over_at": "2027-01-01T10:04:14Z",
+  "finished_at": "2027-01-01T19:53:39Z"
+}

@@ -49,11 +49,15 @@ import type {
   MeterClaim,
   MeterDue,
   MeterMetric,
+  NextOffer,
   OAuthState,
+  OfferChange,
   OfferedPlan,
   PaymentAccountRow,
+  PlanPrice,
   PlatformApi,
   PlatformErrorCode,
+  PresentOffer,
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
@@ -71,6 +75,7 @@ import type {
   SqlRunner,
   StoredCheckout,
   SubscriptionSaved,
+  TakenOffer,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
@@ -119,6 +124,12 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNUP_PROVISIONED',
   'REGION_CLOSED',
   'OFFER_NOT_VALID',
+  'HAS_SUBSCRIPTION',
+  'NOT_OPEN',
+  'NO_OFFER',
+  'OFFER_CHANGED',
+  'OFFER_NEEDS_CARD',
+  'ALREADY_USED',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'INVALID_METER',
@@ -139,6 +150,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'PRICE_NOT_FOUND',
+  'INVALID_PRICE_REASON',
 ]);
 
 /**
@@ -576,6 +589,24 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+  ...(r.price_id === null ? {} : { priceId: r.price_id as string }),
+});
+
+/** A row of the functions of migration 4220 that answer a price. */
+const planPriceOf = (r: Row): PlanPrice => ({
+  id: r.id as string,
+  planKey: r.plan_key as string,
+  seller: r.seller as string,
+  sellerName: r.seller_name as string,
+  livemode: r.livemode as boolean,
+  currency: r.currency as string,
+  // An int8 comes as text; the table's check keeps it an exact number.
+  amountMinor: Number(r.amount_minor),
+  interval: r.interval as PlanPrice['interval'],
+  tax: r.tax as PlanPrice['tax'],
+  stripePriceId: r.stripe_price_id as string | null,
+  inUse: r.in_use as boolean,
+  usedFrom: r.used_from as Date | null,
 });
 
 const offeredPlanOf = (r: Row): OfferedPlan => ({
@@ -741,7 +772,7 @@ type Send = (
   strangers?: boolean,
 ) => Promise<readonly Row[]>;
 /** Runs `ask` in a read committed transaction of its own. */
-type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
+type Alone = <T>(ask: (send: Send) => Promise<T>) => Promise<T>;
 
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
@@ -752,6 +783,18 @@ type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
   const pool = (as: DbRole) => poolOf(as, env);
+  const alone: Alone = async <T>(ask: (send: Send) => Promise<T>) => {
+    const as = role ?? currentDbRole();
+    const mode = 'isolation level read committed';
+    if (dbLimits() === null) {
+      return (await pool(as).begin(mode, (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      )) as T;
+    }
+    return heldTransaction(pool(as), platformLimitMs(as), mode, (run) =>
+      ask((text, params) => run(text, params)),
+    );
+  };
   return apiOver(
     async (text, params, limitMs, strangers = false) => {
       const as = role ?? currentDbRole();
@@ -766,17 +809,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         ? pool(as).unsafe<Row[]>(text, params as never[])
         : onOneConnection(from, ownMs, (run) => run(text, params));
     },
-    (ask) => {
-      const as = role ?? currentDbRole();
-      const mode = 'isolation level read committed';
-      return dbLimits() === null
-        ? pool(as).begin(mode, (tx) =>
-            ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
-          )
-        : heldTransaction(pool(as), platformLimitMs(as), mode, (run) =>
-            ask((text, params) => run(text, params)),
-          );
-    },
+    alone,
+    alone,
     () => platformUrlOf(role ?? currentDbRole(), commandEnv(undefined, env)),
   );
 }
@@ -793,23 +827,26 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
  * `assistant_mode`, `personal_switch`, and a `door_` call that is given one.
  */
 export function platformApiIn(tx: SqlRunner): PlatformApi {
+  const send: Send = async (text, params, limitMs) => {
+    if (limitMs !== undefined) {
+      throw new TypeError('a call with a time limit needs platformApi(): the transaction is open');
+    }
+    return tx.query(text, params);
+  };
   return apiOver(
-    async (text, params, limitMs) => {
-      if (limitMs !== undefined) {
-        throw new TypeError(
-          'a call with a time limit needs platformApi(): the transaction is open',
-        );
-      }
-      return tx.query(text, params);
-    },
+    send,
     async () => {
       throw new TypeError('handoff_staff_allowed: only platformApi() has a transaction of its own');
     },
+    (ask) => ask(send),
   );
 }
 
-/** `platformUrl`: of the database that is asked; not given for an open transaction (`tenant_runtime`). */
-function apiOver(send: Send, alone: Alone, platformUrl?: () => string): PlatformApi {
+/**
+ * `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too.
+ * `platformUrl`: of the database that is asked; not given for an open transaction (`tenant_runtime`).
+ */
+function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => string): PlatformApi {
   /**
    * The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`).
    * `strangers`: it counts what strangers send, and leaves a connection to the others (`doorPool`).
@@ -950,6 +987,51 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         active: r.active as boolean,
         features: r.features as string[],
       };
+    },
+    async plan_prices_in_use(planKey, livemode) {
+      const list = await rows('select * from platform_api.plan_prices_in_use($1::text, $2::bool)', [
+        planKey,
+        livemode,
+      ]);
+      const plan = list[0] as Row;
+      return {
+        everInUse: plan.ever_in_use as boolean,
+        saleCurrency: plan.sale_currency as string | null,
+        prices: list.filter((r) => r.id !== null).map(planPriceOf),
+      };
+    },
+    async plan_price_get(id) {
+      const r = await first('select * from platform_api.plan_price_get($1::uuid)', [id]);
+      return r ? planPriceOf(r) : null;
+    },
+    async plan_price_by_stripe(stripePriceId) {
+      const r = await first('select * from platform_api.plan_price_by_stripe($1::text)', [
+        stripePriceId,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_price(signupId, priceId) {
+      const r = await first('select platform_api.signup_set_price($1::uuid, $2::uuid) as stored', [
+        signupId,
+        priceId,
+      ]);
+      return (r as Row).stored as boolean;
+    },
+    async tenant_held_price(tenantId, livemode) {
+      const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
+        tenantId,
+        livemode,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async tenant_price_note(tenantId, priceId) {
+      await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
+    },
+    async billing_price_differs(priceId, reason) {
+      await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [
+        priceId,
+        reason,
+      ]);
     },
     async closed_tenants_of(userId) {
       const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
@@ -1202,7 +1284,7 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
       if (!r) return null;
       const offer: TrialOfferMatch = {
         id: r.id as string,
-        days: r.days as number,
+        days: r.days as number | null,
         cardRequired: r.card_required as boolean,
       };
       return offer;
@@ -1249,13 +1331,56 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
       return (r as Row).marked as boolean;
     },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
+      // Two statements of one read committed transaction. `provision_tenant` locks one version of the
+      // signup's offer and adds to its uses, which a trigger writes to the other versions: two of them on
+      // two versions would wait for each other. So the offer's family is locked before (the order of locks
+      // is in the header of migration 4201), and the second statement sees what the one before committed.
       return changingHosts(async () => {
-        const r = await first(
-          'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
-          [signupId, tenantId, ownerUserId, hostname],
-        );
-        return (r as Row).id as string;
+        try {
+          return await joined(async (ask) => {
+            await ask('select platform_api.offer_family_lock($1::uuid, $2::text)', [
+              signupId,
+              hostname,
+            ]);
+            const [r] = await ask(
+              'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
+              [signupId, tenantId, ownerUserId, hostname],
+            );
+            return (r as Row).id as string;
+          });
+        } catch (error) {
+          throw toPlatformError(error);
+        }
       });
+    },
+    async tenant_offer_kinds(tenantId) {
+      const r = await first('select platform_api.tenant_offer_kinds($1::uuid) as kinds', [
+        tenantId,
+      ]);
+      return ((r as Row).kinds as string[] | null) ?? null;
+    },
+    async tenant_take_offer(tenantId, versionId) {
+      const r = await first('select platform_api.tenant_take_offer($1::uuid, $2::uuid) as offer', [
+        tenantId,
+        versionId,
+      ]);
+      return (r as Row).offer as TakenOffer;
+    },
+    async tenant_next_offer(tenantId) {
+      const r = await first('select platform_api.tenant_next_offer($1::uuid) as offer', [tenantId]);
+      return ((r as Row).offer as NextOffer | null) ?? null;
+    },
+    async tenant_offer_change(tenantId) {
+      const r = await first('select platform_api.tenant_offer_change($1::uuid) as change', [
+        tenantId,
+      ]);
+      return ((r as Row).change as OfferChange | null) ?? null;
+    },
+    async tenant_present_offer(tenantId) {
+      const r = await first('select platform_api.tenant_present_offer($1::uuid) as offer', [
+        tenantId,
+      ]);
+      return ((r as Row | null)?.offer as PresentOffer | null) ?? null;
     },
     async billing_set_past_due(tenantId, since) {
       await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
@@ -2480,6 +2605,16 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         [tenantId, nameHash],
       );
       return (r as Row).held === true;
+    },
+    async hosting_call_begin(tenantId, hostname, call, seconds) {
+      const r = await first(
+        'select platform_api.hosting_call_begin($1::uuid, $2::text, $3::uuid, $4::integer) as noted',
+        [tenantId, hostname, call, seconds],
+      );
+      return (r as Row).noted === true;
+    },
+    async hosting_call_end(tenantId, call) {
+      await rows('select platform_api.hosting_call_end($1::uuid, $2::uuid)', [tenantId, call]);
     },
     async hostnames_leaving(region, limit) {
       const found = await rows(

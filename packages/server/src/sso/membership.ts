@@ -81,15 +81,14 @@ async function defaultRoles(
  * stage that takes none. `address` answers the person's verified address, or null: `countSeats`
  * counts the open invitations too, and one for the person themselves already holds the seat they take
  * now, as when they accept it. Answers what `addMembership` asks again where the membership is
- * written, the invitation too, for others may take the seat in between;
- * undefined without a limit and an open invitation.
+ * written, the invitation and the limit too, for either may change in between. Infinity: no limit now.
  */
 export async function requireSeat(
   tenantId: string,
   state: Pick<TenantState, 'billing' | 'limits'>,
   address: () => Promise<string | null>,
   auth?: ClientAuth,
-): Promise<SeatsAsked | undefined> {
+): Promise<SeatsAsked> {
   // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
@@ -97,10 +96,8 @@ export async function requireSeat(
   const email = await address();
   const invited = async () =>
     email !== null && (await platformApi().signin_invitation_open(tenantId, email));
-  // Without a limit there is nothing to count: only an open invitation to close, if there is one.
-  if (limit === undefined) {
-    return (await invited()) ? { limit: Number.POSITIVE_INFINITY, email } : undefined;
-  }
+  // Without a limit there is nothing to count here: only an open invitation to close, if there is one.
+  if (limit === undefined) return { limit: Number.POSITIVE_INFINITY, email };
   const used = await countSeats(tenantId, auth);
   if (used > limit || (used === limit && !(await invited()))) throw new SsoRefused('seat_limit');
   return { limit, email };

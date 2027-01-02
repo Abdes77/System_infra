@@ -75,7 +75,11 @@ export function reasonText(
   );
 }
 
-/** The alert email's button label and footer reason, in `lang`. */
-export function alertEmailText(lang = 'en'): { linkLabel: string; reason: string } {
-  return { linkLabel: fixed('email.linkLabel', lang), reason: fixed('email.reason', lang) };
+/** The alert email's button label, by the page it opens, and footer reason, in `lang`. */
+export function alertEmailText(
+  lang = 'en',
+  page: 'alert' | 'plan' = 'alert',
+): { linkLabel: string; reason: string } {
+  const label = page === 'plan' ? 'email.planLinkLabel' : 'email.linkLabel';
+  return { linkLabel: fixed(label, lang), reason: fixed('email.reason', lang) };
 }

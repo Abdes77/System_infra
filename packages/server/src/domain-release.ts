@@ -18,13 +18,13 @@
 //
 // Nothing is written to the workspace's own database: it is empty and closed by now. The work is the
 // deployment's (`perDeployment`): the sweep visits active workspaces only, and these are closed.
-import { appRegion, type LeavingHostname, platformApi } from '@erp/db';
+import { appRegion, type LeavingHostname, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type HostingProject, HostingUnavailableError, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
-import { IN_FLIGHT_MS } from './custom-domains.ts';
 import { appDomain, isHostname, refusalApplies } from './domain.ts';
+import { ASK_WITHIN_MS, IN_FLIGHT_MS, stopwatch } from './domain-calls.ts';
 import { holdName } from './domain-proof.ts';
 
 export const DOMAIN_RELEASE_JOB = 'domain-release';
@@ -40,13 +40,7 @@ export const DOMAIN_RELEASE_ERRORS = 1;
  * for it any more.
  */
 export const DOMAIN_RELEASE_LEASE_SECONDS = IN_FLIGHT_MS / 1000;
-export const DOMAIN_RELEASE_ASK_MS = 20_000;
-
-/** Milliseconds since this call, by the clock that counts more: one of them may stand still or be set. */
-function stopwatch(): () => number {
-  const [steady, wall] = [performance.now(), Date.now()];
-  return () => Math.max(performance.now() - steady, Date.now() - wall);
-}
+export const DOMAIN_RELEASE_ASK_MS = ASK_WITHIN_MS;
 
 export type DomainReleaseHosting = (hostname: string, project: HostingProject) => Promise<void>;
 
@@ -118,7 +112,13 @@ async function releaseName(
   } catch (error) {
     // Looked at now: the next run begins with another name. Its clocks mean nothing any more.
     // What is told is the error itself, also when the row is gone by now.
-    await looked(tenantId, hostname, false).catch(() => {});
+    await looked(tenantId, hostname, false).catch((left) => {
+      if (left instanceof PlatformApiError && left.code === 'DOMAIN_NOT_FOUND') return;
+      console.error(
+        'domains: a name that stays could not be marked as looked at',
+        scrubError(left),
+      );
+    });
     throw error;
   }
 }

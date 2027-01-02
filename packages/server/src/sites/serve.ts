@@ -26,7 +26,7 @@ import {
 import { resolveSetting } from '@erp/settings-registry';
 import type { Context } from 'hono';
 import { applyReadOnly, applyTrial, LOCK_EXEMPT_FEATURES } from '../middleware/allowance.ts';
-import { ttlCache } from '../middleware/cache.ts';
+import { onceAtATime, ttlCache } from '../middleware/cache.ts';
 import { clientIp } from '../middleware/client-ip.ts';
 import { hostnameOf } from '../middleware/host.ts';
 import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter.ts';
@@ -116,8 +116,8 @@ export interface SiteGate {
  * What the billing state does to a tenant's features here: a read-only policy takes no `sites.` key.
  * Also for whoever tells the tenant where its visitors are led.
  */
-export const siteAllowance: AllowanceOf = (current, billing) => {
-  const trial = applyTrial(current, billing);
+export const siteAllowance: AllowanceOf = (current, billing, bought) => {
+  const trial = applyTrial(current, billing, bought);
   const exempt = [
     ...LOCK_EXEMPT_FEATURES,
     ...trial.features.filter((key) => key.startsWith('sites.')),
@@ -193,18 +193,26 @@ export function createSiteGate(
   const rows = ttlCache<{ row: SiteRow | null }>(SITE_POINTER_TTL_MS, deps.now);
   const unpaid = ttlCache<UnpaidWebsite>(SITE_RUNTIME_TTL_MS, deps.now);
   const ends = ttlCache<{ cancelled: boolean }>(SITE_RUNTIME_TTL_MS, deps.now);
+  // Who asks while one of these two is read waits for it. Both are kept from the question on.
+  const now = deps.now ?? Date.now;
+  const switchOnce = onceAtATime<boolean>(SITE_SWITCH_TTL_MS, now);
+  const rowOnce = onceAtATime<SiteRow | null>(SITE_POINTER_TTL_MS, now);
 
   async function switchedOn(): Promise<boolean> {
     const kept = switches.get('');
     if (kept) return kept.on;
-    const { on } = await platformApi().site_switch();
-    switches.set('', { on });
-    return on;
+    return switchOnce('', async () => {
+      const asked = now();
+      const { on } = await platformApi().site_switch();
+      switches.set('', { on }, SITE_SWITCH_TTL_MS - (now() - asked));
+      return on;
+    });
   }
 
   /**
    * The key holds the tenant: two tenants may have a site of the same id. What a caller's own
-   * transaction reads is not kept: it may see a change that is never stored.
+   * transaction reads is not kept: it may see a change that is never stored. Nor does it wait for
+   * somebody else's reading, which may wait for the connection it holds.
    */
   async function siteRow(
     tenantId: string,
@@ -215,9 +223,12 @@ export function createSiteGate(
     const kept = rows.get(key);
     if (kept) return kept.row;
     if (within) return readSite(within, siteId);
-    const row = await getTenantDb(tenantId).read((tx) => readSite(tx, siteId));
-    rows.set(key, { row });
-    return row;
+    return rowOnce(key, async () => {
+      const asked = now();
+      const row = await getTenantDb(tenantId).read((tx) => readSite(tx, siteId));
+      rows.set(key, { row }, SITE_POINTER_TTL_MS - (now() - asked));
+      return row;
+    });
   }
 
   /** The key holds the plan too: a company on another plan has that one's choice at once. */

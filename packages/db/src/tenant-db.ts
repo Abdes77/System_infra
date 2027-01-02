@@ -636,6 +636,22 @@ async function sealedPool(
   }
 }
 
+/** When this process last asked for the pool of a database, by role and id. */
+const usedAt = new Map<string, number>();
+
+/**
+ * When this process last used the tenant database `databaseId` as `role`, by the wall clock; for a
+ * database nobody writes to, which the registry does not say is in use (`touched_at`). Internal to
+ * this package (role-safety.ts).
+ */
+export const databaseUsedAt = (databaseId: string, role: DbRole): number | undefined =>
+  usedAt.get(`${role}:${databaseId}`);
+
+/** Notes a use now. */
+function noteDatabaseUse(databaseId: string, role: DbRole): void {
+  usedAt.set(`${role}:${databaseId}`, Date.now());
+}
+
 /**
  * The pool for one tenant database id and role. For the role `client` the region of the database
  * is judged first (`databaseRegion`: a platform call only for an id no list of this process has
@@ -648,6 +664,7 @@ async function sealedPool(
  */
 export async function openTenantPool(databaseId: string, role: DbRole, env?: Env): Promise<Sql> {
   await guardRegion(databaseId, role, env);
+  noteDatabaseUse(databaseId, role);
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
   return sealedPool(databaseId, role, env, true);

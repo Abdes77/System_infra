@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { authDb } from '@erp/db';
+import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -261,6 +261,19 @@ describe('the deletion operation', () => {
     expect(Object.entries(left).filter(([, n]) => n !== 0)).toEqual([]);
     expect(existsSync(join(stores.objectsDir, 't', a.tenantId))).toBe(false);
     expect(existsSync(join(stores.opsDir, 'retained', a.tenantId, 'audit'))).toBe(true);
+
+    // Its name is given to nobody else (migration 6011).
+    await expect(
+      platformApi('admin').signup_create_staff({
+        id: newId(),
+        email: 'next@example.test',
+        userId: null,
+        companyName: 'Next',
+        subdomain: a.subdomain,
+        planKey: 'standard',
+        seats: 1,
+      }),
+    ).rejects.toMatchObject({ code: 'SUBDOMAIN_TAKEN' });
 
     // B: every row as it was (key, xmin, content), its file and its tenant row.
     expect(await fingerprint('tenant', b.tenantId, tables)).toEqual(bBefore);

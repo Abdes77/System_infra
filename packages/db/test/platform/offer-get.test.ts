@@ -87,6 +87,9 @@ afterAll(async () => {
   ]);
 });
 
+/** What 4201 adds, of an offer without any of it; its cases are in offer-versions.test.ts. */
+const BLANK = { title: null, description: null, recordTypes: null, next: null };
+
 describe('offer_get (4200)', () => {
   it("every key: the plan's text and two limits, what the plan has and the offer leaves out, the offer's own two limits", async () => {
     const id = await offer({
@@ -101,6 +104,7 @@ describe('offer_get (4200)', () => {
       },
       featuresOff: [A, C],
       limits: { seats: 10, 'records.count': 10_000 },
+      ...BLANK,
     };
     expect(await raw(id)).toEqual(want);
     expect(await platformApi('client').offer_get(id)).toEqual(want);
@@ -112,6 +116,7 @@ describe('offer_get (4200)', () => {
       plan: { name: 'Bare', description: {}, limits: {} },
       featuresOff: [],
       limits: { seats: 3 },
+      ...BLANK,
     });
     expect(await raw(await offer({ limits: '{"rate.key":60}' }))).toMatchObject({ limits: {} });
   });
@@ -161,7 +166,9 @@ describe('offer_get (4200)', () => {
     async (scope) => {
       const id = await offer({ scope });
       const found = await raw(id);
-      expect(Object.keys(found as object).sort()).toEqual(['featuresOff', 'limits', 'plan']);
+      expect(Object.keys(found as object).sort()).toEqual(
+        ['featuresOff', 'limits', 'plan', ...Object.keys(BLANK)].sort(),
+      );
       expect(Object.keys((found as { plan: object }).plan).sort()).toEqual([
         'description',
         'limits',

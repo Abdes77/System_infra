@@ -148,8 +148,19 @@ const SURFACE: Record<string, Surface> = {
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
-  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two.
+  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
+  // since 4201 its own title, text and record types and the title of what follows.
   offer_get: at('CF-7'),
+  // CF-7 too: the versions of an offer, of step TOF1S06a (migration 4201; pg_temp last): the locks
+  // before a provisioning, by signup id and hostname, answering nothing; the record types of the offer
+  // in force, by tenant id; going on with the next offer by the tenant id the server passes, which the
+  // row recommends narrowing.
+  offer_family_lock: at('CF-7'),
+  tenant_offer_kinds: at('CF-7'),
+  tenant_take_offer: at('CF-7', 'recommended'),
+  tenant_next_offer: at('CF-7'),
+  tenant_offer_change: at('CF-7'),
+  tenant_present_offer: at('CF-7'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
   plan_by_offer: at('CF-7'),
@@ -157,6 +168,17 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the workspace's present plan, of the second reading of that step (migration 5988; pg_temp
   // last): by tenant id, its key, whether it is active, its seat bounds and feature keys.
   tenant_own_plan: at('CF-7'),
+  // CF-7 too: prices as lines, of step TOF2S02 (migration 4220; pg_temp last): the lines of a plan that
+  // are in use and one line by its id, which name no company; the line stored on a started signup, the
+  // one a company without a subscription holds, a copy for staff's lists by the tenant id the server
+  // passes, and the alert about a line. No amount can be written.
+  plan_prices_in_use: at('CF-7'),
+  plan_price_get: at('CF-7'),
+  plan_price_by_stripe: at('CF-7'),
+  signup_set_price: at('CF-7', 'recommended'),
+  tenant_held_price: at('CF-7'),
+  tenant_price_note: at('CF-7', 'recommended'),
+  billing_price_differs: at('CF-7'),
   // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
   // those the user is a member of, with id, name, closing time and one of two reasons.
   closed_tenants_of: at('CF-3'),
@@ -440,6 +462,9 @@ const SURFACE: Record<string, Surface> = {
   // ... and the lease of such a name and its end under it (migration 6003), for the same job.
   hostname_release_begin: at('CF-8'),
   hostname_release_end: at('CF-8'),
+  // ... and the calls to the hosting about a name that are under way (migration 6007).
+  hosting_call_begin: at('CF-8'),
+  hosting_call_end: at('CF-8'),
   // ... and which names are connected (migration 6001): by region, for the job alone.
   hostnames_connected: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
@@ -660,9 +685,9 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
-    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
-    // what companies paid (migration 4312), the one that gives the main domain (4567), and the
-    // function the triggers of 0670 run, which nobody may call.
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the five of price lines
+    // (migration 4220), the two readers of what companies paid (migration 4312), the one that gives
+    // the main domain (4567), and the function the triggers of 0670 run, which nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -675,6 +700,11 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_removal_add',
       'finder_removal_take_back',
       'meter_limits_changed',
+      'plan_price_add',
+      'plan_price_hold_started',
+      'plan_price_ready',
+      'plan_price_stop',
+      'plan_price_use',
       'revenue_of',
       'revenue_workspaces_of',
       'signup_create_staff',
@@ -1408,6 +1438,18 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([
         { offer_get: null },
       ]);
+      // The versions of an offer (migration 4201): the locks of any signup, with no answer; the record
+      // types of B's offer, null for B, who pays; and B goes on with no offer, because B pays.
+      expect(
+        await rowsOf(q, 'offer_family_lock', ['uuid', 'text'], [signupId, 'cf.erp.test']),
+      ).toEqual([{ offer_family_lock: '' }]);
+      expect(await rowsOf(q, 'tenant_offer_kinds', ['uuid'], [w.b.ids.tenantId])).toEqual([
+        { tenant_offer_kinds: null },
+      ]);
+      const take = [w.b.ids.tenantId, newId()];
+      expect((await q(callText('tenant_take_offer', ['uuid', 'uuid']), take)).message).toBe(
+        'HAS_SUBSCRIPTION',
+      );
       // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
       // offer bound to them there is no row.
       const none = ['isolation', null, w.b.ids.ownerEmail];

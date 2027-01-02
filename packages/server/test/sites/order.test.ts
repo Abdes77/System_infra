@@ -19,6 +19,8 @@ import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { reportRoutes } from '../../src/sites/report.ts';
 import { BASE_SITE_ROUTES, siteRoutes } from '../../src/sites/routes.ts';
 import type { LiveSite, OpenSite, SiteRoute } from '../../src/sites/serve.ts';
+import { passEveryLook } from '../../src/sites/stand-in.ts';
+import { setRiskCheck } from '../../src/sites/store.ts';
 import { useLocalStore } from '../files/support.ts';
 import {
   addPicture,
@@ -153,6 +155,9 @@ const newApp = (over: Partial<SiteAppDeps> = {}) =>
   createSiteApp({ routes: ROUTES.map(({ route }) => route), now: stillClock().now, ...over });
 
 let site: Online;
+// A private link is made after the look.
+beforeAll(passEveryLook);
+afterAll(() => setRiskCheck(null));
 beforeAll(async () => {
   useLocalStore();
   const t = await createTestTenant();

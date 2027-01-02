@@ -23,6 +23,7 @@ import { jobEvent } from '@erp/jobs';
 import { defaultEntity } from '@erp/records/entities';
 import type { MemberAccess } from '../context.ts';
 import { quotaLimit, RECORDS_COUNT, usageNow, usedOf } from '../limits/quota.ts';
+import { recordsNow } from '../limits/record-room.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { policyOf } from '../procedures/csv-import.ts';
 import { checkPlan, needsOf } from './plan.ts';
@@ -463,7 +464,8 @@ export async function readPreview(
     totals: counts.totals,
     quota: {
       create,
-      used: usedOf(usage, RECORDS_COUNT),
+      // What `load.start` will judge by.
+      used: await recordsNow(t.tenant.id, t.limits, usedOf(usage, RECORDS_COUNT)),
       limit: quotaLimit(t.limits, RECORDS_COUNT.key),
     },
     mayStillRefuse: true as const,

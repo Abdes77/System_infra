@@ -41,6 +41,7 @@ import {
 } from '../datasources/index.ts';
 import { cancelImport, type PreparedImport, prepareImport, writeImport } from '../imports/start.ts';
 import { noteLocalUsage, quotaRefusal } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
@@ -238,7 +239,11 @@ async function fetchAsOwner(
   const { creates } = prepared;
   const over =
     creates > 0 &&
-    (await quotaRefusal({ tenantId: ctx.tenantId, limits }, 'records.count', creates));
+    (await quotaRefusal(
+      { tenantId: ctx.tenantId, limits, count: liveRecordsOf(ctx.tenantId) },
+      'records.count',
+      creates,
+    ));
   return over ? { code: 'quota_exceeded', rows } : { prepared };
 }
 

@@ -1,199 +1,126 @@
 {
   "version": 1,
-  "status": "running",
-  "started_at": "2026-12-23T16:48:25Z",
-  "runner": "016RdqYjYvDoenFRKhqWD1aQ",
+  "status": "paused",
+  "started_at": "2027-01-01T01:04:54Z",
+  "runner": "016RdqYjrBHux3v3sK7aJboG",
   "lean": true,
   "current": null,
   "steps": {
-    "TWS1S01": {
-      "status": "done",
+    "TOF1S06a": {
+      "status": "todo",
       "attempts": 2,
-      "rescued": true,
-      "retried": true,
-      "done_at": "2026-12-23T23:02:32Z",
+      "rescued": true
+    },
+    "TOF1S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T08:44:27Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S02": {
+    "TOF1S07a": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-24T02:00:01Z",
+      "done_at": "2027-01-01T08:18:46Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S03": {
+    "TOF1S07b": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-24T04:41:27Z",
+      "done_at": "2027-01-01T08:18:46Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S03b": {
+    "TOF1S08a": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-24T08:41:05Z",
+      "done_at": "2027-01-01T11:37:56Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S04": {
+    "TOF1S08b": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-24T12:47:09Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TWS1S05": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T15:11:59Z",
+      "done_at": "2027-01-01T11:47:41Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S06": {
+    "TOF1S09a": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-24T20:47:45Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TWS1S07": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T23:37:55Z",
+      "done_at": "2027-01-01T14:45:00Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S08a1": {
+    "TOF1S09b": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-25T03:27:19Z",
+      "done_at": "2027-01-01T18:18:58Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S08a2": {
+    "TOF1S09c": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-25T06:10:30Z",
+      "done_at": "2027-01-01T19:49:14Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S08b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-31T13:33:14Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S09": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-31T18:40:02Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S10": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-31T20:48:00Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S11a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-31T23:41:58Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S11b": {
-      "status": "done",
-      "attempts": 1,
-      "rescued": true,
-      "done_at": "2027-01-01T06:19:28Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S12": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T07:48:41Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S13a": {
+    "TOF1S10": {
       "status": "todo",
       "attempts": 0
     },
-    "TWS1S13b": {
-      "status": "todo",
-      "attempts": 0
-    },
-    "TWS1S08a3": {
+    "TOF1S06aa": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-29T21:43:02Z",
+      "rescue_child": true,
+      "flaky_checks": [
+        "node autobuild/steps/tof1-gate.mjs 2/6"
+      ],
+      "done_at": "2027-01-01T05:55:45Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS1S08c": {
+    "TOF1S09ab": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-30T02:40:01Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS1S08d": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T05:49:48Z",
+      "done_at": "2027-01-01T14:56:00Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     }
   },
   "known": [
-    "TWS1S01",
-    "TWS1S02",
-    "TWS1S03",
-    "TWS1S03b",
-    "TWS1S04",
-    "TWS1S05",
-    "TWS1S06",
-    "TWS1S07",
-    "TWS1S08a1",
-    "TWS1S08a2",
-    "TWS1S08a3",
-    "TWS1S08c",
-    "TWS1S08d",
-    "TWS1S08b",
-    "TWS1S09",
-    "TWS1S10",
-    "TWS1S11a",
-    "TWS1S11b",
-    "TWS1S12",
-    "TWS1S13a",
-    "TWS1S13b"
+    "TOF1S06aa",
+    "TOF1S06b",
+    "TOF1S07a",
+    "TOF1S07b",
+    "TOF1S08a",
+    "TOF1S08b",
+    "TOF1S09a",
+    "TOF1S09b",
+    "TOF1S09c",
+    "TOF1S10"
   ],
-  "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
-  "runner_started_at": "2026-12-23T16:48:29Z",
-  "taken_over_at": "2026-12-31T13:20:44Z"
+  "watchdog": "trig_011gwtxvWECt17TXejnyJUgz",
+  "runner_started_at": "2027-01-01T01:05:05Z",
+  "last_failure": {
+    "id": "TOF1S06a",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TOF1S06a.md) says:\n# TOF1S06a · Offers with versions, in the database\n\nEverything of the step is built and passes, except one test of today that only a protected file can satisfy.\n\n## What blocks it\n\n- **Test:** `packages/server-admin/test/export-delete/export-delete.test.ts`, \"names every platform column it archives: a new column is left out until somebody decides\". It is red in `tof1-gate.mjs 4/6`, in attempt 1 and now.\n- **Why:** the brief asks for the column `tenant_billing.offer_taken_at`. The test asks that every column of that table is named in `packages/server-admin/src/lifecycle/export.ts`, in `PLATFORM_TABLES` or in `PLATFORM_COLUMNS_LEFT_OUT`.\n- **Why the builder cannot do it:** `autobuild/plan.json` protects `packages/server-admin/src` for this step. An edit there is undone and the attempt fails. The test is right and was not touched. The column was not moved or dropped either: the brief and `docs/design/part-42.md` (line 139) name it where it is.\n- **What is needed:** take `packages/server-admin/src/lifecycle/export.ts` out of this step's protection, or have the coordinator add this line to `columns` of the table `tenant_billing`:\n\n```ts\n      'trial_offer_id',\n      'offer_taken_at',\n  ",
+    "log": null,
+    "at": "2027-01-01T03:05:06Z"
+  },
+  "reason": "S07a to S08b are built by chain E; before S09a the first half and TUI26's first part are merged and the plan is changed (handoff/TOF1/second/NOTES.md)"
 }
