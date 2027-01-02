@@ -391,7 +391,9 @@ describe('the Neon stand-in creates projects with a database (TS6BS04)', {
       chmodSync(join(folder, name), 0o755);
     }
     const child = spawn(process.execPath, [SERVER, '--port', '0'], {
-      env: { ...process.env, PATH: `${folder}:${process.env.PATH}` },
+      // Who is not root starts psql by its full path, past the trap, unless a cluster is named
+      // (`psqlCommandName` of tools/db/lib.mjs). The trap never gets as far as the cluster.
+      env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, PGCLUSTER: '16/main' },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     try {

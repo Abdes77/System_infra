@@ -1,0 +1,70 @@
+# Every night: the slow tests (`*.slow.test.ts`), which `pnpm verify` and so ci.yml leave out. They
+# are found by their name (tools/test/slow-night.mjs), so a new file is in the run by itself. A change
+# that breaks one is seen here the next morning; the keeper of main looks at it in the hourly round
+# (docs/HOWTO.md, "Keep pnpm verify under its limit"). It reads the repository and nothing else: no secret, no deploy.
+# It is no gate: `migrate`, `deploy` and pull requests wait for ci.yml only.
+name: slow-tests
+
+on:
+  schedule:
+    - cron: 41 5 * * *
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A group of its own, so that it never cancels a release that waits.
+concurrency:
+  group: slow-tests
+  cancel-in-progress: false
+
+jobs:
+  slow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [unnamed, suites]
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Create local roles and databases
+        run: pnpm db:setup
+
+      - name: Migrate
+        run: pnpm db:migrate
+
+      - name: Slow tests
+        run: node tools/test/slow-night.mjs ${{ matrix.part }}
