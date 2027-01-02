@@ -11,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  toast,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -261,6 +262,7 @@ type Outcome =
 
 /** `billing.takeOffer`: one call at a time, and whatever came of it the page is read anew. */
 function useTakeOffer(plansKey: readonly string[]) {
+  const { t } = useWords();
   // Of the person who opened the page: nothing is sent or kept once somebody else is signed in.
   const [work] = useState(ownWork);
   const [busy, setBusy] = useState(false);
@@ -299,15 +301,23 @@ function useTakeOffer(plansKey: readonly string[]) {
     await readStatus();
   };
 
-  const take = async (offer: NextOffer, title: string, answered: () => void) => {
+  /**
+   * `opens`: the workspace is shut, and the shell goes to its first page as soon as it is open, so this page cannot
+   * say that it was done; the app does.
+   */
+  const take = async (offer: NextOffer, title: string, opens: boolean, answered: () => void) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setOutcome(undefined);
     try {
       await work.api.billing.takeOffer({ offerId: offer.id });
+      if (opens && work.cache.mine()) {
+        toast.success(title ? t('next.done', { title }) : t('next.donePlain'));
+      }
       await readAll();
       answered();
+      if (opens) return;
       const told: Outcome = { state: 'done', title };
       setOutcome(told);
       holdTo(told);
@@ -481,7 +491,9 @@ export function NextOfferPart({
         loses={loses.length > 0}
         busy={call.busy}
         onClose={() => setAsked(undefined)}
-        onConfirm={(taken) => void call.take(taken, of(taken.title), () => setAsked(undefined))}
+        onConfirm={(taken) =>
+          void call.take(taken, of(taken.title), status.locked, () => setAsked(undefined))
+        }
         onClosed={() => next.current('closed')}
       />
     </>

@@ -3,6 +3,7 @@
 // taken beside buying again. The API is stubbed; the catalog is the real one. The offer is this file's own.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { toast } from '@erp/ui';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingPage } from '../src/views/billing/billing-page';
@@ -130,6 +131,7 @@ afterEach(async () => {
   page = undefined;
   stub.client?.clear();
   await i18n.changeLanguage('en');
+  vi.restoreAllMocks();
 });
 async function show(status: { locked: boolean; stage: string }) {
   stub.status.mockResolvedValue(status);
@@ -265,6 +267,7 @@ describe('after the last day', () => {
   });
 
   it('the question says what stays readable; taken, the page and the shell are open again', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue(1);
     await show(shut);
     await click(goOn());
     expect(dialog()?.textContent).toContain(en.billing.next.opens);
@@ -272,8 +275,9 @@ describe('after the last day', () => {
     expect(point('kinds')).toContain('All others stay readable.');
     await click(buttonIn(dialog(), GO_ON));
     expect(stub.takeOffer.mock.calls.map((c) => c[0])).toEqual([{ offerId: OFFER.id }]);
-    expect(slot('next-offer-said')?.textContent).toBe(`You are now on ${TITLE}.`);
-    expect(slot('next-offer-said')?.getAttribute('role')).toBe('status');
+    // Said by the app and not by this page: the shell of a workspace that opens goes to its first page.
+    expect(said.mock.calls).toEqual([[`You are now on ${TITLE}.`]]);
+    expect(slot('next-offer-said')).toBeNull();
     expect(document.activeElement?.id).toBe('billing-title');
     expect(slot('billing-state')?.textContent).toBe(`You are on ${TITLE}. It has no end.`);
     expect(slot('billing-data')).toBeNull();
