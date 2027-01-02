@@ -295,7 +295,7 @@
     "value": 0,
     "target": "0 axe violations over every part, variant, design and direction",
     "pass": true,
-    "detail": "150 pages, each at 390 px, with the menu open and at 1,280 px; 13 parts, 31 variants; incomplete 1238 (color-contrast 773, hidden-content 450, identical-links-same-purpose 15); contrast undecided for bgOverlap 707, elmPartiallyObscured 20, elmPartiallyObscuring 46; 122 s"
+    "detail": "150 pages, each at 390 px, with the menu open and at 1,280 px; 13 parts, 31 variants; incomplete 1238 (color-contrast 773, hidden-content 450, identical-links-same-purpose 15); contrast undecided for bgOverlap 707, elmPartiallyObscured 20, elmPartiallyObscuring 46; 134 s"
   },
   "KWS1": {
     "value": {

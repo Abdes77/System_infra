@@ -4,16 +4,7 @@
   "started_at": "2027-01-02T08:47:53Z",
   "runner": "01LiNex46msF3QAJQthrJi8J",
   "lean": true,
-  "current": {
-    "id": "TWS15S02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "6eaeb636487a10819b171bc684b0af19682820cc",
-    "issued": false,
-    "issued_at": "2027-01-02T11:48:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS15S01": {
       "status": "done",
@@ -37,7 +28,7 @@
       "review": "applied"
     },
     "TWS15S02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "gate": {
         "build": {
@@ -45,8 +36,19 @@
           "tests_passed_on": null,
           "no_commit_because": "files changed while the checks ran, or could not be read",
           "at": "2027-01-02T12:00:09Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "no commit is known on which the tests passed: the commit is not what the checks saw (autobuild/kpi.json, docs/KPI_LOG.md)",
+          "at": "2027-01-02T12:22:17Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T12:22:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS15S03": {
       "status": "todo",
@@ -74,13 +76,5 @@
     "TWS15S06"
   ],
   "watchdog": "trig_01R7Gs9a7avkDpr4opmShKvi",
-  "runner_started_at": "2027-01-02T08:47:59Z",
-  "last_failure": {
-    "id": "TWS15S02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TWS15S02.md; autobuild/steps/TWS15S03.md; autobuild/steps/TWS15S04.md; autobuild/steps/TWS15S05.md; autobuild/steps/TWS15S06.md. They were restored. What they held is saved in commit c6b9639984ef960269c2c04b8557748ca1073c73 (git show c6b9639984ef960269c2c04b8557748ca1073c73:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-02T11:48:59Z"
-  }
+  "runner_started_at": "2027-01-02T08:47:59Z"
 }

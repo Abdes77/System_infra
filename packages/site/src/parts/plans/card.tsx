@@ -27,6 +27,10 @@ function moneyOf({ amount, currency }: Price, language: string): string {
   }).format(major as Intl.StringNumericLiteral);
 }
 
+/** The language a sentence of ours is in: English where the catalog lacks that of the page. */
+const languageOf = (input: KitInput, name: SiteTextKey): string =>
+  siteText(name, input.language).lang ?? input.language;
+
 /** A number in a sentence of ours, in the language that sentence is in. */
 function numberIn(
   input: KitInput,
@@ -34,8 +38,7 @@ function numberIn(
   value: number,
   options?: Intl.NumberFormatOptions,
 ): string {
-  const language = siteText(name, input.language).lang ?? input.language;
-  return new Intl.NumberFormat(language, options).format(value);
+  return new Intl.NumberFormat(languageOf(input, name), options).format(value);
 }
 
 /** `14 days`, with the plural of the language. */
@@ -44,12 +47,19 @@ const DAYS = { style: 'unit', unit: 'day', unitDisplay: 'long' } as const;
 /**
  * Words of staff: in the language of the page, else in its first part, else in English. They know
  * nothing of the languages of the site, so its default language is not asked (`T` does that).
+ * `around`: the language of the sentence they stand in, when it is not that of the page.
  */
-function staffWords(input: KitInput, text: Text | null): ReactElement | null {
+function staffWords(
+  input: KitInput,
+  text: Text | null,
+  around: string = input.language,
+): ReactElement | null {
   const { language } = input;
   for (const one of [language, language.split('-')[0] ?? '', 'en']) {
     const words = text?.[one] ?? '';
-    if (!isBlank(words)) return <span {...marks(input, one)}>{words}</span>;
+    if (!isBlank(words)) {
+      return <span {...marks({ ...input, language: around }, one)}>{words}</span>;
+    }
   }
   return null;
 }
@@ -113,7 +123,7 @@ function After(props: {
   after: NonNullable<PlanCard['after']>;
 }): ReactElement {
   const { input, offer, after } = props;
-  const title = staffWords(input, after.title);
+  const title = staffWords(input, after.title, languageOf(input, 'plans.afterNext'));
   if (after.kind === 'next_offer' && title !== null) {
     return <CatalogText input={input} name="plans.afterNext" values={{ title }} />;
   }

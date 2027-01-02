@@ -421,6 +421,23 @@ describe('the words of staff', () => {
     const marked = all('span', section).filter((e) => e.attribs.lang === 'en');
     expect(marked.map(words)).toContain('Free for 14 days.');
   });
+
+  it('inside an English sentence of ours, the title that follows is marked with its own language', () => {
+    for (const [language, dir] of [
+      ['fi', undefined],
+      ['he', 'rtl'],
+    ] as const) {
+      const after = { kind: 'next_offer', title: { en: 'T en', [language]: 'T own' } };
+      const { section } = shown(
+        { cards: [{ ...CARD, offer: OFFER, after }] },
+        { language, languages: ['en', language] },
+      );
+      const title = all('span', section).find((e) => words(e) === 'T own');
+      if (title === undefined) throw new Error('no title');
+      expect((title.parent as Element).attribs.lang).toBe('en');
+      expect([title.attribs.lang, title.attribs.dir]).toEqual([language, dir]);
+    }
+  });
 });
 
 describe('a value that is hostile or broken', () => {
