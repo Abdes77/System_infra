@@ -5,8 +5,8 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 
 ## First for whoever goes on (the account is at 90 percent; the chain session ends the work after T12HS11)
 
-1. **T12HS11 is being finished**: built, then reading review, gate, formal review, gate, one whole GitHub run. Its unfinished state of 14:40 UTC is `T12HS11.wip.patch` in this folder (made against ebd040be34; `git apply` on that commit; unreviewed, tests not complete). The patch goes away with the step's commit.
-2. **The small join of main**: main becomes TWS3's 7cbea8349a (about 15:25 UTC 2 January); up to ccef9b9aaa it is here already. Take it with the keeper's repairs 82 to 85 (6450c5cce9, chain F's bundle 31). Its own review, as for every join.
+1. **T12HS11 is being finished**: built and read by the independent reviewer, repaired; then gate, formal review, gate, one whole GitHub run. Its check on `pnpm rehearse:archive` was corrected by a replan (the line in `docs/DECISIONS.md`, numbers there). Its unreviewed work lies in `autobuild/failed/T12HS11.patch` until the step's commit.
+2. **Main 7f32f7bd38 (TWS3) is in**: documents and run files only, its code was here with ccef9b9aaa. What lands after it (bundle 31, 6450c5cce9, the keeper's 82 to 85) is the next small join, with its own review.
 3. Then T12HS11b and 11c; **neither is begun**, and nobody begins them before the chain session says so.
 
 ## State

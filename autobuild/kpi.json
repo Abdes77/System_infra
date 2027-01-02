@@ -990,18 +990,18 @@
   },
   "KWS12": {
     "value": {
-      "waitedP95Ms": 84119,
-      "workedP95Ms": 93,
-      "steadyWaitedP95Ms": 23921,
+      "waitedP95Ms": 180029,
+      "workedP95Ms": 192,
+      "steadyWaitedP95Ms": 36789,
       "automationP95Ms": {
-        "beside": 687,
-        "without": 1314
+        "beside": 790,
+        "without": 1371
       },
       "wrong": 0
     },
     "target": "10 million beacons of 5,000 tenants through the real queue, with killed jobs and a hostile flood: every beacon in exactly one visit or dropped for a named reason, every event counted once, the sums below their ceiling (hard: a miss ends with exit 1); p95 at most 5 s a tenant and tick, and an automation job beside it waits no longer than without it (recorded)",
     "pass": false,
-    "detail": "1961718 visits, 749313 sums, dropped: section 1114807, page 42803, version 97063, old 9294, gone 123588, rate 31064; most rows of a page, version and day 193, 5 of them with more links than there is room for; 200 running jobs killed (185 inside their transaction); from the time the tick was due until nothing is left: all p50 18.4 s, p95 84.1 s, longest 291.6 s (65324), of it until its job was queued p50 10.7 s, p95 22.0 s, longest 86.9 s (65324), then until the job began p50 7.1 s, p95 18.7 s, longest 280.9 s (65324); at the speed of life p50 13.4 s, p95 23.9 s, longest 26.6 s (11725), beside the flood p50 15.4 s, p95 24.3 s, longest 25.9 s (10961); work: all p50 0.022 s, p95 0.093 s, longest 61.7 s (65324), other companies at the speed of life p50 0.017 s, p95 0.064 s, longest 0.408 s (11711), beside the flood p50 0.016 s, p95 0.063 s, longest 0.252 s (10948); one change p50 0.020 s, p95 0.090 s, longest 0.547 s (70482); automation jobs beside the folding p50 0.345 s, p95 0.687 s, longest 1.4 s (1200), in the storm p50 0.396 s, p95 0.831 s, longest 1.2 s (3250), while jobs were killed p50 1.0 s, p95 100.1 s, longest 192.7 s (774), without it p50 0.800 s, p95 1.3 s, longest 1.5 s (1197): met, where half a second more is let pass; strangers beside the flood 4050 of 4050 written; 22 ticks, each claimed p50 7.6 s, p95 15.4 s, longest 84.6 s (22) after it was due; for them the workers asked 63 times who has page views, each p50 2.9 s, p95 7.0 s, longest 8.1 s (63), at the speed of life p50 2.6 s, p95 7.0 s, longest 7.1 s (28), alone 2.0 s for 5000 companies, so 49455 can be asked before the rest get a job without a question; the hourly pass p50 0.014 s, p95 0.027 s, longest 0.221 s (5000); 53.4 jobs a second with 61 % of the processors busy; the storm took 802 s, all of it 1929 s on 4 cores, fsync off"
+    "detail": "1961718 visits, 534292 sums, dropped: page 42803, section 1114807, version 97063, old 9294, gone 123588, rate 31228; most rows of a page, version and day 193, 5 of them with more links than there is room for; 200 running jobs killed (165 inside their transaction); from the time the tick was due until nothing is left: all p50 39.3 s, p95 180.0 s, longest 832.5 s (57847), of it until its job was queued p50 21.9 s, p95 158.9 s, longest 168.2 s (57847), then until the job began p50 12.7 s, p95 100.3 s, longest 316.8 s (57847); at the speed of life p50 27.1 s, p95 36.8 s, longest 39.8 s (12661), beside the flood p50 28.6 s, p95 39.0 s, longest 41.9 s (12512); work: all p50 0.050 s, p95 0.192 s, longest 190.5 s (57847), other companies at the speed of life p50 0.032 s, p95 0.116 s, longest 0.682 s (12642), beside the flood p50 0.035 s, p95 0.120 s, longest 0.888 s (12491); one change p50 0.047 s, p95 0.199 s, longest 1.3 s (63088); automation jobs beside the folding p50 0.359 s, p95 0.790 s, longest 1.2 s (1200), in the storm p50 0.418 s, p95 0.942 s, longest 1.3 s (3449), while jobs were killed p50 2.8 s, p95 181.5 s, longest 240.7 s (1090), without it p50 0.827 s, p95 1.4 s, longest 1.5 s (1196): met, where half a second more is let pass; strangers beside the flood 4050 of 4050 written; 22 ticks, each claimed p50 14.3 s, p95 58.3 s, longest 153.2 s (22) after it was due; for them the workers asked 80 times who has page views, each p50 10.3 s, p95 18.8 s, longest 20.0 s (80), at the speed of life p50 6.5 s, p95 14.8 s, longest 14.8 s (36), alone 4.0 s for 5000 companies, so 24777 can be asked before the rest get a job without a question; the hourly pass p50 0.024 s, p95 0.050 s, longest 0.391 s (5000); 36.9 jobs a second with 95 % of the processors busy; the storm took 894 s, all of it 2208 s on 4 cores, fsync off"
   },
   "TOF3-KOF4": {
     "value": 0.379,
