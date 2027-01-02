@@ -983,5 +983,16 @@
     "target": "200 of 200 companies with another price billed the right amount in both periods, with 0 charges or credits in between, the sweep stopped after each of its parts",
     "pass": true,
     "detail": "200 of 200 companies were told once and billed the right amount twice (100 a higher price, of them 39 told less than 14 days before a period and billed the old one for it); 0 charges, credits or prorations in between; the sweep was stopped at 15 places"
+  },
+  "KWS26": {
+    "value": {
+      "differences": 0,
+      "unread": 0,
+      "visits": 1000,
+      "priced": 898
+    },
+    "target": "1,000 generated visits with offers and changes in between, at least 600 of them with a price: 0 differences of amount, currency, interval, tax, days or card between the page and signup.terms with its link; 0 prices shown that could not be read",
+    "pass": true,
+    "detail": "898 visits with a price (en 515, sv 485), 2,603 links followed by 174 people, 2,397 prices compared; platform out of reach at 100 visits (prices 40, plans 20, offers 20, late 20), too slow at 0 more; 1,384 changes in between (new price 276, second currency 148, offer changed 155, offer made 181, offer used up 63, sold no more 62, yearly 143, offer for the whole plan 76, offer ended 45, price of the other mode 74, offer paused 35, other tax 75, offer out of time 51); shown: jpy 354, year 939, exclusive 1,322, no offer 682, month 1,458, inclusive 1,075, kwd 331, free days 1,477, with a card 733, eur 377, without a card 1,188, usd 464, no end 444, no price 206, huf 419, sek 452; seed 20270102; 59 s"
   }
 }
