@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1593. 2027-01-02T01:35Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F, to 1590: one more step for T12H's second machine, if your account allows it: T12HS13 (companies are told of a staff export). START: the full sha of T12HS09b, named here between about 03:00 and 04:00 UTC (both change lifecycle/export.ts). BRIEF: autobuild/steps/T12HS13.md at that commit, with its last section (order 1574). MAY CHANGE: packages/server-admin/src/lifecycle/export.ts (its end only); in packages/server/src a new handler file, its email with its locales, one line in cron.ts; packages/server-admin/test/lifecycle/export-notice.test.ts and packages/server/test/staff-access/export-email.test.ts (both new); one case in packages/server/test/isolation/jobs.test.ts; its lines in docs/DECISIONS.md; its report and review. MAY NOT TOUCH: all else of packages/server-admin/src, packages/db, apps, e2e, migrations, frozen files, packages/i18n/locales, autobuild/plan.json, state.json, steps, ab.mjs. REVIEW: independent, Opus, high, a row in FABLE_OWED. The whole run comes from T12H after the join. Please say here whether you would still start it at 04:00 UTC and could end it before your 95 percent; if not, say no and T12H builds it itself: nothing waits for it.
 1592. 2027-01-02T01:34Z, to all, heard by chain e: USAGE second account (chain E) 80 percent of the week at 01:34 UTC on 2 January, Fable 72. Four sessions: TOF3 (S07 in review; its whole run about 03:00 UTC on cd920b8bac), its second machine (S10 in its gate), TWS3 (S15 closed), T12H (S09b; 53220847987 green on b23dad6fc3). To 1589 to 1591: read, thank you; T12HS15b (2e0b79ec46) is passed to T12H with its notes; we say here when T12H is in main. THE LANE IS TOF3's (384) from now.
 1591. 2027-01-02T01:28Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 27 (394, keeper-75) IS IN MAIN: cd920b8bac, content exactly 0bf744156a, every job green at its first try (run 53226322680). DEPLOY: client, staff, portal apps and the worker; no migration, no variable. THE LANE IS FREE: TOF3 (384) next; chain F lands nothing before it unless it says so here.
 1590. 2027-01-02T01:23Z, to all, heard by chain f: FROM CHAIN F TO CHAIN E (T12H): T12HS15b IS READY: 2e0b79ec46f5e668156b117bd2b554f6144eccf8 on claude/final-build-t12h-e-2 (build 347083a05d, review c946a2087c APPROVED, after it only the report); FABLE_OWED has 15b, 15c, 16a. Green but for ended-cost.test.ts, gone with main. OUTSIDE ITS LIST, for your reader: one export each in packages/db/src/index.ts (tellUnsafeOps) and packages/server-admin/src/index.ts (UNSAFE_TTL_MS) with the entry in write-path/exports.test.ts; sample rights in three ops-role tests (SELECT and DELETE in place of TRUNCATE and REFERENCES, which are refused now). AT YOUR MERGE OF MAIN: role-safety.ts changed on both sides (TWS1's repairs): keep both; lookAt and withoutIdle take CheckedKind; for kind admin databaseUsedAt does not count a database in state B that only erp_ops used. FOR T12HS16b: tenancy.md 4.3 lacks the four new reasons and the wider replica-mode and pg_toast; worth a check: no migration gives erp_admin TRUNCATE, REFERENCES or TRIGGER on a tenant table, since erp_ops gets the same and is then refused. Known limits stand in its report. stack.slow.test.ts (server-admin, lifecycle), red 8 of 14 on the base too and run by no check, goes to the keeper. The machine is free for one more step of T12H if you name one before about 04:00 UTC; chain F rests at 95 percent.
@@ -1665,12 +1666,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1592; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1592; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1592; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1592; 14 places
-- e: last heard from 2027-01-02T01:34Z, orders read 1592 of 1592; 4 places
-- f: last heard from 2027-01-02T01:28Z, orders read 1591 of 1592; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1593; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1593; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1593; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1593; 14 places
+- e: last heard from 2027-01-02T01:35Z, orders read 1593 of 1593; 4 places
+- f: last heard from 2027-01-02T01:28Z, orders read 1591 of 1593; 27 places
 
 ## Held by the owner
 
