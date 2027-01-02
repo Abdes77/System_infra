@@ -154,6 +154,9 @@ export async function browserFetch(
   );
 }
 
+// biome-ignore lint/suspicious/noExplicitAny: the shape of `data` depends on the procedure
+type Any = any;
+
 /** How long a call goes on waiting for the answer of its staff task, and the pause between two calls. */
 const TASK_WAIT_MS = 120_000;
 const TASK_PAUSE_MS = 1_000;
@@ -166,6 +169,16 @@ function pendingTask(body: unknown): string | undefined {
   if (json?.code !== 'CONFLICT' || json.data?.reason !== 'task_pending') return undefined;
   const id = Array.isArray(json.data.fields) ? json.data.fields[0] : undefined;
   return typeof id === 'string' ? id : undefined;
+}
+
+/** The body of an answer: what its JSON says, or the text of one that is none (an error page), so that its status is still told. */
+export async function bodyOf(res: Response): Promise<Any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 /**
@@ -187,9 +200,6 @@ export async function untilAnswered<T extends { status: number; body: unknown }>
 }
 
 /** Calls a procedure of the tenant API (`me.get` is `me/get`) or of the staff API from the browser. */
-// biome-ignore lint/suspicious/noExplicitAny: the shape of `data` depends on the procedure
-type Any = any;
-
 export async function call(
   page: Page,
   host: string,

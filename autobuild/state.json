@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": {
-    "id": "T12HS09a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "afa15d99e24c7fd336e31f1ca4d13803b8fab961",
-    "issued": false,
-    "issued_at": "2027-01-01T18:21:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -224,15 +215,28 @@
       "review": "applied"
     },
     "T12HS09a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "89a69c3d1699e31596c2e4c74c184a27de941cca",
           "at": "2027-01-01T21:41:33Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: .env.example (M), docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), docs/RUNBOOK.md (M), e2e/admin/plans-billing.spec.ts (M) and 6 more",
+          "at": "2027-01-02T00:07:42Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T00:07:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        ".env.example"
+      ]
     },
     "T12HS09b": {
       "status": "todo",
@@ -314,5 +318,6 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "join of T12HS16a, the test repair 72a1e356a7 and notes in the briefs, between T12HS09a and T12HS09b"
 }

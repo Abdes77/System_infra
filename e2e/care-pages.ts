@@ -14,7 +14,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { atRest, findings, placesOf } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
 import { pinToTemplate } from './db';
-import { api, unique, untilAnswered } from './helpers';
+import { api, bodyOf, unique, untilAnswered } from './helpers';
 import { scanEverywhere, scanOpen, scanTwice } from './plan-pages';
 
 const FULL = process.env.CARE_FULL === '1';
@@ -198,7 +198,7 @@ async function staffCall(page: Page, procedure: string, input: unknown) {
       },
       body: JSON.stringify({ json: input }),
     });
-    return { status: res.status, body: JSON.parse(await res.text()) };
+    return { status: res.status, body: await bodyOf(res) };
   });
   expect(status, `${procedure}: ${JSON.stringify(body)}`).toBe(200);
   return body.json;

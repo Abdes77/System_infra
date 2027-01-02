@@ -130,6 +130,46 @@ it(
 );
 
 it(
+  'a task whose runner died leaves that line too, and is not run again',
+  async () => {
+    const { tenantId, reopen } = await closed();
+    startPassesBy(() => {});
+    expect(await reopen()).toMatchObject({ status: 200 });
+    const [task = ''] = await t.taskIds();
+    await t.sql(
+      `update platform.staff_tenant_tasks
+          set state = 'running', started_at = now(), lease_owner = gen_random_uuid(),
+              lease_until = now() - interval '1 second'
+        where id = $1::uuid`,
+      [task],
+    );
+    expect(said()).not.toContain('tenants.reopen_events_failed');
+    expect((await t.pass()).tasks).toEqual({ interrupted: 1 });
+    expect(said()).toContain('tenants.reopen_events_failed');
+    expect(await t.row(task)).toMatchObject({
+      ...{ state: 'failed', input: null, error: { type: 'interrupted' } },
+    });
+    expect(await statusOf(tenantId)).toBe('active');
+    // Once: the next pass finds nothing to end.
+    const before = said();
+    expect((await t.pass()).tasks).toEqual({});
+    expect(said()).toBe(before);
+    // One whose row is not that of its request takes nothing back.
+    const other = await closed();
+    expect(await other.reopen()).toMatchObject({ status: 200 });
+    await t.sql(
+      `update platform.staff_tenant_tasks
+          set state = 'running', started_at = now(), lease_owner = gen_random_uuid(),
+              lease_until = now() - interval '1 second', audit_id = gen_random_uuid()
+        where state = 'queued'`,
+    );
+    expect((await t.pass()).tasks).toEqual({ interrupted: 1 });
+    expect(said()).toBe(before);
+  },
+  CASE_MS,
+);
+
+it(
   'no host reaches its database: it opens all the same, and the log names what was not done',
   async () => {
     const { tenantId, reopen } = await closed();

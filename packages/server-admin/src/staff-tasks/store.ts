@@ -108,6 +108,10 @@ const TASK_ROW = `t.id::text as id, t.kind, t.tenant_id::text as "tenantId",
 /** What the kind of a task that ends without an answer takes back. */
 const takeBack = async ({ kind, input }: TaskRow, tx: SqlRunner): Promise<void> =>
   staffTaskKind(kind)?.withoutAnswer?.(JSON.parse(input), tx);
+/** `takeBack` of a task that a clean-up ended: only when its row says what its audit row says. */
+const takeBackAudited = async (row: TaskRow, tx: SqlRunner): Promise<void> => {
+  if (staffTaskKind(row.kind)?.withoutAnswer && (await asAudited(row, tx))) await takeBack(row, tx);
+};
 
 /** Expires, interrupts, clears and deletes what is due; the tasks it ended. In the caller's transaction. */
 async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> {
@@ -126,7 +130,7 @@ async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> 
   for (const task of ended) {
     await endedAudit(tx, task);
     const row = old.find(({ id }) => id === task.id);
-    if (row && (await asAudited(row, tx))) await takeBack(row, tx);
+    if (row) await takeBackAudited(row, tx);
   }
   return ended;
 }
@@ -138,17 +142,21 @@ async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> 
  */
 export function tidyTasks(once: readonly string[]): Promise<string[]> {
   return admin().transaction(async (tx) => {
-    const interrupted = await tx.query<{ id: string }>(
-      `update platform.staff_tenant_tasks
+    const interrupted = await tx.query<TaskRow & Record<string, unknown>>(
+      `update platform.staff_tenant_tasks t
           set state = 'failed', error = '{"type": "interrupted"}', finished_at = now(),
               lease_owner = null, lease_until = null
-        where id in (select id from platform.staff_tenant_tasks
-                      where state = 'running' and lease_until < now() and kind = any($1::text[])
-                        for update skip locked)
-        returning id::text as id`,
+        where t.id in (select id from platform.staff_tenant_tasks
+                        where state = 'running' and lease_until < now() and kind = any($1::text[])
+                          for update skip locked)
+        returning ${TASK_ROW}`,
       [once],
     );
-    for (const { id } of interrupted) await endedAudit(tx, { id, state: 'failed' });
+    for (const task of interrupted) {
+      await endedAudit(tx, { id: task.id, state: 'failed' });
+      // Before the clean-up below, which clears the input.
+      await takeBackAudited(task, tx);
+    }
     const cleaned = await cleanOn(tx);
     return [...interrupted.map(() => 'interrupted'), ...cleaned.map((task) => task.state)];
   });

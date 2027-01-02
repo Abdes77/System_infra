@@ -4503,7 +4503,8 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
     answered before the request's own checks, which the first call's signup would fail. Which database it gets is
     decided inside `provision_tenant`, so until then a host must reach every one that may be chosen (`main` for its
     region, else each accepting shared database). It is the one `write` that is taken up `again` when its runner
-    died: `provision` skips what is done. Ends the task without an answer (failed, expired, interrupted for good),
+    died: `provision` skips what is done. The host that takes it needs the hosting project of a region the control plane
+    does not serve, and looks before it makes the tenant (`HostingUnavailableError`). Ends the task without an answer (failed, expired, interrupted for good),
     `withoutAnswer` takes the signup away in the transaction that ends it, so that it keeps no name: only one
     without a tenant and without a page a customer paid at, and only when the row agrees with its audit row. A
     request that finds a name taken ends the overdue tasks first and looks again.

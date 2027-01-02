@@ -320,6 +320,26 @@ describe('without a workspace the name is free again', () => {
   );
 
   it(
+    'a runner that may not use the hosting project of the region ends it before there is a tenant',
+    async () => {
+      const asked = wish('na');
+      const { task, answer } = await waiting(asked);
+      // The request was a host that may; the worker that takes the task has the token and no project.
+      vi.stubEnv('HOSTING_API_TOKEN', 'a-token');
+      expect((await t.pass()).tasks).toEqual({ failed: 1 });
+      expect(await errorOf(task)).toEqual({ type: 'internal' });
+      expect(await tenantsOf(asked.subdomain)).toEqual([]);
+      expect(await signups(asked.subdomain)).toEqual([]);
+      expect(await answer).toMatchObject({ status: 500 });
+      // A workspace of `eu` needs no project, and here it may be made.
+      await again({ ...asked, region: 'eu' });
+      vi.stubEnv('HOSTING_API_TOKEN', undefined);
+      await again(wish('na'));
+    },
+    CASE_MS,
+  );
+
+  it(
     'the staff member was sent away while it waited',
     async () => {
       const asked = wish();

@@ -13,8 +13,13 @@
 // database of the region closed meanwhile), the time a task waits, a runner that died for good. It is the
 // one the request of this very task made, for only then the row agrees with its audit row; one that has a
 // workspace, or that a customer paid for, stays.
-import { authDb, type SqlRunner } from '@erp/db';
+//
+// The address of a workspace another region serves is put on the hosting project of that region once there is
+// a tenant. Which host runs the task nobody knows when it is made, so the runner looks itself whether it may
+// use that project, before it makes anything: else half a workspace would keep the name.
+import { authDb, CONTROL_PLANE_REGION, type SqlRunner, servingRegion } from '@erp/db';
 import { provision } from '@erp/server';
+import { HostingUnavailableError, hostingFor } from '@erp/server/adapters';
 import { contractErrors as errors } from '../errors.ts';
 import { registerStaffTaskKind, STAFF_TASK_TAKES_MAX_MS } from '../kinds.ts';
 
@@ -67,13 +72,21 @@ registerStaffTaskKind<ProvisionInput, { tenantId: string }>({
   async run({ signupId }) {
     // `provision` marks a signup paid: one that a customer only started is none of ours. And one that
     // names a tenant names the workspace of its own name, no other.
-    const [known] = await authDb('admin').query(
-      `select 1 as one from platform.signups s left join platform.tenants t on t.id = s.tenant_id
+    const [known] = await authDb('admin').query<{ region: string; status: string }>(
+      `select s.region, s.status from platform.signups s left join platform.tenants t on t.id = s.tenant_id
         where s.id = $1::uuid
           and (s.status = 'paid' or (s.status = 'provisioned' and t.subdomain = s.subdomain))`,
       [signupId],
     );
     if (!known) throw errors.NOT_FOUND();
+    const serving = servingRegion(known.region);
+    if (
+      known.status === 'paid' &&
+      serving !== CONTROL_PLANE_REGION &&
+      !hostingFor(serving).available()
+    ) {
+      throw new HostingUnavailableError('client', serving);
+    }
     const { tenantId } = await provision(signupId);
     return { output: { tenantId } };
   },

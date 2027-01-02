@@ -10,7 +10,7 @@
 // stays, used by no plan.
 import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
-import { api, unique, untilAnswered } from '../helpers';
+import { api, bodyOf, unique, untilAnswered } from '../helpers';
 import {
   expectGone,
   expectInWindowRtl,
@@ -53,7 +53,7 @@ async function makeWorkspace(page: Page): Promise<Workspace> {
       },
       body: JSON.stringify({ json }),
     });
-    return { status: res.status, body: JSON.parse(await res.text()) };
+    return { status: res.status, body: await bodyOf(res) };
   });
   if (made.status !== 200) {
     throw new Error(`tenants.create answered ${made.status}: ${JSON.stringify(made.body)}`);
