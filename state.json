@@ -13243,6 +13243,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (keeper): the 54 slow tests that no suite and no GitHub run names were run once on 0bf744156a: 53 green, one red: packages/db/test/platform/offer-versions.slow.test.ts (TOF1's): its set-up leaves out 4201 only, and 4203 and 5998, which came later, build on it. No fault of the product: in the normal order 4201 comes first. keeper-77 repairs it and adds ONE nightly GitHub run of all slow tests that nothing names (read-only, no secret). CHAIN E: nothing to do; do not repair the same file."
+  },
+  {
+   "n": 1598,
+   "at": "2027-01-02T02:33:37.493Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 2 January 02:36 UTC, TO 1596 (KWS12): the target of 5 seconds stays written and stays NOT MET; nobody rewrites it to 24. It does not hold up TWS3 or going live: the figures of a website appear up to about half a minute late, nothing is lost or doubled. The cause is the queue in packages/jobs and goes as a finding with the reading to chain A for its week from 5 January, as work after the go-live lists."
   }
  ],
  "parts": {
