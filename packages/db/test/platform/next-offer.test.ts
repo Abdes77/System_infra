@@ -324,3 +324,87 @@ describe('tenant_present_offer', () => {
     expect(await api().tenant_present_offer(await company(null, { ends: null }))).toBeNull();
   });
 });
+
+// PostgreSQL reads the sides of an inner join in the order it expects to be cheaper, and a function that is
+// never read never refuses. So each is asked in both orders, whatever the statistics say today.
+describe.each([
+  ['first', 'set local join_collapse_limit = 1'],
+  ['last', 'alter function platform_api.billing_state(uuid) rows 1000'],
+])('billing_state read %s', (place, order) => {
+  /** Runs `work` with that order of reading, and takes it back. */
+  const inOrder = (work: (c: SqlRunner) => Promise<void>) =>
+    withConn(
+      'migrator',
+      'platform',
+      async (c) => {
+        await c.query('begin');
+        try {
+          await c.query(order);
+          await work(c);
+        } finally {
+          await c.query('rollback');
+        }
+      },
+      db.env,
+    );
+
+  it('the order is that one, for the join that 4203 had', () =>
+    inOrder(async (c) => {
+      const plan = await c.query<{ 'QUERY PLAN': string }>(
+        `explain select 1 from platform_api.billing_state($1::uuid) s
+           join platform.tenant_billing b on b.tenant_id = $1::uuid and s.trial_limits is not null
+           join platform.trial_offers o on o.id = b.trial_offer_id`,
+        [uuid()],
+      );
+      const read = plan.flatMap(
+        (row) => / on (billing_state|tenant_billing)/.exec(row['QUERY PLAN'])?.[1] ?? [],
+      );
+      const [function_, table] = ['billing_state', 'tenant_billing'];
+      expect(read).toEqual(place === 'first' ? [function_, table] : [table, function_]);
+    }));
+
+  it.each([
+    'billing_stage',
+    'tenant_offer_kinds',
+    'tenant_present_offer',
+    'tenant_next_offer',
+    'tenant_offer_after_end',
+  ])('%s refuses a company that does not exist', (name) =>
+    inOrder(async (c) => {
+      for (const id of [uuid(), null]) {
+        await c.query('savepoint one');
+        await expect(
+          c.query(`select * from platform_api.${name}($1::uuid)`, [id]),
+          String(id),
+        ).rejects.toThrow('TENANT_NOT_FOUND');
+        await c.query('rollback to savepoint one');
+      }
+    }),
+  );
+
+  it('tenant_present_offer answers every company as it did', async () => {
+    const title = { en: 'Here' };
+    const running = await version(PLAN, { more: { title, record_types: ['task'] } });
+    const [on, over, without, bare, closed] = [
+      await company(running),
+      await company(running, { ends: -1 }),
+      await company(null, { ends: null }),
+      await company(null, { ends: null }),
+      await company(running),
+    ];
+    await sql('delete from platform.tenant_billing where tenant_id = $1::uuid', [bare]);
+    await sql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [closed],
+    );
+    await inOrder(async (c) => {
+      const told = async (id: string) =>
+        c.query('select platform_api.tenant_present_offer($1::uuid) as offer', [id]);
+      const offer = { title, description: null, days: 20, recordTypes: ['task'] };
+      expect(await told(on)).toEqual([{ offer }]);
+      for (const id of [over, without, bare, closed]) {
+        expect(await told(id)).toEqual([{ offer: null }]);
+      }
+    });
+  });
+});
