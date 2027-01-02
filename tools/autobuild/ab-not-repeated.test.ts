@@ -428,6 +428,21 @@ describe('ab.mjs: the whole gate comes back after a review', () => {
     CASE_MS,
   );
 
+  // Being on the list excuses that a file names the folder, never that it names a changed report.
+  it(
+    'a file on the list of the script that names the changed report; not one that names the folder',
+    () => {
+      const at = 'tools/checks/frozen.mjs';
+      const folder = "const reports = 'autobuild/reports/';\n";
+      const names = ready({ files: { [at]: `${folder}read('S1.review.md');\n` } });
+      expectWhole(names, /code may read a changed file: tools\/checks\/frozen\.mjs:2/);
+      const lists = ready({ files: { [at]: folder } });
+      expect(lists.gate()).toMatchObject({ result: 'pass', done: true });
+      expect(lists.took()).toEqual(NOT_TESTS);
+    },
+    CASE_MS,
+  );
+
   it(
     'a link among the code, for it may lead there; not a name in a comment',
     () => {
@@ -711,5 +726,8 @@ it('code that names the folder of the reports or briefs is on the list of the sc
         .replace(f.endsWith('.sql') ? /^\s*--.*$/gm : /^\s*(\/\/|\*\s).*$/gm, '');
       return /autobuild['"`]?(,\s*['"`]|\/)(reports|steps)\b/.test(code);
     });
-  expect(found.sort()).toEqual(known);
+  // The recorded exceptions of e2e-gate name a review each while there are any: the file stays on the
+  // list when it is empty, and may be found or not. Every other one has to be found.
+  const exceptions = 'tools/e2e-gate-allow.json';
+  expect([...new Set([...found, exceptions])].sort()).toEqual(known);
 });

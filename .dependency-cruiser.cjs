@@ -256,6 +256,7 @@ const allowed = {
     T('knowledge'),
     T('ledger'),
     T('ads-wire-linkedin'),
+    T('ads'),
     T('ads-text'),
     // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
     T('intake-files'),

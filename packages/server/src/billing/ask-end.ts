@@ -218,7 +218,7 @@ export async function runsAtStripe(
 }
 
 /** Stripe did not answer: too late, away, or it refuses our key. The next question would fare no better. */
-class NoAnswer extends Error {
+export class NoAnswer extends Error {
   constructor(cause?: unknown) {
     super('Stripe gave no answer', { cause });
     this.name = 'NoAnswer';
@@ -226,7 +226,7 @@ class NoAnswer extends Error {
 }
 
 /** Waits for an answer of Stripe, `END_ANSWER_MS` at most in all, whatever the client tries again. */
-async function inTime<T>(deps: BillingDeps, question: Promise<T>): Promise<T> {
+export async function inTime<T>(deps: BillingDeps, question: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLate = new Promise<never>((_, fail) => {
     timer = setTimeout(() => fail(new NoAnswer()), END_ANSWER_MS);

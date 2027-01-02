@@ -138,7 +138,7 @@ describe('the classification of the contract', () => {
   });
 
   it('of the websites only looking at one and what ends something goes on in every stage (TWS1S09)', () => {
-    const of = all.filter((p) => /^(sites|siteImages|siteDomains)\./.test(p.name));
+    const of = all.filter((p) => /^(sites|siteImages|siteDomains|siteVisitors)\./.test(p.name));
     const answers = Object.fromEntries(
       of.map((p) => [p.name, (['restricted', 'shut'] as const).map((s) => expected(p.meta, s))]),
     );
@@ -152,6 +152,7 @@ describe('the classification of the contract', () => {
       'sites.create': change,
       'sites.rename': change,
       'sites.previewLink': change,
+      'sites.endPreviewLinks': always,
       'sites.approve': change,
       'sites.withdraw': always,
       'sites.feedback': change,
@@ -164,6 +165,8 @@ describe('the classification of the contract', () => {
       'siteDomains.request': change,
       'siteDomains.verify': change,
       'siteDomains.remove': change,
+      'siteVisitors.figures': read,
+      'siteVisitors.forget': change,
     });
   });
 
@@ -193,7 +196,7 @@ describe('the classification of the contract', () => {
       inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
       knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
-      sites.list sites.get sites.versions siteDomains.list
+      sites.list sites.get sites.versions siteDomains.list siteVisitors.figures
       signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
@@ -203,7 +206,7 @@ describe('the classification of the contract', () => {
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
       screens.check webhooks.events webhooks.list webhooks.deliveries
       intake.projects.list intake.projects.get intake.runs.get intake.tables.get
-      intake.plan.get
+      intake.plan.get intake.preview.get intake.report.get intake.report.skipped
       intake.setup.get
       intake.setup.ops
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list

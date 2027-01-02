@@ -34,7 +34,7 @@ import {
 } from '@erp/server';
 import { scrubError } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
-import { closedAndCharged, subscriptionsOver } from '../auth/subscription-end.ts';
+import { closedAndCharged, onOfferAfterPlan, subscriptionsOver } from '../auth/subscription-end.ts';
 import { openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
 import { hasStripe } from '../revenue/has-stripe.ts';
@@ -73,6 +73,16 @@ async function newestAsk(tenantId: string): Promise<string | null> {
     [`tenant:${tenantId}`, CLOSING_ASKED],
   );
   return ask?.id ?? null;
+}
+
+/** Whether the newest note asks for something: of an open workspace, that an end of a closing may still stand. */
+export async function takingBackOwed(tenantId: string): Promise<boolean> {
+  const [last] = await authDb('admin').query<{ action: string }>(
+    `select a.action from platform.staff_audit a
+      where a.target = $1 and a.action in ($2, $3) order by a.at desc, a.id desc limit 1`,
+    [`tenant:${tenantId.toLowerCase()}`, CLOSING_ASKED, CLOSING_SETTLED],
+  );
+  return last?.action === CLOSING_ASKED;
 }
 
 /** Notes `action` for the tenant; `staffId` null: the hourly part. */
@@ -161,8 +171,20 @@ export async function undoEnds(tenantId: string, staffId: string): Promise<void>
 /** What became of the subscription of a workspace that was opened again; undefined: it never had one. */
 export type OpenedSubscription = 'goes_on' | 'ends' | 'ended' | 'pending';
 
-/** After an opening, for the answer: `pending` when Stripe did not answer (the hourly part goes on). */
+/**
+ * After an opening, for the answer: `pending` when Stripe did not answer (the hourly part goes on), but for one
+ * that our rows call over: that is no end Stripe could take back. Nothing of a company that is on an offer it took
+ * after its plan (migration 6190): what was left behind is asked about at Stripe all the same, and ends nothing.
+ */
 export async function subscriptionAfterOpening(
+  tenantId: string,
+  staffId: string,
+): Promise<OpenedSubscription | undefined> {
+  const became = await afterOpening(tenantId, staffId);
+  return became && (await onOfferAfterPlan(authDb('admin'), tenantId)) ? undefined : became;
+}
+
+async function afterOpening(
   tenantId: string,
   staffId: string,
 ): Promise<OpenedSubscription | undefined> {
@@ -176,7 +198,7 @@ export async function subscriptionAfterOpening(
     }
   } catch (error) {
     console.error('closing: an end is not taken back yet', scrubError(error));
-    return 'pending';
+    return (await subscriptionsOver(authDb('admin'), tenantId)) ? 'ended' : 'pending';
   }
   return (await subscriptionsOver(authDb('admin'), tenantId)) ? 'ended' : undefined;
 }

@@ -246,6 +246,56 @@ describe('the style', () => {
     expect(headersOf(again)['cache-control']).toBe(YEAR);
   });
 
+  it('many who ask for one at once read its design once, be it there or not', async () => {
+    const app = appWith();
+    const made = await onlineSite(doc, { t: site.t });
+    await get(app, '/nothing', made.host);
+    const statuses = async (versionId: string) => {
+      const before = counted.db;
+      const all = await Promise.all(
+        Array.from({ length: 20 }, () => get(app, styleOf(doc, versionId), made.host)),
+      );
+      return [new Set(all.map((a) => a.status)), counted.db - before];
+    };
+    expect(await statuses(made.versionId)).toEqual([new Set([200]), 1]);
+    expect(await statuses(newId())).toEqual([new Set([404]), 1]);
+  });
+
+  it('of a version that is not there asks the database once in 5 s; a draft is there with its yes', async () => {
+    const { clock, now } = stillClock();
+    const app = createSiteApp({
+      routes: siteRoutes({ assets: () => madeAssets(), now }),
+      assets: madeAssets(),
+      now,
+    });
+    const made = await onlineSite(doc, { t: site.t });
+    await get(app, styleOf(doc, made.versionId), made.host);
+    const versionId = newId();
+    const asks = async () => {
+      const before = counted.db;
+      await isPlain404(app, styleOf(doc, versionId), made.host);
+      // Under another hash it is the same version.
+      await isPlain404(app, styleAddress(versionId, '0'.repeat(16)), made.host);
+      return counted.db - before;
+    };
+    expect(await asks()).toBe(1);
+    expect(await asks()).toBe(0);
+    clock.now += 5_000;
+    await get(app, styleOf(doc, made.versionId), made.host);
+    expect(await asks()).toBe(1);
+    // That a draft may not be shown is asked each time: its page may go out right after the yes.
+    const { t, siteId, host } = made;
+    const draft = await putVersion(t, siteId, example('restaurant'), { number: 2, yes: false });
+    const style = styleOf(example('restaurant'), draft.versionId);
+    await isPlain404(app, style, host);
+    await tenantSql(t, 'migrator', [
+      decisionStatement(t.tenantId, siteId, draft.versionId, newId(), 'yes', {
+        sha256: contentSha(example('restaurant')),
+      }),
+    ]);
+    expect((await get(app, style, host)).status).toBe(200);
+  });
+
   it('of another site or tenant, with a malformed hash or under another name: the plain 404', async () => {
     const app = appWith();
     const right = styleOf(doc, site.versionId);

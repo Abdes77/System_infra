@@ -122,7 +122,16 @@ function shapeIssues(
   return [error(pathOf(path), isLarge ? 'too_large' : 'invalid_shape')];
 }
 
-/** The texts the database does not take: with the character NUL or a half of a surrogate pair. */
+/**
+ * The one name that is lost on its way: what sends an answer, and a request of the client, leaves a
+ * member with it out without a word. A plan that had it would lose the choice with the next save.
+ */
+const UNSENT = '__proto__';
+
+/**
+ * The texts a plan cannot keep: those the database does not take, with the character NUL or a half of a
+ * surrogate pair, and a text of a map of choices that is `UNSENT`.
+ */
 function textIssues(plan: IntakePlan): IntakePlanIssue[] {
   const issues: IntakePlanIssue[] = [];
   const pathOf = pathsIn(plan);
@@ -133,6 +142,7 @@ function textIssues(plan: IntakePlan): IntakePlanIssue[] {
     }
     if (typeof value !== 'object' || value === null) return;
     for (const [name, member] of Object.entries(value)) {
+      if (name === UNSENT) issues.push(error(pathOf([...steps, name]), 'invalid_shape'));
       walk(name, [...steps, name]);
       walk(member, [...steps, name]);
     }

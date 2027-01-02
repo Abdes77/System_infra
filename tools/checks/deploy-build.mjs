@@ -401,7 +401,7 @@ async function checkSite({ env: all, detail, ...run }) {
   } catch (error) {
     return [`apps/${app}: ${error instanceof Error ? error.message : String(error)}`];
   }
-  // Every secret this project must not hold: its health answer names each one that is set.
+  // Every secret this project must not hold: its health answer says so and its log names each.
   const list = join(repoRoot, 'packages', 'server', 'src', 'sites', 'secrets.json');
   const foreign = Object.values(JSON.parse(readFileSync(list, 'utf8')).refused).flat();
   const env = { ...all };
@@ -468,8 +468,9 @@ async function checkSite({ env: all, detail, ...run }) {
         await call(port, '/api/health', { host: unknown }),
         (r) =>
           r.status === 503 &&
-          r.body.includes('"foreign_key:STRIPE_SECRET_KEY"') &&
-          !r.body.includes('made-up'),
+          r.body.includes('"foreign_key"') &&
+          stderr().includes('STRIPE_SECRET_KEY does not belong here') &&
+          !/STRIPE_SECRET_KEY|made-up/.test(r.body),
         stderr,
       ),
   });

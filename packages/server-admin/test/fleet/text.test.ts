@@ -1,6 +1,7 @@
 // T11DS03: the words of the fleet (contract section 5). Alert titles and bodies, health reasons and
 // the alert email's words come only from `fleet/locales/en.json` through `catalogText`; `{{name}}`
 // is filled from the params; a code without text gets the generic text naming the code.
+import type { PriceDiffersReason } from '@erp/db';
 import { catalogText } from '@erp/server/emails';
 import { describe, expect, it } from 'vitest';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
@@ -64,6 +65,11 @@ const RULES: Record<string, Record<string, string | number>> = {
     reason: 'refused',
     code: 'invalid_request_error',
   },
+  // The server of the clients, when a price is not charged (TOF2S02, migration 4220).
+  billing_price_differs: { planKey: 'standard', reason: 'archived' },
+  // The billing sweep and its mail, for a price staff gave one company (TOF3S07, migration 4246).
+  billing_price_untold: { tenantId: TENANT, code: 'nobody' },
+  billing_price_refused: { tenantId: TENANT, code: 'resource_missing' },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
   billing_closed_charged: { tenantId: TENANT, subscriptions: 2 },
@@ -123,6 +129,56 @@ describe('alertText', () => {
     expect(about('ends_too_early', 'Never cancel')).toContain('move it at Stripe to a day after');
   });
 
+  it('says for each reason what to do about a price that is not ours at Stripe, and where', () => {
+    // Typed as a whole: a reason that is added in the code does not compile here.
+    const todo: Record<PriceDiffersReason, string> = {
+      archived: 'activate it there again',
+      differs: 'take away at Stripe what was added',
+      missing: 'check first that the payment key of this server is the one of the right account',
+    };
+    for (const [reason, words] of Object.entries(todo)) {
+      const { title, body } = alertText('billing_price_differs', { planKey: 'pro', reason });
+      expect(title).toContain('The plan pro is not sold');
+      expect(body).toContain(`(${reason})`);
+      const from = body.indexOf(`${reason}: `);
+      expect(body.slice(from, body.indexOf('.', from)), reason).toContain(words);
+      expect(body).toContain('/plans/pro)');
+      expect(body).toContain('close this alert with a note');
+    }
+  });
+
+  it('says for each code what to do about a price given to one company, and that nobody paid a wrong amount', () => {
+    const todo: Record<string, Record<string, string>> = {
+      billing_price_untold: {
+        nobody: 'have the workspace name a person for payment',
+        mail_failed: 'look at the logs of the server and at the mail service',
+      },
+      billing_price_refused: {
+        billed_before: 'give it back the difference in Stripe',
+        free_now: 'end that subscription in Stripe and then give the price again',
+        other_terms: 'give it a price that fits, or take this one back',
+        other_plan: 'put the plan right first',
+        price_moved: 'give the price again, so that it is told as a higher one',
+        other_mode: 'give a price of the right mode',
+        taken_back_late: 'give the price of before if it is to come back',
+      },
+    };
+    for (const [rule, codes] of Object.entries(todo)) {
+      for (const [code, words] of Object.entries(codes)) {
+        const { body } = alertText(rule, { tenantId: TENANT, code });
+        const from = body.indexOf(`${code}: `);
+        expect(from, code).toBeGreaterThan(0);
+        expect(body.slice(from, body.indexOf('.', from)), code).toContain(words);
+      }
+    }
+    expect(alertText('billing_price_untold', RULES.billing_price_untold).body).toContain(
+      'Nothing changes at Stripe before the company was told',
+    );
+    expect(alertText('billing_price_refused', RULES.billing_price_refused).body).toContain(
+      'the company pays what it paid before',
+    );
+  });
+
   it('tells staff what to do when nobody can sign up', () => {
     const { body } = alertText('signup_plan_unavailable', { state: 'retired' });
     expect(body).toContain('open the plan standard and make it active and public');
@@ -178,5 +234,9 @@ describe('reasonText', () => {
 describe('alertEmailText', () => {
   it('has the link label and the footer reason', () => {
     expect(alertEmailText()).toEqual({ linkLabel: en.email.linkLabel, reason: en.email.reason });
+    expect(alertEmailText('en', 'plan')).toEqual({
+      linkLabel: 'Open the plan',
+      reason: en.email.reason,
+    });
   });
 });

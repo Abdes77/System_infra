@@ -26,6 +26,9 @@
 // `email_tenant_pause` take no lock on it: one of them during a deletion can fail, or make the
 // deletion fail, which is then run again (autobuild/FINDINGS.md, K4-F5). `ads_pace_take` takes none either and needs none: its rows have no
 // foreign key, and it holds no row of the tenant while it waits for one.
+//
+// Where the plans, the offers and their uses stand in this order, and a signup before all of it, is the
+// header of `packages/db/migrations/platform/4201_offers.sql` ("THE ORDER OF LOCKS").
 import type { SqlRunner } from '@erp/db';
 
 /**

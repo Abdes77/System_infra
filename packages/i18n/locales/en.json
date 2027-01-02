@@ -61,6 +61,10 @@
       "text": "What you typed is lost.",
       "keep": "Keep editing",
       "leave": "Leave without saving"
+    },
+    "websites": {
+      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform.",
+      "rate_limited": "This was done very often in a short time, so nothing was changed now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
     }
   },
   "auth": {
@@ -381,12 +385,12 @@
     },
     "modules": {
       "notInPlan": "Not in your plan",
-      "notInTrial": "Not in the free trial",
+      "notInTrial": "Not in your present offer",
       "locked": "Modules that are not in the plan",
       "lockedHelp": "Whether a member who could use such a module sees it with a lock, or does not see it at all.",
       "show": "Show with a lock",
       "hide": "Hide",
-      "trialNote": "This is part of your plan. It opens when the trial ends and the plan is paid.",
+      "trialNote": "This is part of your plan. It opens once the plan is paid.",
       "plans": "Plans with this module",
       "perMonth": "{{price}} per person and month",
       "perYear": "{{price}} per person and year",
@@ -1832,6 +1836,7 @@
       },
       "before": "before:",
       "after": "now:",
+      "erased": "This value was erased.",
       "compose": {
         "label": "Write a comment",
         "submit": "Comment",
@@ -3091,6 +3096,13 @@
       "changeEntries": "Change my entries",
       "codeMailed": "We sent a six-digit code to your email address. Type it here to start the trial.",
       "startTrial": "Start the trial",
+      "codeMailedNoEnd": "We sent a six-digit code to your email address. Type it here to create your workspace.",
+      "createWorkspace": "Create the workspace",
+      "codeUnused": "Your code was not applied. This is what applies without it.",
+      "seatsOfOffer": "This offer is sold with at least {{limit}} seats.",
+      "cannotGoOn": "This signup does not get the offer, and its plan has no price now, so it cannot go on. Go back to the signup to choose again.",
+      "priceLater": "If you buy the plan later: {{price}}",
+      "nextOffer": "When this offer ends you can go on with {{title}}.",
       "sendNewCode": "Send a new code",
       "newCodeSent": "A new code is on its way.",
       "newCodeWait_zero": "You can ask for a new code in {{count}} seconds.",
@@ -3101,6 +3113,7 @@
       "newCodeWait_other": "You can ask for a new code in {{count}} seconds.",
       "tooManyCodes": "Too many codes were sent to your address. Try again in an hour.",
       "tooManyTries": "Too many tries. Wait a minute, then try again.",
+      "tooManyUnfinished": "There are too many unfinished signups from you or from your internet connection. Finish one you began, or try again later.",
       "userChanged": "This browser is now signed in to another account. Fill in the form for that account.",
       "signedOut": "You are not signed in any more. Sign in again to go on; your entries are kept.",
       "signedInAs": "Signed in as {{email}}",
@@ -3108,6 +3121,8 @@
       "selfSignupOff": "Creating a workspace here is switched off. Ask the people who run this app for an invitation.",
       "planRefused": "The plan of your link cannot be chosen.",
       "planRefusedOffer": "The plan of your link cannot be chosen with this offer code. Check the code, or use the standard plan.",
+      "planNeedsOffer": "Your offer cannot be used for this signup, and the plan of your link cannot be chosen without it. Ask the people who gave you the link for another one.",
+      "offerUnsold": "This offer cannot be taken at the moment, because its price cannot be charged. Try again later.",
       "standardUnavailable": "The standard plan cannot be chosen at the moment. Try again later, or open a link that names another plan.",
       "planGone": "This plan can no longer be chosen. Go back to your entries to choose again.",
       "seatsGone": "This plan no longer takes this number of seats. Go back to your entries to change it.",
@@ -3115,7 +3130,7 @@
       "seatsTooMany": "This plan does not take that many seats. The largest number is {{limit}}.",
       "useStandardPlan": "Use the standard plan",
       "planUnpayable": "The plan cannot be paid for at the moment. Try again later.",
-      "trialRefused": "No free trial starts for this signup: payment begins today. The payment page shows the price before anything is paid.",
+      "trialRefused": "No free period starts for this signup: payment begins today. The payment page shows the price before anything is paid.",
       "termsTitle": "What you get and what it costs",
       "termsLoading": "Reading the plan and the price…",
       "termsFailed": "The plan and the price could not be read.",
@@ -3194,6 +3209,8 @@
       "unknownText": "Changes cannot be saved. You can still read everything. If nothing changes, the workspace closes on {{date}}.",
       "unknownTextNoDate": "Changes cannot be saved. You can still read everything.",
       "payerYou": "You are the person responsible for the payment.",
+      "next": "You can also go on with {{title}}.",
+      "nextPlain": "You can also go on with the next offer.",
       "action": "Go to billing",
       "refused": "Nothing was saved: this workspace is read-only until the payment is made.",
       "refusedTrial": "Nothing was saved: the trial has ended and this workspace is read-only.",
@@ -3231,6 +3248,8 @@
       "payHere": "On the payment page you change how you pay.",
       "payHereToo": "Change the payment details that are already there. This starts nothing new.",
       "changeWrite": "To change the plan or to stop, write to us.",
+      "planWrite": "For a paid plan, write to us.",
+      "planWriteStop": "For a paid plan, or to stop, write to us.",
       "stopWrite": "To stop, write to us.",
       "addPayment": "Add payment",
       "seatsField": "Seats",
@@ -3239,10 +3258,14 @@
       "paysNow": "Paying now starts your plan today; the remaining trial days end.",
       "paysPlan": "Adding payment starts a paid plan for this workspace.",
       "noPortal": "There is no payment page for this workspace yet. Add payment to set one up.",
+      "noPortalOnly": "There is no payment page for this workspace yet.",
       "received": "Payment received. This page follows within a minute.",
       "stateTrial": "Your workspace is in a free trial.",
       "stateTrialEnded": "The trial has ended. You can still read everything; changes cannot be saved until payment is added.",
       "stateTrialEndedShort": "Changes can be saved again once payment is added.",
+      "stateTrialEndedNext": "Changes can be saved again once payment is added, or once you go on with the next offer.",
+      "stateNoEnd": "You are on {{title}}. It has no end.",
+      "stateNoEndPlain": "What this workspace is on has no end.",
       "stateNoPayment": "There is no paid subscription for this workspace yet.",
       "stateNoSubscription": "This workspace has no active subscription.",
       "stateCancelled": "The subscription is cancelled. It ends on {{date}}, and no further period is charged. Extra use up to that day, if there is any, comes on a last invoice.",
@@ -3274,7 +3297,13 @@
       "payOpens_two": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
       "payOpens_few": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
       "payOpens_many": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
-      "payOpens_other": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan."
+      "payOpens_other": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
+      "nextPriceDayMonth": "From the first billing period that begins on or after {{date}} (UTC) you pay {{price}} per user and month.",
+      "nextPriceDayYear": "From the first billing period that begins on or after {{date}} (UTC) you pay {{price}} per user and year.",
+      "nextPriceBillMonth": "From your next bill you pay {{price}} per user and month.",
+      "nextPriceBillYear": "From your next bill you pay {{price}} per user and year.",
+      "nextPriceTaxAdded": "Tax is added where it applies.",
+      "nextPriceTaxIncluded": "The price includes tax."
     },
     "trial": {
       "daysLeft_zero": "{{count}} days left in the trial. Last day: {{date}}.",
@@ -3286,6 +3315,78 @@
       "endsToday": "The trial ends today.",
       "charged": "Your card is charged on {{date}}.",
       "ended": "The trial ended on {{date}}."
+    },
+    "next": {
+      "heading": "Go on with {{title}}",
+      "headingPlain": "Go on with the next offer",
+      "action": "Go on with {{title}}",
+      "actionPlain": "Go on with the next offer",
+      "question": "Go on with {{title}}?",
+      "questionPlain": "Go on with the next offer?",
+      "free": "No card is needed, and nothing is charged.",
+      "noEnd": "It has no end.",
+      "days_zero": "It runs for {{count}} days from today. After that the workspace is read-only and later closes, unless you buy a paid plan or go on with another offer.",
+      "days_one": "It runs for {{count}} day from today. After that the workspace is read-only and later closes, unless you buy a paid plan or go on with another offer.",
+      "days_two": "It runs for {{count}} days from today. After that the workspace is read-only and later closes, unless you buy a paid plan or go on with another offer.",
+      "days_few": "It runs for {{count}} days from today. After that the workspace is read-only and later closes, unless you buy a paid plan or go on with another offer.",
+      "days_many": "It runs for {{count}} days from today. After that the workspace is read-only and later closes, unless you buy a paid plan or go on with another offer.",
+      "days_other": "It runs for {{count}} days from today. After that the workspace is read-only and later closes, unless you buy a paid plan or go on with another offer.",
+      "kinds": "Kinds of record you can add and change: {{kinds}}.",
+      "kindsSeen": "Kinds of record you can add and change, of those you see: {{kinds}}.",
+      "startsNow": "It starts at once, and the remaining days of the present offer end.",
+      "opens": "The workspace opens again at once, with what this offer gives.",
+      "from": "You can go on with it here from {{date}}, once access has ended, as things stand now.",
+      "roomBefore": "They have to fit before you can go on.",
+      "stays": "Everything in the workspace stays.",
+      "staysWithout": "Everything in the workspace stays. What the page lists as not included can no longer be used.",
+      "stopBoth": "Users: at most {{seats}}. Records: at most {{records}}. Above that, nobody can be invited and nothing added.",
+      "stopSeats": "Users: at most {{seats}}. Above that, nobody can be invited.",
+      "stopRecords": "Records: at most {{records}}. Above that, nothing can be added.",
+      "stopKinds": "Only these kinds of record can be added and changed: {{kinds}}. All others stay readable.",
+      "stopKindsSeen": "Of the kinds of record you see, only these can be added and changed: {{kinds}}. All others stay readable.",
+      "stopSomeKinds": "Only some kinds of record can be added and changed. All others stay readable.",
+      "selfService": "Changing the plan and the seats yourself",
+      "more_zero": "And {{count}} other features",
+      "more_one": "And {{count}} other feature",
+      "more_two": "And {{count}} other features",
+      "more_few": "And {{count}} other features",
+      "more_many": "And {{count}} other features",
+      "more_other": "And {{count}} other features",
+      "onlyMore_zero": "{{count}} features",
+      "onlyMore_one": "{{count}} feature",
+      "onlyMore_two": "{{count}} features",
+      "onlyMore_few": "{{count}} features",
+      "onlyMore_many": "{{count}} features",
+      "onlyMore_other": "{{count}} features",
+      "area": {
+        "inbox": "The inbox for messages from customers",
+        "workflows": "Workflows that run by themselves",
+        "portal": "The portal for your customers",
+        "knowledge": "The knowledge base",
+        "schedule": "Bookings",
+        "calendar": "The calendar",
+        "invoicing": "Invoicing",
+        "reports": "Report pages",
+        "print": "Print templates",
+        "email": "Email from your own domain",
+        "advertising": "Advertising",
+        "sites": "Websites",
+        "connections": "Connections to other programs",
+        "intake": "Moving data in from files and other programs",
+        "units": "Units and groups of members",
+        "access": "Finer access rules"
+      },
+      "planLater": "You can buy a paid plan at any time.",
+      "planWrite": "For a paid plan later, write to us.",
+      "done": "You are now on {{title}}.",
+      "donePlain": "You are now on the next offer.",
+      "lostAgain": "The answer did not arrive. You can press again: it is done only once.",
+      "tooMany": "People here, open invitations included: {{used}}. This offer allows {{limit}}.",
+      "makeRoom": "Remove people or revoke invitations until they fit. Then you can go on.",
+      "askManager": "Ask somebody who manages the members of this workspace to make room.",
+      "removeOne": "Remove {{name}}",
+      "revokeOne": "Revoke the invitation of {{email}}",
+      "invited": "{{email}} (invited)"
     },
     "problems": {
       "hasSubscription": "Payment details are already there. Use the payment page.",
@@ -3305,7 +3406,14 @@
       "other": "That did not work. Try again.",
       "nothingToEnd": "No subscription is running that could be ended.",
       "endChanged": "The subscription changed in the meantime. Look at what is shown about it now.",
-      "alreadyEnded": "The subscription is already over. To go on, buy a new plan."
+      "alreadyEnded": "The subscription is already over. To go on, buy a new plan.",
+      "offerNotOpen": "This offer cannot be taken at this time. The way to a paid plan is on this page.",
+      "offerNone": "There is no offer to go on with any more. The way to a paid plan is on this page.",
+      "offerChanged": "The offer has changed. Read what it is now and decide again.",
+      "offerUsed": "You had this offer before or have it in another workspace, so it cannot be taken here. The way to a paid plan is on this page.",
+      "offerNotEnded": "Your plan has not ended yet. You can take this offer once it has.",
+      "offerDebt": "A payment is still open and has to be paid first. You can take this offer after that, once access has ended.",
+      "offerDeletion": "The deletion of this workspace has begun, so this offer cannot be taken any more."
     },
     "links": {
       "label": "Plan pages",
@@ -3322,6 +3430,9 @@
       "yourPlan": "Your plan",
       "notAnew": "This plan cannot be chosen anew. Choose another one or write to us.",
       "noPrice": "This plan has no price and cannot be chosen. Write to us if you want it.",
+      "priceUnread": "The price of this plan cannot be shown at the moment.",
+      "held": "You keep this price. New customers pay another one.",
+      "keptEnds": "The price you have kept so far ends when you change to this plan.",
       "otherCurrency": "Your subscription is in another currency, so this plan cannot be chosen. Write to us.",
       "perMonth": "{{price}} per seat and month",
       "perYear": "{{price}} per seat and year",
@@ -3375,6 +3486,8 @@
       "back": "If a plan is bought before then, everything is back.",
       "backNoDay": "If a plan is bought before the data is deleted, everything is back.",
       "debt": "The open invoice stays owed.",
+      "next": "As things stand now, you can go on with {{title}} without paying. You have to choose that here yourself, once access has ended and before the data is deleted.",
+      "nextPlain": "As things stand now, you can go on with another offer without paying. You have to choose that here yourself, once access has ended and before the data is deleted.",
       "confirm": "End the subscription on {{date}}",
       "trialConfirm": "End the free trial on {{date}}",
       "keep": "Keep the subscription",
@@ -3625,6 +3738,8 @@
       "pastDue": "Payment overdue since {{since}}",
       "paid": "No payment is overdue",
       "cancelled": "Cancelled, open until {{date}}; no further period is charged after that",
+      "over": "Subscription over, open until {{date}}",
+      "closing": "Set to end on {{date}}. If the closing set that end, it is taken back as soon as Stripe answers, and the customer is charged again from that day",
       "ended": "Ended on {{date}}",
       "endedClosed": "The subscription is over, paid until {{date}}",
       "endedNoDate": "Ended, day not known",
@@ -3939,7 +4054,7 @@
       "limitValue": "Value",
       "setLimit": "Set limit",
       "failed": "The plan and its limits could not be loaded.",
-      "delay": "A change reaches the workspace within 30 seconds.",
+      "delay": "A change reaches the workspace within 30 seconds. During a trial or a free offer, the limits and the switched-off features of the offer win over the plan and an override.",
       "plansFailed": "The plans could not be loaded.",
       "saved": "Saved.",
       "readOnly": "Your role may see the plan, the features and the limits, and not change them.",
@@ -3992,6 +4107,105 @@
         }
       }
     },
+    "tenantPrice": {
+      "title": "Price",
+      "loading": "Loading the price…",
+      "failed": "The price could not be loaded.",
+      "holds": "Price per user",
+      "origin": "Where it comes from",
+      "origins": {
+        "subscription": "Its subscription",
+        "given": "Given by staff",
+        "offer": "Its offer",
+        "signup": "Its signup",
+        "in_use": "The plan's price in use"
+      },
+      "none": "No price",
+      "unreadShort": "Not known now",
+      "unread": "Stripe did not say what it pays at this moment, so no other price can be given now.",
+      "notListed": "This price at Stripe is not on our list of prices.",
+      "perMonth": "{{price}} per user and month",
+      "perYear": "{{price}} per user and year",
+      "taxExclusive": "tax comes on top",
+      "taxInclusive": "tax included",
+      "rounded": "{{price}} (rounded up)",
+      "open": "Another price given",
+      "newPrice": "New price",
+      "when": "From when",
+      "mail": "Mail",
+      "givenBy": "Given",
+      "by": "By {{who}} on {{when}}",
+      "reasonGiven": "Reason: {{reason}}",
+      "whenBuy": "It is shown this price and pays it from the day it buys.",
+      "inPlace": "In place: its subscription has this price.",
+      "whenNextBill": "From its next bill after the mail.",
+      "whenDay": "From the first billing period that begins on or after {{date}} (UTC).",
+      "whenEarliest": "From the first billing period that begins on or after {{date}} (UTC) at the earliest: the days are counted from the mail.",
+      "toldAt": "Told by mail on {{when}}.",
+      "notTold": "Not told yet. The mail goes with the next billing run, within about 10 minutes.",
+      "notToldWaits": "Not told yet. No mail goes for now.",
+      "setToEnd": "Its subscription is set to end, so nothing changes unless it is resumed.",
+      "notRunning": "Its subscription does not run now (it is unpaid, for example), so nothing changes until it runs again.",
+      "earlier": "Earlier prices",
+      "seenPaid": "Seen to be paid on {{when}}.",
+      "replaced": "Replaced on {{when}}.",
+      "takenBack": "Taken back on {{when}}.",
+      "planChanged": "Over since {{when}}: the company changed its plan.",
+      "overSubscription": "Over: the subscription it was given for ended.",
+      "give": "Give another price",
+      "noRight": "Your role may read the price, not give another one.",
+      "closed": "This workspace is closed: no other price can be given.",
+      "noMode": "No payment key is set on this server, so no price can be given.",
+      "noChoice": "There is no other price of this plan to give. Make one on the plan's page first.",
+      "formTitle": "Another price for {{name}}",
+      "choose": "Price of the plan {{plan}}",
+      "takeBack": "Take back the price given, stay at {{price}}",
+      "takeBackBuy": "Take back the price given",
+      "forNew": "New customers pay it too.",
+      "reason": "Reason",
+      "reasonHelp": "Stays with staff. The company is not told it.",
+      "continue": "Continue",
+      "askTitle": "Give {{name}} another price?",
+      "backTitle": "Take back the price given to {{name}}?",
+      "askAmounts": "Now: {{old}}. New: {{new}}.",
+      "askNow": "Now: {{old}}.",
+      "askDropped": "The price given does not come: {{old}}.",
+      "askUsers_zero": "The company has {{count}} users.",
+      "askUsers_one": "The company has {{count}} user.",
+      "askUsers_two": "The company has {{count}} users.",
+      "askUsers_few": "The company has {{count}} users.",
+      "askUsers_many": "The company has {{count}} users.",
+      "askUsers_other": "The company has {{count}} users.",
+      "askNextBill": "It pays the new price from its next bill after the mail.",
+      "askDay": "It pays the new price from the first billing period that begins on or after {{date}} (UTC) at the earliest: the days are counted from the mail.",
+      "askBuy": "It has no subscription that runs: it is shown this price and pays it from the day it buys.",
+      "askMail": "The company is told by mail.",
+      "askMailWaits": "The company is told by mail only once it is resumed.",
+      "backStays": "It goes on paying {{old}}.",
+      "backBuy": "It is then shown the price of its offer or signup, else the plan's price in use.",
+      "backTold": "It was told of the price, so it is told by mail that it does not come.",
+      "confirm": "Give this price",
+      "confirmBack": "Take back",
+      "issue": {
+        "priceId": {
+          "required": "Choose a price."
+        },
+        "invalid_id": "Nothing was saved: this is no price of the plan.",
+        "unknown_price": "Nothing was saved: this price no longer exists.",
+        "other_plan": "Nothing was saved: this price belongs to another plan.",
+        "payments_not_set_up": "Nothing was saved: no payment key is set on this server, so the price cannot be checked.",
+        "other_mode": "Nothing was saved: this price belongs to the other mode and cannot be sold on this server.",
+        "not_ready": "Nothing was saved: this price is not finished yet. Finish it on the plan's page first.",
+        "price_differs": "Nothing was saved: at Stripe this price is archived, gone or says something else, so nobody could pay it.",
+        "take_over_first": "Nothing was saved: the plan is still sold at its price of today. Take that one over on the plan's page first.",
+        "not_answered": "Nothing was saved: Stripe did not answer, so the price could not be checked. Try again.",
+        "other_currency": "Nothing was saved: this price has another currency than the subscription.",
+        "other_interval": "Nothing was saved: this price is billed for another interval than the subscription.",
+        "same_price": "Nothing was saved: the company holds this price already.",
+        "stale": "The price changed while you had this open, so nothing was saved. The newest is shown now. What you typed is still here.",
+        "unchecked": "It could not be checked whether the price was saved. Look at the page before you try again."
+      }
+    },
     "billingTab": {
       "state": "State",
       "states": {
@@ -4003,6 +4217,8 @@
         "shut": "Shut",
         "closed": "Closed",
         "cancelled": "Cancelled, open until {{date}}",
+        "over": "Subscription over, open until {{date}}",
+        "closing": "Set to end on {{date}}; taken back as soon as Stripe answers, if the closing set that end",
         "ended": "Ended on {{date}}",
         "endedNoDate": "Ended, day not known",
         "held": "Ended on {{date}}, stays open until the customer was told"
@@ -4031,10 +4247,13 @@
       "lastReason": "Reason: {{reason}}",
       "noReason": "No reason given.",
       "neverChanged": "Nobody has changed the rules of this customer, so the policy applies.",
+      "offerAfterPlan": "On an offer after its plan",
+      "offerAfterPlanSince": "{{offer}}, since {{date}}. Its plan had ended, and it went on with this offer, which has no end and is not charged for.",
       "staffMember": "a staff member",
       "thisCustomer": "This customer",
       "cardCharged": "The card is charged on {{date}}. A trial with a card cannot be extended.",
       "cardNotCharged": "The trial is cancelled: it ends on {{date}} and the card is not charged. A trial with a card cannot be extended.",
+      "cardClosing": "The trial is set to end on {{date}}. If the closing set that end, it is taken back as soon as Stripe answers, and the card is charged then. A trial with a card cannot be extended.",
       "change": "Change the rules",
       "view": "View the rules",
       "formTitle": "Rules of {{name}}",
@@ -4081,6 +4300,7 @@
         "too_far": "Nothing was saved: a trial can be extended to at most 365 days from now.",
         "not_future": "Choose a time in the future.",
         "invalid_date": "This is not a date and time.",
+        "deletion_started": "Nothing was saved: the deletion of this customer has begun, so a later end would change nothing.",
         "no_trial": "Nothing was saved: this customer has no trial without a card to extend.",
         "tenantId": {
           "no_trial": "Nothing was saved: this customer has no trial without a card to extend."
@@ -4342,6 +4562,22 @@
       "payments.refunds": {
         "label": "End refunds of closed workspaces",
         "description": "See the open refunds of a closed workspace and cancel one, so that its deletion can go on."
+      },
+      "sites.read": {
+        "label": "View websites",
+        "description": "See the websites of tenants, their state and the reports about them."
+      },
+      "sites.manage": {
+        "label": "Manage websites",
+        "description": "Stop a website, end a stop, clear a version that waits, and work off reports."
+      },
+      "sites.switch": {
+        "label": "Switch all websites off or on",
+        "description": "Take the websites of all tenants off the web at once, and put them back."
+      },
+      "sites.mainDomain": {
+        "label": "Give the main domain",
+        "description": "Give the platform's main domain to one website, and take it back."
       }
     },
     "refunds": {
@@ -4573,7 +4809,152 @@
       "defaultPolicy": "Follow the default policy",
       "policiesFailed": "The billing policies could not be loaded.",
       "statusHelp": "A retired plan is not sold any more. A plan that workspaces are on cannot be retired.",
-      "priceNote": "Prices are not shown here: they are kept in Stripe under the plan's key, {{key}}.",
+      "after": {
+        "label": "After a cancellation",
+        "none": "Nothing: the workspace ends",
+        "help": "An offer without an end and without a card. The company chooses it itself, once its last paid day is over; nobody is moved to it.",
+        "noFit": "There is no offer without an end and without a card yet.",
+        "failed": "The offers could not be loaded.",
+        "marked": "{{offer}}: cannot be taken now",
+        "gone": "Nobody can take this offer now, so nothing follows a cancellation.",
+        "full": "All its places are taken, so no further company can go on with it.",
+        "noFeature": "This plan lacks the feature billing.offers: only a company that was given it by itself sees the offer.",
+        "chosen": "The offer that is chosen",
+        "saysGonePlain": "Nothing follows a cancellation now: the offer named for it cannot be taken.",
+        "saysGone": "Nothing follows a cancellation now: the offer named for it, {{offer}}, cannot be taken.",
+        "says": "After a cancellation a company can go on with {{offer}}.",
+        "saysNone": "After a cancellation nothing follows: the workspace ends.",
+        "saysUnread": "After a cancellation a company can go on with an offer. Which one could not be loaded."
+      },
+      "priceNote": "A price is per user. Its amount never changes: for another amount a new price is made and put in use.",
+      "prices": {
+        "title": "Prices",
+        "loading": "Loading the prices…",
+        "failed": "The prices could not be loaded.",
+        "noKey": "No payment key is set on this server, so no price can be made, put in use or stopped here.",
+        "mode": {
+          "live": "Live",
+          "test": "Test mode"
+        },
+        "readOnly": "These prices belong to the other mode. On this server they can only be read.",
+        "price": "{{amount}} {{interval}}, {{tax}}",
+        "interval": {
+          "month": "per month",
+          "year": "per year"
+        },
+        "tax": {
+          "exclusive": "tax is added",
+          "inclusive": "tax is included"
+        },
+        "state": {
+          "making": "Not finished",
+          "ready": "Not in use yet",
+          "in_use": "In use",
+          "stopped": "Stopped"
+        },
+        "check": {
+          "ok": "Matches",
+          "archived": "Archived at Stripe: not sold",
+          "differs": "Differs at Stripe: not sold",
+          "missing": "Unknown to Stripe: not sold",
+          "not_answered": "Stripe did not answer",
+          "notThere": "Not at Stripe yet",
+          "notAsked": "Not asked in this mode"
+        },
+        "column": {
+          "amount": "Amount per user",
+          "interval": "Billed",
+          "tax": "Tax",
+          "seller": "Sold by",
+          "state": "State",
+          "since": "In use since",
+          "tenants": "Companies",
+          "offers": "Offers",
+          "check": "At Stripe",
+          "actions": "Actions"
+        },
+        "today": {
+          "sold": "The plan is sold at today's price: {{price}}.",
+          "takeOver": "Take over this price",
+          "takeOverHelp": "It is stored here as it is and is then the price in use. Nobody pays anything else by that.",
+          "unspecified": "The plan is sold at today's price: {{amount}} {{interval}}. Whether tax is included has to be set at Stripe first.",
+          "zero": "The plan has a price of {{amount}} {{interval}} at Stripe. A price of nothing cannot be taken over, and no other price can be put in use before this one is archived at Stripe.",
+          "none": "The plan has no price at Stripe under its key, {{key}}, and none is in use here: nobody can buy it.",
+          "not_answered": "Stripe did not answer, so it is not known at what price the plan is sold now.",
+          "not_readable": "Stripe has a price under the plan's key, {{key}}, that cannot be shown here, for example one charged by use or with parts of the smallest unit. It cannot be taken over. To put another price in use, archive it at Stripe first."
+        },
+        "noneInUse": "No price is in use: this plan cannot be bought. Companies that have a price keep it.",
+        "severalInUse": "Several prices are in use. New customers and companies that change to this plan get this one: {{price}}.",
+        "unnoted_one": "The column “Companies” leaves out {{count}} more company on this plan, whose price is noted at its next payment.",
+        "unnoted_other": "The column “Companies” leaves out {{count}} more companies on this plan, whose price is noted at their next payment.",
+        "emptyTitle": "No price is stored here yet",
+        "emptyText": "A price made here is seen by nobody until it is put in use.",
+        "make": "Make a price",
+        "use": "Put in use",
+        "stop": "Stop",
+        "finish": "Finish",
+        "actionNamed": "{{action}}: {{price}}",
+        "field": {
+          "currency": "Currency",
+          "choose": "Choose a currency",
+          "amount": "Amount per user",
+          "amountHelp": "As you write it, without a separator for thousands.",
+          "reads": "Reads as {{amount}} per user."
+        },
+        "made": "Made. Nobody sees it until it is put in use.",
+        "stillToday": "The plan is still sold at today's price.",
+        "takenOver": "Taken over and in use: {{price}}. Nobody pays anything else by that.",
+        "used": "Now in use: {{price}}.",
+        "stopped": "Stopped: {{price}}.",
+        "staleAsk": "The prices were changed meanwhile. Nothing was sent again: read the question once more and answer it.",
+        "staleGone": "The prices were changed meanwhile, so the question is closed. Look at the list.",
+        "ask": {
+          "title": "Put this price in use?",
+          "stopTitle": "Stop this price?",
+          "old": "Now: {{price}}.",
+          "noOld": "No price of this currency and interval is in use now.",
+          "new": "New: {{price}}.",
+          "kept_one": "{{count}} company keeps its price.",
+          "kept_other": "{{count}} companies keep their price.",
+          "unnoted_one": "For {{count}} of them it is noted here at the next payment.",
+          "unnoted_other": "For {{count}} of them it is noted here at their next payment.",
+          "who": "New customers and companies that change to this plan get the new one.",
+          "soFar": "So far they get {{price}}.",
+          "whoOther": "New customers and companies that change to this plan do not get it. They get {{price}}, which stays in use: a plan is sold in one currency, and per month before per year.",
+          "stopOne": "This price can then not be bought. Companies that have it keep it.",
+          "stopThen": "New customers and companies that change to this plan then get {{price}}.",
+          "stopLast": "This plan can then not be bought. Companies that have it keep it.",
+          "stopOffers_zero": "{{count}} offers name this price and go on selling it all the same.",
+          "stopOffers_one": "{{count}} offer names this price and goes on selling it all the same.",
+          "stopOffers_two": "{{count}} offers name this price and go on selling it all the same.",
+          "stopOffers_few": "{{count}} offers name this price and go on selling it all the same.",
+          "stopOffers_many": "{{count}} offers name this price and go on selling it all the same.",
+          "stopOffers_other": "{{count}} offers name this price and go on selling it all the same."
+        },
+        "issue": {
+          "required": "Fill this in.",
+          "not_exact": "Not an exact amount in {{currency}}: at most {{digits}} decimals, and no separator for thousands.",
+          "not_above_zero": "Give an amount above 0.",
+          "out_of_range": "Give a smaller amount, above 0.",
+          "unknown_currency": "This currency is not known.",
+          "currency_not_supported": "Stripe cannot charge this amount in this currency.",
+          "unknown_price": "This price no longer exists.",
+          "unknown_plan": "This plan no longer exists.",
+          "stale": "Somebody changed this plan or its prices meanwhile. The list shows what is there now. Nothing was sent again: look, then try again.",
+          "take_over_first": "Take over today's price first, so that whoever has it keeps it.",
+          "price_differs": "Nothing was changed: Stripe's price is not what this line says, or it cannot be stored here as it is.",
+          "not_answered": "Stripe did not answer. Nothing was put in use. Try again.",
+          "stripe_refused": "Stripe does not take this price, and will not another time.",
+          "not_ready": "This price is not finished yet. Finish it first.",
+          "other_mode": "This price belongs to the other mode and can only be read here.",
+          "payments_not_set_up": "No payment key is set on this server.",
+          "price_exists": "A price was made with these values already, or this form made one with other values. Close the form and look at the list.",
+          "seen_differs": "Today's price is another one than the page showed. Nothing was taken over: look again.",
+          "taken_over": "Somebody has put a price in use already. Look at the list.",
+          "no_price": "The plan has no price at Stripe that can be taken over.",
+          "tax_unspecified": "Whether tax is included has to be set at Stripe first."
+        }
+      },
       "limits": "Limits",
       "limit": "Limit",
       "value": "Value",
@@ -4606,11 +4987,18 @@
         "nothing": "Nothing was saved: no field of this plan was changed.",
         "plan_exists": "A plan with this key exists already. Choose another key.",
         "plan_in_use": "Nothing was saved: workspaces are on this plan, so it cannot be retired.",
+        "offer_needs_export": "Nothing was saved: an offer without an end stands on this plan, and its companies always keep the export of their data. End the offer first; while a company is on it, the export stays.",
         "unknown_plan": "This plan no longer exists.",
         "unknown_policy": "This billing policy no longer exists.",
         "invalid_language": "This language is not known.",
         "name": {
           "too_long": "200 characters at most."
+        },
+        "nextFamily": {
+          "unknown_offer": "This offer does not exist any more. Choose another one.",
+          "offer_not_offered": "This offer can no longer be taken. Choose another one.",
+          "offer_has_end": "This offer has an end now. Choose one without an end.",
+          "offer_needs_card": "This offer needs a card now. Choose one without a card."
         },
         "seatMin": {
           "out_of_range": "Give 1 to 1,000,000 seats."
@@ -4794,7 +5182,8 @@
         "rollout": "An upgrade in waves",
         "operation": "Work on the platform",
         "signup": "A paid signup",
-        "payment": "A payment"
+        "payment": "A payment",
+        "plan": "The plan {{plan}}"
       },
       "lastSeen": "Last {{time}}",
       "firstSeen": "First {{time}}",
@@ -4881,6 +5270,10 @@
         "isolation": {
           "link": "Show the last isolation checks",
           "who": "This is settled at the isolation checks, by staff with the permission “{{permission}}”."
+        },
+        "plan": {
+          "link": "Open the plan's prices",
+          "who": "This is settled on the plan's page, by staff with the permission “{{permission}}”."
         }
       },
       "check": {
@@ -4968,6 +5361,20 @@
             "other_subscription": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
             "other_purchase": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
             "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
+          }
+        },
+        "billing_price_differs": {
+          "cause": {
+            "archived": "Somebody wanted to buy the plan {{plan}} and could not: its price is archived at Stripe. Nobody was charged a wrong amount.",
+            "differs": "Somebody wanted to buy the plan {{plan}} and could not: the price at Stripe is not ours (its currency, tax, interval or amount, or it can also be paid in a second currency). Nobody was charged a wrong amount.",
+            "missing": "Somebody wanted to buy the plan {{plan}} and could not: Stripe does not know its price. Nobody was charged a wrong amount.",
+            "other": "Somebody wanted to buy the plan {{plan}} and could not: the price at Stripe is not what ours says. Nobody was charged a wrong amount."
+          },
+          "next": {
+            "archived": "Activate the price at Stripe again.",
+            "differs": "Take away at Stripe what was added or, where Stripe does not let you, make a new price on the plan's page and put it in use.",
+            "missing": "Check first that the payment key of this server is that of the right account. Only then make a new price on the plan's page and put it in use.",
+            "other": "See on the plan's page what Stripe says of each price."
           }
         },
         "unknownCause": "Reason: {{cause}}.",
@@ -6364,6 +6771,367 @@
         }
       }
     },
+    "sites": {
+      "nav": "Websites",
+      "title": "Websites",
+      "intro": "The websites of all companies: what is online, and what waits for you.",
+      "listLabel": "Websites of all companies",
+      "loading": "Loading the websites…",
+      "failed": "The websites could not be loaded.",
+      "empty": "No website yet",
+      "emptyText": "As soon as a company makes a website, it stands here.",
+      "emptyFilter": "No website found",
+      "emptyFilterText": "No website fits these filters.",
+      "emptyAddress": "No website has exactly this address. A part of an address is not searched for.",
+      "showAll": "Show every website",
+      "found_one": "{{count}} website is shown.",
+      "found_other": "{{count}} websites are shown.",
+      "more": "Load more",
+      "moreFailed": "The next websites could not be loaded.",
+      "newTab": "(opens in a new tab)",
+      "noAddress": "No address",
+      "neverLive": "Never online",
+      "column": {
+        "address": "Address",
+        "tenant": "Company",
+        "status": "State",
+        "waits": "Waits for you",
+        "live": "Version approved",
+        "changed": "Last change"
+      },
+      "status": {
+        "new": "New",
+        "live": "Online",
+        "paused": "Paused",
+        "stopped": "Stopped by staff"
+      },
+      "waits": {
+        "flagged": "Yes: a version looks suspicious",
+        "no": "No"
+      },
+      "stopCode": {
+        "false_identity": "Pretends to be somebody else",
+        "asks_for_secrets": "Asks for passwords or card details",
+        "fraud": "Deceives visitors",
+        "illegal": "Against the law",
+        "harmful": "Harms visitors",
+        "complaint": "A complaint is being checked",
+        "other": "Another reason"
+      },
+      "filter": {
+        "status": "State",
+        "anyStatus": "Every state",
+        "address": "Address",
+        "addressHelp": "One whole address, such as www.example.com.",
+        "addressRefused": "This is not a whole address. Write it as www.example.com.",
+        "find": "Find",
+        "flagged": "Only those that wait for you",
+        "oneTenant": "Only the websites of",
+        "allTenants": "Show all companies"
+      },
+      "reason": {
+        "label": "Reason",
+        "hint": "It is kept in the log of the platform; no company sees it.",
+        "required": "Give a reason.",
+        "too_short": "This reason is too short.",
+        "too_long": "This reason is too long."
+      },
+      "refused": "Nothing was changed: the server refused ({{code}}).",
+      "switch": {
+        "loading": "Loading whether the websites are on…",
+        "failed": "It could not be loaded whether the websites are on.",
+        "on": "The switch for all websites is on",
+        "off": "ALL websites of ALL companies are off",
+        "offText": "No visitor sees any website, whatever its state in the list below. After the switch is turned off this takes up to 90 seconds.",
+        "never": "This was never changed.",
+        "since": "Since {{time}}",
+        "turnOff": "Switch all websites off",
+        "turnOn": "Switch all websites on",
+        "askOff": {
+          "title": "Switch off every website of every company?",
+          "text": "Within 90 seconds no website of any company is online any more, until somebody switches them on again. The companies are not told.",
+          "confirm": "Switch all off"
+        },
+        "askOn": {
+          "title": "Switch the websites of every company on again?",
+          "text": "Within 90 seconds visitors can open the websites of all companies again. Those that are paused or stopped stay offline, and so does one that is off for another reason, such as an unpaid bill.",
+          "confirm": "Switch all on"
+        },
+        "doneOff": "All websites are switched off. The last pages are gone within 90 seconds.",
+        "doneOn": "The switch for all websites is on again. Visitors can open them within 90 seconds.",
+        "refused": {
+          "stale": "Nothing was changed by you: somebody else turned the switch meanwhile. The strip shows the new state. Look at it, and ask again if it should be another.",
+          "forbidden": "Nothing was changed: your role may not switch all websites."
+        },
+        "noAnswer": "No clear answer came, so it is not known whether the switch was turned. The strip is read again: look at it before you try once more."
+      },
+      "open": "Details",
+      "openOne": "Details of {{name}}",
+      "parts": {
+        "label": "Parts of the websites",
+        "websites": "Websites",
+        "reports": "Reports"
+      },
+      "noAnswer": "No clear answer came, so it is not known whether the change was made. The page is read again: look at it before you try once more.",
+      "signIn": {
+        "needed": "Nothing was changed: your sign-in is older than 15 minutes. Sign in again; you then come back to this page.",
+        "again": "Sign in again"
+      },
+      "conflict": {
+        "stale": "Nothing was changed: somebody else changed this meanwhile. The page shows how it is now.",
+        "not_stopped": "Nothing was changed: the website is not stopped.",
+        "not_flagged": "Nothing was changed: this version does not wait any more.",
+        "look_failed": "Nothing was changed: the version that would be online could not be looked at.",
+        "not_connected": "Nothing was changed: the hosting project of the websites does not say that both names are connected and verified. They are connected by hand.",
+        "hosting_unavailable": "Nothing was changed: no hosting project for websites is set up on this server.",
+        "not_the_owner": "Nothing was changed: only your own company, active and with the feature staff, can have the main domain.",
+        "more_than_one_owner": "Nothing was changed: more than one active company has the feature staff. Take it from all but your own first.",
+        "hostname_taken": "Nothing was changed: something else already has one of the two names.",
+        "automation_missing": "Nothing was started: no automation makes websites yet.",
+        "deletion_running": "The company is being deleted, so its database takes no change. Nothing was changed.",
+        "deletion_begun": "A deletion of the company has begun to remove its data, so its database takes no change any more. Nothing was changed.",
+        "already_done": "Nothing was changed: somebody else worked this report off before. The first note stays.",
+        "forbidden": "Nothing was changed: your role may not do this.",
+        "not_found": "Nothing was changed: this no longer exists."
+      },
+      "finding": {
+        "asks_for_secrets": "A page asks visitors for a password, a card or another secret",
+        "brand": "It presents itself as a well-known name",
+        "lookalike": "A name is made to be mistaken for another",
+        "bad_link": "It links to a suspicious address",
+        "many": "So many things were found that they are counted as one",
+        "other": "Something suspicious was found",
+        "several_one": "({{count}} different finding)",
+        "several_other": "({{count}} different findings)"
+      },
+      "one": {
+        "title": "Website",
+        "intro": "Judge one website and act. Opening this page leaves a line in the company's own log that says you looked.",
+        "back": "All websites",
+        "loading": "Loading the website…",
+        "failed": "The website could not be loaded.",
+        "notFound": "There is no such website. The address of this page may be wrong, or the website is gone.",
+        "deleting": "The company is being deleted, so its website cannot be shown any more.",
+        "head": "State of the website",
+        "flagged": "A version looks suspicious and waits for you",
+        "stoppedBecause": "Reason the company was told: {{reason}}",
+        "versions": "Versions",
+        "live": "Online now",
+        "kept": "Would be online after a pause or stop",
+        "previous": "The one before",
+        "none": "None",
+        "version": "Version {{number}}, saved {{time}}",
+        "lastYes": "Last yes of the company",
+        "noYes": "Nobody has said yes to a version yet.",
+        "yes": {
+          "go_live": "{{time}}, to put it online",
+          "test": "{{time}}, for a test"
+        },
+        "automation": "Automation",
+        "canBuild": "It can be asked to propose a website.",
+        "cannotBuild": "No automation makes websites yet.",
+        "addresses": "Addresses",
+        "addressKind": {
+          "subdomain": "Free address",
+          "custom": "Own domain"
+        },
+        "activeSince": "in use since {{time}}",
+        "pendingSince": "waiting to be connected since {{time}}",
+        "failing": "Its DNS entry has been wrong since {{time}}.",
+        "noLinks": "The addresses are not links while the website waits for you or is stopped.",
+        "waiting": "What waits for you",
+        "nothingWaits": "No version of this website waits for you.",
+        "oldOnly": "These versions are old and were never shown to anybody, so the website itself does not count as waiting.",
+        "mayNotLook": "Your role may read this, but may not open a version or clear it.",
+        "mayNotStop": "Your role may read this website, but may not stop it or end a stop.",
+        "flaggedAt": "Newest finding {{time}}",
+        "brought_one": "What it brought in the last {{count}} day",
+        "brought_other": "What it brought in the last {{count}} days",
+        "outcome": {
+          "lead": "Enquiries",
+          "booking": "Bookings",
+          "sale": "Sales"
+        },
+        "visits": "Visits",
+        "notCounted": "Not counted yet",
+        "measured_one": "The last {{count}} hour",
+        "measured_other": "The last {{count}} hours",
+        "measure": {
+          "requests": {
+            "label": "Requests",
+            "text": "Times anything of the website was asked for."
+          },
+          "errors": {
+            "label": "Our errors",
+            "text": "Requests that failed because of an error of ours."
+          },
+          "slow": {
+            "label": "Slow pages",
+            "text": "Pages that took more than a second."
+          },
+          "refused": {
+            "label": "Refused as robots",
+            "text": "Forms sent by programs and turned away."
+          },
+          "failedEntries": {
+            "label": "Lost entries",
+            "text": "Entries of visitors that could not be stored."
+          }
+        }
+      },
+      "look": {
+        "open": "Look at it",
+        "title": "Version {{number}}",
+        "titleLoading": "Version",
+        "logged": "Everything is shown as text: nothing here can be pressed or loaded. Looking leaves a line in the company's own log.",
+        "loading": "Loading the version…",
+        "failed": "The version could not be loaded.",
+        "refused": {
+          "not_flagged": "Nothing was found in this version, so its text is not shown.",
+          "not_found": "This version no longer exists.",
+          "deletion_running": "The company is being deleted, so its versions cannot be shown any more.",
+          "deletion_begun": "The company is being deleted, so its versions cannot be shown any more."
+        },
+        "cleared": "This version does not wait for you any more: it was cleared since.",
+        "flagged": "What was found when it was flagged",
+        "today": "What today's lists find",
+        "todayFailed": "Today's look at this version failed, so it is not known what today's lists would find. Read everything below.",
+        "todayNothing": "Today's lists find nothing in it. That does not prove that it is harmless: read everything below.",
+        "shared": "Two findings can share one mark, and the look can miss things. Read the whole version below, not only the findings.",
+        "everything": "Everything the version says",
+        "details": "Name of the website and details of the company",
+        "page": "Page",
+        "section": "Section",
+        "links": "Where its links lead",
+        "cut": "Not everything is shown: the version is too long, or has a link too long to show in full."
+      },
+      "act": {
+        "domain": "Type {{domain}} to confirm",
+        "stop": {
+          "button": "Stop the website",
+          "change": "Change the reason of the stop",
+          "title": "Stop this website?",
+          "text": "It goes off the web within 90 seconds, whatever the company's bill. Its admins are told the reason you choose, and nobody of the company can put it online again. This stops this website alone: the company can make another one, also at the same address. To prevent that, switch off the feature sites.core on the company's page, under Plan.",
+          "titleAgain": "Change why it is stopped?",
+          "textAgain": "It stays off the web. With another reason the admins are told the new one; with the same reason nothing changes and nobody is told.",
+          "code": "Reason the company is told",
+          "choose": "Choose a reason",
+          "confirm": "Stop",
+          "done": "The website is stopped. Its last pages are gone within 90 seconds."
+        },
+        "endStop": {
+          "button": "End the stop",
+          "title": "End the stop of this website?",
+          "text": "The website is paused then, or new if it was never online. It does not go online by this: the company puts it online itself. The version that would go online is looked at first; if something is found, it waits for you.",
+          "confirm": "End the stop",
+          "done": "The stop is ended. The company puts the website online itself.",
+          "doneFlagged": "The stop is ended. A version of this website waits for you: look at it.",
+          "refused": {
+            "look_failed": "Nothing was changed: the version that would go online could not be looked at, so the stop stands. Try again later."
+          }
+        },
+        "build": {
+          "button": "Ask for a website",
+          "title": "Ask the automation for a website?",
+          "text": "It proposes a new version of this website. Only a person of the company can put it online.",
+          "wish": "What it should propose (may stay empty)",
+          "confirm": "Ask",
+          "done": "The automation was asked. What it makes is a proposal that the company has to approve."
+        },
+        "mainOn": {
+          "button": "Put on the main domain",
+          "title": "Put this website on {{domain}}?",
+          "text": "{{domain}} and www.{{domain}} then show this website, beside the addresses it has. Both names must be connected to the hosting project of the websites first.",
+          "confirm": "Put on the main domain",
+          "done": "The website has the main domain now.",
+          "notHere": "The main domain can only be given to the website of your own company.",
+          "unknown": "It is not known here whether this is your own company. The server refuses the main domain for any other.",
+          "noName": "The main domain can be given or taken only at the console's own address, which begins with \"admin.\". At this address its name is not known.",
+          "refused": {
+            "deletion_running": "The company is being deleted, so its website cannot be shown. It is not known whether it got the names: look at its addresses.",
+            "deletion_begun": "The company is being deleted, so its website cannot be shown. It is not known whether it got the names: look at its addresses."
+          }
+        },
+        "mainOff": {
+          "button": "Take off the main domain",
+          "title": "Take {{domain}} away from this website?",
+          "text": "{{domain}} and www.{{domain}} stop showing this website. Its other addresses stay.",
+          "confirm": "Take off",
+          "done": "The main domain was taken off the website.",
+          "refused": {
+            "deletion_running": "The two names are taken off. The website cannot be shown any more, because its company is being deleted.",
+            "deletion_begun": "The two names are taken off. The website cannot be shown any more, because its company is being deleted."
+          }
+        },
+        "clear": {
+          "button": "Clear this version",
+          "title": "Clear version {{number}}?",
+          "text": "You have judged what was found as harmless. Nothing goes online by this: the company's admins are told, and the yes stays theirs. It holds until something new is found.",
+          "confirm": "Clear",
+          "done": "Version {{number}} was cleared. The company's admins are told.",
+          "refused": {
+            "stale": "Nothing was cleared: something newer was found meanwhile. The drawer shows it now. Read it before you clear.",
+            "not_flagged": "Nothing was cleared: this version does not wait any more."
+          }
+        }
+      },
+      "reportReason": {
+        "false_identity": "Pretends to be somebody else",
+        "asks_for_secrets": "Asks for passwords or card details",
+        "fraud": "Deceives visitors",
+        "illegal": "Against the law",
+        "harmful": "Harms visitors",
+        "copied": "Copies another's work",
+        "other": "Something else"
+      },
+      "reports": {
+        "intro": "What visitors reported about websites. The companies are not told of it.",
+        "label": "Reports about websites",
+        "show": "Show",
+        "shown": {
+          "open": "Open",
+          "done": "Worked off",
+          "all": "All"
+        },
+        "readOnly": "Your role may read the reports, but may not mark one as worked off.",
+        "found_one": "{{count}} report is shown.",
+        "found_other": "{{count}} reports are shown.",
+        "loading": "Loading the reports…",
+        "failed": "The reports could not be loaded.",
+        "empty": {
+          "open": {
+            "title": "No open report",
+            "text": "When a visitor reports a website, it stands here."
+          },
+          "done": {
+            "title": "No report worked off",
+            "text": "Reports that were worked off stand here."
+          },
+          "all": {
+            "title": "No report",
+            "text": "When a visitor reports a website, it stands here."
+          }
+        },
+        "more": "Load more",
+        "moreFailed": "The next reports could not be loaded.",
+        "email": "E-mail address of the sender",
+        "noEmail": "None",
+        "page": "Page",
+        "suspect": "Sender not checked",
+        "sameSender": "Same sender again",
+        "private": "Seen through a private link",
+        "doneAt": "Worked off {{time}}",
+        "close": "Mark as worked off",
+        "closed": "The report is marked as worked off.",
+        "ask": {
+          "title": "Mark this report as worked off?",
+          "text": "The sender is not told, and nothing happens to the website. To stop it, open its page.",
+          "note": "What you made of it",
+          "noteHint": "It stays with the report; the company does not see it.",
+          "confirm": "Worked off"
+        }
+      }
+    },
     "reopen": {
       "kept": "Closed since {{when}}. It can be opened again until its data is deleted.",
       "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
@@ -6384,7 +7152,7 @@
         "goes_on": "Its subscription goes on: the customer is charged again from the next period.",
         "ends": "Its subscription still ends on its day, because that was not set by the closing. After it, a new plan must be bought.",
         "ended": "Its subscription is over: a new plan must be bought. Tell the customer.",
-        "pending": "Stripe did not answer, so its subscription is still set to end. The system tries again every hour; if it does not succeed, you get an alert."
+        "pending": "Stripe has not answered yet: if the closing set its subscription to end, that end still stands. The system tries again every hour; if it does not succeed, you get an alert."
       },
       "issue": {
         "stale": "Someone else opened or closed this tenant meanwhile, so nothing was changed. Close this and look at its state.",
@@ -6431,6 +7199,7 @@
       "webhooks_deliveries_month": "Calls of outgoing webhooks per month",
       "webhooks_endpoints": "Endpoints of outgoing webhooks",
       "limits_enforce": "Enforce limits (1 yes, 0 only count)",
+      "limits_enforce_quotas": "Enforce amounts such as records and storage (1 yes)",
       "config_objects": "Configuration entries",
       "config_rolesPerItem": "Roles in one access list",
       "config_pageNodes": "Parts of one page",
@@ -7143,7 +7912,7 @@
     "trials": "Trials",
     "trialsPage": {
       "title": "Trials",
-      "intro": "Trial offers for a campaign code, a plan or one person: how long the trial lasts and what it holds.",
+      "intro": "Offers for a campaign code, a plan or one person: how long each lasts and what it gives.",
       "loading": "Loading the trial offers…",
       "failed": "The trial offers could not be loaded.",
       "readOnly": "You can read the trial offers; changing them needs the permission to write plans.",
@@ -7155,6 +7924,52 @@
       "view": "View",
       "viewName": "View the offer {{who}}",
       "viewTitle": "Trial offer",
+      "shown": "What is shown",
+      "offers": "Offers",
+      "running": "Running trials",
+      "runningName": "Running trials of the offer {{who}}",
+      "runningLoading": "Loading the running trials…",
+      "runningFailed": "The running trials could not be loaded.",
+      "runningEmpty": "No trial is running",
+      "runningEmptyText": "A company on a trial stands here from its first day to its last one.",
+      "runningNoMatch": "No running trial matches these filters",
+      "runningNoEnd": "This offer has no end",
+      "runningNoEndText": "A company on it has no last day, so it is never among the running trials.",
+      "runningShowAll": "Show all running trials",
+      "showMore": "Show more",
+      "moreFailed": "More running trials could not be loaded.",
+      "customer": "Company",
+      "offer": "Offer",
+      "allOffers": "All offers",
+      "offerOfAddress": "The offer of this address",
+      "offerUnnamed": "An offer without a name",
+      "noOffer": "No offer",
+      "cardAny": "With and without a card",
+      "withCard": "With a card",
+      "withoutCard": "Without a card",
+      "lastDay": "Last day",
+      "noLastDay": "Not set",
+      "left": "Time left",
+      "leftToday": "Ends today",
+      "leftOver": "Has ended",
+      "leftDays_zero": "{{count}} days left",
+      "leftDays_one": "{{count}} day left",
+      "leftDays_two": "{{count}} days left",
+      "leftDays_few": "{{count}} days left",
+      "leftDays_many": "{{count}} days left",
+      "leftDays_other": "{{count}} days left",
+      "version": "Version",
+      "versionNumber": "Version {{number}}",
+      "versionFigures": "What came of each version",
+      "figuresLoading": "Being counted",
+      "figuresFailed": "The numbers could not be read.",
+      "figuresHelp": "Signed up: every signup begun with the offer, also when its trial was refused. Companies: those that began on the offer or took it later. One that went on to another offer counts at both; a deleted one is left out. Paying: those companies that have a paid subscription now, also when a payment is overdue.",
+      "versionFiguresHelp": "A company that had two versions counts at each of them here, and once in the list of offers.",
+      "figure": {
+        "signups": "Signed up",
+        "workspaces": "Companies",
+        "paying": "Paying"
+      },
       "copy": "Copy the signup link",
       "copyName": "Copy the signup link of {{who}}",
       "copied": "The signup link of {{code}} is copied.",
@@ -7166,8 +7981,26 @@
       "endText": "No further signup gets this offer. You can still read it here, but it cannot be started again on this page.",
       "ended": "The offer {{who}} has ended.",
       "saved": "The offer {{who}} is saved.",
+      "saveDraft": "Save as draft",
+      "savedDraft": "The offer {{who}} is saved as a draft. Nobody gets it until it is published.",
+      "publish": "Publish",
+      "published": "The offer {{who}} is published.",
+      "publishTitle": "Publish this offer?",
+      "publishText": "From now on it can be taken. For whom it is, its code and its plan then stay as they are. What it gives can still be changed: whoever has the offer keeps what they have.",
+      "newVersion": "Companies on this offer keep what they have. New visitors get this version.",
+      "earlier": "Earlier versions",
+      "earlierHelp": "When each was made, and what it gives differently from the next one.",
+      "earlierBlocked": "Save or throw away what you typed before you offer an earlier version again.",
+      "differs": "{{field}}: {{value}}",
+      "sameContent": "It gives the same as the next one.",
+      "reoffer": "Offer this version again",
+      "reofferName": "Offer the version of {{date}} again",
+      "reofferTitle": "Offer this version again?",
+      "reofferText": "New visitors get the version of {{date}} from now on. Companies on this offer keep what they have.",
+      "reofferStale": "Somebody else changed this offer meanwhile, so nothing was saved. Close this question and look at the versions again.",
+      "reoffered": "New visitors get the chosen version of the offer {{who}} again.",
       "empty": "No trial offers yet",
-      "emptyText": "An offer sets how long a trial lasts, whether it needs a card and what it leaves out.",
+      "emptyText": "An offer sets how long a company can use a plan without paying, whether it needs a card and what it leaves out.",
       "emptyAction": "Create the first offer",
       "noMatch": "No offer matches these filters",
       "noMatchText": "Choose other filters, or show every offer.",
@@ -7190,13 +8023,76 @@
       "allStatuses": "Any status",
       "allPlans": "All plans",
       "scope": "Kind of offer",
-      "scopeFixed": "The kind is chosen once.",
+      "scopeFixed": "This is fixed since the offer was published.",
+      "codeFixed": "This is fixed since the offer was published. Another code is another offer.",
+      "emailFixed": "This is fixed since the offer was published. Another person gets another offer.",
+      "planFixed": "This is fixed since the offer was published. Another plan is another offer.",
+      "length": "How long it lasts",
+      "endsAfter": "It ends after a number of days",
+      "noEndShort": "No end",
+      "perPersonHelp": "How many open workspaces one person may have on this offer, 1 to 1,000.",
+      "kinds": "Kinds of record",
+      "allKinds": "All kinds",
+      "someKinds": "Only these kinds",
+      "newKind": "Kind to add",
+      "newKindHelp": "The key of the kind. Under Templates, the draft of a template shows the key of each of its record types.",
+      "addKind": "Add kind",
+      "removeKind": "Remove the kind {{name}}",
+      "kindsNote": "A plan with an inbox or bookings also stores messages and appointments. Those kinds must be in the list for them to go on.",
+      "noNext": "Read-only, then closed",
+      "nextHelp": "What a company can go on with when this offer ends and it does not pay. Its plan needs the feature billing.offers; without it, visitors are not told of the next offer and nobody can take it.",
+      "offersFailed": "The other offers could not be loaded.",
+      "versionsFailed": "The earlier versions of this offer could not be loaded.",
+      "publishedMeanwhile": "Someone else published this draft. For whom it is, its code and its plan are now as they were published, in place of what you typed.",
+      "unknownOffer": "An offer that can no longer be chosen",
+      "titleHelp": "The name a visitor reads. 80 characters at most; it may stay empty.",
+      "descriptionHelp": "What a visitor reads about it. 600 characters at most; it may stay empty.",
+      "price": {
+        "plans": "The plan's price in use",
+        "choosePlan": "Choose a plan first: an offer can have one of its prices.",
+        "planChanged": "The plan was changed, so the price chosen before no longer holds.",
+        "pays": "Whoever comes by this offer pays {{price}}, for each user. Whoever has an earlier version of it keeps theirs.",
+        "paysPlan": "Whoever comes by this offer pays the plan's price in use, for each user. Now that is {{price}}. Whoever has an earlier version of it keeps theirs.",
+        "paysPlanUnsaid": "Whoever comes by this offer pays the plan's price in use.",
+        "unread": "What the chosen price comes to cannot be read now.",
+        "noKey": "No payment key is set on this server, so no price can be chosen here.",
+        "noLines": "This plan has no finished price to choose from.",
+        "otherMode": "Belongs to the other mode: not sold on this server",
+        "nobody": "Nobody can take the offer at this price, and a company on its trial cannot pay. Choose another price; one that is archived can also be made active at Stripe again.",
+        "toPlan": "See and make prices on the plan's page (opens in a new tab)"
+      },
+      "held_zero": "{{count}} places held by open payment pages",
+      "held_one": "{{count}} place held by an open payment page",
+      "held_two": "{{count}} places held by open payment pages",
+      "held_few": "{{count}} places held by open payment pages",
+      "held_many": "{{count}} places held by open payment pages",
+      "held_other": "{{count}} places held by open payment pages",
+      "waiting_zero": "{{count}} paid signups wait for their workspace",
+      "waiting_one": "{{count}} paid signup waits for its workspace",
+      "waiting_two": "{{count}} paid signups wait for their workspace",
+      "waiting_few": "{{count}} paid signups wait for their workspace",
+      "waiting_many": "{{count}} paid signups wait for their workspace",
+      "waiting_other": "{{count}} paid signups wait for their workspace",
+      "placesHelp": "Used: where the number of uses has a limit, a place is also taken by a payment page that is open, which gives it back after a while when nobody pays, and by a paid signup until its workspace is made. Both stand there when there are any.",
+      "content": {
+        "priceId": "Price",
+        "days": "Days",
+        "cardRequired": "Card",
+        "featuresOff": "Features that are off",
+        "limits": "Limits",
+        "recordTypes": "Kinds of record",
+        "nextFamily": "What follows",
+        "perPerson": "Workspaces per person",
+        "title": "Title",
+        "description": "Text"
+      },
       "scopeValue": {
         "campaign": "Campaign code",
         "plan": "Everyone on a plan",
         "prospect": "One person"
       },
       "statusValue": {
+        "draft": "Draft",
         "active": "Active",
         "ended": "Ended",
         "expired": "Expired",
@@ -7205,7 +8101,12 @@
       "field": {
         "code": "Code",
         "email": "Email address",
-        "days": "Days of the trial",
+        "price": "Price",
+        "days": "Number of days",
+        "perPerson": "Workspaces per person",
+        "nextFamily": "What follows",
+        "title": "Title ({{language}})",
+        "description": "Text ({{language}})",
         "maxUses": "Most uses",
         "validUntil": "Valid until"
       },
@@ -7214,14 +8115,14 @@
       "choosePlan": "Choose a plan",
       "plansFailed": "The plans could not be loaded.",
       "daysHelp": "1 to 90.",
-      "cardRequired": "A card is needed to start the trial",
-      "featuresOff": "Features that are off during the trial",
-      "limits": "Limits during the trial",
+      "cardRequired": "A card is needed to start",
+      "featuresOff": "Features that are off in this offer",
+      "limits": "Limits in this offer",
       "newLimit": "Limit to add",
       "addLimit": "Add limit",
       "remove": "Remove",
       "removeLimit": "Remove the limit {{name}}",
-      "guardsFilled": "A trial always has these limits. They are not in the list, so saving sets the default: {{limits}}.",
+      "guardsFilled": "An offer always has these limits. They are not in the list, so saving sets the default: {{limits}}.",
       "maxUsesHelp": "Leave empty for no limit.",
       "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
       "issue": {
@@ -7234,11 +8135,38 @@
         "unknown_feature": "A chosen feature does not exist.",
         "unknown_offer": "Nothing was saved: this offer no longer exists.",
         "not_allowed": "Nothing was saved: this kind of offer does not take one of the values.",
-        "immutable": "Nothing was saved: the kind of an offer cannot be changed.",
+        "immutable": "Nothing was saved: of an offer that is published this cannot be changed. Make a new offer instead.",
         "code_taken": "Another offer has this code already.",
         "plan_offer_exists": "This plan already has an active offer. End that one first.",
+        "not_active": "Nothing was changed: this version can no longer be offered, because the offer has ended.",
+        "card_seats": "An offer with a card cannot allow more users than the fewest seats its plan sells.",
+        "invalid_language": "The app does not know this language.",
+        "invalid_id": "Nothing was saved: this is no price of the plan.",
+        "unknown_price": "Nothing was saved: this price no longer exists.",
+        "other_plan": "Nothing was saved: this price belongs to another plan.",
+        "payments_not_set_up": "Nothing was saved: no payment key is set on this server, so its price cannot be checked.",
+        "other_mode": "Nothing was saved: this price belongs to the other mode and cannot be sold on this server.",
+        "not_ready": "Nothing was saved: this price is not finished yet. Finish it on the plan's page first.",
+        "price_differs": "Nothing was saved: at Stripe this price is archived, gone or says something else, so nobody could pay it.",
+        "take_over_first": "Nothing was saved: the plan is still sold at its price of today. Take that one over on the plan's page first.",
+        "not_answered": "Nothing was saved: Stripe did not answer, so the price could not be checked. Try again.",
         "days": {
-          "out_of_range": "Type 1 to 90 days."
+          "out_of_range": "Type 1 to 90 days.",
+          "no_export": "The plan has no export, or this offer switches it off. An offer without an end needs it."
+        },
+        "perPerson": {
+          "out_of_range": "Type 1 to 1,000."
+        },
+        "recordTypes": {
+          "required": "Add at least one kind, or choose all kinds.",
+          "not_added": "Add the kind you typed, or clear the field.",
+          "too_many": "At most 50 kinds.",
+          "duplicate": "One kind is in the list twice.",
+          "invalid_key": "One of these is no key: a key has only lowercase letters, digits and _, and begins with a letter."
+        },
+        "nextFamily": {
+          "unknown_offer": "This offer has ended or is not published: choose another one.",
+          "not_allowed": "An offer cannot follow itself."
         },
         "maxUses": {
           "out_of_range": "Type 1 to 1,000,000, or leave it empty."
@@ -7369,6 +8297,10 @@
       "untilShut": "Online until access is shut",
       "keep": "Stay online, also after access is shut",
       "untilRestricted": "Offline as soon as access is restricted"
+    },
+    "siteVisits": {
+      "ownDomainsDirect": "The company's own domains reach us directly",
+      "ownDomainsDirectHelp": "Turn this on only when no proxy stands in front of any of the company's own domains. Visitors from countries where the law does not want the cookie question are then not asked there. Behind a proxy we see the country of the proxy, and people in the EU would be left unasked. While this is off, everybody is asked on an own domain."
     }
   },
   "emails": {
@@ -9272,6 +10204,7 @@
         "now": "What goes beyond is refused until you are below the limit again.",
         "month": "What goes beyond is refused until next month."
       },
+      "messagesWait": "New messages wait until there is room. None is lost.",
       "allowances": "Allowances",
       "empty": "No other allowance is counted for this workspace yet.",
       "seats": "Seats",
@@ -10211,9 +11144,14 @@
       "siteImages": {
         "add": "Add a picture to a website"
       },
+      "siteVisitors": {
+        "figures": "Show how a website is used",
+        "forget": "Forget a person's visits to the websites"
+      },
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "endPreviewLinks": "End the private links to a version of a website",
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -10222,7 +11160,7 @@
         "resume": "Put a website online again",
         "saveVersion": "Save a version of a website",
         "versions": "List the versions of a website",
-        "withdraw": "Take back an approval of a website"
+        "withdraw": "Take back an approval of a website and end its private links"
       }
     },
     "card": {
@@ -14398,6 +15336,8 @@
         "payments_revive_refunds": "Refunds taken up again",
         "payments_tell": "Payment reported",
         "billing_change": "Plan changed",
+        "billing_offer": "Next offer taken",
+        "billing_price": "Change of the price per user",
         "settings_module_set": "Settings changed",
         "settings_module_reset": "Settings reset",
         "design_settings_set": "Design settings changed",
@@ -15098,6 +16038,147 @@
         "key": "Key",
         "portal": "For the customer portal"
       }
+    }
+  },
+  "sites": {
+    "visitors": {
+      "menu": "Website visitors",
+      "title": "Website visitors",
+      "help": "How your website is used, in sums that tell nothing of one person.",
+      "site": "Website",
+      "span": "Time",
+      "lastDays_one": "Last {{count}} day",
+      "lastDays_other": "Last {{count}} days",
+      "noSite": "Your company has no website yet, so there are no visitors to show.",
+      "noVisits": "No visit was counted: {{days}}.",
+      "status": {
+        "live": "The website is online. A visit is counted when the visitor says yes to the question on the website, or comes from where the law asks for no question, and it shows here after a few minutes.",
+        "new": "The website has never been online. Put a version online, and visits are counted from then on.",
+        "paused": "The website is paused, so nobody can visit it. Show it again, and visits are counted again.",
+        "stopped": "The staff of the platform have taken the website off the web, so nobody can visit it."
+      },
+      "forbidden": "You may not see this page any more, because the right “Customize” was taken from your role. Ask an administrator of your company for it.",
+      "clock": "The clock of this device is ahead, so the page asked for a day that has not begun. Set the clock right and load the page again.",
+      "totals": {
+        "visits": "Visits",
+        "views": "Page views"
+      },
+      "leftOut": "These are not all visitors: a visit is left out when the visitor had refused to be counted, or had not answered the question.",
+      "utc": "Today is included; a day begins and ends at midnight UTC.",
+      "tooFew": "There is nothing more to show for this time. Where visitors came from, what they read and what they sent is told only for days that are over, in groups with at least 5 visits, so that nobody can be recognised.",
+      "tryLonger": "Choose a longer time, or look again another day.",
+      "tryLater": "Look again another day.",
+      "told": {
+        "title": "In detail: {{days}}",
+        "help": "Everything from here on is about these days alone, not about the whole time above. Details are told only for days that are over, in groups with at least 5 visits, so that nobody can be recognised."
+      },
+      "noneCounted": "None was counted.",
+      "arrivals": {
+        "title": "Where visits came from",
+        "ads": "Advertisements",
+        "campaign": "Campaigns",
+        "search": "Search engines",
+        "link": "Links on other websites",
+        "direct": "Directly, or not known"
+      },
+      "outcomes": {
+        "title": "What the website led to",
+        "form": "Through a form",
+        "booking": "Through a booking",
+        "shop": "Through the shop",
+        "chat": "Through the chat",
+        "note": "This also counts people who are not counted as visitors."
+      },
+      "forms": {
+        "title": "Forms of counted visitors",
+        "begun": "Begun",
+        "sent": "Sent",
+        "givenUp": "Begun and not sent"
+      },
+      "answers": {
+        "title": "Answers to the question about visits",
+        "yes": "Yes",
+        "no": "No",
+        "notAsked": "Not asked, because the law asks for no question",
+        "note": "An answer is counted each time it is given, so one person can be here more than once. After a no, that person’s visits are not counted, unless they say yes later."
+      },
+      "pages": {
+        "title": "By page and version",
+        "help": "Each line is one page in one version of the website; the same page in another version has a line of its own. “Visits” are those that began on the page. “Read to” says how many visits came at least so far down it. “Parts seen” counts each part of the page once for each visit.",
+        "page": "Page",
+        "version": "Version",
+        "visits": "Visits",
+        "views": "Views",
+        "read": "Read to",
+        "partsSeen": "Parts seen",
+        "clicks": "Clicks",
+        "formsBegun": "Forms begun",
+        "formsSent": "Forms sent",
+        "depth": "{{part}}: {{n}}",
+        "gone": "A page that is gone ({{key}})",
+        "versionGone": "Gone",
+        "more_one": "Only the line with the most views is shown.",
+        "more_other": "Only the {{count}} lines with the most views are shown."
+      },
+      "forget": {
+        "title": "Forget a visitor",
+        "help": "For a person who asks your company to forget their visits.",
+        "what": "Choose the record that came of the visit, for example the lead from a form. The visits behind it, and everything else that is kept about that visitor, are then deleted on all websites of your company, as if the person had refused there.",
+        "stays": "The record itself stays. So do the sums on this page and the proof of the answers to the question about visits, which name nobody. What was deleted cannot be brought back.",
+        "type": "Kind of record",
+        "record": "Record",
+        "noChoice": "Choose…",
+        "choose": "Choose a record first.",
+        "noType": "You may see no kind of record whose records have a name, so nobody can be chosen here. Ask an administrator of your company.",
+        "save": "Forget visitor",
+        "ask": "Forget the visits of {{name}}?",
+        "askNameless": "Forget the visits behind this record?",
+        "askText": "The visits are deleted for good. This cannot be undone.",
+        "confirm": "Yes, forget",
+        "none": "No visit belongs to this record, so there was nothing to delete. If the person has another record, for example a lead from a form, choose that one as well.",
+        "done_one": "{{count}} visitor was forgotten, with all visits.",
+        "done_other": "{{count}} visitors were forgotten, with all visits. One person counts as several when they used several browsers or websites.",
+        "support": "Forgetting a visitor is not possible in a support session: somebody of the company does it.",
+        "forbidden": "You may not do this, so nothing was deleted. It needs the right “Customize”, and it cannot be done in a support session or while trying out another role.",
+        "gone": "This record is not there any more, or you may not see it, so nothing was deleted. Choose another one."
+      }
+    },
+    "reasons": {
+      "site_changed": "Somebody else changed this website meanwhile, so nothing of yours was changed. Look at how it is now, and do it again if you still want to.",
+      "site_other_content": "The version you said yes to is not the same as the one you were shown, so nothing went online. Open the version again, look at it, and then say yes.",
+      "site_stopped": "The staff of the platform have taken this website off the web, so this cannot be done now. Write to the support of the platform to have it looked at again.",
+      "site_waits_for_staff": "The staff of the platform look at this version before anybody else can see it. You do not have to do anything: try again later, or write to the support of the platform if it is urgent.",
+      "site_check_missing": "Every website is checked before it is saved or shown, and this check does not run at the moment, so nothing was done. Try again in a few minutes; if it happens again, write to the support of the platform.",
+      "site_version_live": "Visitors see this version, or see it again after a pause, so its approval cannot be taken back. Pause the website to take it off the web, or put another version online first.",
+      "site_no_previous": "There is no earlier version to go back to. Approve the version you want online instead.",
+      "site_no_version": "This website has no version that may be online, so there is nothing to pause or to show again. Approve a version first.",
+      "site_limit": "Your company has as many websites as it may have, so no new one was made. Change one you have, or write to the support of the platform if you need more.",
+      "site_image_gone": "The picture was removed while it was being added. Add it again.",
+      "picture": {
+        "empty": "This file is empty. Choose another picture.",
+        "bytes": "This picture is larger than 10 MB. Save it smaller and add it again.",
+        "kind": "This file is not a picture that can be used here. Choose a JPEG, PNG or WebP picture.",
+        "animated": "Moving pictures cannot be used here. Choose a picture that stands still.",
+        "sides": "This picture is too wide or too high. Make it smaller and add it again.",
+        "broken": "This picture cannot be read; the file may be damaged. Save it again or choose another one.",
+        "time": "It took too long to get this picture ready. Make it smaller and add it again.",
+        "busy": "Too many pictures are being made ready at the moment. Try again in a minute.",
+        "unavailable": "Pictures cannot be made ready on this server at the moment. Write to the support of the platform."
+      },
+      "text": {
+        "required": "Nothing was typed. Type a text and try again.",
+        "too_long": "This text is too long. Make it shorter and try again.",
+        "invalid_format": "This text has characters that cannot be stored. Type it again instead of pasting it."
+      },
+      "days": {
+        "in_future": "The last day has not begun yet. Choose an earlier one.",
+        "invalid_range": "The last day is before the first one. Change one of the two.",
+        "too_long": "A year at most can be shown at once. Choose a shorter time."
+      },
+      "too_many_links": "This website has as many private links as it may have at a time. End those of a version you no longer show to anybody, then make the new one.",
+      "too_many_domains": "This website has as many domains of its own as it may have. Remove one, then add the new one.",
+      "content": "Something in the content of the website cannot be used as it is, so nothing was saved. Correct the parts that are marked and save again.",
+      "generic": "This did not work. Load the page again and look at how things are before you try once more. If it happens again, write to the support of the platform."
     }
   }
 }

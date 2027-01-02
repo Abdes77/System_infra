@@ -61,13 +61,17 @@ const SETTINGS =
   `current_setting('max_parallel_workers_per_gather') as workers, ` +
   `current_setting('parallel_tuple_cost') as tuple_cost`;
 
-/** A db whose read transactions report the planner settings they ran their statements with. */
+/**
+ * A db whose read transactions report the planner settings they ran their statements with. Each
+ * begins with `jit` on: the databases have it off (migration 6192), and the store must not lean on it.
+ */
 function recording(db: TenantDb, seen: Settings[]): TenantDb {
   return {
     ...db,
     tenantId: db.tenantId,
     read: (fn) =>
       db.read(async (tx) => {
+        await tx.query(`select set_config('jit', 'on', true)`);
         const result = await fn(tx);
         const [s] = await tx.query<Settings>(SETTINGS);
         if (s) seen.push(s);

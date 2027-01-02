@@ -5,11 +5,14 @@
 // §6.1). Its store answers only for the booking type id the tenant bound (`binding.ts`); every
 // other type id is refused before the record store is called, for every method, `getMany`,
 // `labels`, `history` and a query object included (`restrictStore` of `../binding/by-keys.ts`). A
-// tenant without a binding, or with a stale one, gets no store at all.
+// tenant without a binding, or with a stale one, gets no store at all. While the tenant's offer
+// leaves bookings out of its kinds of record (`limits/offer-kinds.ts`) the store reads and removes
+// them and refuses to add or change one (`ForbiddenError`).
 import { getTenantDb, type TenantWriteTx } from '@erp/db';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, publishedSchema, restrictStore } from '../binding/by-keys.ts';
+import { withinOffer } from '../limits/offer-kinds.ts';
 import {
   readScheduleBinding,
   SCHEDULE_TYPE_KEYS,
@@ -46,6 +49,8 @@ export interface ScheduleRecords {
   store: RecordStore;
   /** The binding the store was built for; frozen. */
   bindings: ScheduleBindings;
+  /** Whether the tenant's offer has bookings; without them the store refuses to add or change one. */
+  offered: boolean;
 }
 
 export interface ScheduleRecordsOptions {
@@ -75,10 +80,11 @@ export async function scheduleRecords(
       : new ScheduleBindingError('schedule_not_bound');
   }
   const bindings = freezeDeep(structuredClone(state.bindings));
+  const policy = await withinOffer(tenantId, systemPolicy(), schema);
   const inner = createRecordStore({
     db,
     schema,
-    policy: systemPolicy(),
+    policy,
     actor: { userId: null, staffId: null, requestId: 'schedule' },
     ...(options.now ? { now: options.now } : {}),
     ...(options.beforeWrite ? { beforeWrite: options.beforeWrite } : {}),
@@ -88,5 +94,7 @@ export async function scheduleRecords(
     SCHEDULE_TYPE_KEYS.map((key) => bindings[key].typeId),
     (typeId) => new ScheduleTypeNotBoundError(typeId),
   );
-  return { store, bindings };
+  const { typeId } = bindings.schedule_booking;
+  const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+  return { store, bindings, offered: entry?.create.allow === true };
 }

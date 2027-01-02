@@ -431,6 +431,8 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // T06BS09's billing reminders: the owner's billing mail to the person responsible for
     // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
     'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],
+    // TOF3S07: a price staff gave one company, told to the same people: the owner's billing mail too.
+    'packages/server/src/jobs/billing-price-notice.ts': ['platform:priceChangeMessage'],
     'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
     // T12ES05: the notice that a verified company sign-on domain lost its verification, to the
     // tenant's admins: the platform's own notice about the tenant's setup.
@@ -448,6 +450,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // TWS9S13's notice of a payment that needs the tenant's admins, where the tenant has no
     // notification centre: the platform's own words, as its billing reminders are.
     'packages/server/src/tenant-payments/notices.ts': ['platform:paymentNoticeMessage'],
+    // TWS12S02's notice that staff stopped a website or ended that, to the company's admins: the
+    // platform's own service mail in every stage of the bill, as its billing reminders are.
+    'packages/server/src/sites/tell-job.ts': ['platform:platformNoticeMessage'],
     // TAS5S07r's mail of a shared screen: tenant mail to addresses a member typed; each is `member`
     // or `external` by `tenantMemberByEmail`, fixed at its first claim, so the call names no literal.
     'packages/server/src/share/send.ts': ['tenant:unknown'],

@@ -137,18 +137,23 @@ describe('plans and trial offers, saved now and saved before', () => {
     const { id } = await call<{ id: string }>('trials.offers.save', input);
     offers.push(id);
     expect(await offerType(id)).toBe('object');
-    await call('trials.offers.save', { ...input, id, limits: LIMITS });
-    expect(await offerType(id)).toBe('object');
+    const changed = await call<{ id: string }>('trials.offers.save', {
+      ...input,
+      id,
+      limits: LIMITS,
+    });
+    expect(await offerType(changed.id)).toBe('object');
 
     const tenantId = await newTenant('js');
-    await sql(
-      `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id)
-       values ($1::uuid, now() + interval '9 days', $2::uuid)
-       on conflict (tenant_id) do update
-          set trial_ends_at = excluded.trial_ends_at, trial_offer_id = excluded.trial_offer_id`,
-      [tenantId, id],
-    );
-    const read = async () => {
+    const putOn = (offerId: string) =>
+      sql(
+        `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id)
+         values ($1::uuid, now() + interval '9 days', $2::uuid)
+         on conflict (tenant_id) do update
+            set trial_ends_at = excluded.trial_ends_at, trial_offer_id = excluded.trial_offer_id`,
+        [tenantId, offerId],
+      );
+    const read = async (offerId: string) => {
       const { offers: all } = await call<{ offers: { id: string; limits: unknown }[] }>(
         'trials.offers.list',
         { planKey },
@@ -156,20 +161,32 @@ describe('plans and trial offers, saved now and saved before', () => {
       const state = await platformApi('client').billing_state(tenantId);
       // What the trial holds: `applyTrial` mends an old row's string and adds the missing defaults.
       const held = applyTrial({ features: [], limits: {} }, state).limits;
-      return [all.find((o) => o.id === id)?.limits, state.state, held];
+      return [all.find((o) => o.id === offerId)?.limits, state.state, held];
     };
     try {
-      expect(await read()).toEqual([HELD, 'trialing', HELD]);
+      await putOn(changed.id);
+      expect(await read(changed.id)).toEqual([HELD, 'trialing', HELD]);
+      // As a server before the change stored it: no row of today is made so (4202).
+      const [old, code] = [newId(), testKey('json')];
+      offers.push(old);
       await sql(
-        'update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid',
-        [id, JSON.stringify(LIMITS)],
+        `insert into platform.trial_offers
+           (id, scope, code, plan_key, days, card_required, limits, created_by)
+         values ($1::uuid, 'campaign', $2, $3, 14, false, to_jsonb($4::text), $1::uuid)`,
+        [old, code, planKey, JSON.stringify(LIMITS)],
       );
-      expect(await offerType(id)).toBe('string');
-      expect(await read()).toEqual([HELD, 'trialing', HELD]);
-      // An edit that leaves the limits out keeps the row's own form.
-      const { limits: _, ...rest } = input;
-      await call('trials.offers.save', { ...rest, id });
-      expect(await read()).toEqual([HELD, 'trialing', HELD]);
+      await putOn(old);
+      expect(await offerType(old)).toBe('string');
+      expect(await read(old)).toEqual([HELD, 'trialing', HELD]);
+      // An edit that leaves the limits out keeps the row's own form, and a version made of it has
+      // the same limits as an object.
+      const { limits: _, ...rest } = { ...input, code };
+      expect(await call('trials.offers.save', { ...rest, id: old })).toMatchObject({ id: old });
+      expect(await offerType(old)).toBe('string');
+      const next = await call<{ id: string }>('trials.offers.save', { ...rest, id: old, days: 15 });
+      expect(await offerType(next.id)).toBe('object');
+      expect(await read(next.id)).toEqual([HELD, 'trialing', HELD]);
+      expect(await read(old)).toEqual([HELD, 'trialing', HELD]);
     } finally {
       await sql(
         'update platform.tenant_billing set trial_offer_id = null where tenant_id = $1::uuid',

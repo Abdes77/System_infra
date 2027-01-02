@@ -225,6 +225,7 @@ export const PLATFORM_TABLES = [
       'updated_at',
       'trial_ends_at',
       'trial_offer_id',
+      'offer_taken_at',
       'state',
       'state_since',
     ],
@@ -241,6 +242,11 @@ export const PLATFORM_TABLES = [
 export const PLATFORM_COLUMNS_LEFT_OUT = [
   { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
   { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
+  // Empty until the workspace is deleted (migration 6003).
+  ...(['tenant_domains', 'portal_domains', 'site_domains'] as const).flatMap((table) => [
+    { table, column: 'release_lease', reason: 'which run of a job takes the name off the hosting' },
+    { table, column: 'release_until', reason: 'how long that run has the name for itself' },
+  ]),
   {
     table: 'tenant_billing',
     column: 'checkout_session_id',
@@ -263,6 +269,11 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
   },
   {
     table: 'tenant_billing',
+    column: 'price_id',
+    reason: 'a copy for the lists of staff; it never decides a charge',
+  },
+  {
+    table: 'tenant_billing',
     column: 'end_hold_for',
     reason:
       'the last paid day the hold of an ended workspace counts for; the day itself is Stripe’s',
@@ -282,6 +293,12 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     table: 'tenant_billing',
     column: 'end_pressed_at',
     reason: 'the server’s own note beside a closing by staff; the press itself is in the audit log',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'left_subscriptions',
+    reason:
+      'the server’s own note of which subscriptions were over when an offer was taken after them (migration 6190); the offer itself is in the audit log',
   },
   {
     table: 'tenant_overrides',

@@ -88,9 +88,9 @@ describe('the tables a fingerprint leaves out', () => {
     expect(roles).toEqual([]);
   });
 
-  // `platform.tenant_operations` is compared, since two functions read it (migration 4534); the role
-  // itself still reaches no row of it.
-  it.each([...TABLES, 'platform.tenant_operations'])(
+  // `platform.tenant_operations` and `platform.deletion_certificates` are compared, since functions read
+  // them (migrations 4534 and 6011); the role itself still reaches no row of them.
+  it.each([...TABLES, 'platform.tenant_operations', 'platform.deletion_certificates'])(
     '%s: erp_client has no privilege on it and no view is over it',
     async (table) => {
       await onPlatform(async (c) => {

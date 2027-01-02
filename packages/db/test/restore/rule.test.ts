@@ -1,4 +1,4 @@
-// The rule of the restore functions (migrations 3811 to 3816, 4581 and 4583, tenant_fn.rule_of_restore), in every
+// The rule of the restore functions (migrations 3811 to 3818, 4581, 4583 and 4588, tenant_fn.rule_of_restore), in every
 // tenant database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
 // it may not write itself, unless a restore needs that table; the record layout of a tenant
 // (`tenant.storage_state`) is compared and never written. What a table should get is worked out
@@ -77,7 +77,7 @@ const leftAlone = (layout: string): string[] =>
 /** Said with every finding of the manifest case. */
 const WHAT_TO_DO =
   'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql, last' +
-  ' re-created in 4583_restore_rule_payments.sql). For a new table: re-create that function' +
+  ' re-created in 4588_restore_rule_visits.sql). For a new table: re-create that function' +
   ' (create or replace, whole, from its newest migration) in a later migration so that' +
   ' it answers `replace` for a table of kind `restore` or `counter` that erp_admin may not both' +
   ' insert into and delete from, and `compare` for one of kind `guard`; a table of kind `keep` or' +

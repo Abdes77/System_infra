@@ -284,6 +284,31 @@ export async function apiSignIn(email: string, host: string): Promise<ApiSession
   };
 }
 
+/** What the browser refused or did not get on a page of a website, and each file a page brought. */
+export function watchSite(page: Page): { wrong: string[]; files: Set<string> } {
+  const wrong: string[] = [];
+  const files = new Set<string>();
+  page.on('console', (line) => {
+    if (line.type() !== 'error' && !/content security policy/i.test(line.text())) return;
+    const at = line.location().url;
+    // No page names an icon, so the browser asks for this one by itself, and no site has one.
+    if (
+      new URL(at, 'http://none.example.test').pathname === '/favicon.ico' &&
+      / 404 /.test(line.text())
+    ) {
+      return;
+    }
+    wrong.push(`${at}: ${line.text()}`);
+  });
+  page.on('pageerror', (error) => wrong.push(String(error)));
+  page.on('requestfailed', (r) => wrong.push(`${r.url()}: ${r.failure()?.errorText}`));
+  page.on('response', (response) => {
+    if (response.status() >= 400) wrong.push(`${response.url()}: ${response.status()}`);
+    else files.add(response.request().resourceType());
+  });
+  return { wrong, files };
+}
+
 /** The address of a page of the workspace `host`: `/p/<page id>` and nothing after it. */
 const pageAddress = (host: string) =>
   new RegExp(`^http://${host.replaceAll('.', '\\.')}/p/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`);

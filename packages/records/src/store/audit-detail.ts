@@ -9,7 +9,9 @@
 // - otherwise `changes` keeps only the fields the reader may see now that are still fields of the
 //   type (the filter `values` of the read access, as `entryOf` of history.ts), and `fields` (the
 //   link fields of a pruned link) only the visible ones; a pruned link of no visible field keeps
-//   none of its target. Every other member is written by the store and holds ids or counters.
+//   none of its target. Every other member is written by the store and holds ids or counters;
+// - a value that was erased (`eraseRecordValues`, §6.18) is no value: such a field of `changes` is
+//   `[null, null]`, as in the history, and the stored mark is given to nobody.
 //
 // A row of another object kind whose detail repeats values of a record under names of its own (the
 // booking hold `schedule.book`) is given with `copies`: it follows the same rule, `objectId` being
@@ -28,7 +30,13 @@
 // Every other row is returned as written. One read transaction per call, one statement per record
 // type of the batch.
 import type { Json, JsonObject } from '@erp/db';
-import type { RecordStoreDeps, RecordTypeDef, SchemaView, Values } from '../contract.ts';
+import type {
+  FieldChanges,
+  RecordStoreDeps,
+  RecordTypeDef,
+  SchemaView,
+  Values,
+} from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
 import {
   ofTenant,
@@ -39,6 +47,7 @@ import {
   tableOf,
   UUID,
 } from './get.ts';
+import { withoutMarks } from './history.ts';
 
 /** The object kind of the audit rows of record writes. */
 export const RECORD_AUDIT_KIND = 'record';
@@ -112,7 +121,10 @@ function cut(
   let prunedFields: number | null = null;
   for (const [key, value] of Object.entries(detail)) {
     if (key === 'changes') {
-      out.changes = isObject(value) ? read.values(value as Values) : {};
+      // What the reader may not see goes first, as in the history.
+      out.changes = isObject(value)
+        ? withoutMarks(read.values(value as Values) as unknown as FieldChanges).changes
+        : {};
     } else if (key === 'fields') {
       const kept = Array.isArray(value)
         ? value.filter((id) => typeof id === 'string' && shown.has(id))

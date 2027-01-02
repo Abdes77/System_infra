@@ -339,7 +339,7 @@ describe.each(tenantDatabases())('database $id', ({ target }: { target: DbTarget
     }
   });
 
-  it('question 3: two at once, a yes put online and the same yes taken back: never both, by either role', async () => {
+  it('question 3: two at once, a yes put online and the same yes taken back: never both; staff put none online', async () => {
     for (const role of ['client', 'admin'] as const) {
       for (let round = 0; round < 10; round += 1) {
         const s = await site(true);
@@ -352,6 +352,7 @@ describe.each(tenantDatabases())('database $id', ({ target }: { target: DbTarget
           ended.filter((e) => e === 'ok'),
           `${role} ${round}: ${ended}`,
         ).toHaveLength(1);
+        if (role === 'admin') expect(ended).toEqual([expect.stringMatching(/^42501:/), 'ok']);
       }
     }
   });

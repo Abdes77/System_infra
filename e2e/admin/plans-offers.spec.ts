@@ -101,10 +101,15 @@ test('the owner works the staff pages for plans, trial offers and presets', asyn
       const drawer = page.getByRole('dialog', { name: 'New offer' });
       await drawer.getByRole('textbox', { name: 'Code', exact: true }).fill(code);
       await drawer.getByRole('combobox', { name: 'Plan', exact: true }).selectOption(planKey);
-      await drawer.getByRole('textbox', { name: 'Days of the trial', exact: true }).fill('21');
+      await drawer.getByRole('textbox', { name: 'Number of days', exact: true }).fill('21');
+      // With the list of kinds open the drawer is at its longest.
+      await drawer.getByRole('radio', { name: 'Only these kinds' }).check();
       await sizePhone(page, 'offer drawer');
-      await drawer.getByRole('button', { name: 'Save' }).click();
-      await expectSeen(page.getByText(`The offer ${code} is saved.`));
+      await drawer.getByRole('radio', { name: 'All kinds' }).check();
+      await drawer.getByRole('button', { name: 'Publish', exact: true }).click();
+      const question = page.getByRole('dialog', { name: 'Publish this offer?' });
+      await question.getByRole('button', { name: 'Publish', exact: true }).click();
+      await expectSeen(page.getByText(`The offer ${code} is published.`));
       await expectGone(drawer);
       const offer = page.locator('[data-offer]').filter({ hasText: code });
       await expect(offer).toContainText(planName);
@@ -114,6 +119,23 @@ test('the owner works the staff pages for plans, trial offers and presets', asyn
       expect(saved.data.offers).toHaveLength(1);
       expect(Object.keys(saved.data.offers[0].limits)).not.toEqual([]);
       expect(saved.data.offers[0].featuresOff).not.toEqual([]);
+      // Other content is a new version: one row, and the version before it in the drawer.
+      await offer.getByRole('button', { name: `Change the offer ${code}` }).click();
+      const change = page.getByRole('dialog', { name: 'Change the offer' });
+      await change.getByRole('textbox', { name: 'Number of days', exact: true }).fill('28');
+      await expect(change.getByText('New visitors get this version.')).toBeVisible();
+      await change.getByRole('button', { name: 'Save', exact: true }).click();
+      await expectSeen(page.getByText(`The offer ${code} is saved.`));
+      await expectGone(change);
+      await expect(offer).toHaveCount(1);
+      await expectSeen(offer.getByRole('cell', { name: '28', exact: true }));
+      // Nobody has signed up with it: the numbers are there, and they are zero.
+      await expect(offer.locator('[data-figure]')).toHaveText(['0', '0', '0']);
+      await offer.getByRole('button', { name: `Change the offer ${code}` }).click();
+      await expect(change.locator('[data-version]')).toHaveCount(1);
+      await expect(change.locator('[data-version]')).toContainText('Days: 21');
+      await change.getByRole('button', { name: 'Cancel' }).click();
+      await expectGone(change);
       await scanEverywhere(page, 'trial offers');
     });
 

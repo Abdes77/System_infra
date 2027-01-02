@@ -197,10 +197,15 @@ class World {
         [...this.rows]
           .filter(([, status]) => RUNS_ON.includes(status))
           .map(([subscriptionId]) => ({ subscriptionId, customerId: 'cus' })),
+      // No price here has a line of ours (TOF2S07).
+      plan_price_by_stripe: async () => null,
+      tenant_price_note: async () => {},
       billing_end_hold: async () => null,
       billing_end_answered: async () => {},
       // No day stands here: the days of an ended workspace are `ended-unpaid.test.ts`.
       workspace_end: async () => ({ endsAt: null, endedAt: null, openUntil: null, goneAt: null }),
+      // (Nobody here is on an offer after a plan: its cases are a file of their own, migration 6190.)
+      subscription_left_behind: async () => false,
       signup_get: async (id: string) =>
         id === SIGNUP ? { tenantId: TENANT, planKey: 'standard' } : null,
     };

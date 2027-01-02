@@ -298,6 +298,25 @@ describe('the focus', () => {
     expect(document.activeElement).toBe(said());
   });
 
+  // The test's browser leaves the focus on a disabled button, as a real one does until it draws.
+  it.each([
+    ['an answer', {}, words.notYet],
+    ['a refusal', { verify: refused('FORBIDDEN') }, words.errors.forbidden],
+  ])(
+    'goes to %s that comes before the browser took it from the disabled button',
+    async (_, refusals, text) => {
+      fake.names = [nameOf('portal.shop.test')];
+      fake.verified = false;
+      fake.refusals = refusals;
+      await mount();
+      const verify = button(words.verify);
+      verify.focus();
+      await click(verify);
+      expect(said()?.textContent).toBe(text);
+      expect(document.activeElement).toBe(said());
+    },
+  );
+
   it('stays with who went on to something else', async () => {
     fake.names = [nameOf('portal.shop.test')];
     fake.verified = false;

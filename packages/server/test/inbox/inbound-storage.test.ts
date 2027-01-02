@@ -289,16 +289,22 @@ describe("a website visitor's upload", () => {
     expect(text.status).toBe(200);
   });
 
-  it('counts what other visitors started and did not send, also at the same moment', async () => {
-    await setLimits(enforced(3 * SIZE));
-    const tokens = await Promise.all(Array.from({ length: 5 }, visitor));
-    expect(await statuses(tokens.map((token) => startUpload(token)))).toEqual([
-      200, 200, 200, 401, 401,
-    ]);
-    expect(await files()).toHaveLength(3);
-    const late = await visitor();
-    expect((await startUpload(late, 1)).status).toBe(401);
-  });
+  it.each([
+    ['the limits enforce', enforced(3 * SIZE)],
+    ['the amounts of this company hold', { [LIMIT]: 3 * SIZE, 'limits.enforce_quotas': 1 }],
+  ])(
+    'where %s: counts what other visitors started and did not send, also at the same moment',
+    async (_where, limits) => {
+      await setLimits(limits);
+      const tokens = await Promise.all(Array.from({ length: 5 }, visitor));
+      expect(await statuses(tokens.map((token) => startUpload(token)))).toEqual([
+        200, 200, 200, 401, 401,
+      ]);
+      expect(await files()).toHaveLength(3);
+      const late = await visitor();
+      expect((await startUpload(late, 1)).status).toBe(401);
+    },
+  );
 
   it(`a session holds at most ${WIDGET_MAX_PENDING_FILES} unsent uploads, whatever room there is`, async () => {
     await setLimits(enforced(100 * SIZE));

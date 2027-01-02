@@ -108,7 +108,11 @@
         "payments.daily",
         "screens.share.expire",
         "personal.sweep",
-        "sites.clean"
+        "sites.clean",
+        "sites.look",
+        "sites.states",
+        "sites.visits",
+        "sites.visits-clean"
       ]
     },
     {

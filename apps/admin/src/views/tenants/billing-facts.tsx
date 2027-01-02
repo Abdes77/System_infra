@@ -37,7 +37,10 @@ export function billingState(billing: Billing): StateWord {
 }
 
 export type Subscription = NonNullable<Billing['subscription']>;
-export type EndWords = { key: 'cancelled' | 'ended' | 'endedNoDate' | 'held'; at: string | null };
+export type EndWords = {
+  key: 'cancelled' | 'over' | 'closing' | 'ended' | 'endedNoDate' | 'held';
+  at: string | null;
+};
 
 /** The day an overdue payment makes it read-only; null too when it ended, for such a debt decides nothing. */
 export const lockDay = (billing: Billing): string | null =>
@@ -46,19 +49,21 @@ export const lockDay = (billing: Billing): string | null =>
 /**
  * The words of a subscription that is over or set to end, for the tab and for the overview; null
  * where there is none, and where a debt or the closing has the say. `shut` and `openUntil` are the
- * server's: a later day of staff is still to come while the workspace is not shut.
+ * server's: a later day of staff is still to come while the workspace is not shut. "Cancelled" only of an
+ * end that somebody asked for: not where Stripe ended it by itself, nor while the end may be the closing's.
  */
 export function endWords(
   subscription: Subscription | undefined,
   { shut, debt, closed }: { shut: boolean; debt: boolean; closed: boolean },
 ): EndWords | null {
   if (!subscription) return null;
-  const { ended, at, openUntil, held } = subscription;
+  const { ended, at, openUntil, held, cancelled, closing } = subscription;
   if (!ended) {
     const until = openUntil ?? at;
-    return debt || closed || !until ? null : { key: 'cancelled', at: until };
+    if (debt || closed || !until) return null;
+    return closing ? { key: 'closing', at: at ?? until } : { key: 'cancelled', at: until };
   }
-  if (openUntil && !shut) return { key: 'cancelled', at: openUntil };
+  if (openUntil && !shut) return { key: cancelled === false ? 'over' : 'cancelled', at: openUntil };
   if (!at) return { key: 'endedNoDate', at: null };
   return { key: held ? 'held' : 'ended', at };
 }
@@ -210,7 +215,15 @@ export function toLocal(iso: string | null): string {
 
 export const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function Fact({ label, slot, children }: { label: string; slot: string; children: ReactNode }) {
+export function Fact({
+  label,
+  slot,
+  children,
+}: {
+  label: string;
+  slot: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -231,9 +244,17 @@ export function BillingFacts({
   policyName: string;
   who: string;
 }) {
-  const { t } = useTranslation('admin');
+  const { t, i18n } = useTranslation('admin');
   const when = useMoment();
   const last = billing.override;
+  // By title and code, as the page of its plan calls it.
+  const after = billing.offerAfterPlan;
+  const afterTitle = after?.title?.[i18n.language] ?? Object.values(after?.title ?? {})[0];
+  const afterName = after?.code
+    ? afterTitle
+      ? `${afterTitle} (${after.code})`
+      : after.code
+    : (afterTitle ?? after?.family);
   const ending = subscriptionState(billing);
   const data = keptLines(billing.keep, t, when);
   const facts: [string, string, ReactNode][] = [
@@ -270,6 +291,11 @@ export function BillingFacts({
           {value}
         </Fact>
       ))}
+      {after ? (
+        <Fact label={t('billingTab.offerAfterPlan')} slot="billing-offer-after-plan">
+          {t('billingTab.offerAfterPlanSince', { offer: afterName, date: when(after.since) })}
+        </Fact>
+      ) : null}
       {data.length > 0 ? (
         <Fact label={t('billingTab.data')} slot="billing-data-kept">
           {data.map((line) => (

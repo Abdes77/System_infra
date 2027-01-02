@@ -39,6 +39,7 @@ import {
   type SchemaView,
   type TypePolicy,
 } from '../contract.ts';
+import type { ErasedFields } from './after-write.ts';
 
 type Changes = Record<string, [FieldValue | null, FieldValue | null]>;
 
@@ -119,6 +120,26 @@ export async function detachFiles(
        and detached_at is null`,
     [tx.tenantId, type.id, id],
   );
+}
+
+/**
+ * Detaches the files that `fields` of record `id` of `type` hold or held, those of a value of before
+ * included, and answers the ids of those whose bytes are still stored, detached before or not.
+ */
+export async function letFilesGo(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  fields: ErasedFields,
+): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `update tenant.file_objects set detached_at = coalesce(detached_at, now())
+      where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
+        and (field_id = any($4::uuid[]) or field_id <> all($5::uuid[])) and deleted_at is null
+      returning id::text as id`,
+    [tx.tenantId, type.id, id, fields.ids, fields.known],
+  );
+  return rows.map((r) => r.id).sort();
 }
 
 // ---------- reading a file through its record ----------

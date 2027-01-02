@@ -152,6 +152,42 @@ describe('tenants', () => {
     }
   });
 
+  it('refuses the name of a deleted workspace as that of a living one, and makes no user', async () => {
+    const living = input();
+    expect((await create(owner, living)).status).toBe(200);
+    const gone = unique('t');
+    const id = crypto.randomUUID();
+    const certificate = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    await certificate(
+      `insert into platform.deletion_certificates
+         (tenant_id, operation_id, name, subdomain, deleted_at, rows, files_removed, retained)
+       values ($1::uuid, $1::uuid, 'Gone', $2, now(), '{}', 0, '[]')`,
+      [id, gone],
+    );
+    try {
+      const answers = [];
+      for (const subdomain of [living.subdomain, gone]) {
+        const given = input({ subdomain });
+        const { status, data } = await create(owner, given);
+        answers.push({ status, data });
+        expect(await usersWith(given.ownerEmail)).toBe(0);
+      }
+      expect(answers[1]).toEqual(answers[0]);
+      expect(answers[0]?.status).toBe(422);
+      // Given free by staff: the workspace is made.
+      await certificate(
+        'update platform.deletion_certificates set name_freed_at = now() where tenant_id = $1::uuid',
+        [id],
+      );
+      expect((await create(owner, input({ subdomain: gone }))).status).toBe(200);
+    } finally {
+      await certificate('delete from platform.deletion_certificates where tenant_id = $1::uuid', [
+        id,
+      ]);
+    }
+  });
+
   it('lists tenants with search and paging', async () => {
     // Paging is read over this test's own two tenants: other test files create tenants at the
     // same time, and a tenant created between the two page reads would shift the whole list.

@@ -40,13 +40,21 @@ defineRules('sites', {
     class: 'never',
     why: 'The link works by itself: who has it sees the version without signing in.',
   },
+  endPreviewLinks: {
+    class: 'always',
+    about: 'Ends all private links to a version of a website: who has one sees nothing any more.',
+    words: ['homepage', 'preview', 'share', 'revoke', 'stop link'],
+    repeat: 'safe',
+    ids: { siteId: 'site', versionId: 'siteVersion' },
+  },
   approve: {
     class: 'never',
     why: 'It is a yes to what a person saw on the screen: only that person says it, there.',
   },
   withdraw: {
     class: 'always',
-    about: 'Takes back the approval of a version that is not online.',
+    about:
+      'Takes back the approval of a version that is not online and ends all private links to it.',
     words: ['homepage', 'disapprove', 'undo', 'reject'],
     repeat: 'safe',
     ids: { siteId: 'site', versionId: 'siteVersion' },

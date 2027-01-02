@@ -19,6 +19,8 @@ Done on Fable on 2027-01-01 and taken off the list: 10 rows, restore and deletio
 
 Done on Fable on 2027-01-01 and taken off the list: 3 rows, what the review of billing had left of sign-up, trials and plans (`autobuild/reports/fable-owed/signup-rest.md`). Nobody sees or finishes another person's sign-up, and no session has an unproven address. SR-1 medium, SR-2 to SR-5 low (open). 41 planted faults, 39 red.
 
+Done on Fable on 2027-01-01 and taken off the list: 1 row, TWS1S12, the server of the websites of customers. Holds with conditions: no way from one company to another, and no version online without a person's yes. What it asked for was built as "repairs 1" of TWS1 (`docs/DECISIONS.md`) and read again (`autobuild/archive/TWS1/reports/TWS1repairs1.review.md`).
+
 Done on Fable on 2026-12-31 and taken off the list: 15 rows, the request path, limits, record tables and the isolation tests (`autobuild/reports/fable-owed/request-limits-records.md`). Sound: no way found for one company to reach another's data, and the isolation suite can be believed. RLR-1 to RLR-5, all low (open; four are missing tests). 72 planted faults, 65 red. Three rows stay on the list for the part named in them.
 
 Done on Fable on 2026-12-31 and taken off the list: 10 rows, the customer portal, its policy, public links and domains (`autobuild/reports/fable-owed/portal.md`). Sound. P-1 and P-2, both low and about availability only (open). 13 planted faults, all red.
@@ -381,6 +383,7 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | TIMPUR | TIMPURS01B (review) | the last part of the required review of a guard of part 44: limits of time and memory, damaged files, deliberate breaks against the tests (the Fable review ended early after the main part; these run on Opus at high). The review of the next step on the same guard, S01C, covers them again | the commit is named when it is in main |
 | TIMPUR | TIMPURS01C (review) | the required review of a guard of part 44, the step after S01B (runs on Opus at high: the Fable review of S01B ended early on this kind of work) | the commit is named when it is in main |
 - T12H, done on Fable on 31 December 2026: the merges of main 5067f0a71, 13d894911, e7da8fba17, 5656e4d24 and 44b7b2e62 (both T12H lines above included): approved, one SHOULD, repaired in the track — `autobuild/reports/T12HmergesOwed.review.md`
+| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high; done on Fable at high before the step, repairs reviewed on Opus and read on Fable at high (62c187dab8, d19d0b1263: no MUST). Nothing is owed | a11e721ac8, a9efa5bd89, 6a63960076, 4f82f7b967, 18e45c6cca, 58b5b7bd89, 2a6b04d205, ca425c0ffc, fabf59fff0, 3e01e0f28a; the repairs are the commit `TIMPSS12a: …` |
 - TIMPU3 TIMPU3S06: independent review of pictures in the model adapter and the reading (hidden text, bytes in logs, a wrong caller's picture): done on Opus, sufficient by the rule of 22 December 2026 — files: packages/server/src/adapters/model-files.ts, packages/server/src/intake/documents/{extract,join,picture-answer,picture-loop,pictures}.ts, packages/server/test/intake/documents/pictures-attack.test.ts
 | T15I | T15IS17 | done 30 December 2026 (on Fable, `autobuild/archive/T15I/reports/T15IS17.review.md`): independent review of the hardening: rights, system writes and money under attack | `git log --oneline --grep '^T15IS17'` |
 | T15I | T15IS17a | done 30 December 2026 (on Fable, `autobuild/archive/T15I/reports/T15IS17a.review.md`): independent review of the order of refusals in the record store and of invoicing.*: whether any refusal tells a draft from a posted document; and of "T15I repairs 2" (5297a6dd2a, money) | `git log --oneline --grep '^T15IS17a'` |
@@ -397,6 +400,62 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
+| TOF2 | TOF2S10 (review) | the one review of the whole diff of S02 to S10 (money: no amount charged but the one shown, nobody moved off the price they hold); reviewed on the second strongest tier at high effort, `autobuild/archive/TOF2/reports/TOF2S10.review.md` (order 1420) | git log --oneline --grep '^TOF2S10' |
+| TWS3 | TWS3S17 (review) | the required review of tenant isolation: can a cookie, token, ticket, page view, version or id of one company, site or person count for another; the one write without an audit row (`insertBeacon`, clause 5.1 of docs/contracts/tenancy.md); `siteVisitors.*`; `recordSiteStep` (questions A1 to A4 of autobuild/steps/TWS3S17.md; runs on Opus at high, order 1420) | the commits are named when S17 is closed |
+
+## Track TWS12 (the staff side of websites), 1 January 2027
+
+The account's Fable usage stood at 68 percent when the review was due; the chain session had it done on Opus, high, by an agent that did not see the work (order 1420).
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TWS12 | TWS12S14 (review) | the required independent review of the track: what staff see of companies, who may stop a website and use the switch for all, a stopped website coming back, the main domain given to another company or name, a report as a way in, the look and its limit; every definer function of the migrations 4565 to 4568 (runs on Opus at high) | everything of the track since 213ab6694f; the commit is named when it is in main |
+| TWS12 | TWS12S14b (review) | the second look at guard code that changed after the review of S14: `packages/server/src/domain-release.ts` (the main domain stays at the hosting when its company is deleted) and the files of this track's list that the merges of `main` changed or joined, each named in `autobuild/reports/TWS12S14b.fable.review.md` (runs on Opus at high) | the merges 549007c45a and 406d36dd79 and the step TWS12S14b; the commit is named when it is in main |
+
+## Track TOF1: offers, second half
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/archive/TOF1/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
+| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/archive/TOF1/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |
+
+## Track TOF1, second half: an offer without an end
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S09a (review) | independent review of money: migration 5998 (`billing_state`, `meter_note`), who applies an offer, the signup on an offer without an end, the seats of an offer with a card; done on Opus at high (Fable at its weekly limit, board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09a'; `autobuild/archive/TOF1/reports/TOF1S09a.review.md` |
+| TOF1 | TOF1S09b (review) | independent review of permissions and money: `billing.takeOffer` and its order of locks, the number of users read under the lock, `members.remove` and `members.revokeInvitation` in a locked workspace, migration 4203; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09b'; `autobuild/archive/TOF1/reports/TOF1S09b.review.md` |
+| TOF1 | TOF1S09ab (review) | independent review of permissions and money: `kindsKey` of `me.get`, offers without an end and with kinds can be saved, the seats of an offer with a card at save, publish and offering again; done on Opus at high (board order 1438); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09ab'; `autobuild/archive/TOF1/reports/TOF1S09ab.review.md` |
+| TOF1 | TOF1S09c (review) | independent review of the page that goes on with the next offer: what it says of costs and losses, making room, one call per press, an answer after another person signed in; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c'; `autobuild/archive/TOF1/reports/TOF1S09c.review.md` |
+| TOF1 | TOF1S09c, after it (`noPrice`) | independent review of one additive value of `billing.status` and of what `/billing` offers on a plan without a price; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c, after it'; `autobuild/archive/TOF1/reports/TOF1S09c.review.md` |
+| TOF1 | TOF1S10 (review) | the required independent review of the whole second half, up to the join with main 468f041ce8 (permissions and money: offers, limits, imports, the next offer, the free version, how it meets TOF2's prices); three looks, on Opus at high (board order 1438) | `autobuild/archive/TOF1/reports/TOF1S10.review.md`; git log --oneline --grep '^TOF1S' |
+
+## Track T12I: audit chain, erasing and exporting one person, 2 January 2027
+
+One review of the whole track, before the part that puts it to use lands. The first part (T12IS01 to T12IS03j) lands before it: nothing in the product calls it, and the check `erase-importers` keeps it so. Each step was reviewed by a fresh reader that did not see the work.
+
+| Track | Step | Review | Commits |
+| --- | --- | --- | --- |
+| T12I | whole track | isolation, permissions and personal data: the chain of the audit log, the list of places where a person is, emptying a record in the record store (hidden fields, other tenants' ids, copies, the search index), what the history and the audit view answer afterwards, and the steps T12IS04 to T12IS14 when they are built | `git log --oneline --grep '^T12IS'` |
+
+## Track TOF3: offers with places and prices
+
+Fable stood above 70 % of the account's week (board orders 1420 and 1455), so these reviews were done by another agent at high effort that did not see the work.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF3 | TOF3S04b (review) | money and sign-up: an offer is shown, stored and paid at its own price, and never without the offer; `withoutOffer`; no payment page after a refused trial of such an offer. `autobuild/archive/TOF3/reports/TOF3S04b.review.md` | git log --oneline --grep '^TOF3S04b' |
+| TOF3 | TOF3S04c (review) | money, a write by staff: which price an offer may name, the question to the payment service before the transaction, opening an offer again. `autobuild/archive/TOF3/reports/TOF3S04c.review.md` | git log --oneline --grep '^TOF3S04c' |
+| TOF3 | TOF3S03b (review) | money and sign-up: the last place of an offer, taking over one's own place, the page that is ended, how many places may be held unpaid. `autobuild/archive/TOF3/reports/TOF3S03b.review.md` | git log --oneline --grep '^TOF3S03b' |
+| TOF3 | TOF3S05 (review) | money and sign-up: the price of an offer as staff choose and save it, `unsold` of `signup.terms`, the way on without the offer after a refused trial. `autobuild/archive/TOF3/reports/TOF3S05.review.md` | git log --oneline --grep '^TOF3S05' |
+| TOF3 | TOF3S09 (review) | money and who may use a workspace: an offer after a plan that has ended; `billing_state`, `workspace_end`, `tenant_take_offer`, `tenant_next_offer`, the token meter and the price held (`4247`, `6190`); done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3S09.review.md` | git log --oneline --grep '^TOF3S09' |
+| TOF3 | TOF3S10 (review) | money and who may use a workspace: who takes an offer after a plan that has ended, from a shut workspace and beside a purchase; `billing.takeOffer`, `billing.status`, `plans.save`, the mails about the end; done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3S10.review.md` | git log --oneline --grep '^TOF3S10' |
+| TOF3 | TOF3S11 (review) | money and who may use a workspace: what a company is told of an offer before it cancels, until the last day and after it (`6191`, `billing.status`, `/billing`, the form of a plan); done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3S11.review.md` | git log --oneline --grep '^TOF3S11' |
+| TOF3 | TOF3S06 (review) | money, a write by staff: another price for one company, when it may count, what ends it, the two rights it needs, the note of a purchase. `autobuild/archive/TOF3/reports/TOF3S06.review.md` | git log --oneline --grep '^TOF3S06' |
+| TOF3 | TOF3S07 (review) | money moved by a job: who is told of another price and when, the change at the payment service for the next period, a run that is stopped or doubled, the two alerts. `autobuild/archive/TOF3/reports/TOF3S07.review.md` | git log --oneline --grep '^TOF3S07' |
+| TOF3 | TOF3S12 (review) | the one required review of the whole diff of S01 to S12 (money and who may use a workspace), with the alert `billed_before` after a price was ended. `autobuild/archive/TOF3/reports/TOF3S12.review.md` | git log --oneline --grep '^TOF3S12' |
+| TOF3 | TOF3JIT (review) | a setting of every database (`6192`, `jit` off): touches every statement of every server; done on Opus at high (board order 1420). `autobuild/archive/TOF3/reports/TOF3JIT.review.md` | git log --oneline --grep '^TOF3JIT' |
+| F (keeper) | keeper 80 (review) | isolation, the answer for a company that does not exist: platform migration `6012`, `tenant_present_offer`, and the look through the other definer functions in `language sql` (docs/DECISIONS.md, "Keeper 80"); done on Opus by an agent that did not see the work | git log --oneline --grep '^keeper-80' |
 | TWS1 | TWS1S12 | independent review of the website server, required before the merge: tenant isolation (host to tenant, a name on one surface, the triggers behind the yes, kept answers, the role check of health.ts) and permissions (who may say yes, the preview token, `lockExempt`, the staff's setting); done on Opus at high; Fable owed by COORDINATION section 13 point 1; files: `autobuild/archive/TWS1/steps/TWS1S12.md` | `git log --oneline --grep '^TWS1S'`, `autobuild/archive/TWS1/` |
 - T12HS08c (ce87d1d2a0 and the review's 6f8172854a; advertising money of one tenant as staff tasks: money and staff rights): reviewed on opus high, because the account's Fable usage stood at 68 percent (board order 1420); two findings, both repaired — `autobuild/reports/T12HS08c.review.md`
 - T12H merge of main 5a021f0f7d (8372ec6540, repairs a2930e671e: role rights on the websites' guards, the offers and the assistant's tables; the reach in deletions and restores): reviewed on opus high, because the account's Fable usage is at its limit (board order 1420) — `autobuild/reports/T12HmergeMain10.md`, `autobuild/reports/T12HmergeMain10.review.md`

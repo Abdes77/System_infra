@@ -1,0 +1,1796 @@
+{
+ "version": 1,
+ "project": "erp-final-tof3",
+ "branch": "claude/final-build-tof3-e",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus",
+  "fable"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3RUErdLWYUcD94tEp",
+ "requirements": {
+  "Q42.301": "Running trials with their last day, sorted by it, 5,000 of them in pages",
+  "Q42.302": "Per offer: signups, workspaces, paying; the same numbers as the rows they come from",
+  "Q42.303": "An offer's version names a price of its plan; whoever comes by it is shown, stores and pays that one",
+  "Q42.304": "Staff give one company another price of its plan from a next period on; the customer is told by mail before; the log has who and why",
+  "Q42.305": "The last place of an offer with limited uses goes to one person, also when two take it at once",
+  "Q42.306": "An offer after a cancelled plan, by the billing user's choice; no end and no deletion while it holds; nobody else is answered differently"
+ },
+ "kpis": [
+  {
+   "id": "KOF4",
+   "name": "5,000 companies on trials, 50 offers: a page of running trials; the figures of all offers",
+   "target": "p95 at most 50 ms; at most 150 ms",
+   "how": "node tools/kpi/plans.mjs --only KOF4 --gate",
+   "step": "TOF3S01"
+  },
+  {
+   "id": "KOF5",
+   "name": "50 people at once at the last place, 20 rounds: takers",
+   "target": "exactly 1 in 20 of 20",
+   "how": "node tools/kpi/plans.mjs --only KOF5 --gate",
+   "step": "TOF3S03"
+  },
+  {
+   "id": "KOF6",
+   "name": "200 companies with another price, the sweep stopped at every point: right bills; charges in between",
+   "target": "200 of 200; 0",
+   "how": "node tools/kpi/plans.mjs --only KOF6 --gate",
+   "step": "TOF3S07"
+  },
+  {
+   "id": "KTOF3-1",
+   "name": "Browser time added",
+   "target": "at most 50 s",
+   "how": "the line Browser time of the report",
+   "step": "TOF3S12"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "Staff see running trials and figures; the last place goes to one person (whole verify after S03)"
+  },
+  {
+   "id": "M2",
+   "title": "An offer has a price of its own; staff give one company another (whole verify after S06)"
+  },
+  {
+   "id": "M3",
+   "title": "The company is told and charged right; the database knows an offer after a plan (whole verify after S09)"
+  },
+  {
+   "id": "M4",
+   "title": "An offer after a cancelled plan, on the pages; acceptance (whole verify in S12 and at closing)"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TOF3S01",
+   "title": "Running trials and the figures of an offer, on the server",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two statements over sign-in and platform tables that have to agree with the one rule of the state, at 5,000 companies.",
+   "depends_on": [],
+   "covers": [
+    "Q42.301",
+    "Q42.302"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/db/migrations/platform/4241_offer_figures_idx.sql && test -s packages/server-admin/src/procedures/trial-figures.ts && test -s packages/server-admin/src/auth/trial-figures.ts && test -s packages/server-admin/test/trials/running.test.ts && test -s packages/server-admin/test/trials/figures.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S01.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^KOF4: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S01: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S01'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4241_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/kpi/test/plans-trials.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF4 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/kpi-log.mjs TOF3-KOF4",
+     "timeout_s": 30
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server/src",
+    "packages/api-contract",
+    "apps",
+    "e2e",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S02",
+   "title": "Running trials and figures on staff's page of offers",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Two sections of a page that exists, over finished procedures.",
+   "depends_on": [
+    "TOF3S01"
+   ],
+   "covers": [
+    "Q42.301",
+    "Q42.302"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s apps/admin/src/routes/trials/running.tsx && test -s apps/admin/src/routes/trials/figures.tsx && test -s apps/admin/test/trials-running.test.tsx",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S02.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^NOT FROM BLOCKS: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S02.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 6) }' || { echo \"browser time $s s is over 6 s\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/admin/ packages/i18n/ packages/ui/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/plans-offers.spec.ts",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server/src",
+    "packages/server-admin/src",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "apps/client",
+    "tools/kpi",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S03",
+   "title": "The last place of an offer goes to one person",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money and sign-up, on concurrency: a wrong lock gives one place twice or refuses somebody who paid. Built in two parts, a the database and b the server: migrations 4240 and 4242 are released only together with part b (docs/RUNBOOK.md).",
+   "depends_on": [],
+   "covers": [
+    "Q42.305"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/db/migrations/platform/4242_offer_places.sql && test -s packages/db/test/platform/offer-places.test.ts && test -s packages/server/test/signup/last-place.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S03.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^KOF5: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^(Verify: exit 0 in [0-9][0-9.,]* s|Whole run: GitHub run [0-9]+, every job green at [0-9a-f]{40})' autobuild/reports/TOF3S03.md || { echo 'the whole verify of a third step is owed: a line Verify: or Whole run:'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S03: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S03'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4242_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/kpi/test/plans-trials.test.ts tools/stripe-mock/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF5 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/kpi-log.mjs TOF3-KOF5",
+     "timeout_s": 30
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server-admin/src",
+    "packages/api-contract-admin",
+    "apps/admin",
+    "e2e",
+    "tools/stripe-mock/server.mjs"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S04",
+   "title": "An offer with a price of its own, on the server",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money: the amount shown, stored and charged has to be the offer's, in every order of calls, and nobody else's.",
+   "depends_on": [
+    "TOF3S03"
+   ],
+   "covers": [
+    "Q42.303"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/db/migrations/platform/4240_offer_price.sql && test -s packages/db/test/platform/offer-price.test.ts && test -s packages/server/test/signup/offer-price.test.ts && test -s packages/server-admin/test/trials/offer-price.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S04.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S04: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S04'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4240_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "apps",
+    "e2e",
+    "tools/kpi",
+    "packages/server/src/billing/change.ts",
+    "packages/server/src/billing/open-checkout.ts",
+    "packages/server/src/billing/checkout.ts",
+    "packages/server-admin/src/lifecycle"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S05",
+   "title": "An offer's price on staff's page, and the whole way in a browser",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A field on a form and one browser journey over finished procedures; the review checks that the journey proves the amount.",
+   "depends_on": [
+    "TOF3S02",
+    "TOF3S04"
+   ],
+   "covers": [
+    "Q42.303"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s apps/admin/test/offer-price.test.tsx && test -s e2e/offer-price.spec.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S05.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^NOT FROM BLOCKS: ' '^Floor: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S05.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 20) }' || { echo \"browser time $s s is over 20 s\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/ packages/api-contract-admin/ packages/i18n/ packages/ui/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/offer-price.spec.ts e2e/admin/plans-offers.spec.ts e2e/admin/plan-prices.spec.ts",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server/src",
+    "packages/api-contract",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "apps/client",
+    "tools/kpi",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S06",
+   "title": "Another price for one company: given, held and logged",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money: which of four prices a company holds, with two people of staff at once.",
+   "depends_on": [
+    "TOF3S04"
+   ],
+   "covers": [
+    "Q42.304"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/db/migrations/platform/4245_price_for_one.sql && test -s packages/db/test/platform/price-for-one.test.ts && test -s packages/server-admin/src/procedures/tenant-price.ts && test -s packages/server-admin/test/tenants/price.test.ts && test -s packages/server/test/billing/given-price.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S06.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^(Verify: exit 0 in [0-9][0-9.,]* s|Whole run: GitHub run [0-9]+, every job green at [0-9a-f]{40})' autobuild/reports/TOF3S06.md || { echo 'the whole verify of a third step is owed: a line Verify: or Whole run:'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S06: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S06'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4245_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server/src",
+    "packages/api-contract",
+    "apps",
+    "e2e",
+    "tools/kpi",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S07",
+   "title": "The company is told, then the price changes at its next period",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money moved by a job: told first, never in the middle of a period, once, whatever stops it.",
+   "depends_on": [
+    "TOF3S06"
+   ],
+   "covers": [
+    "Q42.304"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/server/src/billing/price-grant.ts && test -s packages/server/src/jobs/billing-price-notice.ts && test -s packages/server/src/emails/price-change.tsx && test -s packages/server/test/billing/price-grant.test.ts && test -s packages/server/test/email/price-change.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S07.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^KOF6: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S07: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S07'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/kpi/test/plans-trials.test.ts tools/stripe-mock/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF6 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/kpi-log.mjs TOF3-KOF6",
+     "timeout_s": 30
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server-admin/src/procedures",
+    "packages/server-admin/src/lifecycle",
+    "packages/api-contract",
+    "apps",
+    "e2e"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S08",
+   "title": "The price of one company: staff's page and a line on /billing",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A section and a line over finished procedures.",
+   "depends_on": [
+    "TOF3S07"
+   ],
+   "covers": [
+    "Q42.304"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s apps/admin/src/views/tenants/price.tsx && test -s apps/admin/test/tenant-price.test.tsx",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S08.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^NOT FROM BLOCKS: ' '^First load: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S08: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S08'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/ packages/api-contract/ packages/i18n/ packages/ui/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/plan-prices.spec.ts e2e/admin/plans-billing.spec.ts",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server-admin/src",
+    "packages/api-contract-admin",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "e2e",
+    "tools/kpi",
+    "tools/stripe-mock",
+    "apps/client/src/views/shell.tsx"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S09",
+   "title": "After a cancelled plan: what the database answers",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The two functions that decide who may use a workspace and when its data is deleted.",
+   "depends_on": [
+    "TOF3S04"
+   ],
+   "covers": [
+    "Q42.306"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/db/migrations/platform/4247_plan_next_offer.sql && test -s packages/db/test/platform/offer-after-plan.test.ts && test -s packages/server-admin/test/lifecycle/offer-after-plan.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "n=$(ls packages/db/migrations/platform/*_offer_after_plan.sql | wc -l); [ $n = 1 ] || { echo \"$n files offer_after_plan\"; exit 1; }; mine=$(basename packages/db/migrations/platform/*_offer_after_plan.sql); last=$(grep -lE 'create (or replace )?function platform_api\\.(billing_state|workspace_end|tenant_take_offer|tenant_held_price)\\(' packages/db/migrations/platform/*.sql | xargs -n1 basename | sort | tail -1); [ \"$last\" = \"$mine\" ] || { echo \"$last replaces a body after $mine\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S09.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^(Verify: exit 0 in [0-9][0-9.,]* s|Whole run: GitHub run [0-9]+, every job green at [0-9a-f]{40})' autobuild/reports/TOF3S09.md || { echo 'the whole verify of a third step is owed: a line Verify: or Whole run:'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S09: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S09'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4247_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server/src",
+    "packages/server-admin/src",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "apps",
+    "e2e",
+    "tools/kpi",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S10",
+   "title": "Taking an offer after the plan has ended, and the mails that name it",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Opens a shut workspace: who may, when, and together with a purchase.",
+   "depends_on": [
+    "TOF3S09"
+   ],
+   "covers": [
+    "Q42.306"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/server/test/billing/offer-after-plan.test.ts && test -s packages/server-admin/test/plans/next-offer.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S10.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF3S10: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks the line of TOF3S10'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "apps",
+    "e2e",
+    "tools/kpi",
+    "tools/stripe-mock",
+    "packages/server-admin/src/lifecycle",
+    "packages/server/src/procedures/members.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S11",
+   "title": "After a cancellation: the pages, and the whole way in a browser",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A field, two sentences and one browser journey over finished procedures.",
+   "depends_on": [
+    "TOF3S08",
+    "TOF3S10"
+   ],
+   "covers": [
+    "Q42.306"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s apps/admin/test/plan-next-offer.test.tsx && test -s apps/client/test/billing-after-plan.test.tsx && test -s e2e/offer-after-plan.spec.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S11.md; for l in '^Red first: ' '^Deploy: ' '^Not verified: ' '^## Closing block' '^NOT FROM BLOCKS: ' '^First load: ' '^Floor: '; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S11.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 20) }' || { echo \"browser time $s s is over 20 s\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/ packages/i18n/ packages/ui/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/offer-after-plan.spec.ts e2e/offers.spec.ts e2e/admin/plans.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/a11y/client.spec.ts",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace",
+    "packages/server/src/billing/events.ts",
+    "packages/server-admin/src/procedures/tenants.ts",
+    "packages/server/src",
+    "packages/server-admin/src",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "tools/kpi",
+    "tools/stripe-mock",
+    "apps/client/src/views/shell.tsx"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF3S12",
+   "title": "Acceptance, documents and measurements",
+   "milestone": "M4",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Readings, documents and a search for what was missed; the Fable review of this step reads the whole diff.",
+   "depends_on": [
+    "TOF3S02",
+    "TOF3S05",
+    "TOF3S08",
+    "TOF3S11"
+   ],
+   "covers": [
+    "Q42.301",
+    "Q42.302",
+    "Q42.303",
+    "Q42.304",
+    "Q42.305",
+    "Q42.306"
+   ],
+   "checks": [
+    {
+     "cmd": "f=autobuild/reports/TOF3S12.md; for l in '^Verify: exit 0 in [0-9][0-9.,]* s' '^K4: exit 0' '^K5: exit 0' '^K6: exit 0' '^KPIs: ' '^Browser suite: GitHub.s run on the pull request' '^Deploy: ' '^Deleted files: ' '^Not verified: ' '^For the chain session: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF3S12.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 50) }' || { echo \"browser time $s s is over 50 s\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -q '(track TOF3)' docs/ARCHITECTURE.md && grep -q '(track TOF3)' docs/RUNBOOK.md && grep -qE '^## Final build, track TOF3$' docs/BUILD_REPORT.md && grep -q '1.TOF3-1' docs/HUMAN_TODO.md && grep -q '5.TOF3-1' docs/HUMAN_TODO.md && grep -qE '^- TOF3S12: ' docs/DECISIONS.md || { echo 'a document lacks its part'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if grep -rnE 'start-free|start_free|Vanyre Group' packages/*/src/billing packages/*/src/procedures apps/*/src/routes/trials apps/*/src/routes/plans apps/*/src/views/billing apps/*/src/views/signup; then echo 'an offer or a seller is named in code'; exit 1; fi",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the track session fetches the history first: git fetch --unshallow origin'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/checks/findings.mjs --report",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 3/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 4/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 5/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 6/6 packages/server/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 2/2 packages/server-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/ packages/i18n/ packages/ui/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/offer-price.spec.ts e2e/offer-after-plan.spec.ts e2e/admin/plans-offers.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF4 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF5 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF6 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/tracks",
+    "autobuild/SPEC.md",
+    "autobuild/steps",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "apps/portal",
+    "apps/workspace"
+   ],
+   "skip_verify": true
+  }
+ ]
+}

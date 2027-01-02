@@ -4,7 +4,8 @@
 // where there is no payment yet, "Add payment"; with `billing.self_service` the choice of plan and
 // seats (`change-plan.tsx`). Everyone else is told whom to ask. No card is asked for here: paying
 // happens at an address the server answers with.
-import { useTranslation } from '@erp/i18n';
+import { formatMoney } from '@erp/blocks';
+import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -17,6 +18,9 @@ import { billingStatusQuery } from './billing';
 import { billingPlansQuery, ChangePlan } from './change-plan';
 import { cancelledOf, endableOf, endedOf } from './end-state';
 import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
+import { missingLines } from './left-out';
+import { endlessOf, NextOfferPart, OfferHolds } from './next-offer';
+import { ToPayLines } from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
 import { Subscription } from './subscription';
 import { TrialLines, trialOf } from './trial';
@@ -271,7 +275,21 @@ function Payment({
   const mayPay =
     !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
   // With the plan cards, "Continue to payment" stands there; without their answer, the button.
-  const canAdd = mayPay && (!selfService || plansFailed);
+  // A plan without a price cannot be paid for: with the choice of plans that stands in its place.
+  const priceless = status.noPrice === true;
+  const canAdd = mayPay && !priceless && (!selfService || plansFailed);
+  // The button, or the form with the keyboard in it, went because there is no price: on at the heading.
+  const payWorked = useRef(false);
+  const addShown = useRef(false);
+  useEffect(() => {
+    const left = addShown.current && !canAdd;
+    addShown.current = canAdd;
+    if (!left || !priceless || !payWorked.current) return;
+    const active = document.activeElement;
+    if (!active?.isConnected || active === document.body) {
+      document.getElementById('billing-title')?.focus();
+    }
+  }, [canAdd, priceless]);
   // While a payment may be under way only a known subscription can be changed, nothing new paid.
   const choosing = selfService && !processing && (subscribed || (!held && !paid));
   // The payment page is offered where there is something to manage there.
@@ -294,13 +312,16 @@ function Payment({
     (debtFirst || (!canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null))));
   // Whoever ends here, or has, needs no letter to stop.
   const stopsHere = endableOf(status) || cancelledOf(status);
+  /** Access is over or ends by itself: other sentences say what to do. */
+  const isOver = endedOf(status) !== null || status.payOpensDays !== undefined;
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
   const leaving = checkout.isPending || checkout.isSuccess;
 
   const start = () => {
-    setSeats(String(Math.max(status.seats.used, 1)));
+    // The plan's smallest number can be above the number of users.
+    setSeats(String(status.toPay?.seats ?? Math.max(status.seats.used, 1)));
     setNotProcessed(false);
     check.reset();
     focusNext.current = 'seats';
@@ -388,7 +409,13 @@ function Payment({
       ) : null}
       {portalMissing && !processing ? (
         <p role="status" className="m-0 text-sm">
-          {t(selfService && !plansFailed ? 'change.noPortal' : 'page.noPortal')}
+          {t(
+            selfService && !plansFailed
+              ? 'change.noPortal'
+              : priceless
+                ? 'page.noPortalOnly'
+                : 'page.noPortal',
+          )}
         </p>
       ) : null}
       {paid ? (
@@ -445,6 +472,9 @@ function Payment({
                 max={SEATS_MAX}
                 className="w-32"
                 value={seats}
+                onFocus={() => {
+                  payWorked.current = true;
+                }}
                 aria-invalid={seatsWrong || undefined}
                 aria-describedby={problem ? 'billing-seats-problem' : undefined}
                 onChange={(event) => setSeats(event.target.value)}
@@ -454,8 +484,15 @@ function Payment({
                   {t(problem.key, { ...problem.values })}
                 </p>
               ) : null}
+              {status.toPay ? (
+                <ToPayLines id="billing-to-pay" toPay={status.toPay} seats={Number(seats)} />
+              ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={leaving}>
+                <Button
+                  type="submit"
+                  disabled={leaving}
+                  aria-describedby={status.toPay ? 'billing-to-pay' : undefined}
+                >
                   {t('page.continue')}
                 </Button>
                 <Button type="button" variant="outline" disabled={leaving} onClick={cancel}>
@@ -464,15 +501,30 @@ function Payment({
               </div>
             </form>
           ) : (
-            <Button
-              ref={addButton}
-              type="button"
-              variant={portalFirst ? 'outline' : 'default'}
-              aria-describedby={status.state === 'trialing' ? 'billing-pays-now' : undefined}
-              onClick={start}
-            >
-              {t('page.addPayment')}
-            </Button>
+            <>
+              {status.toPay ? (
+                <ToPayLines id="billing-to-pay" toPay={status.toPay} seats={status.toPay.seats} />
+              ) : null}
+              <Button
+                ref={addButton}
+                type="button"
+                variant={portalFirst ? 'outline' : 'default'}
+                aria-describedby={
+                  [
+                    status.state === 'trialing' ? 'billing-pays-now' : '',
+                    status.toPay ? 'billing-to-pay' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                onFocus={() => {
+                  payWorked.current = true;
+                }}
+                onClick={start}
+              >
+                {t('page.addPayment')}
+              </Button>
+            </>
           )}
         </div>
       ) : null}
@@ -485,6 +537,8 @@ function Payment({
           paysNow={status.state === 'trialing'}
           paying={leaving}
           payProblem={refusal}
+          // No amount while a payment is awaited or where there is nothing to buy.
+          toPay={mayPay ? status.toPay : undefined}
           lesser={portalFirst}
           onPay={(planKey, count) => {
             setNotProcessed(false);
@@ -498,14 +552,44 @@ function Payment({
           heading={planHeading}
         />
       ) : null}
-      {endedOf(status) !== null ||
-      status.payOpensDays !== undefined ||
-      (stopsHere && selfService) ? null : (
+      {mayPay && priceless && !selfService ? (
+        <p className="m-0 text-sm" data-slot="billing-no-price">
+          {t(stopsHere || isOver ? 'page.planWrite' : 'page.planWriteStop')}
+        </p>
+      ) : isOver || (stopsHere && selfService) ? null : (
         <p className="m-0 text-sm text-muted-foreground">
           {t(stopsHere ? 'page.changeOnly' : selfService ? 'page.stopWrite' : 'page.changeWrite')}
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * The price the company was told of by mail that is still to come (Q42.304), with the facts of the mail.
+ * Its day is a day in UTC, as the mail names it, whatever the reader's own zone is.
+ */
+function NextPrice({ next }: { next: NonNullable<Status['nextPrice']> }) {
+  const { t, i18n } = useTranslation('billing');
+  const { unitAmount, currency, interval, tax, from } = next;
+  const year = interval === 'year';
+  const values = {
+    price: formatMoney({ amount: unitAmount, currency: currency.toUpperCase() }, i18n.language),
+    date: from
+      ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+          new Date(from),
+        )
+      : '',
+  };
+  const said = from
+    ? t(year ? 'page.nextPriceDayYear' : 'page.nextPriceDayMonth', values)
+    : t(year ? 'page.nextPriceBillYear' : 'page.nextPriceBillMonth', values);
+  return (
+    <p className="m-0 break-words text-sm font-medium" data-slot="billing-next-price">
+      {said}
+      {tax === 'exclusive' ? ` ${t('page.nextPriceTaxAdded')}` : null}
+      {tax === 'inclusive' ? ` ${t('page.nextPriceTaxIncluded')}` : null}
+    </p>
   );
 }
 
@@ -525,13 +609,22 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   // button keeps the focus.
   const failed = !data && (status.isError || status.errorUpdateCount > 0);
 
-  // Paid again: the shell still holds a locked `me.get`; it is read again at once and the shell
-  // takes the user to the first page.
+  // Paid again, or gone on with another offer: the shell still holds a locked or read-only `me.get`;
+  // it is read again at once, and with each later reading of the status while it lags behind (a server
+  // keeps the state of a workspace for a short while).
+  const readAt = status.dataUpdatedAt;
   useEffect(() => {
-    if (data && !data.locked && cachedMe()?.locked) {
-      void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+    if (!data || readAt === 0) return;
+    const shell = cachedMe();
+    const reopened = data.stage !== undefined && !['restricted', 'shut'].includes(data.stage);
+    if ((!data.locked && shell?.locked) || (reopened && shell?.stage === 'restricted')) {
+      // One that is under way goes on.
+      void queryClient.invalidateQueries(
+        { queryKey: meQuery().queryKey },
+        { cancelRefetch: false },
+      );
     }
-  }, [data]);
+  }, [data, readAt]);
 
   // After "Try again" worked its button is gone: the focus goes to the heading of the page.
   const retried = useRef(false);
@@ -582,6 +675,11 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   // Cancelled and still running; nothing is charged at its end.
   const cancelled = data.endsAt && cancelledOf(data) ? { date: day(data.endsAt) } : null;
   const end = endedOf(data);
+  const endless = end === null ? endlessOf(data) : null;
+  const endlessSaid = () => {
+    const title = endless?.title ? text(endless.title, i18n.language) : '';
+    return title ? t('page.stateNoEnd', { title }) : t('page.stateNoEndPlain');
+  };
   // The banner above the page then says that nothing can be saved, and whom to ask.
   const bannered = me?.stage === 'restricted';
   const overdue = () => {
@@ -609,19 +707,27 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
       : data.pastDueSince && data.lockAt
         ? overdue()
         : trial === 'ended'
-          ? t(bannered ? 'page.stateTrialEndedShort' : 'page.stateTrialEnded')
+          ? t(
+              data.nextOffer
+                ? 'page.stateTrialEndedNext'
+                : bannered
+                  ? 'page.stateTrialEndedShort'
+                  : 'page.stateTrialEnded',
+            )
           : data.state === 'trialing'
             ? cancelled && trial === 'card'
               ? t('page.stateTrialCancelled', cancelled)
               : t('page.stateTrial')
-            : data.portal === false
-              ? t('page.stateNoPayment')
-              : data.subscribed === false
-                ? t('page.stateNoSubscription')
-                : cancelled
-                  ? t('page.stateCancelled', cancelled)
-                  : // Nobody but the payer is told whether there is a subscription at all.
-                    t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
+            : endless
+              ? endlessSaid()
+              : data.portal === false
+                ? t('page.stateNoPayment')
+                : data.subscribed === false
+                  ? t('page.stateNoSubscription')
+                  : cancelled
+                    ? t('page.stateCancelled', cancelled)
+                    : // Nobody but the payer is told whether there is a subscription at all.
+                      t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
@@ -660,6 +766,7 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
               : t('page.seats', { used: data.seats.used, limit: data.seats.limit })}
           </p>
         </div>
+        {data.billingUser && data.nextPrice ? <NextPrice next={data.nextPrice} /> : null}
         <Alert
           variant={data.pastDueSince || trial === 'ended' ? 'destructive' : 'default'}
           data-slot="billing-state"
@@ -692,11 +799,20 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
           </p>
         ) : null}
         {seesTrial ? <TrialLines status={data} /> : null}
+        {endless ? (
+          <div className="text-sm">
+            <OfferHolds
+              offer={endless}
+              lacks={me ? missingLines(endless.featuresOff, me.features, t) : []}
+            />
+          </div>
+        ) : null}
         {data.billingUser ? (
           // A part of one user: another one starts it anew.
           me ? (
             <Subscription key={me.user.id} status={data}>
               <Payment userId={me.user.id} status={data} checkoutDone={checkoutDone} />
+              <NextOfferPart status={data} plansKey={billingPlansQuery().queryKey} />
             </Subscription>
           ) : null
         ) : data.pastDueSince || trial === 'ended' ? (

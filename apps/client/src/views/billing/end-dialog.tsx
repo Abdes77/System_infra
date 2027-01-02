@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@erp/ui';
 import { useRef } from 'react';
+import { AfterEnd, type NextOffer } from './next-offer';
 
 /** What the customer reads, held as it was when the dialog opened: that day is what is sent. */
 export interface EndStep {
@@ -18,6 +19,8 @@ export interface EndStep {
   keptUntil: string | undefined;
   trial: boolean;
   debt: boolean;
+  /** What the company could go on with after that day, and how many people are here now; absent: not said. */
+  next?: { offer: NextOffer; used: number } | undefined;
 }
 
 export function EndDialog({
@@ -65,6 +68,11 @@ export function EndDialog({
           <li data-point="data">{kept ? t('end.data', { date: kept }) : t('end.dataNoDay')}</li>
           <li data-point="back">{t(kept ? 'end.back' : 'end.backNoDay')}</li>
           {step?.debt ? <li data-point="debt">{t('end.debt')}</li> : null}
+          {step?.next ? (
+            <li data-point="next">
+              <AfterEnd {...step.next} />
+            </li>
+          ) : null}
         </ul>
         <p role="status" className="m-0 text-sm">
           {busy ? t('change.changing') : ''}

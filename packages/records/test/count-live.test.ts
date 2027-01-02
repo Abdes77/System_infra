@@ -7,7 +7,14 @@ import { getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, testRecordLayout } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { countLiveByType, type RecordTypeDef, type SchemaView } from '../src/index.ts';
+import {
+  countLiveByType,
+  countLiveUpTo,
+  createRecordStore,
+  type RecordTypeDef,
+  type SchemaView,
+} from '../src/index.ts';
+import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../src/testing.ts';
 
 const SAMPLE = sampleSchema().types.find((t) => t.storage === 'json') as RecordTypeDef;
@@ -126,6 +133,83 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
     } else {
       expect(relations).toEqual(['records']);
     }
+  });
+
+  it('countLiveUpTo counts the types it is given, deleted rows left out, and stops at the bound', async () => {
+    const live = (types: RecordTypeDef[], atMost: number, db = a) =>
+      db.read((tx) => countLiveUpTo(tx, { types }, atMost));
+    const counts = byType(await a.read((tx) => countLiveByType(tx)));
+    const own = [SAMPLE, SECOND].map((type) => counts[type.id] ?? 0);
+    const all = own.reduce((sum, n) => sum + n, 0);
+    expect(all).toBeGreaterThanOrEqual(5);
+    expect(await live([SAMPLE, SECOND, EMPTIED], 100)).toBe(all);
+    expect(await live([SAMPLE], 100)).toBe(own[0]);
+    expect(await live([EMPTIED], 100)).toBe(0);
+    expect(await live([], 100)).toBe(0);
+    expect(await live([SAMPLE, B_ONLY], 100, b)).toBe(9);
+    for (const atMost of [0, 1, 4, 5]) expect(await live(SCHEMA.types, atMost)).toBe(atMost);
+    for (const bad of [-1, 0.5, Number.NaN]) {
+      await expect(live(SCHEMA.types, bad)).rejects.toThrow(RangeError);
+    }
+  });
+
+  it('countLiveUpTo is the number the measure counts, typed tables included', async () => {
+    const schema = { types: [...sampleSchema().types, SECOND, EMPTIED] };
+    const typed = schema.types.filter((type) => type.storage === 'table');
+    expect(typed.length).toBeGreaterThan(0);
+    const store = createRecordStore({
+      db: a,
+      schema,
+      policy: systemPolicy(),
+      actor: { userId: null, staffId: null, requestId: 'count-live-test' },
+    });
+    const measured = async () => {
+      let total = 0;
+      for (const type of schema.types) {
+        const { groups } = await store.totals({
+          typeId: type.id,
+          measures: [{ fn: 'count' }],
+          exactCount: true,
+        });
+        total += Number(groups[0]?.values[0] ?? 0);
+      }
+      return total;
+    };
+    const before = await measured();
+    await insertRawRecord(a, typed[0]?.id as string, {});
+    expect(await measured()).toBe(before + 1);
+    expect(await a.read((tx) => countLiveUpTo(tx, schema, 1_000))).toBe(before + 1);
+    expect(await a.read((tx) => countLiveUpTo(tx, schema, before))).toBe(before);
+  });
+
+  it('countLiveUpTo is one statement whose plan reads the index of live records', async () => {
+    const sent: { text: string; params: unknown[] }[] = [];
+    const watched = {
+      tenantId: a.tenantId,
+      read: (fn: (tx: TenantReadTx) => Promise<unknown>) =>
+        a.read((tx) =>
+          fn({
+            ...tx,
+            tenantId: tx.tenantId,
+            query: async (text: string, params: unknown[] = []) => {
+              sent.push({ text, params });
+              return tx.query(text, params);
+            },
+          } as TenantReadTx),
+        ),
+    } as unknown as TenantDb;
+    expect(await watched.read((tx) => countLiveUpTo(tx, SCHEMA, 4))).toBe(4);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.params.slice(0, 2)).toEqual([a.tenantId, 4]);
+    const plan = await a.read(async (tx) => {
+      await tx.query('set local enable_seqscan = off');
+      return tx.query(`explain (format json) ${sent[0]?.text}`, sent[0]?.params);
+    });
+    const text = JSON.stringify(plan);
+    expect(text).not.toContain('Seq Scan');
+    // With a handful of rows the type may be a filter on the index instead of a part of its condition.
+    expect(text).toMatch(/"Index Name":"records\w*"/);
+    expect(text).toMatch(/"Index Cond":"\(+tenant_id = /);
   });
 
   it('throws outside a tenant transaction', async () => {

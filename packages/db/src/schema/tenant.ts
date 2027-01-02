@@ -5085,11 +5085,12 @@ export const personalPages = tenantSchema.table(
   ],
 );
 
-// ---------- websites (TWS1, migrations 4502 to 4508) ----------
+// ---------- websites (TWS1, migrations 4502 to 4509) ----------
 //
 // The triggers `tenant_fn.sites_guard`, `site_versions_guard`, `site_approvals_guard` and
 // `site_flags_guard` refuse what is not allowed with SQLSTATE 42501 and one of the words
-// SITE_NO_YES, SITE_STOPPED, SITE_FLAGGED, SITE_ROW_FIXED, SITE_STAFF_ONLY, SITE_VERSION_LIVE.
+// SITE_NO_YES, SITE_STOPPED, SITE_FLAGGED, SITE_ROW_FIXED, SITE_STAFF_ONLY, SITE_PERSON_ONLY,
+// SITE_VERSION_LIVE.
 
 /** A website. `liveApprovalId` names the yes whose version visitors see; the trigger checks it. */
 export const sites = tenantSchema.table(
@@ -5343,5 +5344,251 @@ export const siteFlags = tenantSchema.table(
     check('site_flags_source_check', sql`${t.source} in ('saved', 'nightly')`),
     index('site_flags_site_idx').on(t.tenantId, t.siteId, t.at),
     index('site_flags_version_idx').on(t.tenantId, t.versionId, t.at),
+  ],
+);
+
+// ---------- consent and visits of websites (TWS3, migrations 4520 to 4525) ----------
+//
+// `tenant_fn.site_consents_guard` and `site_beacons_guard` refuse what is not allowed with SQLSTATE
+// 42501 and the word SITE_ROW_FIXED. Nothing but the site is a foreign key.
+
+/** Who said yes on a website, or was not asked; a deleted row takes everything back. */
+export const siteVisitors = tenantSchema.table(
+  'site_visitors',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    basis: text('basis').notNull(),
+    /** Answered by our script; without it no page view comes. */
+    scripted: boolean('scripted').notNull(),
+    marketing: boolean('marketing').notNull(),
+    landing: text('landing'),
+    referrerHost: text('referrer_host'),
+    /** The time of the answer. */
+    landedAt: at('landed_at').notNull().defaultNow(),
+    country: text('country'),
+    /** The stage reached, by the id of a test. */
+    stage: jsonb('stage').notNull().default({}),
+    skipped: jsonb('skipped').notNull().default([]),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_visitors_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_visitors_token_hash_key').on(t.tenantId, t.siteId, t.tokenHash),
+    check('site_visitors_token_hash_hex', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check('site_visitors_basis_check', sql`${t.basis} in ('yes', 'yes_over_signal', 'not_asked')`),
+    check('site_visitors_landing_len', sql`char_length(${t.landing}) <= 2000`),
+    check('site_visitors_referrer_host_len', sql`char_length(${t.referrerHost}) between 1 and 253`),
+    check('site_visitors_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check('site_visitors_stage_check', sql`jsonb_typeof(${t.stage}) = 'object'`),
+    check('site_visitors_stage_size', sql`octet_length(${t.stage}::text) <= 4000`),
+    check('site_visitors_skipped_check', sql`jsonb_typeof(${t.skipped}) = 'array'`),
+    check('site_visitors_skipped_size', sql`octet_length(${t.skipped}::text) <= 4000`),
+    index('site_visitors_created_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/** An answer to the question, as proof; only added, and kept 25 months by the trigger. */
+export const siteConsents = tenantSchema.table(
+  'site_consents',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    /** Null for a refusal by somebody who was no visitor. */
+    visitorId: uuid('visitor_id'),
+    at: at('at').notNull().defaultNow(),
+    basis: text('basis').notNull(),
+    statistics: boolean('statistics').notNull(),
+    marketing: boolean('marketing').notNull(),
+    wording: integer('wording').notNull(),
+    language: text('language').notNull(),
+    country: text('country'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_consents_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    check(
+      'site_consents_basis_check',
+      sql`${t.basis} in ('yes', 'yes_over_signal', 'no', 'not_asked', 'signal', 'on_request')`,
+    ),
+    check('site_consents_marketing_check', sql`${t.statistics} or not ${t.marketing}`),
+    check('site_consents_wording_check', sql`${t.wording} >= 1`),
+    check('site_consents_language_len', sql`char_length(${t.language}) between 1 and 35`),
+    check('site_consents_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
+    index('site_consents_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_consents_at_idx').on(t.tenantId, t.at),
+  ],
+);
+
+/** A page view that waits to be made a visit of, at most 25 hours; added by `insertBeacon` alone. */
+export const siteBeacons = tenantSchema.table(
+  'site_beacons',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    visitorId: uuid('visitor_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    pageKey: text('page_key').notNull(),
+    at: at('at').notNull().defaultNow(),
+    events: jsonb('events').notNull(),
+    /** `{ from, ref }`, or null. */
+    source: jsonb('source'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_beacons_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    check('site_beacons_page_key_len', sql`char_length(${t.pageKey}) between 1 and 100`),
+    check('site_beacons_events_check', sql`jsonb_typeof(${t.events}) = 'array'`),
+    check('site_beacons_events_size', sql`octet_length(${t.events}::text) <= 4000`),
+    check('site_beacons_source_check', sql`jsonb_typeof(${t.source}) = 'object'`),
+    check('site_beacons_source_size', sql`octet_length(${t.source}::text) <= 14000`),
+    index('site_beacons_at_idx').on(t.tenantId, t.at),
+    index('site_beacons_visitor_idx').on(t.tenantId, t.visitorId),
+  ],
+);
+
+/** A visit, made of page views by the job `sites.visits`. */
+export const siteVisits = tenantSchema.table(
+  'site_visits',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    visitorId: uuid('visitor_id').notNull(),
+    startedAt: at('started_at').notNull(),
+    endedAt: at('ended_at').notNull(),
+    pages: integer('pages').notNull().default(0),
+    firstPage: text('first_page').notNull(),
+    /** Of the first page. */
+    versionId: uuid('version_id').notNull(),
+    /** A path. */
+    landingPage: text('landing_page'),
+    /** The whole address; only with consent to advertising. */
+    landing: text('landing'),
+    /** What this visit has added to `site_days` already; emptied when it is a day old. */
+    counted: jsonb('counted').notNull().default({}),
+    utm: jsonb('utm').notNull().default({}),
+    platform: text('platform'),
+    channel: text('channel'),
+    referrerHost: text('referrer_host'),
+    /** What it led to first. */
+    outcome: text('outcome'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_visits_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    check('site_visits_ended_check', sql`${t.endedAt} >= ${t.startedAt}`),
+    check('site_visits_pages_check', sql`${t.pages} >= 0`),
+    check('site_visits_first_page_len', sql`char_length(${t.firstPage}) between 1 and 100`),
+    check('site_visits_landing_page_len', sql`char_length(${t.landingPage}) <= 2000`),
+    check('site_visits_landing_len', sql`char_length(${t.landing}) <= 2000`),
+    check('site_visits_counted_check', sql`jsonb_typeof(${t.counted}) = 'object'`),
+    check('site_visits_counted_size', sql`octet_length(${t.counted}::text) <= 65536`),
+    check('site_visits_utm_check', sql`jsonb_typeof(${t.utm}) = 'object'`),
+    check('site_visits_utm_size', sql`octet_length(${t.utm}::text) <= 6500`),
+    check('site_visits_platform_len', sql`char_length(${t.platform}) between 1 and 40`),
+    check(
+      'site_visits_channel_check',
+      sql`${t.channel} in ('ads', 'campaign', 'search', 'link', 'direct')`,
+    ),
+    check('site_visits_referrer_host_len', sql`char_length(${t.referrerHost}) between 1 and 253`),
+    check(
+      'site_visits_outcome_check',
+      sql`${t.outcome} in ('lead', 'booking', 'sale', 'signup', 'first_use', 'payment', 'renewal', 'cancelled')`,
+    ),
+    index('site_visits_visitor_idx').on(t.tenantId, t.visitorId, t.startedAt),
+    index('site_visits_started_idx').on(t.tenantId, t.startedAt),
+  ],
+);
+
+/** The sums of a day (UTC), a row per version, page, kind and ref; no person is in it. */
+export const siteDays = tenantSchema.table(
+  'site_days',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    day: date('day').notNull(),
+    versionId: uuid('version_id').notNull(),
+    pageKey: text('page_key').notNull(),
+    kind: text('kind').notNull(),
+    /** A channel, section, depth, link or way of an outcome; empty for none. */
+    ref: text('ref').notNull().default(''),
+    n: bigint('n', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.tenantId, t.siteId, t.day, t.versionId, t.pageKey, t.kind, t.ref],
+    }),
+    foreignKey({
+      name: 'site_days_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    check('site_days_page_key_len', sql`char_length(${t.pageKey}) between 1 and 100`),
+    check(
+      'site_days_kind_check',
+      sql`${t.kind} in ('visit', 'arrival', 'view', 'seen', 'depth', 'click', 'form', 'sent', 'outcome')`,
+    ),
+    check('site_days_ref_len', sql`char_length(${t.ref}) <= 100`),
+    check('site_days_n_check', sql`${t.n} >= 0`),
+  ],
+);
+
+/** What becomes of somebody after the website; once for each kind and `sourceId`. */
+export const siteSteps = tenantSchema.table(
+  'site_steps',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    kind: text('kind').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    /** Who signed up. */
+    subjectId: uuid('subject_id').notNull(),
+    /** Null for a signup that came by no website of ours. */
+    siteId: uuid('site_id'),
+    visitorId: uuid('visitor_id'),
+    visitId: uuid('visit_id'),
+    versionId: uuid('version_id'),
+    at: at('at').notNull().defaultNow(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
+    currency: text('currency'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_steps_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_steps_source_key').on(t.tenantId, t.kind, t.sourceId),
+    check(
+      'site_steps_kind_check',
+      sql`${t.kind} in ('signup', 'first_use', 'payment', 'renewal', 'cancelled')`,
+    ),
+    check('site_steps_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('site_steps_amount', sql`(${t.amountMinor} is null) = (${t.currency} is null)`),
+    index('site_steps_subject_idx').on(t.tenantId, t.subjectId, t.at),
+    index('site_steps_visitor_idx').on(t.tenantId, t.visitorId),
   ],
 );

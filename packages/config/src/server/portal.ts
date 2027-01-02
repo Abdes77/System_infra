@@ -13,8 +13,10 @@ import {
   heldRolesOf,
   type LoadedConfig,
   loadPublished,
+  type RecordTypeKeys,
   requestSchemaOf,
   resolvedFor,
+  withinKinds,
 } from './loader.ts';
 
 export interface LoadPortalAccessInput {
@@ -29,6 +31,8 @@ export interface LoadPortalAccessInput {
   };
   /** The feature keys that are on for the tenant; `portalConfigFeatures` of them are used. */
   features: readonly string[];
+  /** The kinds of record the tenant adds and changes now, by key; null or absent: all. */
+  recordTypes?: RecordTypeKeys;
 }
 
 export interface PortalAccess {
@@ -63,12 +67,14 @@ export function storedReadsOf(live: LoadedConfig, schema: SchemaView): readonly 
  * published version. Throws `ConfigConflictError` `not_provisioned` for a tenant without one.
  */
 export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<PortalAccess> {
-  const { tenantId, portalUser, features } = input;
+  const { tenantId, portalUser, features, recordTypes } = input;
   const live = await loadPublished(getTenantDb(tenantId));
   const held = heldRolesOf(live, portalUser.roleIds, 'portal');
   const schema = requestSchemaOf(live, effectiveOf(live));
   const built = buildAccessPolicy(held, { id: portalUser.id, portalRecord: portalUser.recordId });
-  const policy = portalPolicy(built, schema, storedReadsOf(live, schema));
+  // Narrowed first: what is hidden is judged by the rules that are left.
+  const narrowed = withinKinds(built, schema, recordTypes);
+  const policy = portalPolicy(narrowed, schema, storedReadsOf(live, schema));
   return {
     config: resolvedFor(
       tenantId,
@@ -78,6 +84,7 @@ export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<Po
       portalConfigFeatures(features),
       'portal',
       policy,
+      recordTypes,
     ),
     schema,
     policy,

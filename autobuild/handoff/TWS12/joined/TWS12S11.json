@@ -1,0 +1,75 @@
+{
+ "step": "TWS12S11",
+ "branch": "claude/final-build-tws12-b",
+ "build": {
+  "commit": "18caec5ff12162aad1917ea7f95cc589c6a7cdbf",
+  "from": "dd19e27d14a236fed1ebb22262c207700a2efd03",
+  "onto": "e573bc491acaeb1c0f0fb1ae710db5b7f9e0979d",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: built on the second machine, claude/final-build-tws12-b 18caec5ff12162aad1917ea7f95cc589c6a7cdbf (with the commits below it: ebffe69fe98e3a67c335c377075824db9044d8e8), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on e573bc491acaeb1c0f0fb1ae710db5b7f9e0979d",
+  "commits": [
+   "ebffe69fe98e3a67c335c377075824db9044d8e8",
+   "18caec5ff12162aad1917ea7f95cc589c6a7cdbf"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "apps/admin/src/routes/sites/queries.ts": "100644 blob 866c6943de579f6c947fbf5172a2f928e5438f3d",
+   "apps/admin/src/routes/sites/site/page.tsx": "100644 blob 4ad561ffcfbde09ed822115a6ffebee7f1cc86fd",
+   "apps/admin/test/sites-one.test.tsx": "100644 blob 1c8e38d138ea712cba30b249a27af22e55471955",
+   "docs/ARCHITECTURE.md": "100644 blob c065c630fb38668e0060a6ee62c100893f26ac93",
+   "docs/DECISIONS.md": "100644 blob d5711615d45bf321c3eeac1f7e4c6ecdaea2c1e5",
+   "e2e/README.md": "100644 blob 2b4cf1dae2c8a47a576616e4fd05464355a8e55f",
+   "e2e/a11y/staff-care.spec.ts": "100644 blob 1c752617450f35f55a0e99caa07de65a94312636",
+   "e2e/care-pages.ts": "100644 blob 5176b3abb21904380dbd2c199ad17bfb08f084d3",
+   "e2e/db.ts": "100644 blob 3ca61304d641277e67a0c5bb620e45e1f2a5be84",
+   "packages/i18n/locales/ar-XB.json": "100644 blob ad04f6fac4fe5415a6a84c66d41e9e893c9fadd0",
+   "packages/i18n/locales/en.json": "100644 blob 70978306ba5fe21e67a5d8047f323749d759ae48",
+   "packages/server-admin/src/fleet/locales/en.json": "100644 blob da60964e33e30eafcb3f5743880b1cadff361b89",
+   "packages/server-admin/src/sites/alert-rules.ts": "100644 blob a962100e0d2ac095b1db7c171caf87652fc11d5f",
+   "packages/server-admin/src/sites/detail.ts": "100644 blob 20abfe4f84758ea8f7b89818833349f8f8c4571d",
+   "packages/server-admin/src/sites/list.ts": "100644 blob 8bdd7fb609137fa2f1f3c0d2ae6dd9e6dce93d98",
+   "packages/server-admin/src/sites/look.ts": "100644 blob febc483469705240d33e234bf4b1de72d2e17a79",
+   "packages/server-admin/src/sites/part.ts": "100644 blob 498dac6f94949ef1566bf5237ec76c3d6365fda6",
+   "packages/server-admin/src/sites/reports.ts": "100644 blob d651008624f252599decc68acb21ce10543a40f0",
+   "packages/server-admin/test/sites/whole-way.test.ts": "100644 blob 610941777c3634e039ddf7dc98c80b32d066d392",
+   "packages/server-admin/test/sites/words-agree.test.ts": "100644 blob 6a78ba98f082e2b5557e38b42af10ba59ec7c3f8",
+   "packages/server/src/sites/measures.ts": "100644 blob f348d8333261648fe57eba9e2097754118179ff1",
+   "packages/server/src/sites/report-page.tsx": "100644 blob 11df1c52950e94d0b0b625a24e716a26979ddf25",
+   "packages/server/src/sites/report.ts": "100644 blob 036338a906e45991cf3f213353b735fa5fcddc03",
+   "packages/server/test/sites/report.test.ts": "100644 blob cbe11ba8f973540d1e97f8f2089694570a8578cc"
+  }
+ },
+ "review": {
+  "commit": "04342a6203d5a8853eda0882f8ad72b93162aa66",
+  "from": "18caec5ff12162aad1917ea7f95cc589c6a7cdbf",
+  "onto": "d4a586923652254c7d95e02f5dff345decf2ad96",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b 04342a6203d5a8853eda0882f8ad72b93162aa66, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on d4a586923652254c7d95e02f5dff345decf2ad96; put together by hand: docs/DECISIONS.md",
+  "commits": [
+   "e511d94a02343c14f0035fd9b63099e8f9e6369f",
+   "b07fcc388a73f45336e8e2e07465ed69212ea0f7",
+   "f85526f30f206039454a763ed3d5d381b5eb6655",
+   "04342a6203d5a8853eda0882f8ad72b93162aa66"
+  ],
+  "left": [],
+  "conflicts": [
+   "docs/DECISIONS.md"
+  ],
+  "merged": [],
+  "code": {
+   "docs/ARCHITECTURE.md": "100644 blob a5cc57398fcc6b3010d44ec78b75122806c4039b",
+   "docs/DECISIONS.md": "100644 blob 8741ec17d2d517b7a0a15d7a249eb951b61f018f",
+   "e2e/db.ts": "100644 blob 01215856887615c4921b9cc8ee0312be8ca5fe22",
+   "e2e/site-report-server.ts": "100644 blob 52ccc85efed007bf9e50e8443e0b37682919a29a",
+   "e2e/site-report.ts": "100644 blob b6221d36cce6ff48eea719a1355acbd0208d0742",
+   "e2e/sites.spec.ts": "100644 blob 9d3cd3999f8a175ea4aa1956107453f8d1c990f2",
+   "packages/server-admin/src/fleet/locales/en.json": "100644 blob 43c6527b7d34358dae636c669046b0d468fddce1",
+   "packages/server-admin/test/sites/words-agree.test.ts": "100644 blob b746d29c551a2a243b76f3a4233b648a891f5a94",
+   "packages/server/test/sites/report.test.ts": "100644 blob 0056bdb0663ba72099978292327db8cde9d2c555",
+   "tools/e2e-gate-allow.json": "100644 blob ec116de3dcbc5ce0ecd78e2764a8445b51315bd7",
+   "tools/kpi/test/site-report-page.test.ts": null
+  }
+ }
+}

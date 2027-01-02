@@ -58,6 +58,8 @@ export const historyEntrySchema = z.object({
     z.string(),
     z.tuple([fieldValueSchema.nullable(), fieldValueSchema.nullable()]),
   ),
+  /** The fields of `changes` whose value was erased; each is `[null, null]` there. */
+  erased: z.array(z.string()).optional(),
   cause: z
     .object({
       kind: z.enum(['link', 'number']),

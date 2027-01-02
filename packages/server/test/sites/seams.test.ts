@@ -19,7 +19,8 @@ afterAll(async () => {
 type Sites = typeof shared;
 let sites: Sites;
 let t: TestTenant;
-const noTx = {} as TenantWriteTx;
+/** A change in which nothing is found: an erasure asks for the visitors of the record first. */
+const noTx = { tenantId: newId(), query: async () => [] } as unknown as TenantWriteTx;
 
 beforeAll(async () => {
   t = await createTestTenant();

@@ -1,6 +1,7 @@
 // One way to change tenant data (docs/contracts/tenancy.md §5.1): `commitChange` is the only
 // export of @erp/db that leads to a writable tenant transaction for a caller's code; beside it the
-// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements,
+// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements, as
+// does `insertBeacon`, which adds page views of websites to one working table,
 // and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
@@ -58,6 +59,10 @@ const ENTRY_FUNCTIONS = [
   // T12GS03b (design part 12, 2.28): pure checks and builders of the audit log reader (a date
   // filter, the statement of a page); they reach no database.
   'auditDateOf',
+  // T12IS01 (design part-12-t12i, 2): `auditLineText`, `auditRowsAfter` and `auditRowsByIds` are one
+  // fixed select each in the given transaction, of its tenant's audit rows (or of the lines given
+  // to it); they open nothing.
+  'auditLineText',
   'auditListQuery',
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
@@ -65,12 +70,17 @@ const ENTRY_FUNCTIONS = [
   // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
   // transaction's tenant (audit log); opens nothing.
   'auditRowStaffNames',
+  'auditRowsAfter',
+  'auditRowsByIds',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
   'bumpFeedEpoch',
+  // T12IS01: `chainHash`, `detailHash`, `metaHash` and `newSalt` are pure functions of node:crypto;
+  // they reach no database.
+  'chainHash',
   // TS10AS05 (part 33, 2.6): a pure parse of rendered SQL against the renderer's templates; it
   // runs nothing and reaches no database.
   'checkRenderedSql',
@@ -117,6 +127,7 @@ const ENTRY_FUNCTIONS = [
   'decodeAuditCursor',
   // TS6AS03: the strict base64 decoder of the key rings; pure.
   'decodeBase64Strict',
+  'detailHash',
   // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
   'expireFeed',
   'failEvent',
@@ -135,6 +146,10 @@ const ENTRY_FUNCTIONS = [
   // TS6BS14d: a pure look at a text for the `user:password@` of a URL.
   'holdsCredentials',
   'hostChanges',
+  // TWS3S02 (Q45.305, tenancy.md 5.1): page views of websites, one constant insert into
+  // `tenant.site_beacons` in a transaction of its own, without audit row and event; it takes rows
+  // and answers a number: no callback, and no transaction handed out.
+  'insertBeacon',
   // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
   // connection, not one inside a started transaction); it reaches no database.
   'isDbUnavailable',
@@ -164,10 +179,17 @@ const ENTRY_FUNCTIONS = [
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
+  // TOF1S09b: takes a mark off an error the caller has; it reaches no database.
+  'markUndone',
+  'metaHash',
+  'newSalt',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
   'noteHostChange',
+  // TOF1S09a (design part 42, 3.5): a pure reading of a `BillingState` the caller already has
+  // (whether an offer is in force); it reaches no database.
+  'offerInForce',
   // TS6AS03: pure (see credentialAad).
   'openSecret',
   // T12HS01: whether the addresses of erp_ops are set, by name; it reaches no database.
@@ -183,6 +205,9 @@ const ENTRY_FUNCTIONS = [
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  // T12IS02 (design part-12-t12i, 6): `personPlaceKeys` and `restoredPlaceKeys` are pure readings of
+  // PERSON_TABLES and PERSON_ELSEWHERE; they reach no database.
+  'personPlaceKeys',
   'personalUser',
   'pingDb',
   // T12HS01: one fixed read of the role catalog over the caller's own connection.
@@ -241,6 +266,7 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  'restoredPlaceKeys',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
   // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
@@ -592,6 +618,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(writable).toEqual(['tenant-db.ts']);
     const callers = files.filter((f) => /runWriteTransaction/.test(source(f))).sort();
     expect(callers).toEqual(['tenant-db.ts', 'write-path.ts']);
+    // Inside write-path.ts: `commitChange`, `runOutboxTransaction` and, with one constant statement,
+    // `insertBeacon` (TWS3S02).
+    const opened = source('write-path.ts').match(/\brunWriteTransaction(?:<[^>]*>)?\(.*/g) ?? [];
+    expect(opened).toHaveLength(3);
+    expect(opened.filter((line) => line.includes('(db, fn)'))).toHaveLength(1);
+    const beacons = files.filter((f) => /\binto\s+tenant\.site_beacons\b/.test(source(f)));
+    expect(beacons).toEqual(['site-beacons.ts']);
     const outboxCallers = files.filter((f) => /runOutboxTransaction/.test(source(f))).sort();
     expect(outboxCallers).toEqual(['outbox.ts', 'write-path.ts']);
     expect(Object.keys(tenantDb)).toContain('runWriteTransaction');

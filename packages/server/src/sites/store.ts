@@ -1,11 +1,15 @@
 // The one module that changes a website's state (track TWS1, docs/design/part-45.md 4;
 // autobuild/SPEC.md Q45.103, Q45.104). A version is saved only when `checkSite` of @erp/site takes
 // it, and never changes. It goes online by a person's yes to exactly its content, and only after the
-// look at suspicious websites (`setRiskCheck`): the look is taken when a version is saved and once
-// more at the yes, outside any transaction, because the check may take its time.
+// look at suspicious websites (`setRiskCheck`): the look is taken when a version is saved, once more
+// at the yes, and before each private link (`preview.ts`), outside any transaction, because the check
+// may take its time. Without a look nothing is saved, agreed to or shown.
+//
+// What a member decides is a member's: in a support session a row names nobody as its author
+// (`authorOf`), and the audit row of the change names the staff member.
 //
 // Every change locks the site's row first, so decisions, flags and pointers of one site stand in one
-// order (the triggers of 4502 to 4508 take the same lock and have the last word). Refusals are
+// order (the triggers of 4502 to 4509 take the same lock and have the last word). Refusals are
 // `SiteStoreError`; a site or version the tenant or the site does not have is `NotFoundError`, and a
 // value of a wrong form is `ValidationError`. Audit rows and events hold ids and codes only.
 //
@@ -29,7 +33,7 @@ import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { canonicalSite, checkSite, isCleanText, type SiteDoc, type SiteProblem } from '@erp/site';
 import { createMemoryRateLimiter } from '../middleware/route-limiter.ts';
-import { claimSiteSubdomain, releaseSiteSubdomain } from './domains.ts';
+import { claimSiteSubdomain, holdSiteSubdomain, releaseSiteSubdomain } from './domains.ts';
 import { YES_HOLDS } from './holds.ts';
 import { siteImageIds } from './images.ts';
 
@@ -113,7 +117,7 @@ export type RiskCheck = (
 
 let riskCheck: RiskCheck | null = null;
 
-/** Sets who looks at the versions; called in register.ts only. Null: nobody, and nothing goes live. */
+/** Sets who looks at the versions; called in register.ts only. Null: nobody, and nothing is saved. */
 export function setRiskCheck(check: RiskCheck | null): void {
   riskCheck = check;
 }
@@ -129,15 +133,13 @@ function codesOf(found: readonly string[]): string[] {
   return [...new Set(found)].slice(0, CODES_MAX);
 }
 
-/** Asks `check`. When it throws or answers no list of codes, nobody has looked. */
-async function look(
-  check: RiskCheck,
-  doc: SiteDoc,
-  site: { tenantId: string; siteId: string },
-): Promise<string[]> {
+/** Asks the check. Without one, or when it throws or answers no list of codes, nobody has looked. */
+async function look(doc: SiteDoc, site: { tenantId: string; siteId: string }): Promise<string[]> {
+  if (riskCheck === null) throw new SiteStoreError('site_check_missing');
   try {
-    return codesOf(await check(doc, site));
+    return codesOf(await riskCheck(doc, site));
   } catch (error) {
+    if (error instanceof ValidationError) throw error; // Of the check itself: looked at too often.
     // The error's own text may quote the document.
     const name = error instanceof Error ? error.name : typeof error;
     console.error('sites.look_failed', { ...site, error: name });
@@ -208,7 +210,7 @@ const stateOf = (row: SiteRow): SiteState => ({
 });
 
 /** The site's row; `lock` keeps every other change of the site out until the change ends. */
-async function siteRow(
+export async function siteRow(
   run: SqlRunner & { tenantId: string },
   siteId: string,
   lock = false,
@@ -236,7 +238,7 @@ type VersionRow = {
  * A version of this site. With `lock` it cannot be deleted before the change ends; one that is being
  * deleted counts as gone (as in the triggers: waiting for it here could end in a deadlock).
  */
-async function versionRow(
+export async function versionRow(
   run: SqlRunner & { tenantId: string },
   siteId: string,
   versionId: string,
@@ -452,11 +454,15 @@ export async function listVersions(
 
 // ---------- changing ----------
 
+/** Whom a row names as its author: the member, and nobody for staff in a member's session. */
+const authorOf = ({ userId, staffId }: Actor): string | null => (staffId === null ? userId : null);
+
 const WORDS: Readonly<Record<string, SiteStoreErrorCode>> = {
   SITE_NO_YES: 'site_changed',
   SITE_ROW_FIXED: 'site_changed',
   SITE_STOPPED: 'site_stopped',
   SITE_STAFF_ONLY: 'site_stopped',
+  SITE_PERSON_ONLY: 'site_not_a_person',
   SITE_FLAGGED: 'site_waits_for_staff',
   SITE_VERSION_LIVE: 'site_version_live',
 };
@@ -564,7 +570,15 @@ async function writeSite(
             stopped_code = $6, rev = rev + 1, updated_at = now(), updated_by = $7::uuid
       where tenant_id = $1::uuid and id = $2::uuid
       returning ${SITE_COLUMNS}`,
-    [tx.tenantId, site.id, next.status, next.live, next.previous, next.code ?? null, actor.userId],
+    [
+      tx.tenantId,
+      site.id,
+      next.status,
+      next.live,
+      next.previous,
+      next.code ?? null,
+      authorOf(actor),
+    ],
   );
   if (!row) throw new NotFoundError();
   return row;
@@ -653,12 +667,14 @@ export async function createSite(
         const [made] = await tx.query<SiteRow>(
           `insert into tenant.sites (tenant_id, id, name, created_by, updated_by)
            values ($1::uuid, $2::uuid, $3, $4::uuid, $4::uuid) returning ${SITE_COLUMNS}`,
-          [tx.tenantId, siteId, name, actor.userId],
+          [tx.tenantId, siteId, name, authorOf(actor)],
         );
         if (!made) throw new Error('sites: no row was made');
         return made;
       },
     });
+    // Only now: the address of a site that was not made was never shown and is to be free again.
+    await holdSiteSubdomain(db.tenantId, address);
     return { ...stateOf(row), address };
   } catch (error) {
     await giveAddressBack(db, siteId);
@@ -681,7 +697,7 @@ export async function renameSite(
         `update tenant.sites
             set name = $3, rev = rev + 1, updated_at = now(), updated_by = $4::uuid
           where tenant_id = $1::uuid and id = $2::uuid returning ${SITE_COLUMNS}`,
-        [tx.tenantId, siteId, name, actor.userId],
+        [tx.tenantId, siteId, name, authorOf(actor)],
       );
       if (!renamed) throw new NotFoundError();
       return renamed;
@@ -699,9 +715,9 @@ const hashOf = (doc: SiteDoc): string =>
 /**
  * Saves a document as the site's next version. `features` are the tenant's (`ctx.features`). What
  * `checkSite` refuses is a `ValidationError` whose issues are its problems as they are. `flagged`:
- * the look found something, so the version waits for staff. When the look fails nothing is saved: a
- * version nobody looked at could still be shown by a private link. Above `SAVE_LIMIT` the answer is
- * `rate_limited`, and the document is not looked at.
+ * the look found something, so the version waits for staff. Without a look, or when it fails, nothing
+ * is saved (`site_check_missing`): every version there is was looked at. Above `SAVE_LIMIT` the answer
+ * is `rate_limited`, and the document is not looked at.
  */
 export async function saveVersion(
   db: TenantDb,
@@ -729,8 +745,7 @@ export async function saveVersion(
   if (!checked.ok) throw new ValidationError(checked.problems);
   const { doc, notes } = checked;
   const sha256 = hashOf(doc);
-  const codes =
-    riskCheck === null ? [] : await look(riskCheck, doc, { tenantId: db.tenantId, siteId });
+  const codes = await look(doc, { tenantId: db.tenantId, siteId });
 
   const versionId = newId();
   const number = await changeSite(db, actor, siteId, {
@@ -757,7 +772,7 @@ export async function saveVersion(
           JSON.stringify(doc),
           sha256,
           basedOn,
-          actor.userId,
+          authorOf(actor),
         ],
       );
       // The yes is given to the hash and visitors get what the database gives back: the same.
@@ -796,21 +811,26 @@ async function judgeYes(
   const version = await versionRow(run, input.siteId, input.versionId, lock);
   if (version.sha256 !== input.sha256) throw new SiteStoreError('site_other_content');
   if (version.waits) throw new SiteStoreError('site_waits_for_staff');
-  if (input.purpose === 'go_live' && riskCheck === null) {
-    throw new SiteStoreError('site_check_missing');
-  }
+  if (riskCheck === null) throw new SiteStoreError('site_check_missing');
   return { site, version };
 }
 
 /**
- * The look at the yes, because the version may be older than the check. What it finds is stored in a
- * change of its own and the yes is refused. A version staff have cleared is not asked about again.
+ * The look at a saved version before a yes and before a private link, because the version may be older
+ * than the check. What it finds is stored in a change of its own and the caller's wish is refused.
+ * `judge` names the refusals that come first, one that waits for staff among them. A version staff have
+ * cleared is not asked about again.
  */
-async function lookAgain(db: TenantDb, actor: Actor, input: SiteYes): Promise<void> {
-  const { siteId, versionId } = input;
+export async function lookAgain(
+  db: TenantDb,
+  actor: Actor,
+  { siteId, versionId }: { siteId: string; versionId: string },
+  judge: (run: SqlRunner & { tenantId: string }) => Promise<VersionRow>,
+): Promise<void> {
   const doc = await db.read(async (tx) => {
-    const { version } = await judgeYes(tx, input, false);
-    // Flagged and passed by `judgeYes`: cleared after its last flag.
+    const version = await judge(tx);
+    if (riskCheck === null) throw new SiteStoreError('site_check_missing');
+    // Flagged and passed by `judge`: cleared after its last flag.
     if (version.flagged) return null;
     const [row] = await tx.query<{ doc: SiteDoc }>(
       'select doc from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
@@ -820,8 +840,7 @@ async function lookAgain(db: TenantDb, actor: Actor, input: SiteYes): Promise<vo
     return row.doc;
   });
   if (doc === null) return;
-  if (riskCheck === null) throw new SiteStoreError('site_check_missing');
-  const codes = await look(riskCheck, doc, { tenantId: db.tenantId, siteId });
+  const codes = await look(doc, { tenantId: db.tenantId, siteId });
   if (codes.length === 0) return;
   await changeSite(db, actor, siteId, {
     action: 'site.version.flag',
@@ -837,8 +856,9 @@ async function lookAgain(db: TenantDb, actor: Actor, input: SiteYes): Promise<vo
 }
 
 /**
- * Refuses staff, a job, a role and a key. Whatever puts a site online asks for the person here and
- * not in its procedure alone, so that none of them gets past it; what takes one off does not ask.
+ * Refuses staff, a job, a role and a key. Whatever puts a site online, and what a person says of a
+ * version, asks for the person here and not in its procedure alone, so that none of them gets past it;
+ * what takes one off does not ask.
  */
 function onlyAPerson(actor: Actor): void {
   if (actor.staffId !== null || actor.userId === null) {
@@ -848,9 +868,9 @@ function onlyAPerson(actor: Actor): void {
 
 /**
  * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online in the same
- * change; `test` moves no pointer and only allows showing it in a test. What stands already is
- * answered with its yes and nothing is written: the version that is live on a live site, and a yes
- * for a test.
+ * change; `test` moves no pointer and only allows showing it in a test. Both take the look first.
+ * What stands already is answered with its yes and nothing is written: the version that is live on a
+ * live site, and a yes for a test.
  */
 export async function approveVersion(
   db: TenantDb,
@@ -859,7 +879,7 @@ export async function approveVersion(
 ): Promise<SiteState & { approvalId: string }> {
   onlyAPerson(actor);
   const { siteId, versionId, purpose } = input;
-  if (purpose === 'go_live') await lookAgain(db, actor, input);
+  await lookAgain(db, actor, input, async (run) => (await judgeYes(run, input, false)).version);
   const approvalId = newId();
   try {
     const row = await changeSite(db, actor, siteId, {
@@ -900,9 +920,19 @@ export async function approveVersion(
   }
 }
 
+/** Ends every private link to the version; how many of them ran. Those that are over go unnamed. */
+export async function endLinks(tx: TenantWriteTx, versionId: string): Promise<number> {
+  const gone = await tx.query<{ ran: boolean }>(
+    `delete from tenant.site_previews
+      where tenant_id = $1::uuid and version_id = $2::uuid returning expires_at > now() as ran`,
+    [tx.tenantId, versionId],
+  );
+  return gone.filter((link) => link.ran).length;
+}
+
 /**
- * Takes a yes back: the version is not shown again until a later yes. Not for the live one. Without
- * a yes that stands there is nothing to take back, and nothing is written.
+ * Takes a yes back: the version is not shown again until a later yes, and its private links end. Not
+ * for the live one. Without a yes that stands there is nothing to take back, and nothing is written.
  */
 export async function withdrawApproval(
   db: TenantDb,
@@ -929,15 +959,16 @@ export async function withdrawApproval(
           `insert into tenant.site_approvals
              (tenant_id, id, site_id, version_id, decision, user_id)
            values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'withdrawn', $5::uuid)`,
-          [tx.tenantId, approvalId, siteId, versionId, actor.userId],
+          [tx.tenantId, approvalId, siteId, versionId, authorOf(actor)],
         );
+        await endLinks(tx, versionId);
         if (!isPrevious) return site;
         const [emptied] = await tx.query<SiteRow>(
           `update tenant.sites
               set previous_approval_id = null, rev = rev + 1, updated_at = now(),
                   updated_by = $3::uuid
             where tenant_id = $1::uuid and id = $2::uuid returning ${SITE_COLUMNS}`,
-          [tx.tenantId, siteId, actor.userId],
+          [tx.tenantId, siteId, authorOf(actor)],
         );
         if (!emptied) throw new NotFoundError();
         return emptied;
@@ -947,12 +978,13 @@ export async function withdrawApproval(
   );
 }
 
-/** Keeps what a person says about a version. The text stands in its row only. */
+/** Keeps what a person says about a version: a person of the company. The text stands in its row only. */
 export async function giveFeedback(
   db: TenantDb,
   actor: Actor,
   input: { siteId: string; versionId: string; text: string },
 ): Promise<{ approvalId: string }> {
+  onlyAPerson(actor);
   const { siteId, versionId } = input;
   const text = textOf(input.text, 'text', FEEDBACK_MAX);
   const approvalId = newId();
@@ -1071,6 +1103,11 @@ export async function stopSite(
       return writeSite(tx, actor, site, { ...site, status: 'stopped', code });
     },
     audit: () => ({ code }),
+    events: (): { topic: string; payload: Json }[] => [
+      { topic: STATE_CHANGED, payload: { siteId } },
+      // For the company's admins, who are told once for each (./tell-job.ts).
+      { topic: 'site.stopped', payload: { siteId, code } },
+    ],
   });
   return stateOf(row);
 }

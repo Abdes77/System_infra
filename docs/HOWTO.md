@@ -1843,6 +1843,14 @@ it (design part 38, 2.4). Do all of this in the same change:
    something that was in the archive is taken out. The same
    for a new column of a table that exists. Until then it is in no export, and
    `packages/server/test/export/export-secrets.test.ts` is red.
+6. Say what becomes of its rows when a person is erased: one line in `PERSON_TABLES`
+   (`packages/db/src/person-tables.ts`), a rule for the subject (a person a record stands for) and
+   one for the member (a user of the workspace). The rules stand at the head of that file. When in
+   doubt between `ids` and a place, take the place: a text that may hold a name, an address or a
+   number is no id. `law`, `expires:<days>` and `ids` on a table with text need a `why`; write
+   `expires` only when you read the code that removes the rows. A `place:` or `module:` key needs
+   the code that empties it. Run `pnpm test packages/db/test/person-tables.test.ts`: it names each
+   table without a line and the line to add.
 
 ## Add a document table
 
@@ -1933,7 +1941,8 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 40 minutes for the whole job. The shards are balanced by the seconds each file took on GitHub (`tools/test/shard-durations.json`; a file that is not in it counts as the median). Make that file anew when the slowest job takes over a quarter longer than the mean in several runs in a row, from the logs of all shards of one to three whole runs: `node tools/test/shard-durations.mjs <logs>`. New test files need nothing. The machines of GitHub differ in speed by up to a third, so one slow shard in one run says little.
 - **When every database test stands still:** `pnpm db:setup` (and every test run) sets the local server so that no write waits for the disk, here and on GitHub the same (`tools/db/throwaway.mjs`). It does so only for a server on this machine (port 5432) whose databases are all named `erp_*`, and says so where it leaves the server alone. After a crash of the machine the server may have to be made anew before `pnpm db:setup`. A Vitest run ends with a line `PostgreSQL: ...`: the settings, the checkpoints and writes since the server began to count and, on Linux, how long the machine stood still for its disk in this run. The server's log, which GitHub prints at the end of a job, names each statement of 0.3 s or more and each wait for a lock of 1 s or more. A test out of time with neither in the log most likely did not wait in the database (many short waits, or a slow connection, leave no line). Before you repair a test that ran out of time, look at what it usually takes: a case of 400 ms at 5,006 ms waited, it did not work. Figures measured on this server hold no wait for a disk; a hosted database has one.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
-- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
+- **The slow tests on GitHub** (`*.slow.test.ts`, which `pnpm verify` leaves out) run every night at 05:41 UTC on `main`, in the workflow `slow-tests`, and by hand, once the workflow is on `main`, on any branch that holds it: `gh workflow run slow-tests.yml --ref <branch>`, or `gh api -X POST repos/{owner}/{repo}/actions/workflows/slow-tests.yml/dispatches -f ref=<branch>`. It has two jobs: `slow (suites)` for the files a suite of `tools/accept/suites.json` or a script of `package.json` names, `slow (unnamed)` for all others. The files are found by their name (`node tools/test/slow-night.mjs <part> --list`), so a new one needs nothing; a part without a file is red, and so is a file Vitest did not run and one with a skipped test. A file runs once, in the default record layout: `pnpm test:rollups` also runs the older one. Each job has 60 minutes; when one comes near, make a third part, never a higher limit. **A red one is the keeper's of `main`, looked at in the hourly round**, by its cause like every red test; so is one that was cancelled (GitHub keeps one waiting run: a second start by hand while one runs takes the place of the run that waits). It is no gate and no landing run: `migrate`, `deploy` and pull requests wait for `ci` alone. But it runs on the newest commit of `main`, so its jobs stand among the checks of that commit: to read whether `main` is green, take the runs of the workflow `ci` (`repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=<sha>`) or the jobs `verify` and `e2e` by name, never "every check of the commit" or "the last run of `main`".
+- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml` (this one also has `tools/finder/test/workflow.test.ts`) and `slow-tests.yml`. A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
@@ -2808,7 +2817,7 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 
 A notice is a reminder mail the sweep claims once per tenant and key (track T06B). To add a kind:
 
-1. In `billing_notices_claim`, written by a new additive migration of your own number block that re-creates the function (never edit `0644`): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). Past notices of the new kind must be inserted as sent in the same migration, or every tenant is mailed at once.
+1. In `platform.billing_notices_take`, the one body behind `billing_notices_claim` and `billing_notices_claim_region`, re-created by a new additive migration of your own number block from its newest body (`6002_late_end.sql` today; look for a later one, and never edit an older file): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). A notice whose day has passed must not go out: insert the past ones as sent in the same migration, or every tenant is mailed at once. Only a kind that has to reach everybody it concerns, as `ending` of a workspace that ended before its release, leaves that out. Teach the mail job when the notice still holds: `KEY_OF` and `noticeHolds` of `packages/server/src/jobs/billing-notice.ts`.
 2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
@@ -2850,7 +2859,10 @@ A ceiling on a stored amount, checked before a procedure grows it.
    then refuses them with `402 QUOTA_EXCEEDED` (or counts `over.<key>` in `observe`), and the check
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
-   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
+   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number. A place
+   that asks for `records.count` also passes `count: liveRecordsOf(tenantId)` of
+   `packages/server/src/limits/record-count.ts`, so that a small limit is held against the records
+   there are now; the check `quota-count` fails without it.
 6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
    `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
    a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
@@ -3566,6 +3578,48 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
    case for every new table and function.
 8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
    work (`CLAUDE.md`).
+
+## Add an address to sites
+
+An address of ours under `/_s/` on every website (a sending, a file, a look-up). Design: `docs/ARCHITECTURE.md`, "Websites (track TWS1)". An address that takes what a stranger sends also follows "Add a public endpoint to sites" below (the door).
+
+1. **The route** is a `SiteRoute` (`sites/serve.ts`), written in `packages/server/src/sites/` and exported from its `index.ts`:
+
+```ts
+export const cancelRoute: SiteRoute = {
+  method: 'POST',                    // `GET` answers `HEAD` too
+  path: '/_s/cancel',                // always below `/_s/`
+  needs: 'live',                     // 'open': also a new or paused site (a private preview)
+  feature: 'schedule.core',          // the part's own key; without it the address is a 404. null: none
+  limit: { windowSeconds: 60, max: 30 }, // for one client address at one host, in one process
+  goesOn: true,                      // only for a sending that only ends something or gives it back
+  async handle(request, site, params) {
+    // `site` is the one of the host: tenant and site come from nowhere else. Data only through
+    // `getTenantDb(site.tenantId)`, writes through `commitChange`.
+    return Response.json({ done: true });
+  },
+};
+```
+
+2. **One line** in `apps/site/server/routes/index.ts`, in the order of the path: `export const routes: readonly SiteRoute[] = [...BASE_SITE_ROUTES, cancelRoute];`. That is the only way into the app.
+
+**Why it cannot go round the order.** `createSiteApp` wraps every route in `aroundSite`: host, switch, region, feature `sites.core`, company, billing stage, status and version as for a page, then your `feature`, then the mode, then `limit`. The finished app's type has no `get`, `post` or `use`; every other `/_s/` address is a 404; a path outside `/_s/` or given twice is a `TypeError`. Do not register anything on the app by hand.
+
+**Caching.** An answer without its own `Cache-Control` leaves as `no-store`, which is right for every sending and for anything about a person. The network may keep only a `GET` answer that is the same for everybody who asks that address, whatever their headers and cookies: use `keptAnswer` with `KEPT_HEADERS` (`sites/headers.ts`). The network keeps by the whole address, so refuse other writings of it (`fileRoute` in `sites/routes.ts` does) or answer `no-store`. A kept answer is still shown after a switch-off: until this process notices (20 s at most) and the network's 60 s are over, and 10 minutes more while we answer errors.
+
+**What the site takes** (`siteMode(site)`):
+
+- `open`: everything.
+- `presentation` (the company is behind with its payment): nothing refuses for you. A route that takes something new which the company could not serve (an order, a booking) answers `403` with the body `{ "code": "site_presentation_only" }` and `Cache-Control: no-store` itself.
+- `pages` (kept online after access is shut): `aroundSite` refuses every `POST` with that same answer. Set `goesOn: true` only on a sending that only ends or gives back (a withdrawal, a visitor's cancelling). Draw no form there.
+
+**Data in a page.** A part that shows the company's data names a loader in `PartDef.data` (`packages/site`). Register it with `registerSiteLoader(key, { live, load(site, section, language) })`, where `section` is `SiteSection` of `@erp/site`, by one line in `registerSites()` (`sites/register.ts`). `site` may be new or paused (a preview). Return only what everybody may see: the page goes to every visitor. `live: true` means the page is never kept, else it is kept 60 s. A loader that fails or takes over 3 s leaves the page without its value, and that page is not kept. The value is read by the part with a schema.
+
+**An outside source** for a part's pages (a script, a frame target) is one line in `PART_SOURCES` (`sites/headers.ts`): one fixed source for a part key. A document or a company never adds one.
+
+**Consent and erasure.** Every change that writes a visitor's id, landing address or consent passes them through `visitorNow(tx, siteId, trace)` first, in its own transaction. A table that keeps them adds `onConsentBack(key, clear)`; a table that keeps something of a person adds `onSitePersonErased(key, erase)`; both in `register.ts`. What a visit led to is written with `recordSiteOutcome` only.
+
+3. **Tests to extend.** `packages/server/test/sites/order.test.ts` (your route in `ROUTES`, without `real`, so it is asked with every "off"; the list is kept by hand, nothing adds your line for you); `packages/server/test/isolation/sites.test.ts` (two companies alike, each sees only its own); `packages/server/test/sites/register.test.ts` (your seam key among those every process must have). A route added to `BASE_SITE_ROUTES` instead also has to be named in `routes.test.ts`, `search.test.ts` (is it for search engines?) and `attacks.test.ts`. A new secret needs its line in `sites/secrets.json`.
 
 ## Add a public endpoint to sites
 
@@ -5484,6 +5538,16 @@ report in `docs/ai-eval/`. Without a key it says "not live", exits 2 and writes 
 `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
 KAS16 at their targets (`docs/HUMAN_TODO.md` 46.TAS1-2).
 
+## Add a limit an offer can hold
+
+An offer can hold any limit of a plan: its `limits` are laid over the company's own while it is in force (`applyTrial`). So a new limit needs nothing for the offers themselves. What is left:
+
+1. Define it as a quota or a fair-use key ("Add a quota", "Add a fair-use limit key") and read it from the limits of the request or of `tenantAllowance`, never from `tenant_runtime` alone: that one does not know the offer.
+2. Should it refuse for one company while the installation only counts, ask `amountsHold(limits)` (`packages/server/src/limits/quota.ts`), not `limitsMode`.
+3. Name it for staff in `apps/admin/src/routes/plans/limit-names.ts` and `admin.limitNames` of the catalog; the page `/trials` then offers it under "Limit to add".
+4. Where a trial without the limit would be open to abuse, give it a default in `packages/config/src/trial-defaults.ts`: an offer that leaves it out is stored with that.
+5. Test it with a company on an offer: `offerOf` and `putOn` of `packages/server/test/offers/support.ts`.
+
 ## Add a hard limit
 
 A limit is an act, a fact about it, a comparison and a value (track TAB3; `docs/ARCHITECTURE.md`, "Tests of everything:
@@ -5522,3 +5586,35 @@ facts: async (_read, version) => ({ price: 2900, currency: 'EUR', trialDays: 14 
 - Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/experiment-rules`,
   `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`, `node tools/kpi/experiments.mjs --only KTB7 --gate`.
 - A condition never stands outside `packages/experiment-rules`: a rule that is missing is added there with its tests.
+
+## Load many records from the server
+
+There is one way to write many records of several types with references: an intake project with a plan. Do not write a second loader. `records.import` (T06C) stays the way for one CSV of one type.
+
+1. **A project** of the person whose rights are to hold: `createProject` (`packages/server/src/intake/store.ts`).
+2. **The rows.** A file the server holds goes in with `addSource` (`intake/uploads.ts`), then `startCollect` reads it; a connected source stages pages with `stagePage` (`intake/stage.ts`). "Add a source of an import" says how.
+3. **The plan** of what goes where: `startPropose` for the rules' proposal, or `savePlan` with a whole plan, checked against that person's rights.
+4. **Preview:** `startPreview(t, projectId, planVersion)` (`intake/preview-read.ts`), then wait for the run and read it with `readPreview`.
+5. **Load:** `startLoad(t, { projectId, previewRunId, confirm })` (`intake/load-start.ts`). `confirm` must name the tables that change records, and the columns and tables that stay behind; a refusal (`confirm_updates`, `confirm_columns`) says which are missing. `confirm.leaveOut` must be true when the plan or the file needs a type, field or option the workspace lacks, else `configuration_needed`. The workspace needs `records.csv` too, else `imports_off`.
+
+`t` is the `TenantContext` of that person's request: `startLoad` refuses a support session, and no function here loads without a person. Never write the ledger, the links or an import of the intake yourself.
+
+What the caller gets for free: a preview before anything is written; the person's rights on every batch; the record quota; each row written once through stops and retries; references by the source's ids, also of a table to itself; re-import of the same file as `unchanged`; nothing set off (workflows, notifications, webhooks, integrations, AI) unless the project's `setsOff` names it; a report with sums, the skipped rows as CSV and a notice; cancel, restore and clean-up. There is no undo yet.
+
+`webhooks.fanout` is a second example of "Ask whether an import made a record" above.
+
+## Change the lists of the look at websites
+
+The look at suspicious websites judges with `packages/server/src/sites/risk-lists.json` (`docs/ARCHITECTURE.md`, "The staff side of websites (track TWS12)"). A new brand, word or bad host is a change of that file, released like code.
+
+1. **The corpus first.** Write the page that shall be found into `packages/server/test/sites/risk-corpus/bad.ts` (what it is, its language, the `kinds` it must have), and an honest company that uses the same word or name into `honest.ts`. Entries are made up: never a real company's page or a real victim's data. `pnpm test packages/server/test/sites/risk.test.ts` is then red on the bad one.
+2. **The list.** One of:
+   - `brands`: `{ "name", "names", "hosts" }`, the ways the name is written and the brand's own domains, where it may say who it is. `"common": true` for a name that is also an ordinary word; `"method": true` for a service that companies name because they use it (to sign in, pay or send);
+   - `words.<language>.<group>`: words and phrases, for `en`, `sv`, `ar`, `fr`, `es` and `de`; add to the group that the neighbouring words are in;
+   - `hostWords`: words in a hostname that go with a false name;
+   - `badHosts`: a host; it counts with everything under it;
+   - `notBrands`: an ordinary word or name that was taken for a brand.
+3. **Run** `pnpm test packages/server/test/sites/risk.test.ts packages/server/test/sites/risk-look.test.ts`. Every bad entry is found and every honest one passes. Never remove an entry of the corpus to get a pass.
+4. **Release.** The hash of the lists changes, so no kept result counts any more. The next nightly look (`sites.look`) judges what is online and what can come online with the new lists, and flags only what is new to a version. Expect `sites_flagged_live` and `sites_flagged` the morning after; read them before you stop anything.
+
+Taking an entry off releases no version that already waits: its flag stays until staff clear it.

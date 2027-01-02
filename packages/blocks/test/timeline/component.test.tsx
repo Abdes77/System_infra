@@ -5,6 +5,8 @@ import type { BlockNode } from '@erp/config';
 import { FIELD_TYPES } from '@erp/records/model';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import arXB from '../../../i18n/locales/ar-XB.json';
+import en from '../../../i18n/locales/en.json';
 import {
   BlockBoundary,
   type BlockRuntime,
@@ -604,6 +606,42 @@ describe('changes', () => {
     expect(e.querySelector('p')?.textContent).toBe('Sara K. changed Notes');
     expect(e.querySelectorAll('[data-field]')).toHaveLength(0);
     expect(e.textContent).not.toContain('plan');
+  });
+
+  it.each(['en', 'ar-XB'] as const)('says that a value was erased, in %s', async (lang) => {
+    const { records } = { en, 'ar-XB': arXB }[lang];
+    // The catalogue has the line in each language, the test one of its own.
+    expect(records.timeline.erased).toMatch(lang === 'en' ? /^This value was erased\.$/ : /^⟦.+⟧$/);
+    i18n.addResourceBundle(lang, 'records', records, true, true);
+    await i18n.changeLanguage(lang);
+    const erased = (e: HTMLElement) =>
+      [...e.querySelectorAll<HTMLElement>('[data-field]')].map((f) => [
+        f.dataset.field,
+        f.querySelector('[data-slot="timeline-erased"]')?.textContent,
+      ]);
+    const none: [null, null] = [null, null];
+    // Nothing but the erased field; then beside a changed one, and a long text, which is never drawn.
+    const one = await only({ changes: { [STATUS]: none }, erased: [STATUS] });
+    expect(erased(one)).toEqual([[STATUS, records.timeline.erased]]);
+    expect(values(one)).toEqual([[undefined, undefined]]);
+    expect(one.querySelector('li')?.textContent).toBe(records.timeline.erased);
+    m?.unmount();
+    m = undefined;
+    const three = await only({
+      changes: { [STATUS]: ['new', 'won'], [VALUE]: none, [NOTES]: none },
+      erased: [VALUE, NOTES],
+    });
+    expect(erased(three)).toEqual([
+      [STATUS, undefined],
+      [VALUE, records.timeline.erased],
+      [NOTES, records.timeline.erased],
+    ]);
+  });
+
+  it('shows an erased value as an empty one where the answer does not say it was erased', async () => {
+    const e = await only({ changes: { [STATUS]: [null, null] } });
+    expect(values(e)).toEqual([['—', '—']]);
+    expect(e.querySelector('[data-slot="timeline-erased"]')).toBeNull();
   });
 
   it('leaves out a field the type does not have, and says only that the record changed', async () => {

@@ -59,10 +59,18 @@ const PUT =
   'select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4::int4, $5::text[], $6::text::jsonb) as n';
 const CLEAR = 'select tenant_fn.restore_stage_clear($1::uuid, $2::uuid) as n';
 /**
- * The websites, their versions, approvals and flags (track TWS1): a trigger there asks for a
- * person's yes and lets erp_migrator pass, so the owner functions refuse them (migration 3814).
+ * The websites, their versions, approvals and flags (track TWS1), the answers of their visitors and
+ * the page views that wait (track TWS3): a trigger there asks for a person's yes, or keeps the rows as
+ * they are, and lets erp_migrator pass, so the owner functions refuse them (migrations 3814, 3818).
  */
-const WEBSITES = ['sites', 'site_versions', 'site_approvals', 'site_flags'];
+const WEBSITES = [
+  'sites',
+  'site_versions',
+  'site_approvals',
+  'site_flags',
+  'site_consents',
+  'site_beacons',
+];
 /** The tables the owner functions refuse whatever the caller (design 2.5). */
 const NEVER = ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage', ...WEBSITES];
 const neverRewound = (name: string) =>
@@ -108,7 +116,7 @@ interface Place {
   a: string;
   b: string;
   tables: Table[];
-  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3816) says of each table for A. */
+  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3818) says of each table for A. */
   rules: Record<string, string>;
 }
 

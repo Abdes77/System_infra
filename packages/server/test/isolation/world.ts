@@ -111,7 +111,7 @@ import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { createShare } from '../../src/share/store.ts';
-import { approveVersion, saveVersion } from '../../src/sites/index.ts';
+import { approveVersion, passEveryLook, saveVersion } from '../../src/sites/index.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
@@ -1059,6 +1059,10 @@ async function buildTenant(
   });
   const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
   const site = await seedSite(seeded.tenantId, siteId, sentinel, user(ownerEmail));
+  await seedSiteVisits(seeded.tenantId, siteId, site.siteVersionId, sentinel, {
+    typeId: shared.sharedTypeId,
+    recordId,
+  });
   const platform = platformApi('client');
   const signup = await platform.signup_create({
     id: newId(),
@@ -1333,6 +1337,32 @@ async function buildTenant(
       `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
        values ($1, $2::uuid, $3::uuid, 'custom', 'active', now())`,
       [siteHost, seeded.tenantId, siteId],
+    );
+    // What staff see of that website in their list (TWS12S01).
+    await c.query(
+      `insert into platform.site_states
+         (tenant_id, site_id, status, flagged, live_at, read_at, looked_on, look_failed)
+       values ($1::uuid, $2::uuid, 'live', false, now(), now(), current_date, 0)`,
+      [seeded.tenantId, siteId],
+    );
+    // Its numbers of an hour that is over (TWS12S07b).
+    await c.query(
+      `insert into platform.site_measures (tenant_id, site_id, hour, kind, count)
+       select $1::uuid, $2::uuid, date_trunc('hour', now()) - interval '2 hours', k, 5
+         from unnest(array['requests', 'errors']) k`,
+      [seeded.tenantId, siteId],
+    );
+    // What a visitor reported of it (TWS12S07a).
+    await c.query(
+      `insert into platform.site_reports
+         (id, command_id, tenant_id, site_id, version_id, private, page, reason, text, email,
+          suspect, new_sender)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, false, 'home', 'fraud', $6, $7,
+               false, true)`,
+      [
+        ...[newId(), newId(), seeded.tenantId, siteId, newId()],
+        ...[`Report ${siteHost}`, `visitor@${siteHost}`],
+      ],
     );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
@@ -2923,8 +2953,8 @@ function configurePush(): void {
 /**
  * The tenant's website (TWS1S09), named after it: live, with a version before the live one, and a
  * third that is only approved for a test, which a call can withdraw, comment on or show. Beside it a
- * clean picture of the owner that no record and no website holds. The pointers are written as the
- * migrator: nobody looks at suspicious websites in the suite, so no yes puts anything online.
+ * clean picture of the owner that no record and no website holds. The look at suspicious websites is
+ * the stand-in from here on, for the calls of the suite too.
  */
 async function seedSite(
   tenantId: string,
@@ -2939,7 +2969,8 @@ async function seedSite(
     'insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, $3)',
     [tenantId, siteId, `${sentinel} website`],
   );
-  const agreed = async (n: number) => {
+  passEveryLook();
+  const agreed = async (n: number, purpose: 'go_live' | 'test' = 'go_live') => {
     const doc = siteDocOf(`${sentinel} ${n}`);
     const saved = await saveVersion(
       db,
@@ -2948,17 +2979,12 @@ async function seedSite(
       FEATURE_KEYS,
     );
     const { versionId, sha256 } = saved;
-    const yes = { siteId, versionId, sha256, purpose: 'test', expectedRev: 1 } as const;
+    const yes = { siteId, versionId, sha256, purpose, expectedRev: n } as const;
     return { ...saved, ...(await approveVersion(db, actor, yes)) };
   };
-  const [previous, live, spare] = [await agreed(1), await agreed(2), await agreed(3)];
-  await asBuildOwner(
-    tenantId,
-    `update tenant.sites
-        set status = 'live', live_approval_id = $3::uuid, previous_approval_id = $4::uuid
-      where tenant_id = $1::uuid and id = $2::uuid`,
-    [tenantId, siteId, live.approvalId, previous.approvalId],
-  );
+  await agreed(1);
+  await agreed(2);
+  const spare = await agreed(3, 'test');
 
   const siteFileId = newId();
   const bytes = pngOfRaster(quarters(64, 48));
@@ -2982,9 +3008,50 @@ async function seedSite(
   return {
     siteVersionId: spare.versionId,
     siteVersionSha: spare.sha256,
-    siteRev: 1,
+    siteRev: spare.rev,
     siteFileId,
   };
+}
+
+/**
+ * How the website was used (TWS3S12): ten days ago enough visits for its figures to tell of a page
+ * named after the tenant, and a visitor whose visit led to the record.
+ */
+async function seedSiteVisits(
+  tenantId: string,
+  siteId: string,
+  versionId: string,
+  sentinel: string,
+  lead: { typeId: string; recordId: string },
+): Promise<void> {
+  const visitorId = newId();
+  const of = [tenantId, siteId, versionId];
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.site_days (tenant_id, site_id, version_id, day, page_key, kind, n)
+     select $1::uuid, $2::uuid, $3::uuid, (now() at time zone 'UTC')::date - 10, $4, k, 7
+       from unnest(array['visit', 'view', 'click']) as k`,
+    [...of, `${sentinel}-page`],
+  );
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing, landing)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, 'yes', true, true, $5)`,
+    [
+      ...[tenantId, visitorId, siteId, createHash('sha256').update(visitorId).digest('hex')],
+      `/?utm_source=${sentinel}`,
+    ],
+  );
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.site_outcomes
+       (tenant_id, site_id, version_id, id, page_key, section_id, via, source_id, kind, at,
+        type_id, record_id, lead_type_id, lead_record_id, visitor_id, consent)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, 'contact', 'form', $6::uuid, 'lead', now(),
+        $7::uuid, $8::uuid, $7::uuid, $8::uuid, $9::uuid, 'granted')`,
+    [...of, newId(), `${sentinel}-page`, newId(), lead.typeId, lead.recordId, visitorId],
+  );
 }
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */
@@ -3151,6 +3218,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.tenant_billing x where x.tenant_id = $1::uuid',
     ],
+    'platform.tenant_prices': ['x::text', 'platform.tenant_prices x where x.tenant_id = $1::uuid'],
     'platform.tenant_overrides': [
       'x::text',
       'platform.tenant_overrides x where x.tenant_id = $1::uuid',
@@ -3225,11 +3293,15 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.hostname_holds x where x.tenant_id = $1::uuid',
     ],
+    'platform.hosting_calls': ['x::text', 'platform.hosting_calls x where x.tenant_id = $1::uuid'],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
     ],
     'platform.site_domains': ['x::text', 'platform.site_domains x where x.tenant_id = $1::uuid'],
+    'platform.site_states': ['x::text', 'platform.site_states x where x.tenant_id = $1::uuid'],
+    'platform.site_measures': ['x::text', 'platform.site_measures x where x.tenant_id = $1::uuid'],
+    'platform.site_reports': ['x::text', 'platform.site_reports x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
@@ -3243,6 +3315,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.tenant_operations': [
       'x::text',
       'platform.tenant_operations x where x.tenant_id = $1::uuid',
+    ],
+    // Staff code alone writes it; the making of a signup or a workspace asks it for a name (6011).
+    'platform.deletion_certificates': [
+      'x::text',
+      'platform.deletion_certificates x where x.tenant_id = $1::uuid',
     ],
     'platform.payment_accounts': [
       'x::text',

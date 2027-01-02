@@ -403,13 +403,13 @@ describe('a website from its creation to a yes taken back', () => {
     expect(await main()).toBe(freeAddress);
   });
 
-  it('the state of the bill: a read-only policy moves no address, a trial without own names does', async () => {
+  it('the state of the bill: a read-only policy moves no address, an offer without own names does', async () => {
     const poor = await crmWorkspace();
     await setFeatures(poor.tenantId, { ...ALL_ON, 'sites.domains': true });
     const { id: siteId, freeAddress } = await make(poor);
     const own = await nameSite(poor.tenantId, siteId, `own.${DOMAIN}`, 'custom');
     const policy = `${run}-only-core`;
-    const offerId = newId();
+    const offers = [newId(), newId()] as const;
     await platformSql(
       'insert into platform.billing_policy (key, name, readonly_features) values ($1, $1, $2)',
       [policy, ['core']],
@@ -433,32 +433,39 @@ describe('a website from its creation to a yes taken back', () => {
       app = testApp();
       expect(await ledTo(freeAddress)).toBe(freeAddress);
       expect(await ok('sites.get', { siteId }, poor)).toMatchObject({ mainAddress: freeAddress });
-      // A trial whose offer leaves own names out: the free one too.
-      await setFeatures(poor.tenantId, { 'sites.domains': true });
       await setOverdue(poor.tenantId, null);
-      await platformSql(
-        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required,
-           features_off, limits, created_by)
-         select $1::uuid, 'campaign', $2, t.plan_key, 14, false, $3, '{}'::jsonb, $4::uuid
-           from platform.tenants t where t.id = $5::uuid`,
-        [offerId, policy, ['sites.domains'], newId(), poor.tenantId],
-      );
-      await platformSql(
-        `update platform.tenant_billing
-            set trial_ends_at = now() + interval '10 days', trial_offer_id = $2::uuid
-          where tenant_id = $1::uuid`,
-        [poor.tenantId, offerId],
-      );
+      await setFeatures(poor.tenantId, { 'sites.domains': true });
       app = testApp();
-      expect(await ledTo(freeAddress)).toBe(freeAddress);
-      expect(await ok('sites.get', { siteId }, poor)).toMatchObject({ mainAddress: freeAddress });
+      expect(await ledTo(freeAddress)).toBe(own);
+      // A trial whose offer leaves own names out, and such an offer without an end: the free one too.
+      for (const [offerId, days] of [
+        [offers[0], 10],
+        [offers[1], null],
+      ] as const) {
+        await platformSql(
+          `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required,
+             features_off, limits, created_by)
+           select $1::uuid, 'campaign', $2, t.plan_key, $6::int, false, $3, '{}'::jsonb, $4::uuid
+             from platform.tenants t where t.id = $5::uuid`,
+          [offerId, `${policy}-${days}`, ['sites.domains'], newId(), poor.tenantId, days],
+        );
+        await platformSql(
+          `update platform.tenant_billing
+              set trial_ends_at = now() + $3::int * interval '1 day', trial_offer_id = $2::uuid
+            where tenant_id = $1::uuid`,
+          [poor.tenantId, offerId, days],
+        );
+        app = testApp();
+        expect(await ledTo(freeAddress)).toBe(freeAddress);
+        expect(await ok('sites.get', { siteId }, poor)).toMatchObject({ mainAddress: freeAddress });
+      }
     } finally {
       await platformSql(
         `update platform.tenant_billing set trial_offer_id = null, trial_ends_at = null
-          where trial_offer_id = $1::uuid`,
-        [offerId],
+          where trial_offer_id = any($1::uuid[])`,
+        [offers],
       );
-      await platformSql('delete from platform.trial_offers where id = $1::uuid', [offerId]);
+      await platformSql('delete from platform.trial_offers where id = any($1::uuid[])', [offers]);
       await setPolicy(null);
       await platformSql('delete from platform.billing_policy where key = $1', [policy]);
       app = testApp();
@@ -482,6 +489,7 @@ describe('the feature, the grant and the input', () => {
     'sites.create': { name: 'Example' },
     'sites.rename': { siteId: ids.siteId, name: 'Example' },
     'sites.previewLink': { siteId: ids.siteId, versionId: ids.versionId },
+    'sites.endPreviewLinks': { siteId: ids.siteId, versionId: ids.versionId },
     'sites.approve': {
       siteId: ids.siteId,
       versionId: ids.versionId,
@@ -557,7 +565,7 @@ describe('the feature, the grant and the input', () => {
     const [one, two] = [await save(siteId, 1, poor), await save(siteId, 2, poor)];
     await ok('sites.approve', yes(siteId, one), poor);
     await ok('sites.approve', yes(siteId, two, 1 + 1, 'test'), poor);
-    const ending = ['sites.get', 'sites.pause', 'sites.withdraw'];
+    const ending = ['sites.get', 'sites.pause', 'sites.withdraw', 'sites.endPreviewLinks'];
     for (const [days, code] of [
       [15, 'TENANT_READ_ONLY'],
       [31, 'TENANT_LOCKED'],
@@ -705,6 +713,7 @@ describe('what is refused, and with which code', () => {
       const before = await left(other.id, ws);
       const versionCalls: [string, Record<string, unknown>][] = [
         ['sites.previewLink', {}],
+        ['sites.endPreviewLinks', {}],
         ['sites.approve', { sha256: v.sha256, purpose: 'test', expectedRev: 1 }],
         ['sites.feedback', { text: 'x' }],
         ['sites.withdraw', {}],
@@ -764,10 +773,15 @@ describe('who says yes: a person of the workspace, in a session of their own', (
       const link = { siteId, versionId: site.three.versionId };
       const made = await asked('sites.previewLink', link);
       expect([who, made.status, made.data.code]).toEqual([who, 403, 'FORBIDDEN']);
+      // What they said would read as the word of the member.
+      const word = { ...link, text: 'Shorter' };
+      const said = await asked('sites.feedback', word);
+      expect([who, said.status, said.data.code]).toEqual([who, 403, 'FORBIDDEN']);
       // It does not even say whether the site is there.
       for (const [path, input] of [
         ['sites.approve', approvals(site)[0]],
         ['sites.previewLink', link],
+        ['sites.feedback', word],
       ] as const) {
         const none = await asked(path, { ...input, siteId: newId() });
         expect([who, path, none.status]).toEqual([who, path, 403]);
@@ -782,6 +796,11 @@ describe('who says yes: a person of the workspace, in a session of their own', (
     // What only ends something support may do.
     const paused = await as(support)('sites.pause', { siteId });
     expect(paused.status).toBe(200);
+    const ended = await as(support)('sites.endPreviewLinks', {
+      siteId,
+      versionId: site.three.versionId,
+    });
+    expect([ended.status, ended.data]).toEqual([200, { ended: 0 }]);
     // The admin whose session it was can.
     expect(await ok('sites.resume', { siteId })).toMatchObject({ status: 'live' });
     await ok('sites.previewLink', { siteId, versionId: site.three.versionId });
@@ -1075,6 +1094,30 @@ describe('a private link', () => {
     expect(stored).toHaveLength(1);
     expect(JSON.stringify(stored)).not.toContain(token);
   });
+
+  it('20 of a site at most; the company ends those of a version, and has places again', async () => {
+    const { id: siteId } = await make();
+    const v = await save(siteId, 1);
+    const input = { siteId, versionId: v.versionId };
+    const links: string[] = [];
+    for (let n = 0; n < 20; n += 1) {
+      links.push((await ok<{ url: string }>('sites.previewLink', input)).url);
+    }
+    const before = await left(siteId);
+    const more = await call('sites.previewLink', input);
+    expect([more.status, ...refusal(more)]).toEqual([422, ...invalid('versionId', 'too_many')]);
+    expect(await left(siteId)).toEqual(before);
+    expect(await ok('sites.endPreviewLinks', input)).toEqual({ ended: 20 });
+    for (const url of links) {
+      const { host, pathname } = new URL(url);
+      const token = pathname.split('/').at(-1) as string;
+      expect(await openPreview({ tenantId: a.tenantId, siteId, host }, token)).toBeNull();
+    }
+    const after = await left(siteId);
+    expect(await ok('sites.endPreviewLinks', input)).toEqual({ ended: 0 });
+    expect(await left(siteId)).toEqual(after);
+    await ok('sites.previewLink', input);
+  }, 60_000);
 
   it('a site without a free address: our error, and no link is made; a version that is not there stays that', async () => {
     const siteId = await emptySite(target(a));

@@ -158,11 +158,16 @@ export interface BillingState {
   reminderDays: number[];
   /** Feature keys that stay on in `restricted`; null means all of them. */
   readonlyFeatures: string[] | null;
-  /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
+  /**
+   * The features the offer in force switches off; null: none is in force. In force is the offer of a
+   * running trial (`trialing`), and one without an end of a company that never had a subscription, which
+   * is `active` without a date (migration 5998), or that took it after its plan had ended, in whatever state
+   * (migration 6190). `offerInForce` asks for it, never the state alone.
+   */
   trialFeaturesOff: string[] | null;
   /**
-   * In state `trialing` with a trial offer: the offer's limits, as they are stored; else null. Read
-   * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
+   * The limits of the offer in force, as they are stored; null: none is in force. Read them through
+   * `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
    */
   trialLimits: Record<string, number> | null;
 }
@@ -370,6 +375,94 @@ export interface OwnPlan extends SeatBounds {
   /** Feature keys of the plan, sorted. */
   features: string[];
 }
+/** A price of a plan as a line whose amount never changes (`platform.plan_prices`, migration 4220). */
+export interface PlanPrice {
+  id: string;
+  planKey: string;
+  /** Who sells at this price: the key and the name of a row of `platform.sellers`. */
+  seller: string;
+  sellerName: string;
+  /** True: a price of Stripe's live mode. */
+  livemode: boolean;
+  currency: string;
+  /** Per user and interval, in the minor units of `@erp/money`. */
+  amountMinor: number;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** Null while the price is being made at Stripe. */
+  stripePriceId: string | null;
+  inUse: boolean;
+  /** Since when it is, or last was, in use; null: it never was. */
+  usedFrom: Date | null;
+}
+/** What a plan is sold for in one mode (`platform_api.plan_prices_in_use`, migration 4220). */
+export interface PlanPricesInUse {
+  /** A line of the plan and mode is, or once was, in use. One that was only made does not count. */
+  everInUse: boolean;
+  /** The currency a visitor is shown; null: no line was ever put in use, or no such plan. */
+  saleCurrency: string | null;
+  prices: PlanPrice[];
+}
+/** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
+export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
+/**
+ * A price staff gave one company that something is to be done about (`platform_api.tenant_prices_due`,
+ * migration 4246). `tell`: the company has no subscription and was not told. `look`: the subscription is to be
+ * read at Stripe. `back`: what the company was told does not come, and it was not told that. `billed`: the row
+ * ended with its plan or its subscription, and whether a bill came against the mail before that is to be seen.
+ */
+export interface TenantPriceDue {
+  tenantId: string;
+  id: string;
+  todo: 'tell' | 'look' | 'back' | 'billed';
+  /** The one to read; null: the company has none. */
+  subscriptionId: string | null;
+}
+/** Such a price as it is now (`platform_api.tenant_price_get`); never why it was given or by whom. */
+export interface TenantPriceRow {
+  /** The subscription it is meant for; null: it counts from the day the company buys. */
+  subscriptionId: string | null;
+  /** The company's subscription that runs, by our rows. */
+  runsSubscriptionId: string | null;
+  priceId: string;
+  /** The line held before; null: none, or a price that is no line of ours. */
+  wasPriceId: string | null;
+  /** That line is not higher than this one. */
+  wasNotHigher: boolean;
+  notBefore: Date | null;
+  toldAt: Date | null;
+  applied: boolean;
+  /** Null also when it is over with its subscription and nobody noted it. */
+  endedAt: Date | null;
+  /** Null: it is not over. */
+  endedWhy: 'replaced' | 'taken_back' | 'plan_changed' | 'subscription_over' | null;
+  /** It was told of it, it does not come, and the company is to be told that now. */
+  backDue: boolean;
+  /** When the company was told of an earlier one that did not come and that nothing was said of since. */
+  replacesToldAt: Date | null;
+  /** It ended while a change to it was on its way to Stripe, which can have arrived after that. */
+  onItsWay: boolean;
+}
+/** What is paid per user on a subscription, as Stripe says it; `amountMinor` null: it cannot be said. */
+export interface PaidPrice {
+  amountMinor: number | null;
+  /** Three capital letters. */
+  currency: string;
+  interval: string;
+  tax: string;
+}
+/** Whether a subscription may be changed to the price given now (`platform_api.tenant_price_may_change`). */
+export type TenantPriceMay = 'yes' | 'wait' | 'untold' | 'unannounced' | 'gone';
+/** A price per user that is still to come (`platform_api.tenant_price_next`, migration 4249). */
+export interface TenantPriceNext {
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** The day the mail named; null: from the next bill. */
+  notBefore: Date | null;
+}
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -456,18 +549,23 @@ export interface Signup extends SignupInput {
   status: SignupStatus;
   tenantId: string | null;
   createdAt: Date;
+  /**
+   * The line it was shown and pays (`signup_set_price`, migration 4220). Absent, never null, while
+   * none is stored: such a signup reads as tenancy.md §3 lists it.
+   */
+  priceId?: string;
 }
 /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
 export interface TrialOfferMatch {
   id: string;
-  /** The trial's length in days (1 to 90). */
-  days: number;
+  /** The trial's length in days (1 to 90); null: it has no end, and then it needs no card. */
+  days: number | null;
   /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
   cardRequired: boolean;
 }
 /**
- * What a visitor may see of an active offer (`platform_api.offer_get`, migration 4200). Both `limits`
- * hold `seats` and `records.count` only, each only when it is stored.
+ * What a visitor may see of an active version of an offer (`platform_api.offer_get`, migration 4201).
+ * Both `limits` hold `seats` and `records.count` only, each only when it is stored.
  */
 export interface ShownOffer {
   /** The offer's plan, public or not; `description` is a language map. */
@@ -476,6 +574,59 @@ export interface ShownOffer {
   featuresOff: string[];
   /** The offer's own limits; they lie over the plan's. */
   limits: Record<string, number>;
+  /** The title and the text of the version, language maps. */
+  title: Record<string, string> | null;
+  description: Record<string, string> | null;
+  /** The keys of the record types it is limited to; null: all. */
+  recordTypes: string[] | null;
+  /** The title of the offer that follows it, while that one is offered; null too when it has no title. */
+  next: Record<string, string> | null;
+}
+/** The offer a company went on with (`platform_api.tenant_take_offer`, migration 4201). */
+export interface TakenOffer {
+  /** False: the company was on this version already, and nothing was changed. */
+  taken: boolean;
+  planKey: string;
+  offerId: string;
+}
+/**
+ * The offer a company could go on with now (`platform_api.tenant_next_offer`, migration 4203), by the rules
+ * of `tenant_take_offer`; the people of the company are not counted and no payment is asked for.
+ */
+export interface NextOffer {
+  /** The version `tenant_take_offer` is asked for. */
+  id: string;
+  planKey: string;
+  /** Language maps. */
+  title: Record<string, string> | null;
+  description: Record<string, string> | null;
+  /** Null: no end. */
+  days: number | null;
+  /** The keys of the record types it is limited to; null: all. */
+  recordTypes: string[] | null;
+  /** What it leaves out, and its own limits as they are stored (`storedMap` reads them). */
+  featuresOff: string[];
+  limits: Record<string, number> | null;
+  /** Of its plan with what staff gave this company, as `tenant_runtime` puts them together. */
+  features: string[];
+  planLimits: Record<string, number>;
+  /**
+   * ISO UTC, the day access ends: of a company that is cancelled and still open, which can take the offer from then
+   * on (migration 6190). Absent: now.
+   */
+  from?: string;
+}
+/** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
+export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
+/** How a company came to an offer it went on with (`platform_api.tenant_offer_change`, migration 4203). */
+export interface OfferChange {
+  offerId: string;
+  planKey: string;
+  /** When, in the words of the database: the same text in every answer about this change. */
+  at: string;
+  /** The version it was on before, and that version's plan. */
+  beforeOfferId: string | null;
+  beforePlanKey: string | null;
 }
 export interface HandoffTicket {
   id: string;
@@ -621,6 +772,140 @@ export interface PlatformApi {
   /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
   tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
   /**
+   * The keys of the record types the tenant may add to and change by the offer in force: the one whose
+   * limits `billing_state` answers (migration 4201). Null: no offer is in force, or it has all.
+   * `TENANT_NOT_FOUND`.
+   */
+  tenant_offer_kinds(tenantId: string): Promise<string[] | null>;
+  /**
+   * Goes on with the offer that follows the tenant's present one, from the version the caller read, and
+   * counts its use; the tenant's people are not counted here (migration 4201). `TENANT_NOT_FOUND`,
+   * `HAS_SUBSCRIPTION`, `NOT_OPEN`, `NO_OFFER`, `OFFER_CHANGED`, `OFFER_NEEDS_CARD`, `ALREADY_USED`:
+   * nothing was written. A company whose plan ended goes on with the offer its plan names (migration 6190),
+   * and may also be refused `NOT_ENDED`, `HAS_DEBT`, `DELETION_STARTED`.
+   */
+  tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
+  /**
+   * The offer `tenant_take_offer` would give the tenant now, or null (migrations 4203, 4248, 6190); with `from`,
+   * the one it would give from that day on. It takes no lock. `TENANT_NOT_FOUND`.
+   */
+  tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
+  /**
+   * What the tenant could go on with if its subscription were cancelled now, as things stand, with `from`, the day
+   * its access would then end; null unless one runs on (migration 6191). `TENANT_NOT_FOUND`.
+   */
+  tenant_offer_after_end(tenantId: string): Promise<NextOffer | null>;
+  /**
+   * Whether that subscription of the tenant was over by our row when it went on with the offer after its plan that it is
+   * on now (migration 6190). False for another tenant's.
+   */
+  subscription_left_behind(tenantId: string, stripeSubscriptionId: string): Promise<boolean>;
+  /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
+  tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
+  /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */
+  tenant_present_offer(tenantId: string): Promise<PresentOffer | null>;
+  /**
+   * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
+   * seller. Whether the plan may be sold at all is not said here.
+   */
+  plan_prices_in_use(planKey: string, livemode: boolean): Promise<PlanPricesInUse>;
+  /** One price, in use or not; null: no such line. */
+  plan_price_get(id: string): Promise<PlanPrice | null>;
+  /** The price a Stripe price is the line of; null: none. */
+  plan_price_by_stripe(stripePriceId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores a price in use of the signup's plan on a `started` signup that has none. True: the signup
+   * has this price, now or since before. False: nothing was written.
+   */
+  signup_set_price(signupId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price a version of an offer names, in use or not (migration 4240); null: it names none, is a draft,
+   * or there is no such version.
+   */
+  offer_price(offerId: string): Promise<PlanPrice | null>;
+  /**
+   * The price a signup stored because the offer it stored names it; null: it has none, or one of the
+   * plan's own. Read from `signup_get` and `offer_price`.
+   */
+  signup_offer_price(signupId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores the price an active version of an offer names, which is not out of time, on a `started` signup
+   * that has none. True: the signup has this price, now or since before. False: nothing was written. The
+   * offer itself is stored by `signup_set_offer`, which is given the same version: a signup that got the
+   * price and then not the offer is never charged.
+   */
+  signup_set_offer_price(signupId: string, offerId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price a company without a subscription that runs holds: the one staff gave it while it had none
+   * (migration 4245), also when it was a customer before. Else, when it never had a subscription, that of
+   * the version of an offer it went on with, else that of the signup it came from, in use or not, unless
+   * that is the own price of the signup's version and the company is on another version by now. Only of its
+   * present plan and of this mode. Else null.
+   */
+  tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
+  /**
+   * The price of that mode the company was told of by mail and does not pay yet on its subscription (migration
+   * 4249), for its own billing page; null without one. Never why it was given or by whom. Only for the client API.
+   */
+  tenant_price_next(tenantId: string, livemode: boolean): Promise<TenantPriceNext | null>;
+  /**
+   * Keeps the price a company now pays for staff's lists, and what that means for the price staff gave it
+   * (migrations 4245 and 4246): over when its subscription is, else still due, and looked at by the next sweep
+   * when it is the one paid; it never counts as applied by this alone (a change of the plan ends it by itself).
+   * Called after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
+   */
+  tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
+  /**
+   * The prices staff gave that something is to be done about, of companies the region serves, at most `limit`,
+   * the longest not handed out first (migration 4246). Each one handed out is not again for 60 minutes, whether
+   * the caller comes to it or not. `INVALID_LIMIT`.
+   */
+  tenant_prices_due(region: string, limit: number): Promise<TenantPriceDue[]>;
+  /** One price staff gave the company, as it is now; null when the company has no such row. */
+  tenant_price_get(tenantId: string, id: string): Promise<TenantPriceRow | null>;
+  /**
+   * Right before the company is told, by the subscription the mail speaks of (null: none) and what is paid on it
+   * now. Null: nothing is to be told. Else from when the price may count, stored with the row; `notBefore` null:
+   * from the next bill on, or from the day the company buys.
+   */
+  tenant_price_telling(
+    tenantId: string,
+    id: string,
+    subscriptionId: string | null,
+    paid: PaidPrice | null,
+  ): Promise<{ notBefore: Date | null } | null>;
+  /**
+   * The company was told by mail; the days before a higher price are counted from now. False: it is meant for
+   * another subscription by now, or was told before.
+   */
+  tenant_price_told(tenantId: string, id: string, subscriptionId: string | null): Promise<boolean>;
+  /**
+   * The company was told that the price it was told of does not come, or it stays and nothing is to be told, or it
+   * was looked at what was billed until the row ended with its plan or its subscription.
+   */
+  tenant_price_back_told(tenantId: string, id: string): Promise<boolean>;
+  /** Whether the subscription may be changed to the price now, by what Stripe says at this moment. */
+  tenant_price_may_change(
+    tenantId: string,
+    id: string,
+    subscriptionId: string,
+    paid: PaidPrice,
+    periodEnd: Date,
+  ): Promise<TenantPriceMay>;
+  /** The subscription was read at Stripe and has the price. False: the row was over by then. */
+  tenant_price_applied(tenantId: string, id: string, subscriptionId: string): Promise<boolean>;
+  /**
+   * It did not come to pass this time, for `code`: one alert for staff, `billing_price_untold` for `nobody` and
+   * `mail_failed`, else `billing_price_refused`. False: nothing says it, because there is nothing to say any more
+   * or staff closed the alert for that code.
+   */
+  tenant_price_missed(tenantId: string, id: string, code: string): Promise<boolean>;
+  /**
+   * Opens the alert that the price at Stripe is not what the line says, one per line.
+   * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.
+   */
+  billing_price_differs(priceId: string, reason: PriceDiffersReason): Promise<void>;
+  /**
    * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
    * no member, an invited person included.
    */
@@ -751,15 +1036,16 @@ export interface PlatformApi {
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
   /**
-   * The first active offer with uses left for the plan: the campaign of `code` (null skips it),
-   * the prospect offer of `email`, the plan's offer. Null: no trial.
+   * The first active offer with a free place for the plan, in the version that is offered: the campaign of
+   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial. A place that
+   * a started signup of `email` itself holds does not count as taken (migration 4242).
    */
   trial_offer_resolve(
     planKey: string,
     code: string | null,
     email: string,
   ): Promise<TrialOfferMatch | null>;
-  /** What a visitor may see of an active offer (migration 4200); null for any other id. */
+  /** What a visitor may see of an active version, offered or not (migration 4201); null for any other id. */
   offer_get(offerId: string): Promise<ShownOffer | null>;
   /**
    * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
@@ -770,11 +1056,40 @@ export interface PlatformApi {
   /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
-   * Stores the offer on a started signup after checking it again (active, in time, uses left,
-   * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
-   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   * Stores the offer on a started signup after checking it again (active, in time, a free place,
+   * the signup's plan and, for a prospect offer, its address); an older version that is still active
+   * too. Of an offer with a card and a limit the signup holds a place from then on, for as long as its
+   * payment page can be paid and 30 minutes more, and once paid until its company is made (migration
+   * 4242). Call it outside a transaction, or in one that is read committed: any other finds no place. `SIGNUP_NOT_FOUND`,
+   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`, also when `signup_offer_mine` names a signup.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /**
+   * `signup_set_offer` for a client address (`ipHash`: `clientAddressHash`; null: none is known): besides, one
+   * person and one address may hold only so many places at once, and take only so many in 24 hours, without
+   * having paid (migration 4243). Over that `OFFER_HOLDS_LIMIT`, and no place is taken; who holds a place of this
+   * offer with another signup hears it before `OFFER_NOT_VALID`, so that the other one is not ended for nothing.
+   */
+  signup_take_place(signupId: string, offerId: string, ipHash: string | null): Promise<Signup>;
+  /**
+   * Whether a started signup had a place of an offer and holds it no longer for as long as a payment page made
+   * now can be paid, or is closed (migration 4243). False for one that never held any.
+   */
+  signup_place_lost(signupId: string): Promise<boolean>;
+  /**
+   * Closes a started signup that holds a place: no payment page is made for it any more (`signup_place_lost`),
+   * and its place stays held until `signup_offer_release` (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_close(signupId: string): Promise<boolean>;
+  /**
+   * Gives the place of a started signup back as if it had never been taken, because no payment page could be made
+   * for it: it does not count among those of a day (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_undo(signupId: string): Promise<boolean>;
+  /** The other started signups of the same person that hold a place of this offer, in any version. */
+  signup_offer_mine(signupId: string, offerId: string): Promise<string[]>;
+  /** Gives the place of a started signup back; false: it held none, or it is paid and keeps it. */
+  signup_offer_release(signupId: string): Promise<boolean>;
   /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
   regions_open(): Promise<string[]>;
   /**
@@ -785,10 +1100,12 @@ export interface PlatformApi {
   /**
    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
-   * longer active, in time or with uses left, the address had a card-less trial before (a
-   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours.
+   * longer active, in time or with uses left, the address had a card-less trial with an end before (a
+   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours. For an
+   * offer without an end the address may have fewer open workspaces on it than its `per_person`.
    */
   signup_mark_trial(signupId: string, ipHash: string): Promise<boolean>;
+  /** One transaction: `offer_family_lock` first (migration 4201), so the uses of an offer are counted in turn. */
   provision_tenant(
     signupId: string,
     tenantId: string,
@@ -1184,12 +1501,58 @@ export interface PlatformApi {
   site_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
   /** Deletes the tenant's website name. `DOMAIN_NOT_FOUND` when the tenant has no such name. */
   site_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /**
+   * `erp_admin` only. With `on`, gives the tenant's site the platform's own domain and `www.` before it
+   * as two active `custom` names; else takes these two from that site, whatever became of the tenant.
+   * Whether a row changed. Only for the one active tenant whose overrides switch on the entitlement
+   * `staff`: `NOT_THE_OWNER`, `MORE_THAN_ONE_OWNER`, `SITE_NOT_FOUND` (the tenant has no name of this
+   * site), `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`.
+   */
+  site_domain_give_main(
+    tenantId: string,
+    siteId: string,
+    domain: string,
+    on: boolean,
+  ): Promise<boolean>;
   /** As `domain_due`, for the tenant's `custom` website names; a subdomain is never checked. */
   site_domain_due(tenantId: string): Promise<DueDomain[]>;
   /** The site of an active website name; a pending or unknown name: null. */
   site_host(hostname: string): Promise<SiteHostRow | null>;
   /** The one switch of every website; `on` is false when the table has no row. */
   site_switch(): Promise<{ on: boolean; changedAt: Date }>;
+  /**
+   * Writes what was read of a site of the tenant into the list of staff (`platform.site_states`).
+   * True when written; false, and nothing changed, when a later reading stands there already.
+   * `TENANT_NOT_FOUND` (a closed tenant is known).
+   */
+  site_state_put(tenantId: string, siteId: string, reading: SiteStateReading): Promise<boolean>;
+  /** The tenant's rows of the list of staff, by the id of the site. */
+  site_states_of(tenantId: string): Promise<SiteStateRow[]>;
+  /**
+   * Keeps how far the nightly look of `day` (`YYYY-MM-DD`) has come on a site: the last version
+   * looked at (null: the site is done) and how many looks of that day failed so far. False, and
+   * nothing changed, when the site has no row or the row is of a later day.
+   */
+  site_look_note(
+    tenantId: string,
+    siteId: string,
+    day: string,
+    after: string | null,
+    failed: number,
+  ): Promise<boolean>;
+  /**
+   * Stores what a visitor reported of a site (`platform.site_reports`, for staff alone). True when it
+   * is new; false, and nothing written, when `commandId` was stored before. `SITE_NOT_FOUND` when the
+   * tenant has no name of this site. No function gives a report back.
+   */
+  site_report_put(tenantId: string, siteId: string, report: SiteReportInput): Promise<boolean>;
+  /**
+   * Adds 1 to 500 counts of websites (`platform.site_measures`) and answers how many rows changed.
+   * `INVALID_BATCH`, and nothing written, for a wrong one among them; a site without a name is left
+   * out. With `limitMs` it is cancelled after that time and throws `PlatformTimeout`; whether it was
+   * counted is then unknown.
+   */
+  site_measures_add(rows: readonly SiteMeasure[], limitMs?: number): Promise<number>;
   /**
    * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
    * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
@@ -1199,14 +1562,42 @@ export interface PlatformApi {
   /** Whether another tenant held that name last, one deleted since included; never says who. */
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
+   * Notes the call `call` to the hosting about the tenant's name for `seconds`, again: from now on
+   * (migration 6007); until it ends or runs out no other tenant gets the name (`HOSTNAME_TAKEN`). False
+   * when the name is another tenant's or there is no such tenant. `INVALID_LEASE`.
+   */
+  hosting_call_begin(
+    tenantId: string,
+    hostname: string,
+    call: string,
+    seconds: number,
+  ): Promise<boolean>;
+  /** Takes the tenant's note back; none is no error. */
+  hosting_call_end(tenantId: string, call: string): Promise<void>;
+  /**
    * At most `limit` names of the workspaces the region serves whose deletion holds until their names
    * are off the hosting (migrations 2091 and 4503), the one looked at longest ago first. `INVALID_LIMIT`.
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
+   * Leases such a name for `seconds` to whoever takes it off the hosting (migration 6003); false when
+   * the deletion does not wait for it any more or somebody's lease stands. A lease only ends by
+   * `hostname_release_end` or by its time. `INVALID_LEASE`.
+   */
+  hostname_release_begin(
+    name: Pick<LeavingHostname, 'tenantId' | 'kind' | 'hostname'>,
+    lease: string,
+    seconds: number,
+  ): Promise<boolean>;
+  /** Ends the name as its `deactivate` does while `lease` stands; false otherwise: nothing is deleted. */
+  hostname_release_end(
+    name: Pick<LeavingHostname, 'tenantId' | 'kind' | 'hostname'>,
+    lease: string,
+  ): Promise<boolean>;
+  /**
    * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
-   * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
-   * names of each. `INVALID_LIMIT`.
+   * any and that the region serves, closed ones included (migration 6001; the free address of a website
+   * too since 6010), by the workspaces' ids; all names of each. `INVALID_LIMIT`.
    */
   hostnames_connected(
     region: string,
@@ -2299,6 +2690,85 @@ export interface SiteHostRow {
   freeHostname: string | null;
 }
 
+/** What staff are shown of a website in their list. */
+export interface SiteStateCopy {
+  status: 'new' | 'live' | 'paused' | 'stopped';
+  /** Why staff stopped it; set exactly when `status` is `stopped`. */
+  stoppedCode: string | null;
+  /** A version of the site waits for staff. */
+  flagged: boolean;
+  /** The time of the yes that is live. */
+  liveAt: Date | null;
+}
+
+/** One reading of a site in its tenant's database (`platform_api.site_state_put`). */
+export interface SiteStateReading extends SiteStateCopy {
+  /**
+   * `statement_timestamp()` of the tenant's database, asked by a statement of its own before the
+   * rows were read, as text with microseconds: a `Date` would cut them off, and two readings of one
+   * millisecond could no longer be told apart.
+   */
+  readAt: string;
+}
+
+/** A row of `platform.site_states` (migration 4566): a copy for the list, never asked by a page. */
+export interface SiteStateRow extends SiteStateCopy {
+  siteId: string;
+  /** When the copy last became another one. */
+  changedAt: Date;
+  /** The reading it comes from, cut to milliseconds. */
+  readAt: Date;
+  /** The day (`YYYY-MM-DD`) of the last nightly look; null: none yet. */
+  lookedOn: string | null;
+  /** The last version that look saw; null: it is done with the site. */
+  lookAfter: string | null;
+  /** How many looks of that day failed. */
+  lookFailed: number;
+}
+
+/** What is counted of a website by the hour; the values of `platform.site_measures.kind`. */
+export type SiteMeasureKind = 'requests' | 'errors' | 'slow' | 'refused' | 'failed_entries';
+
+/** One count of `platform_api.site_measures_add` (migration 4568). */
+export interface SiteMeasure {
+  tenantId: string;
+  siteId: string;
+  /** The start of a UTC hour as `Date.toISOString` writes it. */
+  hour: string;
+  kind: SiteMeasureKind;
+  /** 1 to 999,999,999. */
+  count: number;
+}
+
+/** Why a visitor reports a website; the values of `platform.site_reports.reason`. */
+export type SiteReportReason =
+  | 'false_identity'
+  | 'asks_for_secrets'
+  | 'fraud'
+  | 'illegal'
+  | 'harmful'
+  | 'copied'
+  | 'other';
+
+/** What a visitor reports of a website (`platform_api.site_report_put`, migration 4565). */
+export interface SiteReportInput {
+  id: string;
+  /** `command` of the door's ticket. */
+  commandId: string;
+  versionId: string;
+  /** Made from a private link to the version. */
+  private: boolean;
+  /** The key of the page, never an address. */
+  page: string;
+  reason: SiteReportReason;
+  /** 1 to 2,000 characters. */
+  text: string;
+  email: string | null;
+  suspect: boolean;
+  /** The address of the sender reported this site for the first time that day. */
+  newSender: boolean;
+}
+
 export type PlatformErrorCode =
   | 'INVALID_SUBDOMAIN'
   | 'RESERVED_SUBDOMAIN'
@@ -2313,8 +2783,12 @@ export type PlatformErrorCode =
   | 'INVALID_BATCH'
   | 'UNKNOWN_EVENT'
   | 'INVALID_LIMIT'
+  | 'INVALID_LEASE'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
+  | 'NOT_THE_OWNER'
+  | 'MORE_THAN_ONE_OWNER'
+  | 'SITE_NOT_FOUND'
   | 'TOO_MANY_DOMAINS'
   | 'INVALID_DOMAIN'
   | 'DOMAIN_TAKEN'
@@ -2326,6 +2800,17 @@ export type PlatformErrorCode =
   | 'SIGNUP_PROVISIONED'
   | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
+  | 'OFFER_HOLDS_LIMIT'
+  /** `tenant_take_offer` and why it wrote nothing. */
+  | 'HAS_SUBSCRIPTION'
+  | 'NOT_OPEN'
+  | 'NO_OFFER'
+  | 'OFFER_CHANGED'
+  | 'OFFER_NEEDS_CARD'
+  | 'ALREADY_USED'
+  | 'NOT_ENDED'
+  | 'HAS_DEBT'
+  | 'DELETION_STARTED'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
   | 'INVALID_METER'
@@ -2347,7 +2832,9 @@ export type PlatformErrorCode =
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
   | 'INVALID_CONFIG_REPORT'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'PRICE_NOT_FOUND'
+  | 'INVALID_PRICE_REASON';
 
 // ---------- write path (tenancy.md §5) ----------
 

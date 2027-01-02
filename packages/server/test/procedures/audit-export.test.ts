@@ -7,12 +7,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import type * as DbModule from '@erp/db';
-import { OUTBOX_SOURCE, type OutboxEvent, registerPreCommitCheck } from '@erp/db';
+import { commitChange, OUTBOX_SOURCE, type OutboxEvent, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type * as RecordsModule from '@erp/records';
+import { eraseRecordValues } from '@erp/records/erase';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { markAudit } from '../../../records/test/erase/marks.ts';
+import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { csvLine, parseCsv, restore } from '../../src/procedures/csv.ts';
 import { AUDIT_EXPORT_PAGE } from '../../src/routes/audit-export.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -199,6 +202,7 @@ beforeAll(async () => {
     },
     { action: 'export.test.formula', staff, object: '@SUM(A1)', detail: '=2+2' },
     { action: '=export.test', staff: null, object: '+1', detail: -5 },
+    { action: '\u200b=export.test', staff: null, object: '\uff0b1', detail: '\u200b=2' },
   ].map((r) => ({ ...r, id: newId() }));
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
@@ -397,7 +401,7 @@ describe('GET /api/audit/export: the file', () => {
       [
         { actorUserId: viewer, objectKind: 'test' },
         { actorUserId: viewer, objectKind: 'test' },
-        BULK + 3,
+        BULK + 4,
       ],
       [{ actorUserId: staff }, { actorUserId: staff }, 0],
       [{ objectKind: 'record', action: '' }, { objectKind: 'record' }, 1],
@@ -427,11 +431,67 @@ describe('GET /api/audit/export: the file', () => {
     }
   });
 
+  it('shows an erased value as empty, as the list does (T12IS03j)', async () => {
+    const admin = ws.members.admin;
+    const made = await app.as(admin.session, ws.host).call<{ id: string }>('records.create', {
+      typeId: DEAL,
+      values: {
+        [NAME]: 'Deal of Nora Export',
+        [STAGE]: 'lead',
+        [AMOUNT]: { amount: 7300, currency: 'EUR' },
+      },
+    });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const { id } = made.data;
+    const schema = await publishedSchema(ws.tenantId);
+    const actor = { userId: admin.userId, staffId: null, requestId: 'test.erase' };
+    const fieldIds = [NAME, AMOUNT];
+    await commitChange(ws.db, {
+      actor,
+      action: 'test.erase',
+      object: { kind: 'test', id },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        eraseRecordValues(tx, schema, {
+          ...{ typeId: DEAL, id, fieldIds, actor },
+          cause: { kind: 'erasure' },
+        }),
+      audit: () => ({}),
+      events: (r) => r.events,
+    });
+    // The row of the creation as the later walk over the log leaves it, and that of the erasure.
+    expect(await markAudit({ tenantId: ws.tenantId, target: 'tenant' }, id, fieldIds)).toBe(2);
+
+    const query = { from: window.to, to: new Date(Date.now() + 1000).toISOString() };
+    const changesOf = (items: Item[]) =>
+      items
+        .filter((item) => item.objectId === id)
+        .map((item) => (item.detail as { changes: Record<string, unknown> }).changes);
+    for (const member of [admin, auditor]) {
+      const expected = await listed({ ...query, objectKind: 'record' }, member);
+      const [erasure, creation] = changesOf(expected);
+      expect(erasure).toMatchObject({ [NAME]: [null, null] });
+      expect(creation).toMatchObject({ [NAME]: [null, null], [STAGE]: [null, 'lead'] });
+      for (const changes of [erasure, creation]) {
+        if (member === admin) expect(changes?.[AMOUNT]).toEqual([null, null]);
+        else expect(changes).not.toHaveProperty(AMOUNT);
+      }
+      expect(JSON.stringify(expected)).not.toContain('$erased');
+      for (const format of ['csv', 'jsonl']) {
+        const res = await get({ ...query, objectKind: 'record', format }, member.session);
+        const text = await res.text();
+        expect(format === 'csv' ? csvItems(text) : jsonLines(text)).toEqual(expected);
+        expect(text).not.toContain('$erased');
+      }
+    }
+  });
+
   it('neutralises the cells a spreadsheet would run', async () => {
     const text = await (await get({ ...window, objectKind: 'test' })).text();
     const rows = parseCsv(text).filter((row) => row[5] !== 'export.test.bulk');
     const cells = rows.slice(1).map((row) => [row[4], row[5], row[7], row[8]]);
-    expect(cells).toHaveLength(3);
+    expect(cells).toHaveLength(4);
     expect(cells).toContainEqual([
       `'=HYPERLINK("x")`,
       'staff_access.read',
@@ -445,7 +505,8 @@ describe('GET /api/audit/export: the file', () => {
       '"=2+2"',
     ]);
     expect(cells).toContainEqual(['', `'=export.test`, `'+1`, `'-5`]);
-    for (const cell of rows.flat()) expect(cell).not.toMatch(/^[=+\-@]/);
+    expect(cells).toContainEqual(['', `\u200b'=export.test`, `'\uff0b1`, '"\u200b=2"']);
+    for (const cell of rows.flat()) expect(cell).not.toMatch(/^[\s\u200b]*[=+\-@\uff0b]/);
   });
 });
 

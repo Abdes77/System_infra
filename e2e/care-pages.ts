@@ -15,7 +15,7 @@ import { atRest, findings, placesOf } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
 import { pinToTemplate } from './db';
 import { api, bodyOf, unique, untilAnswered } from './helpers';
-import { scanEverywhere, scanOpen, scanTwice } from './plan-pages';
+import { scanEverywhere, scanOpen, scanTwice, sizePhone } from './plan-pages';
 
 const FULL = process.env.CARE_FULL === '1';
 const PICTURES = process.env.CARE_PICTURES === '1';
@@ -142,6 +142,20 @@ export async function scanned(page: Page, name: string): Promise<void> {
     else await scanTwice(page, name, read);
   });
   if (FULL) await test.step(`scan: ${name}-full`, () => scanEverywhere(page, `${name}-full`, read));
+}
+
+/**
+ * `scanned` for a page outside the console, which has no switch for the language: read twice in its
+ * own, at desktop and at phone width.
+ */
+export async function scannedOutside(page: Page, name: string): Promise<void> {
+  await test.step(`scan: ${name}`, async () => {
+    await page.setViewportSize(DESKTOP);
+    await read(page, `${name} (desktop)`);
+    await page.setViewportSize(PHONE);
+    await read(page, `${name} (phone)`);
+    await sizePhone(page, name);
+  });
 }
 
 const DIR = join(import.meta.dirname, '..', 'docs', 'pictures', 'TUI19');

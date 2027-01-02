@@ -129,6 +129,11 @@ describe('staff contract', () => {
       'plans.save': 'plans.write',
       'plans.setFeature': 'plans.write',
       'plans.setLimit': 'plans.write',
+      'plans.prices': 'tenants.read',
+      'plans.priceMake': 'plans.write',
+      'plans.priceAdopt': 'plans.write',
+      'plans.priceUse': 'plans.write',
+      'plans.priceStop': 'plans.write',
       'billingPolicies.list': 'tenants.read',
       'billingPolicies.save': 'plans.write',
     });
@@ -140,15 +145,20 @@ describe('staff contract', () => {
     const json = contractToJson(adminContract);
     const permissionOf = Object.fromEntries(
       json.procedures
-        .filter((p) => p.path.startsWith('trials.') || p.path === 'overrides.setStage')
+        .filter((p) => /^(trials|tenants\.price)\.|^overrides\.setStage$/.test(p.path))
         .map((p) => [p.path, (p.meta as { permission: string }).permission]),
     );
     expect(permissionOf).toEqual({
       'overrides.setStage': 'billing.override',
+      'trials.running': 'tenants.read',
+      'trials.offers.figures': 'tenants.read',
       'trials.offers.list': 'tenants.read',
       'trials.offers.save': 'plans.write',
+      'trials.offers.reoffer': 'plans.write',
       'trials.offers.end': 'plans.write',
       'trials.extend': 'billing.override',
+      'tenants.price.get': 'tenants.read',
+      'tenants.price.give': 'billing.override',
     });
   });
 
@@ -220,6 +230,7 @@ describe('staff roles', () => {
         'fleet.read',
         'jobs.read',
         'recordTypeMoves.read',
+        'sites.read',
         'support.signin',
         'templates.read',
         'tenants.read',
@@ -251,7 +262,7 @@ describe('staff roles', () => {
   });
 
   it('advertising.read is held by owner and support, advertising.money by owner only', () => {
-    expect(STAFF_PERMISSIONS.slice(-4)).toEqual([
+    expect(STAFF_PERMISSIONS.slice(-8, -4)).toEqual([
       'advertising.read',
       'advertising.manage',
       'advertising.money',
@@ -262,6 +273,15 @@ describe('staff roles', () => {
     );
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+
+  it('sites.read is held by owner and support, the other three of the websites by owner only', () => {
+    const names = ['sites.read', 'sites.manage', 'sites.switch', 'sites.mainDomain'];
+    expect(STAFF_PERMISSIONS.slice(-4)).toEqual(names);
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(names));
+    expect(names.filter((name) => STAFF_ROLES.support.includes(name as never))).toEqual([
+      'sites.read',
+    ]);
   });
 });
 
@@ -332,6 +352,21 @@ describe('the declarations, the preset and the versions (TUI08S02)', () => {
       });
       expect(schema.safeParse({ ...input, expectedVersion: 3 }).success).toBe(false);
       expect(schema.safeParse({ ...input, expectedVersion: null }).success).toBe(false);
+    }
+  });
+
+  it('every write of a price names the version it was decided on', () => {
+    const move = { key: 'pro', id: 'x', expectedVersion: 'v' };
+    const seen = { amountMinor: 900, currency: 'EUR', interval: 'month' };
+    for (const [procedure, input] of [
+      [adminContract.plans.priceMake, { ...move, ...seen, tax: 'exclusive' }],
+      [adminContract.plans.priceAdopt, { key: 'pro', seen, expectedVersion: 'v' }],
+      [adminContract.plans.priceUse, move],
+      [adminContract.plans.priceStop, move],
+    ] as const) {
+      const schema = inputOf(procedure);
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.safeParse({ ...input, expectedVersion: undefined }).success).toBe(false);
     }
   });
 
@@ -754,8 +789,9 @@ describe('the whole lifecycle group (T11FS10)', () => {
 });
 
 describe('the rollout and change set groups (T11ES04)', () => {
-  const meta = (path: string) =>
-    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  // The whole contract as JSON is made once, not once for each of the names below.
+  const { procedures } = contractToJson(adminContract);
+  const meta = (path: string) => procedures.find((p) => p.path === path)?.meta;
   const ROLLOUTS = [
     'cancel',
     'create',

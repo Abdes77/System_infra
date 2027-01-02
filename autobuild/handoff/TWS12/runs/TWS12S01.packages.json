@@ -1,0 +1,25 @@
+{
+ "step": "TWS12S01",
+ "kind": "packages",
+ "from": "2027-01-01T00:01Z",
+ "to": "2027-01-01T01:18Z",
+ "seconds": 4630,
+ "exit": 0,
+ "hash": "97bdd36345f1091e5ccdc80a",
+ "hashAfter": "97bdd36345f1091e5ccdc80a",
+ "packages": [
+  "packages",
+  "apps",
+  "tools"
+ ],
+ "commands": [
+  {
+   "command": "pnpm test packages apps tools",
+   "exit": 0
+  }
+ ],
+ "counts": [
+  "Test Files  3837 passed | 42 skipped (3879)",
+  "Tests  174746 passed | 92 skipped (174838)"
+ ]
+}

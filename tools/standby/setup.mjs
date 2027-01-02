@@ -286,8 +286,31 @@ async function fenceAndEmpty(pair, standby, tables, expectedRole) {
         join pg_catalog.pg_namespace n on n.oid = c.relnamespace
        where c.relkind in ('r', 'p')
          and (n.nspname || '.' || c.relname) = any(array(select pg_catalog.json_array_elements_text(${JSON.stringify(STANDBY_EMPTIED)}::pg_catalog.text::pg_catalog.json)))`;
-    await tx.unsafe(`truncate table ${[...idents, ...feed].map((r) => r.ident).join(', ')}`);
+    await truncateAll(
+      tx,
+      [...idents, ...feed].map((r) => r.ident),
+    );
   });
+}
+
+/**
+ * Empties `idents` in one statement. A table of records refuses TRUNCATE by a trigger, to its owner
+ * too (`platform.plan_prices`, migration 4220); what goes here is the standby's own copy, which its
+ * primary fills again. So those triggers are off for this statement, in the caller's transaction, and
+ * then as they were. Their DELETE and UPDATE triggers are not touched.
+ */
+async function truncateAll(tx, idents) {
+  // tgtype: 32 is TRUNCATE. tgenabled: `O` and `A` fire here, `D` and `R` do not.
+  const guards = await tx`
+    select i.ident, pg_catalog.quote_ident(t.tgname) as name, t.tgenabled = 'A' as always
+      from pg_catalog.json_array_elements_text(${JSON.stringify(idents)}::pg_catalog.text::pg_catalog.json) as i(ident)
+      join pg_catalog.pg_trigger t on t.tgrelid = i.ident::pg_catalog.regclass
+     where not t.tgisinternal and t.tgtype & 32 <> 0 and t.tgenabled in ('O', 'A')`;
+  for (const g of guards) await tx.unsafe(`alter table ${g.ident} disable trigger ${g.name}`);
+  await tx.unsafe(`truncate table ${idents.join(', ')}`);
+  for (const g of guards) {
+    await tx.unsafe(`alter table ${g.ident} enable ${g.always ? 'always ' : ''}trigger ${g.name}`);
+  }
 }
 
 /**

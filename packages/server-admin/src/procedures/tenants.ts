@@ -376,7 +376,10 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, context
     const rows = await db.query(
       `select 1 from platform.tenants where subdomain = $1
         union all
-       select 1 from platform.signups where subdomain = $1 and status in ('paid', 'provisioned')`,
+       select 1 from platform.signups where subdomain = $1 and status in ('paid', 'provisioned')
+        union all
+       -- A deleted workspace's, until staff give it free (platform.subdomain_held, migration 6011).
+       select 1 from platform.deletion_certificates where subdomain = $1 and name_freed_at is null`,
       [subdomain],
     );
     return rows.length > 0;

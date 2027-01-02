@@ -723,6 +723,7 @@ describe('refusals of start', () => {
   it.each([
     ['email', 'too_many_codes', 'tooManyCodes'],
     ['signup', 'too_many_tries', 'tooManyTries'],
+    ['signup', 'too_many_unfinished', 'tooManyUnfinished'],
   ])('%s/%s is said in words', async (path, code, key) => {
     stub.start.mockRejectedValue(refused(path, code));
     await open({ offer: 'spring' });
@@ -1596,11 +1597,11 @@ describe('/signup/done', () => {
     await render(<SignupDonePage signupId="s1" />);
     await act(async () => new Promise((r) => setTimeout(r, 1100)));
     await settle();
-    expect(alerts()).toEqual([tx('planUnpayable')]);
+    expect(alerts()).toEqual([tx('cannotGoOn')]);
     const asked = stub.status.mock.calls.length;
     await act(async () => new Promise((r) => setTimeout(r, 700)));
     expect(stub.status).toHaveBeenCalledTimes(asked);
-    expect(alerts()).toEqual([tx('planUnpayable')]);
+    expect(alerts()).toEqual([tx('cannotGoOn')]);
     stub.status.mockRejectedValue(refused('signup', 'self_signup_off'));
     await click(tx('tryAgain'));
     await act(async () => new Promise((r) => setTimeout(r, 1100)));

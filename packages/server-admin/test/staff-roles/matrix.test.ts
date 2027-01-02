@@ -17,6 +17,7 @@ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { SECOND_RIGHT } from '../gate/second-right.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 
@@ -48,7 +49,8 @@ function sample(schema: Schema | null): unknown {
 
 const procedures = contractToJson(adminContract).procedures.map((p) => ({
   path: p.path,
-  permission: (p.meta as unknown as AdminMeta).permission,
+  // Most need one permission, a few always a second one beside it.
+  permissions: [(p.meta as unknown as AdminMeta).permission, SECOND_RIGHT[p.path] ?? []].flat(),
   // Never the generated input there: it is valid and would change the shared settings row.
   input:
     p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
@@ -74,6 +76,8 @@ const fakeSession = (roleKey: string) => ({
   staffId: '0190f200-0000-7000-8000-00000000c612',
   roleKey,
   secondFactor: true as const,
+  // Signed in just now: a procedure that wants a fresh sign-in answers 403 to an older one.
+  signedInAt: new Date(),
 });
 
 const signedUp: string[] = [];
@@ -136,7 +140,7 @@ describe('the gate refuses exactly what a role does not hold', () => {
         audit: async (entry) => void written.push(entry),
       });
       const res = await app.call(procedure.path, procedure.input);
-      if (!role.held.includes(procedure.permission)) {
+      if (!procedure.permissions.every((p) => role.held.includes(p))) {
         expect(res.status, `${name}: ${JSON.stringify(res.data)}`).toBe(403);
         expect(written, name).toEqual([]);
       } else {

@@ -31,6 +31,7 @@ import {
   restoreProcessEnv,
   withConn,
 } from '@erp/db/testing';
+import { setSiteBuilder } from '@erp/server/sites';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
@@ -61,6 +62,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+afterAll(() => setSiteBuilder(null));
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -546,7 +548,7 @@ const ENTRIES: readonly Entry[] = [
 ];
 
 /** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */
-const MOVED = ['procedures/audit.ts', 'procedures/tenant-config.ts'];
+const MOVED = ['procedures/audit.ts', 'procedures/tenant-config.ts', 'procedures/sites.ts'];
 
 /** The files that leave the tenant's work to the queue it has (T12HS09b), and how they wait for it. */
 const BY_QUEUE = [
@@ -1124,6 +1126,76 @@ const CASES: Case[] = [
     access: 'audit_read',
     role: 'admin',
     input: () => ({ tenantId: a.tenantId }),
+  },
+  // Refused (the tenant has no such website), after the row.
+  {
+    procedure: 'staff.sites.get',
+    access: 'sites_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, siteId: newId() }),
+  },
+  {
+    procedure: 'staff.sites.look',
+    access: 'sites_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, siteId: newId(), versionId: newId() }),
+  },
+  {
+    procedure: 'staff.sites.clear',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      versionId: newId(),
+      flagId: newId(),
+      reason: 'a logged clearing',
+    }),
+  },
+  {
+    procedure: 'staff.sites.stop',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      code: 'fraud',
+      reason: 'a logged stop',
+    }),
+  },
+  {
+    procedure: 'staff.sites.endStop',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      expectedRev: 1,
+      reason: 'a logged end',
+    }),
+  },
+  // Only with an automation that makes websites is the company's database opened.
+  {
+    procedure: 'staff.sites.build',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => {
+      setSiteBuilder(async () => ({ buildId: 'never' }));
+      return { tenantId: a.tenantId, siteId: newId() };
+    },
+  },
+  // Given to a company that may not have the names it is refused before its database is opened
+  // (../sites/main-domain.test.ts); taken, as here, the company's log has its row.
+  {
+    procedure: 'staff.sites.giveMainDomain',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      on: false,
+      reason: 'a logged taking',
+    }),
   },
   {
     procedure: 'tenantConfig.draftGet',

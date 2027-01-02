@@ -20,7 +20,11 @@ import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { cutForSender } from '../share/cut.ts';
 import { defineScreensShareSend } from '../share/send.ts';
 import { registerSitesJobs } from '../sites/jobs.ts';
+import { registerSiteLookJob } from '../sites/look-job.ts';
 import { registerSites } from '../sites/register.ts';
+import { registerSiteStateJobs } from '../sites/state-job.ts';
+import { registerSiteTellJob } from '../sites/tell-job.ts';
+import { registerSiteVisitsJobs } from '../sites/visits/jobs.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -30,6 +34,7 @@ import { registerApiKeysAuditJob } from './api-keys-audit.ts';
 import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerAssistantTurnsExpireJob } from './assistant-turns-expire.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
+import { registerBillingPriceNoticeJob } from './billing-price-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConfigStateReportJob } from './config-state-report.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
@@ -97,6 +102,7 @@ export function registerServerJobs(): void {
   nameJobDropped({ [INBOX_SEND_JOB]: endUnsent });
   registerInvitationEmailJob();
   registerBillingNoticeJob();
+  registerBillingPriceNoticeJob();
   registerRecordCountsJob();
   registerLimitsMeasureJob();
   registerRecordIndexFillJob();
@@ -144,5 +150,9 @@ export function registerServerJobs(): void {
   registerScreensShareExpireJob();
   registerSites();
   registerSitesJobs();
+  registerSiteVisitsJobs();
+  registerSiteStateJobs();
+  registerSiteLookJob();
+  registerSiteTellJob();
   registerOutboxHandlers(outboxHandlers);
 }

@@ -25,6 +25,54 @@ export const billingStateNameSchema = z.enum([
 
 const exempt = { feature: 'core', scope: 'tenant', lockExempt: true } as const;
 
+/** Whether an amount holds the tax; `unspecified`: the price does not say. */
+const priceTaxSchema = z.enum(['exclusive', 'inclusive', 'unspecified']);
+
+/**
+ * The offer the company can go on with now, as `billing.takeOffer` would give it; `id` says which version was
+ * read. Given only to the billing user, only with the feature `billing.offers`, and only while it can be taken,
+ * or while the day is known from which it can (`from`).
+ */
+export const nextOfferSchema = z.object({
+  id: z.string(),
+  /** Language maps; absent when staff wrote none. */
+  title: z.record(z.string(), z.string()).optional(),
+  description: z.record(z.string(), z.string()).optional(),
+  /** How long it runs from the day it is taken; absent: it has no end. */
+  days: z.number().int().optional(),
+  /** The feature keys the workspace would have with it, sorted, and those of its plan it leaves out. */
+  features: z.array(z.string()),
+  featuresOff: z.array(z.string()),
+  /** The numbers that would hold; null: no number. */
+  limits: z.object({ seats: z.number().nullable(), records: z.number().nullable() }),
+  /** The keys of the record types that can be added to and changed; absent: all. */
+  kinds: z.array(z.string()).optional(),
+  /** False while more people, open invitations included, are in the workspace than it allows. */
+  fits: z.boolean(),
+  /**
+   * The day (ISO) access ends, of a workspace that is cancelled and still open: from then on the offer can be
+   * taken, and until then `billing.takeOffer` refuses it. Absent: it can be taken now.
+   */
+  from: z.string().optional(),
+});
+export type BillingNextOffer = z.infer<typeof nextOfferSchema>;
+
+/** The offer in force: a running one, or one without an end. */
+export const presentOfferSchema = z.object({
+  /** Language maps; absent when staff wrote none. */
+  title: z.record(z.string(), z.string()).optional(),
+  description: z.record(z.string(), z.string()).optional(),
+  /** How long it runs in all; absent: it has no end. Its last day is `trialEndsAt`. */
+  days: z.number().int().optional(),
+  /** The feature keys of the plan it leaves out, sorted. */
+  featuresOff: z.array(z.string()),
+  /** The numbers in force; null: no number. */
+  limits: z.object({ seats: z.number().nullable(), records: z.number().nullable() }),
+  /** The keys of the record types that can be added to and changed; absent: all. */
+  kinds: z.array(z.string()).optional(),
+});
+export type BillingPresentOffer = z.infer<typeof presentOfferSchema>;
+
 export const billingStatusSchema = z.object({
   plan: z.object({ key: z.string(), name: z.string() }),
   seats: seatsSchema,
@@ -87,6 +135,60 @@ export const billingStatusSchema = z.object({
   payOpensDays: z.number().int().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
+  /** Absent while no offer is in force, and when it cannot be read. */
+  offer: presentOfferSchema.optional(),
+  nextOffer: nextOfferSchema.optional(),
+  /**
+   * What the company could go on with if `billing.cancel` were called now, with `from`, the day access would then
+   * end (`cancelEndsAt`, or a later day that staff gave): as things stand, for the offer can be ended, used up or
+   * changed before that day. Given as `nextOffer` is, and only while the subscription runs on, uncancelled and with
+   * nothing owed.
+   */
+  offerAfterEnd: nextOfferSchema.optional(),
+  /**
+   * What `billing.checkout` would sell now for the plan of the workspace: the price it holds since its
+   * signup, else the one of now. Given to the billing user, signed in by themselves, of a workspace
+   * without a current subscription; absent when nothing would be sold, or when the price cannot be said
+   * quickly or exactly. It is shown, never sent back.
+   */
+  toPay: z
+    .object({
+      /** Per seat and interval, in minor units. */
+      unitAmount: z.number().int(),
+      /** Lower case. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema,
+      /** The name of the company that sells; absent: it is not known here. */
+      seller: z.string().optional(),
+      /** The users there are, at least the plan's smallest number. */
+      seats: z.number().int(),
+      /** `unitAmount` for all `seats`, per `interval`. */
+      total: z.number().int(),
+    })
+    .optional(),
+  /**
+   * `true`: there is no price for the plan of the workspace, so `billing.checkout` cannot sell it. Given to whom
+   * `toPay` is given, never beside it; absent in every other case, also when the price is only not known now.
+   */
+  noPrice: z.literal(true).optional(),
+  /**
+   * The price per user the company was told of by mail and does not pay yet on its subscription; only for the
+   * billing user, signed in by themselves. Without a subscription the price stands in `toPay`.
+   * `from` (ISO, midnight UTC): it counts from the first billing period that begins on or after that day.
+   * Null: from the next bill.
+   */
+  nextPrice: z
+    .object({
+      /** In minor units. */
+      unitAmount: z.number().int(),
+      /** Lower case. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema,
+      from: z.string().nullable(),
+    })
+    .optional(),
 });
 
 /**
@@ -129,7 +231,7 @@ export const BILLING_CHANGE_REFUSALS = [
   'invalid_proration_date',
   /** What the change costs cannot be said now: no amount is shown and nothing was changed. */
   'preview_unavailable',
-  /** Another amount than `dueNow` would be charged now: nothing was changed, preview again. */
+  /** Another amount than `dueNow`, or another price, would be charged: nothing was changed, preview again. */
   'amount_changed',
   /**
    * The subscription was written while the change was on its way: read it again, preview again. Never
@@ -160,13 +262,41 @@ export const BILLING_CANCEL_REFUSALS = [
 ] as const;
 export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
 
+/**
+ * The codes of a refused `billing.takeOffer` (`VALIDATION` at `offerId`, `data.issues[0].code`). A client
+ * shows a general text for a code it does not know; codes are only ever added.
+ */
+export const BILLING_TAKE_OFFER_REFUSALS = [
+  /** The workspace has a subscription that runs, also one that is cancelled to a day to come. */
+  'has_subscription',
+  /** It is not in an offer that runs, nor in the read-only time after one. */
+  'not_open',
+  /** No offer follows, or only one that needs a card. */
+  'no_offer',
+  /** What follows is another version than the one read, or is not given any more: read `billing.status` again. */
+  'offer_changed',
+  /** The person has as many workspaces on such an offer as one person may have, or had it once before. */
+  'already_used',
+  /** A payment was made a moment ago and is on its way: ask again in a moment. */
+  'payment_processing',
+  /** Its plan is over and it can still be used: from the day access ends. */
+  'not_ended',
+  /** Its plan is over and something is owed: that is paid first, and then it can be taken once access has ended. */
+  'has_debt',
+  /** Its data is being removed. */
+  'deletion_started',
+] as const;
+export type BillingTakeOfferRefusal = (typeof BILLING_TAKE_OFFER_REFUSALS)[number];
+
 /** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
 /**
- * A plan the workspace may choose, with its per-seat price: a public, active one, or its own; `price`
+ * A plan the workspace may choose, with its per-seat price: a public, active one, or its own. Of its own
+ * plan `price` is the one it holds, of another one the price of now. `price`
  * is null when the plan has no Stripe price by the month or year, or one in a currency Stripe does not
- * list (the server logs which plan).
+ * list (the server logs which plan), and, of the own plan alone, while the price on the subscription cannot
+ * be read. When the price of another plan cannot be read, the whole answer fails.
  */
 export const billingPlanSchema = z.object({
   key: z.string(),
@@ -180,8 +310,11 @@ export const billingPlanSchema = z.object({
       unitAmount: z.number().int(),
       currency: z.string(),
       interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema.optional(),
     })
     .nullable(),
+  /** True when `price` is not what a new customer of the plan gets now. Left out otherwise. */
+  held: z.literal(true).optional(),
   /**
    * True when the workspace's subscription is in another currency than this plan: it cannot be
    * chosen (`billing.preview` and `billing.change` answer `plan_not_available`). Left out otherwise.
@@ -201,6 +334,16 @@ export const billingPlansSchema = z.object({
     state: billingStateNameSchema,
   }),
   plans: z.array(billingPlanSchema),
+});
+
+/** The price per seat of a plan, as `billing.preview` shows it and `billing.change` takes it back. */
+const seatPriceSchema = z.strictObject({
+  /** Per seat and interval, in minor units. */
+  unitAmount: z.number().int(),
+  /** Lower case. */
+  currency: z.string().max(8),
+  interval: z.enum(['month', 'year']),
+  tax: priceTaxSchema,
 });
 
 /**
@@ -235,6 +378,11 @@ export const billingPreviewSchema = z.object({
   openInvoice: z.boolean().optional(),
   /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
   prorationDate: z.number().int(),
+  /**
+   * The price the plan is paid at after the change; `billing.change` takes it back. Left out for a price
+   * that cannot be said so (each three months, say).
+   */
+  price: seatPriceSchema.optional(),
 });
 
 export const billing = {
@@ -269,6 +417,19 @@ export const billing = {
    */
   resume: procedure({ ...exempt, effect: 'spend' }).output(z.object({})),
   /**
+   * Goes on with the offer that follows the present one (`nextOffer` of `billing.status`), while that runs and
+   * in the read-only time after it; or, once a plan has ended and access with it, with the offer staff named for
+   * that plan. Everything in the workspace stays; nothing is charged. `offerId` is the
+   * version the customer read: the server decides whether it is the one they may take. Taken already: answered
+   * as done. Refusals: `SEAT_LIMIT` while more people, open invitations included, are in the workspace than it
+   * allows, or `VALIDATION` with a code of `BILLING_TAKE_OFFER_REFUSALS`. Only for the billing user.
+   * `NOT_FOUND` without the feature `billing.offers`, which the server asks itself: the plan of the offer that was
+   * taken may lack it, and whoever asks again is still answered as done.
+   */
+  takeOffer: procedure({ ...exempt, effect: 'change' })
+    .input(z.strictObject({ offerId: z.uuid() }))
+    .output(z.object({ planKey: z.string(), offerId: z.string() })),
+  /**
    * The current plan and the plans the workspace may choose, with their prices: the public ones, and first
    * its own when that is not public. A retired one is listed only while the subscription runs on it (its
    * seats may change), so one that is not listed cannot be chosen anew. Only for the billing user.
@@ -282,7 +443,10 @@ export const billing = {
    * Changes the plan and seats of the workspace's own subscription (the server finds it; a body
    * naming another field is refused). Only for the billing user. With `dueNow`, the amount of the
    * preview the customer agreed to, nothing is changed when Stripe would charge another amount now
-   * (`amount_changed`); without it the change is made whatever it costs. An answer without an error
+   * (`amount_changed`), nor when the plan got its price after the preview; without it the change is made
+   * whatever it costs. With `price`, the one of that preview, nothing is changed when the change would be
+   * made at another price: to a cheaper plan and during a trial nothing is due now at any price, so `dueNow`
+   * alone cannot tell. Both are compared and never used. An answer without an error
    * means that plan and seats are now the ones asked for. Refusals: `SEAT_LIMIT`, or
    * `VALIDATION` with a code of `BILLING_CHANGE_REFUSALS`.
    */
@@ -293,6 +457,7 @@ export const billing = {
         seats: seatCountSchema,
         prorationDate: z.number().int().positive(),
         dueNow: moneySchema.optional(),
+        price: seatPriceSchema.optional(),
       }),
     )
     .output(z.object({ planKey: z.string(), seats: z.number().int() })),

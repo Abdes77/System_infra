@@ -10,16 +10,18 @@ import { ALERT_NOTE_MAX, type AlertEntry } from '@erp/api-contract-admin';
 import {
   type BillingUnattachedReason,
   type EndWishFailure,
+  type PriceDiffersReason,
   platformApi,
   type SqlRunner,
   type UnmatchedPayment,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import type { sendEmail } from '@erp/server/adapters';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAudit } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/users.ts';
-import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
+import { FLEET_RULES, rulesPart } from '../../src/fleet/alert-rules.ts';
 import {
   type Alert,
   closedByPerson,
@@ -30,6 +32,8 @@ import {
   resolveAlert,
   resolveAlertByHand,
 } from '../../src/fleet/alerts.ts';
+import { alertText } from '../../src/fleet/text.ts';
+import { runFleetTick } from '../../src/fleet/tick.ts';
 import { type AdminCallResult, adminTestApp, staffTestAuth } from '../../src/testing.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
@@ -43,6 +47,8 @@ const sql = (text: string, params: unknown[] = []) =>
 const tenants: string[] = [];
 const signups: string[] = [];
 const sessions: string[] = [];
+const prices: string[] = [];
+const pricedPlans: string[] = [];
 const staffIds: string[] = [];
 const stripeId = () => `sub_close_${newId().replaceAll('-', '')}`;
 
@@ -180,6 +186,48 @@ async function unmatched(reason: UnmatchedPayment['reason'] = 'other_reference',
   return { key, id: await newest(key), fire };
 }
 
+/** A price of a plan of its own that is not what the line says at Stripe (migration 4220). */
+async function priceDiffers(reason: PriceDiffersReason) {
+  const [id, planKey] = [newId(), `close-${newId().replaceAll('-', '').slice(-12)}`];
+  await sql('insert into platform.plans (key, name, public) values ($1, $1, false)', [planKey]);
+  pricedPlans.push(planKey);
+  await sql(
+    `select platform_api.plan_price_add($1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+    [id, planKey],
+  );
+  prices.push(id);
+  const fire = (again: PriceDiffersReason = reason) => api().billing_price_differs(id, again);
+  await fire();
+  const key = `billing_price_differs:${id}`;
+  return { key, id: await newest(key), planKey, fire };
+}
+
+/** A price of a plan of its own, given to a company, that did not come to pass (migration 4246). */
+async function priceMissed(code: string) {
+  const t = await tenant(true);
+  const { planKey } = await priceDiffers('archived');
+  const line = newId();
+  await sql(
+    `select platform_api.plan_price_add($1::uuid, $2, 'us', false, 'EUR', 700, 'month', 'exclusive', null)`,
+    [line, planKey],
+  );
+  await sql('select platform_api.plan_price_ready($1::uuid, $2)', [line, `price_${line}`]);
+  await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [t, planKey]);
+  const id = newId();
+  await sql(
+    `insert into platform.tenant_prices (id, tenant_id, price_id, reason, given_by)
+     values ($1::uuid, $2::uuid, $3::uuid, 'x', $1::uuid)`,
+    [id, t, line],
+  );
+  const fire = (again = code) => api().tenant_price_missed(t, id, again);
+  expect(await fire()).toBe(true);
+  const untold = code === 'nobody' || code === 'mail_failed';
+  // (That a bill came at the price of before has a key of its own.)
+  const own = code === 'billed_before' ? `${code}:` : '';
+  const key = `billing_price_${untold ? 'untold' : 'refused'}:${own}${id}`;
+  return { t, row: id, key, id: await newest(key), fire };
+}
+
 const ruleOf = (name: string) =>
   defineAlertRule({
     code: `${CODE}_${name}`,
@@ -260,6 +308,11 @@ afterAll(async () => {
     `${CODE}\\_%`,
   ]);
   await sql('delete from platform.alerts where key = any($1::text[])', [sessions]);
+  await sql('delete from platform.alerts where subject_id = any($1::text[])', [prices]);
+  // A plan with a price stays (migration 4220): off sale.
+  await sql(`update platform.plans set status = 'retired' where key = any($1::text[])`, [
+    pricedPlans,
+  ]);
   await sql('delete from auth.subscription where reference_id = any($1::uuid[])', [tenants]);
   await sql('delete from auth.organization where id = any($1::uuid[])', [tenants]);
   await sql('delete from platform.signups where id = any($1::uuid[])', [signups]);
@@ -284,6 +337,13 @@ describe('closes an alert that only a person can settle', () => {
     ['billing_unmatched, other_purchase', () => unmatched('other_purchase')],
     ['billing_end_refused, refused', () => endRefused('refused')],
     ['billing_end_refused, no_answer', () => endRefused('no_answer')],
+    ['billing_price_differs, archived', () => priceDiffers('archived')],
+    ['billing_price_differs, differs', () => priceDiffers('differs')],
+    ['billing_price_differs, missing', () => priceDiffers('missing')],
+    ['billing_price_untold, nobody', () => priceMissed('nobody')],
+    ['billing_price_untold, mail_failed', () => priceMissed('mail_failed')],
+    ['billing_price_refused, resource_missing', () => priceMissed('resource_missing')],
+    ['billing_price_refused, taken_back_late', () => priceMissed('taken_back_late')],
   ];
   for (const [name, open] of kinds) {
     it(name, async () => {
@@ -598,6 +658,49 @@ describe('the same condition again', () => {
     expect((await alertsOf(other.key))[0]?.params).not.toHaveProperty('resolvedBy');
   });
 
+  it('billing_price_differs: closed by hand, the next try to buy opens it again while the price is wrong', async () => {
+    const price = await priceDiffers('archived');
+    expect((await close(price.id)).status).toBe(200);
+    await price.fire();
+    expect(await states(price.key)).toEqual([
+      ['archived', true],
+      ['archived', false],
+    ]);
+    await price.fire('missing');
+    expect(await states(price.key)).toEqual([
+      ['archived', true],
+      ['missing', false],
+    ]);
+  });
+
+  it('billing_price_untold and billing_price_refused: closed by hand not opened again for the same code; they also end by themselves', async () => {
+    const codes = async (key: string) =>
+      (await alertsOf(key)).map((a) => [a.params.code, a.resolved]);
+    for (const [code, other] of [
+      ['nobody', 'mail_failed'],
+      ['other_terms', 'resource_missing'],
+    ] as const) {
+      const price = await priceMissed(code);
+      expect((await close(price.id)).status).toBe(200);
+      expect(await price.fire()).toBe(false);
+      expect(await price.fire(other)).toBe(true);
+      expect(await codes(price.key)).toEqual([
+        [code, true],
+        [other, false],
+      ]);
+      // Staff take the price back: nothing is left to be said.
+      await sql(
+        `update platform.tenant_prices set ended_at = now(), ended_why = 'taken_back' where id = $1::uuid`,
+        [price.row],
+      );
+      expect(await codes(price.key)).toEqual([
+        [code, true],
+        [other, true],
+      ]);
+      expect((await alertsOf(price.key)).at(-1)?.params).not.toHaveProperty('resolvedBy');
+    }
+  });
+
   it('billing_duplicate: after `kept` a new not_cancelled_yet opens anew, and only it is closed', async () => {
     const trace = await duplicate('kept');
     expect(await trace.fire()).toMatchObject({ state: 'not_cancelled_yet' });
@@ -865,6 +968,29 @@ describe('the daily list of docs/RUNBOOK.md', () => {
     const ends = [];
     for (const [why, todo] of Object.entries(older))
       ends.push([(await endRefused(why as EndWishFailure)).key, why, todo] as const);
+    const priced: Record<PriceDiffersReason, RegExp> = {
+      archived: /not sold: activate its price at Stripe again/,
+      differs: /not sold: take away at Stripe what was added/,
+      missing: /not sold: see first whether STRIPE_SECRET_KEY/,
+    };
+    const unsold = [];
+    for (const [why, todo] of Object.entries(priced))
+      unsold.push({ why, todo, plan: (await priceDiffers(why as PriceDiffersReason)).planKey });
+    const given: Record<string, RegExp> = {
+      nobody: /name a person responsible for payment/,
+      mail_failed: /the log of the server and the mail service/,
+      other_terms: /give a price that fits, or take it back/,
+      other_plan: /put the plan right/,
+      price_moved: /give the price again/,
+      other_mode: /give one of this mode/,
+      taken_back_late: /give the price of before/,
+      billed_before: /give back the difference at Stripe/,
+      free_now: /end that subscription at Stripe, then give the price again/,
+      resource_missing: /look at the price and the subscription at Stripe/,
+    };
+    const notCome = [];
+    for (const [why, todo] of Object.entries(given))
+      notCome.push({ why, todo, t: (await priceMissed(why)).t });
     const closed = await unattached();
     expect((await close(closed.id)).status).toBe(200);
 
@@ -886,8 +1012,187 @@ describe('the daily list of docs/RUNBOOK.md', () => {
       expect(rowsOf(key), key).toMatchObject([{ why, invoice: null }]);
       expect(rowsOf(key)[0]?.what_to_do, key).toMatch(todo);
     }
+    for (const { why, todo, plan } of unsold) {
+      const found = rows.filter((r) => r.plan === plan);
+      expect(found, why).toMatchObject([{ code: 'billing_price_differs', why, invoice: null }]);
+      expect(found[0]?.what_to_do, why).toMatch(todo);
+    }
+    for (const { why, todo, t } of notCome) {
+      const found = rows.filter((r) => r.workspace === t);
+      expect(found, why).toMatchObject([{ why, invoice: null }]);
+      expect(found[0]?.code).toMatch(/^billing_price_(untold|refused)$/);
+      expect(found[0]?.what_to_do, why).toMatch(todo);
+    }
     for (const key of [twice.key, late.key, pending.key, latePending.key])
       expect(rowsOf(key)[0]?.keep_this_one).toMatch(/^sub_/);
     expect(rowsOf(closed.key)).toEqual([]);
+  });
+});
+
+describe('billing_price_differs in the mail', () => {
+  const TO = `close-${SUFFIX}@example.test`;
+  const env = { ALERT_EMAILS: TO };
+  type Mail = Parameters<typeof sendEmail>[0];
+  /** The mails are looked for once a minute: each tick here is a minute after the one before. */
+  let minute = 0;
+  const nextMinute = () => new Date(Date.now() + ++minute * 60_000);
+  afterAll(() =>
+    withConn('admin', 'platform', (c) =>
+      c.query('delete from platform.job_cursors where name like $1', [`${CODE}.%`]),
+    ),
+  );
+  /** A tick of the rules, without a rule; what it sent about the alert `id`. Others' go the same way. */
+  async function tick(
+    id: string,
+    send: (mail: Mail) => Promise<void> = async () => {},
+    at: { now?: Date; budgetMs?: number; rules?: Parameters<typeof rulesPart>[0] } = {},
+  ) {
+    const mails: Mail[] = [];
+    const part = rulesPart(at.rules ?? [], {
+      alert: {
+        env,
+        send: (async (mail: Mail) => {
+          if (!mail.idempotencyKey?.startsWith(`alert:${id}:`)) return;
+          await send(mail);
+          mails.push(mail);
+        }) as unknown as typeof sendEmail,
+      },
+    });
+    const summary = await runFleetTick({
+      budgetMs: at.budgetMs ?? 60_000,
+      now: at.now ?? nextMinute(),
+      cursorPrefix: CODE,
+      parts: [part],
+    });
+    expect(summary.errors).toEqual([]);
+    return mails;
+  }
+
+  it('is mailed once, with the plan, the reason and what to do, and leads to the plan', async () => {
+    const { id, planKey } = await priceDiffers('archived');
+    const [mail, ...more] = await tick(id);
+    expect(more).toEqual([]);
+    const { title, body } = alertText('billing_price_differs', { planKey, reason: 'archived' });
+    expect(mail).toMatchObject({ to: TO, subject: title, platform: true });
+    expect(mail?.text).toContain(body);
+    for (const text of [mail?.html, mail?.text]) {
+      expect(text).toContain(`/plans/${planKey}`);
+      expect(text).toContain('Open the plan');
+      expect(text).not.toContain('/alerts?id=');
+    }
+    expect((await getAlert(id))?.notifiedAt).not.toBeNull();
+    expect(await tick(id)).toEqual([]);
+  });
+
+  it.each([
+    ['billing_price_untold', 'nobody'],
+    ['billing_price_refused', 'other_terms'],
+  ])('so is %s, once: a price promised to a company', async (rule, code) => {
+    const { id, t, fire } = await priceMissed(code);
+    const [mail, ...more] = await tick(id);
+    expect(more).toEqual([]);
+    const { title, body } = alertText(rule, { tenantId: t, code });
+    expect(mail).toMatchObject({ to: TO, subject: title, platform: true });
+    expect(mail?.text).toContain(body);
+    expect(mail?.text).toContain(`/alerts?id=${id}`);
+    // Tried again an hour later with the same end: it was said.
+    expect(await fire()).toBe(true);
+    expect(await tick(id)).toEqual([]);
+  });
+
+  it('a mail that could not be sent is sent by the next tick; a closed alert is not mailed', async () => {
+    const { id } = await priceDiffers('missing');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failed = await tick(id, async () => {
+      throw new Error('no mail today');
+    });
+    log.mockRestore();
+    expect(failed).toEqual([]);
+    expect((await getAlert(id))?.notifiedAt).toBeNull();
+    expect(await tick(id)).toHaveLength(1);
+    const closed = await priceDiffers('differs');
+    expect((await close(closed.id)).status).toBe(200);
+    expect(await tick(closed.id)).toEqual([]);
+  });
+
+  it('two ticks at once: one of them mails it', async () => {
+    const { id } = await priceDiffers('archived');
+    const now = nextMinute();
+    const slow = () => new Promise<void>((resolve) => setTimeout(resolve, 200));
+    const both = await Promise.all([tick(id, slow, { now }), tick(id, slow, { now })]);
+    expect(both.map((mails) => mails.length).sort()).toEqual([0, 1]);
+  });
+
+  it('one that is closed, or gets another reason, while an earlier one is mailed: as it is then', async () => {
+    const [closed, changed] = [await priceDiffers('differs'), await priceDiffers('archived')];
+    // The newest is mailed first.
+    const first = await priceDiffers('missing');
+    const mails: Mail[] = [];
+    const part = rulesPart([], {
+      alert: {
+        env,
+        send: (async (mail: Mail) => {
+          mails.push(mail);
+          if (!mail.idempotencyKey?.startsWith(`alert:${first.id}:`)) return;
+          expect((await close(closed.id)).status).toBe(200);
+          await changed.fire('missing');
+        }) as unknown as typeof sendEmail,
+      },
+    });
+    await runFleetTick({
+      budgetMs: 60_000,
+      now: nextMinute(),
+      cursorPrefix: CODE,
+      parts: [part],
+    });
+    const about = (id: string) => mails.filter((m) => m.idempotencyKey?.startsWith(`alert:${id}:`));
+    expect(about(first.id)).toHaveLength(1);
+    expect(about(closed.id)).toEqual([]);
+    expect(about(changed.id).map((m) => m.text)).toEqual([expect.stringContaining('(missing)')]);
+  });
+
+  it('a mail that hangs: every rule was evaluated before it, and it is given up in time', async () => {
+    const { id } = await priceDiffers('archived');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const order: string[] = [];
+    const rule = defineAlertRule({
+      code: `${CODE}_first`,
+      severity: 'info',
+      subjectKind: 'platform',
+      everySeconds: 60,
+      params: {},
+      evaluate: async () => {
+        order.push('rule');
+        return [];
+      },
+    });
+    const hangs = (mail: Mail) => {
+      order.push('mail');
+      return new Promise<void>((_, reject) =>
+        mail.signal?.addEventListener('abort', () => reject(new Error('given up'))),
+      );
+    };
+    const began = Date.now();
+    expect(await tick(id, hangs, { rules: [rule], budgetMs: 3_000 })).toEqual([]);
+    expect(Date.now() - began).toBeLessThan(10_000);
+    log.mockRestore();
+    expect(order).toEqual(['rule', 'mail']);
+    expect((await getAlert(id))?.notifiedAt).toBeNull();
+    expect(await tick(id)).toHaveLength(1);
+  }, 20_000);
+
+  it('the other payment alerts are not mailed, and a tick about some tenants mails none', async () => {
+    const other = await unattached();
+    expect(await tick(other.id)).toEqual([]);
+    const { id } = await priceDiffers('archived');
+    const part = rulesPart([], { alert: { env } });
+    const summary = await runFleetTick({
+      budgetMs: 60_000,
+      cursorPrefix: CODE,
+      tenantIds: [tenants[0] as string],
+      parts: [part],
+    });
+    expect(summary.parts.rules).toEqual({ ran: false, units: 0 });
+    expect((await getAlert(id))?.notifiedAt).toBeNull();
   });
 });

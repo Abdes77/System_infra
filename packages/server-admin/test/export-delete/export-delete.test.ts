@@ -91,6 +91,8 @@ const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 const TURNS = ['assistant_turns'];
 /** The hashes of private links to a website's version (TWS1, `transient`): left out too. */
 const PREVIEWS = ['site_previews'];
+/** Page views not yet made visits of (TWS3, `transient`): working rows of at most 25 hours. */
+const BEACONS = ['site_beacons'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
 /** Who has a personal layer, how they arranged the app, and their own pages (part 47): the archive tells nobody. */
@@ -495,6 +497,7 @@ describe('tenant export and deletion', () => {
       ...SPEAKERS_OWN,
       ...MEMBERS_OWN,
       ...PREVIEWS,
+      ...BEACONS,
       UNUSED[layout],
     ];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
@@ -1327,6 +1330,139 @@ describe('tenant export and deletion', () => {
     expect(await namesOfB()).toEqual(before);
   });
 
+  it('deletes what staff see of the websites of the tenant (TWS12S01), exports none of it, and keeps B’s', async () => {
+    const subdomain = unique('xs');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('s')}@example.test`],
+    });
+    // The same site id in both tenants: the tenant is part of the key.
+    const siteId = newId();
+    const code = `k${unique('stopped').replaceAll('-', '_')}`;
+    for (const owner of [tenantId, b.tenantId]) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.site_states
+             (tenant_id, site_id, status, stopped_code, flagged, read_at)
+           values ($1::uuid, $2::uuid, 'stopped', $3, true, now())`,
+          [owner, siteId, code],
+        ),
+      );
+    }
+    const copiesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.site_states x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await copiesOfB();
+    expect(before).toHaveLength(1);
+
+    // The archive goes to the customer, and the rows say what staff look at.
+    const { entries } = await downloaded(tenantId, subdomain);
+    expect(entries.size).toBeGreaterThan(1);
+    for (const [name, bytes] of entries) {
+      expect(name).not.toContain('site_states');
+      expect(bytes.includes(code) || bytes.includes('site_states'), name).toBe(false);
+    }
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_states where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await copiesOfB()).toEqual(before);
+  });
+
+  it('deletes what visitors reported of the websites of the tenant (TWS12S07a), exports none of it, and keeps B’s', async () => {
+    const subdomain = unique('xr');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('r')}@example.test`],
+    });
+    const mark = unique('reported');
+    for (const owner of [tenantId, b.tenantId]) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.site_reports
+             (id, command_id, tenant_id, site_id, version_id, private, page, reason, text, email,
+              suspect, new_sender)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, false, 'home', 'fraud', $6, $7,
+                   false, true)`,
+          [newId(), newId(), owner, newId(), newId(), mark, `${mark}@visitor.example.test`],
+        ),
+      );
+    }
+    const reportsOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select x::text as r from platform.site_reports x where x.tenant_id = $1::uuid and x.text = $2',
+          [b.tenantId, mark],
+        ),
+      );
+    const before = await reportsOfB();
+    expect(before).toHaveLength(1);
+
+    // The archive goes to the company, which is not told of a report.
+    const { entries } = await downloaded(tenantId, subdomain);
+    expect(entries.size).toBeGreaterThan(1);
+    for (const [name, bytes] of entries) {
+      expect(name).not.toContain('site_reports');
+      expect(bytes.includes(mark) || bytes.includes('site_reports'), name).toBe(false);
+    }
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_reports where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await reportsOfB()).toEqual(before);
+  });
+
+  it('deletes the numbers of the websites of the tenant (TWS12S07b), exports none of them, and keeps B’s', async () => {
+    const subdomain = unique('xm');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('m')}@example.test`],
+    });
+    const siteId = newId();
+    for (const owner of [tenantId, b.tenantId]) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.site_measures (tenant_id, site_id, hour, kind, count)
+           values ($1::uuid, $2::uuid, date_trunc('hour', now()), 'requests', 7)`,
+          [owner, siteId],
+        ),
+      );
+    }
+    const numbersOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select x::text as r from platform.site_measures x where x.tenant_id = $1::uuid and x.site_id = $2::uuid',
+          [b.tenantId, siteId],
+        ),
+      );
+    const before = await numbersOfB();
+    expect(before).toHaveLength(1);
+
+    const { entries } = await downloaded(tenantId, subdomain);
+    expect(entries.size).toBeGreaterThan(1);
+    for (const [name, bytes] of entries) {
+      expect(name).not.toContain('site_measures');
+      expect(bytes.includes(siteId) || bytes.includes('site_measures'), name).toBe(false);
+    }
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_measures where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await numbersOfB()).toEqual(before);
+  });
+
   it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xa'),
@@ -1475,6 +1611,57 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await others()).toEqual(before);
+  });
+
+  it('deletes the prices staff gave the tenant (TOF3S06), the open one and those that are over, and keeps those of B', async () => {
+    const seeded = async () =>
+      (
+        await seedTenant({
+          subdomain: unique('xp'),
+          plan: 'standard',
+          users: [`${unique('p')}@example.test`],
+        })
+      ).tenantId;
+    const [tenantId, other] = [await seeded(), await seeded()];
+    // A line cannot be removed again, nor its plan: one of its own, which no other file is offered.
+    const [line, plan] = [newId(), unique('xp_')];
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `insert into platform.plans (key, name, public, status) values ($1, 'Prices given', false, 'retired')`,
+        [plan],
+      );
+      await c.query(
+        `select platform_api.plan_price_add(
+           $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+        [line, plan],
+      );
+      await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [line, `price_${line}`]);
+      for (const owner of [tenantId, other]) {
+        await c.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+          owner,
+          plan,
+        ]);
+        for (const why of ['replaced', null]) {
+          const id = newId();
+          await c.query(
+            `insert into platform.tenant_prices (id, tenant_id, price_id, reason, given_by)
+             values ($1::uuid, $2::uuid, $3::uuid, 'Given in a test', $1::uuid)`,
+            [id, owner, line],
+          );
+          await c.query(
+            `update platform.tenant_prices set ended_at = now(), ended_why = $2
+              where id = $1::uuid and $2::text is not null`,
+            [id, why],
+          );
+        }
+      }
+    });
+    const pricesOf = (owner: string) =>
+      platformCount('platform.tenant_prices where tenant_id = $1::uuid', owner);
+    expect([await pricesOf(tenantId), await pricesOf(other)]).toEqual([2, 2]);
+    await deleteTenant(tenantId);
+    expect([await pricesOf(tenantId), await pricesOf(other)]).toEqual([0, 2]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
   });
 
   it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {

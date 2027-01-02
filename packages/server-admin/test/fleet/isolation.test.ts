@@ -242,14 +242,18 @@ describe('isolationPart', () => {
 });
 
 describe('the real probe', () => {
+  // The settings of the databases under test and of the whole server; the scratch databases of other files come and go.
   const SETTINGS = `select r.rolname, s.setdatabase::text as db, s.setconfig::text as config
       from pg_db_role_setting s join pg_roles r on r.oid = s.setrole
      where r.rolname in ('erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator')
+       and (s.setdatabase = 0 or s.setdatabase in (select d.oid from pg_database d
+             where d.datname = current_database() or d.datname = any($1::text[])))
      order by 1, 2, 3`;
 
   it('leaves no tenant on a pooled connection of the admin role and no role setting changed', async () => {
     const databases = tenantDatabases();
-    const roleSettings = () => withConn('migrator', 'platform', (c) => c.query(SETTINGS));
+    const roleSettings = () =>
+      withConn('migrator', 'platform', (c) => c.query(SETTINGS, [databases.map((db) => db.name)]));
     const before = await roleSettings();
     const real = databases[0]?.id ?? 'main';
     const own = `t11d_${SUFFIX}_real`;

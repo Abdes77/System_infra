@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useReturnFocus } from '@erp/ui/page-parts';
+import { focusLost, useReturnFocus } from '@erp/ui/page-parts';
 import { problemOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { type ComponentType, type FormEvent, useEffect, useRef, useState } from 'react';
@@ -168,8 +168,7 @@ export function domainPage(surface: DomainSurface) {
     // The pressed button is disabled while the call runs and may be gone after it: the focus that was
     // lost with it goes to what is said.
     useEffect(() => {
-      const at = document.activeElement;
-      if (notice && (!at || at === document.body)) said.current?.focus();
+      if (notice && focusLost()) said.current?.focus();
     }, [notice]);
 
     const refresh = () => client.invalidateQueries({ queryKey });

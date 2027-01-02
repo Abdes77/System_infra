@@ -31,9 +31,11 @@ import {
   useMay,
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
+import { AfterCancellation } from './after-cancellation';
 import { LiveQuestion } from './live-question';
 import { PlanForm } from './plan-form';
 import { PlanLimits } from './plan-limits';
+import { PlanPriceSection } from './prices';
 import { planQuery, planScope, plansListQuery, storePlan } from './queries';
 
 /**
@@ -232,6 +234,7 @@ export function PlanPage({ planKey }: { planKey: string }) {
               canWrite={canWrite}
               failed={failed}
               onStart={begin}
+              onSaid={setSaid}
               onFailed={(error) => {
                 const reason = conflictReason(error);
                 setFailed(
@@ -265,6 +268,7 @@ function PlanContent({
   canWrite,
   failed,
   onStart,
+  onSaid,
   onFailed,
   onSaved,
 }: {
@@ -272,6 +276,7 @@ function PlanContent({
   canWrite: boolean;
   failed: string[] | null;
   onStart: () => void;
+  onSaid: (text: string) => void;
   onFailed: (error: unknown) => void;
   onSaved: () => void;
 }) {
@@ -308,9 +313,6 @@ function PlanContent({
 
   return (
     <div className="flex min-w-0 flex-col gap-6" data-slot="plan-page" data-plan={plan.key}>
-      <p className="m-0 text-sm text-muted-foreground">
-        {t('plansPage.priceNote', { key: plan.key })}
-      </p>
       {failed ? (
         <p role="alert" className="m-0 text-sm text-destructive">
           {t(failed)}
@@ -321,6 +323,14 @@ function PlanContent({
           {t('plansPage.readOnly')}
         </p>
       )}
+      <AfterCancellation plan={plan} />
+      <PlanPriceSection
+        key={plan.key}
+        plan={plan}
+        canWrite={canWrite}
+        onStart={onStart}
+        onSaid={onSaid}
+      />
       <TableBox label={t('plansPage.features')}>
         <Table data-slot="plan-features">
           <TableHeader>

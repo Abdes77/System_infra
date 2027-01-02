@@ -59,3 +59,28 @@ export function cancelProblem(error: unknown): BillingProblem {
   }
   return billingProblem(error);
 }
+
+/** A refused next offer, by the code of `billing.takeOffer`; what is not here means the same as for a payment. */
+const OFFER_REFUSALS: Readonly<Record<string, string | undefined>> = {
+  not_open: 'problems.offerNotOpen',
+  no_offer: 'problems.offerNone',
+  offer_changed: 'problems.offerChanged',
+  already_used: 'problems.offerUsed',
+  not_ended: 'problems.offerNotEnded',
+  has_debt: 'problems.offerDebt',
+  deletion_started: 'problems.offerDeletion',
+};
+
+/** The words for a refused `billing.takeOffer`. */
+export function offerProblem(error: unknown): BillingProblem {
+  const code = errorCode(error);
+  const data = (error as { data?: ErrorData & { limit?: number } } | null)?.data;
+  const refusal = data?.issues?.[0]?.code;
+  const key = code === 'VALIDATION' && refusal ? OFFER_REFUSALS[refusal] : undefined;
+  if (key) return { key };
+  if (code === 'NOT_FOUND') return { key: 'problems.offerNone' };
+  if (code === 'SEAT_LIMIT' && data?.used !== undefined && data.limit !== undefined) {
+    return { key: 'next.tooMany', values: { used: data.used, limit: data.limit } };
+  }
+  return billingProblem(error);
+}

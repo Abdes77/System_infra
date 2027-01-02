@@ -110,6 +110,12 @@ export const LOCAL_SITES_DOMAIN = `sites.localhost:${PORTS.siteApp}`;
 /** What a local stack signs the tickets of public forms with when it is unset. Not a secret. */
 export const LOCAL_SITES_SIGNING_KEY = 'local-only-sites-signing-key-0123456789abcdef';
 
+/**
+ * The header a local stack takes a visitor's country from, as if the hosting network had written it: a
+ * test sends it, nobody else does, and without it the country is unknown and everybody is asked.
+ */
+export const LOCAL_COUNTRY_HEADER = 'x-test-country';
+
 const siteSecrets = join(root, 'packages', 'server', 'src', 'sites', 'secrets.json');
 /**
  * What apps/site gets of `env`: no secret that does not belong there, for its health answer is a 503
@@ -117,7 +123,8 @@ const siteSecrets = join(root, 'packages', 'server', 'src', 'sites', 'secrets.js
  * addresses only the client's, under their plain names as on the hosted project. Without a plain
  * one and the migrator's a process takes the database of the target `dev` (`commandEnv` of @erp/db).
  * The address of a second tenant database goes too, and `tell` is told its name: the tenants there
- * have no website on a local stack.
+ * have no website on a local stack. The country comes from `LOCAL_COUNTRY_HEADER`, whatever the shell
+ * names: no hosting network stands before a local stack.
  */
 export function siteEnv(env, tell = console.warn) {
   const { refused } = JSON.parse(readFileSync(siteSecrets, 'utf8'));
@@ -131,6 +138,7 @@ export function siteEnv(env, tell = console.warn) {
     ...Object.fromEntries(none.map((name) => [name, ''])),
     PLATFORM_DATABASE_URL: env.CLIENT_PLATFORM_DATABASE_URL,
     TENANT_DATABASE_URL: env.CLIENT_TENANT_DATABASE_URL,
+    CLIENT_COUNTRY_HEADER: LOCAL_COUNTRY_HEADER,
   };
 }
 

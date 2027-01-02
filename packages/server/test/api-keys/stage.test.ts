@@ -1001,12 +1001,13 @@ describe('limits and errors', () => {
 
   it('a write that grows a used-up quota is 402 QUOTA_EXCEEDED, a read is not', async () => {
     const { app } = newApp();
-    await setLimits(a.tenantId, { 'records.count': 1, 'limits.enforce': 1 });
+    // Above 5,000, where the measured number counts.
+    await setLimits(a.tenantId, { 'records.count': 6000, 'limits.enforce': 1 });
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `insert into platform.usage_daily (tenant_id, day, metric, value)
-         values ($1::uuid, (now() at time zone 'UTC')::date, 'records', 5)
-         on conflict (tenant_id, day, metric) do update set value = 5`,
+         values ($1::uuid, (now() at time zone 'UTC')::date, 'records', 6005)
+         on conflict (tenant_id, day, metric) do update set value = 6005`,
         [a.tenantId],
       ),
     );
@@ -1018,7 +1019,7 @@ describe('limits and errors', () => {
       expect(res.status).toBe(402);
       expect(res.body).toEqual({
         ...plainError('QUOTA_EXCEEDED', 402),
-        data: { key: 'records.count', used: 5, limit: 1 },
+        data: { key: 'records.count', used: 6005, limit: 6000 },
       });
       expect((await v1(app, a.host, admin.key, 'records/list', LIST)).status).toBe(200);
     } finally {

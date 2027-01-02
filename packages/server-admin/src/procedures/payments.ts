@@ -13,11 +13,11 @@
 // or deleted.
 import type { OpenRefund } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
-import { STAFF_PASSKEY_FRESH_SECONDS } from '../auth/allow-list.ts';
 import { CLOSED_OR_GONE_SQL } from '../lifecycle/operations.ts';
 import type { CancelOutcome } from '../payments/cancel-refund.ts';
 import { runStaffTask } from '../staff-tasks/request.ts';
-import { type AdminContext, impl } from './base.ts';
+import { impl } from './base.ts';
+import { assertFresh } from './fresh.ts';
 import { cleanReason, reasonIssues } from './overrides.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,13 +43,6 @@ export async function mustBeClosed(tenantId: string, errors: unknown): Promise<v
   if (!tenant.gone) {
     throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_closed' } });
   }
-}
-
-/** Refuses a session signed in more than 15 minutes ago, and one that does not say when it was. */
-function assertFresh({ staff }: AdminContext, errors: unknown): void {
-  const age = Date.now() - (staff.signedInAt?.getTime() ?? Number.NaN);
-  if (age <= STAFF_PASSKEY_FRESH_SECONDS * 1000) return;
-  throw (errors as Raise).SIGNIN_REQUIRED?.({ data: { reason: 'fresh' } });
 }
 
 /** What the task `payments.refunds.open` answers. */

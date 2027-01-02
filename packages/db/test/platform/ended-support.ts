@@ -35,6 +35,11 @@ export function onDatabase<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> {
   if (!env) throw new Error('call ownDatabase() at the top of the file');
   return withConn('migrator', 'platform', fn, env);
 }
+/** The same as the client's server, with its rights. */
+export function asClient<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> {
+  if (!env) throw new Error('call ownDatabase() at the top of the file');
+  return withConn('client', 'platform', fn, env);
+}
 
 export type Time = number | null;
 
@@ -159,6 +164,22 @@ export async function storedFor<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T>
       await c.query('reset timezone');
     }
   });
+}
+/**
+ * Seeds many workspaces for `storedFor`, a thousand in a transaction: the times of one workspace are all
+ * from the same moment, without which a hold is for another day than the one it ended on and does not stand.
+ */
+export async function seedStored(c: SqlRunner, worlds: World[]): Promise<void> {
+  for (let n = 0; n < worlds.length; n += 1000) {
+    await c.query('begin');
+    try {
+      await seed(c, worlds.slice(n, n + 1000));
+      await c.query('commit');
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  }
 }
 /** `fn` in a transaction of its own that is rolled back. */
 export async function undone<T>(c: SqlRunner, fn: () => Promise<T>): Promise<T> {

@@ -12,6 +12,10 @@ export const plansListQuery = () =>
 export const planQuery = (key: string) =>
   queryOptions({ queryKey: ['plans', 'plan', key], queryFn: () => api.plans.get({ key }) });
 
+/** The prices of a plan (`plans.prices`); every write of a price answers with them. */
+export const pricesQuery = (key: string) =>
+  queryOptions({ queryKey: ['plans', 'prices', key], queryFn: () => api.plans.prices({ key }) });
+
 /** By `sort`, then key: the order in which `plans.list` answers. */
 const inOrder = (a: Plan, b: Plan): number => a.sort - b.sort || (a.key < b.key ? -1 : 1);
 
@@ -21,6 +25,8 @@ const inOrder = (a: Plan, b: Plan): number => a.sort - b.sort || (a.key < b.key 
  */
 export function storePlan(client: QueryClient, plan: Plan): void {
   client.setQueryData(planQuery(plan.key).queryKey, plan);
+  // The `version` of the prices changes with the plan's.
+  void client.invalidateQueries({ queryKey: pricesQuery(plan.key).queryKey });
   client.setQueryData(plansListQuery().queryKey, (old) =>
     old ? { plans: [...old.plans.filter((p) => p.key !== plan.key), plan].sort(inOrder) } : old,
   );
@@ -33,7 +39,9 @@ export function storePlan(client: QueryClient, plan: Plan): void {
  */
 export const planScope = (key: string) => ({ id: `plan:${key}` });
 
-/** What the form holds: all as typed; `public` is 'true' or 'false', `billingPolicy` '' is null. */
+/**
+ * What the form holds: all as typed; `public` is 'true' or 'false', `billingPolicy` and `nextFamily` '' are null.
+ */
 export type PlanValues = {
   key: string;
   name: string;
@@ -42,6 +50,8 @@ export type PlanValues = {
   seatMin: string;
   seatMax: string;
   billingPolicy: string;
+  /** The family of the offer after a cancellation. */
+  nextFamily: string;
   status: string;
   /** One per language: `description_en`. */
   [description: `description_${string}`]: string;
@@ -65,6 +75,7 @@ export function valuesOf(plan: Plan | null): PlanValues {
     seatMin: String(plan?.seatMin ?? 1),
     seatMax: plan?.seatMax === null || plan === null ? '' : String(plan.seatMax),
     billingPolicy: plan?.billingPolicy ?? '',
+    nextFamily: plan?.nextFamily ?? '',
     status: plan?.status ?? 'active',
   };
   const held = plan?.description ?? {};
@@ -112,6 +123,7 @@ export function readValues(
     seatMin: number('seatMin'),
     seatMax: values.seatMax.trim() === '' ? null : number('seatMax'),
     billingPolicy: values.billingPolicy === '' ? null : values.billingPolicy,
+    nextFamily: values.nextFamily === '' ? null : values.nextFamily,
     status: values.status === 'retired' ? 'retired' : 'active',
     expectedVersion,
   };

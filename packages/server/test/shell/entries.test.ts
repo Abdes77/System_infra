@@ -10,6 +10,7 @@
 // `workflows` with the page of TUI04S12. The menu entry `approvals` (TUI04S11) is every member's with
 // `workflows.approvals`, with the number of the approvals that wait for them.
 // `personal` came with the page of TUP5; its own cases are personal.test.ts.
+// The menu entry `website-visitors` came with the page of TWS3S13: it needs both features of websites.
 // `chat` with that of TUI16, and `print.outputs` ("My files") with that of TUI10: one entry of two
 // features.
 import type { FeatureKey } from '@erp/config';
@@ -69,6 +70,8 @@ const KEYS = [
   'reports.export',
   'workflows.approvals',
   'workflows.core',
+  'sites.core',
+  'sites.tracking',
 ] as const satisfies readonly FeatureKey[];
 type Key = (typeof KEYS)[number];
 
@@ -112,6 +115,9 @@ const ROWS: Row[] = [
   ['only reports.export', ['reports.export'], 'print.outputs', 'members usage', false],
   ['only workflows.approvals', ['workflows.approvals'], '', 'members usage', false],
   ['only workflows.core', ['workflows.core'], '', 'members usage workflows', false],
+  ['only sites.core', ['sites.core'], '', 'members usage', false],
+  ['only sites.tracking', ['sites.tracking'], '', 'members usage', false],
+  ['only both of websites', ['sites.core', 'sites.tracking'], '', 'members usage', false],
   [
     'all but workflows.core',
     without('workflows.core'),
@@ -396,6 +402,9 @@ describe('me.get shell', () => {
           // "Approvals" and the own notifications for every member; no "Settings" for a member who has none.
           menu: [
             ...(on.includes('workflows.approvals') ? ['approvals'] : []),
+            ...(admin && on.includes('sites.core') && on.includes('sites.tracking')
+              ? ['website-visitors']
+              : []),
             ...(on.includes('notifications.inbox') ? ['notifications'] : []),
             ...(admin || own !== '' ? ['settings'] : []),
           ].join(' '),
@@ -417,7 +426,12 @@ describe('me.get shell', () => {
       expect([keysOf(shell.user), keysOf(shell.settings), keysOf(shell.menu)], set).toEqual([
         user,
         settings,
-        settings === '' ? 'approvals notifications' : 'approvals notifications settings',
+        [
+          'approvals',
+          ...(set === 'customize' ? ['website-visitors'] : []),
+          'notifications',
+          ...(settings === '' ? [] : ['settings']),
+        ].join(' '),
       ]);
     }
   }, 60_000);
@@ -473,6 +487,13 @@ describe('me.get shell', () => {
           labelKey: 'workflows:approvals.menu',
           to: '/approvals',
           icon: 'clipboard-list',
+        },
+        {
+          key: 'website-visitors',
+          labelKey: 'sites:visitors.menu',
+          to: '/websites/visitors',
+          icon: 'globe',
+          group: 'admin',
         },
         {
           key: 'notifications',
@@ -609,7 +630,9 @@ describe('me.get shell', () => {
       await overdue(15);
       const readOnly = await meOf(session, g.ws.host);
       expect(readOnly.locked).toBe(false);
-      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('approvals notifications settings');
+      expect(keysOf(readOnly.shell?.menu ?? [])).toBe(
+        'approvals website-visitors notifications settings',
+      );
     } finally {
       await overdue(null);
     }

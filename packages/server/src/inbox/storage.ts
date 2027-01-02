@@ -2,16 +2,15 @@
 // that comes with a message, and a website visitor's upload. Nobody who sends one can be shown a
 // limit, so a refusal says yes or no here and nothing more: the visitor gets the widget's one
 // refusal, and a message is stored, assessed and answered without its file, with the note every file
-// that could not be stored has. Records are another matter: no customer's message or lead is refused
-// for a full `records.count` (docs/DECISIONS.md, TINB4S08g).
+// that could not be stored has. Records are another matter: no customer's message or lead is lost for
+// a full `records.count`. Since TOF1S07b it waits as it arrived until there is room (`ingest.ts`).
 //
 // `storageLeft` decides, so without a limit, and where the limits only observe, there is room. The
 // limits are the ones a member's own upload is asked by: those of the runtime row with the billing
 // state applied (`tenantAllowance`), because the storage limit of a trial is in its offer only.
 import { platformApi, type TenantDb, type TenantRuntime, type TenantWriteTx } from '@erp/db';
 import { storageLeft } from '../kept-files/storage.ts';
-import { limitsMode } from '../limits/mode.ts';
-import { quotaLimit, STORAGE_BYTES } from '../limits/quota.ts';
+import { amountsHold, quotaLimit, STORAGE_BYTES } from '../limits/quota.ts';
 import { tenantAllowance } from '../middleware/allowance.ts';
 import type { UsageCounters } from '../usage.ts';
 import { lockAll } from './leads-resolve.ts';
@@ -59,7 +58,7 @@ export async function visitorRoom(
 ): Promise<boolean> {
   if (quotaLimit(limits, STORAGE_BYTES.key) === null) return true;
   const { tenantId } = tx;
-  if (limitsMode(limits) === 'enforce') await lockAll(tx, [`inbox.widget.upload:${tenantId}`]);
+  if (amountsHold(limits)) await lockAll(tx, [`inbox.widget.upload:${tenantId}`]);
   const [unsent] = await tx.query<{ bytes: string | number }>(
     `select coalesce(sum(size), 0)::bigint as bytes from tenant.file_objects
       where tenant_id = $1::uuid and kind = 'attachment' and uploaded_by is null

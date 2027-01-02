@@ -107,6 +107,53 @@ describe('the order', () => {
   });
 });
 
+describe('a rule that is `young`', () => {
+  const young = newRule({ usedBy: 'door', young: true });
+  const old = newRule({ usedBy: 'door' });
+  const sent = (rule: DoorRule, s: ReturnType<typeof newStand>, age: number) =>
+    openDoor(
+      sending(site, { ticket: ticketOf(site, rule, s.deps, age, place) }),
+      site,
+      rule,
+      s.deps,
+    );
+
+  it('takes a ticket of 0 s; one without the field asks it again', async () => {
+    for (const age of [0, 1_999]) {
+      expect(await sent(young, newStand(), age)).toMatchObject({ ok: true, suspect: false });
+      const s = newStand();
+      expect(await sent(old, s, age)).toMatchObject({ code: 'confirm', repeat: false });
+      expect([s.counts.writes, s.uses.ids]).toEqual([[], []]);
+    }
+    expect(await sent(old, newStand(), 2_000)).toMatchObject({ ok: true });
+  });
+
+  it('changes nothing else: one use, the counters, the kind, and no ticket of another rule', async () => {
+    const s = newStand();
+    const ticket = ticketOf(site, young, s.deps, 0, place);
+    const open = (rule: DoorRule, text: string) =>
+      openDoor(sending(site, { ticket: text, place }), site, rule, s.deps);
+    expect(await open(young, ticket)).toMatchObject({ ok: true });
+    expect(await open(young, ticket)).toMatchObject({ code: 'confirm', repeat: true });
+    expect(await open(old, ticketOf(site, young, s.deps, 0))).toMatchObject({ repeat: false });
+    const names = (writes: string[]) => writes.map((key) => key.split(':').slice(2, 3).join());
+    const other = newStand();
+    await sent(old, other, 5_000);
+    expect(names(s.counts.writes.slice(0, other.counts.writes.length))).toEqual(
+      names(other.counts.writes),
+    );
+  });
+
+  it('is young in its line, or a TypeError', async () => {
+    const { deps } = newStand();
+    const ask = (rule: DoorRule) => openDoor(sending(site), site, rule, deps);
+    const { young: _young, ...without } = young;
+    for (const rule of [{ ...old, young: true } as const, without]) {
+      await expect(ask(rule)).rejects.toThrow(/young of the rule/);
+    }
+  });
+});
+
 describe('a refusal', () => {
   it('for a wrong origin and for a filled trap is the same to the byte', async () => {
     const ticket = ticketOf(site, rule, uncounted);

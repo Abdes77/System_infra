@@ -240,10 +240,10 @@ describe('templates', () => {
   });
 
   it('counts the tenants that pin each version, and publishing changes none of them', async () => {
+    // A plan of its own: another file may seed the features of a shared one between the two reads.
+    const planKey = unique('plan_').slice(0, 20);
     await withConn('migrator', 'platform', (c) =>
-      c.query(
-        `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
-      ),
+      c.query('insert into platform.plans (key, name) values ($1, $1)', [planKey]),
     );
     const actor = { userId: null, staffId: null, requestId: 'templates-tests' };
     await withConn('admin', 'platform', (conn) =>
@@ -257,7 +257,7 @@ describe('templates', () => {
         name: `Company ${subdomain}`,
         subdomain,
         ownerEmail: `${unique('owner')}@example.test`,
-        planKey: 'standard',
+        planKey,
       },
       owner.cookie,
     );

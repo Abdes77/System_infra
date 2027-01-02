@@ -129,18 +129,26 @@ function ReopenDialog({
   /** Over, also where no day is known or a debt decides: no opening starts it again. */
   const over = seen.subscription != null && (seen.subscription.ended || !seen.subscription.at);
 
+  /** What became of it, as far as the workspace read anew says, where the answer of the opening is lost. */
+  const becameOf = (now: TenantDetail): Subscription => {
+    const left = now.billing.subscription;
+    if (!left) return seen.subscription && !over ? 'goes_on' : undefined;
+    if (left.ended || !left.at) return 'ended';
+    return left.closing === false ? 'ends' : 'pending';
+  };
   const send = async (reason: string) => {
-    let opened: Answer | undefined;
+    let became: Subscription;
     let shut = false;
     try {
       await sameStaff();
-      opened = await api.tenants.reopen({
+      const opened = await api.tenants.reopen({
         tenantId: seen.id,
         reason,
         expectedClosedAt: seen.closedAt,
         ...(seen.needsUntil && until ? { until } : {}),
       });
       shut = opened.shut === true;
+      became = opened.subscription;
     } catch (error) {
       if (REFUSALS.has(errorCode(error) ?? '')) {
         const issue = issueText(NS, error, seen.needsUntil ? ['until'] : []);
@@ -157,10 +165,10 @@ function ReopenDialog({
         return setProblem(t(now ? 'pageParts.issue.unknown' : 'reopen.issue.unchecked'));
       }
       shut = now.billing.locked && now.billing.subscription?.ended === true;
+      became = becameOf(now);
     }
     await refresh();
     // Without Stripe's answer, or without any, one that was over is still over, not "set to end".
-    const became = opened?.subscription;
     onSaved(over && (became === undefined || became === 'pending') ? 'ended' : became, shut);
   };
   const confirm = (reason: string) => {

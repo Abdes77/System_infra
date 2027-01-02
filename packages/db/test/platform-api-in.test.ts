@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { PlatformApiError, type SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { authDb, platformApi, platformApiIn } from '../src/platform-api.ts';
+import { authDb, hostChanges, platformApi, platformApiIn } from '../src/platform-api.ts';
+import { createTestTenant } from '../src/testing.ts';
 
 const db = authDb('admin');
 class RolledBack extends Error {}
@@ -65,6 +66,42 @@ describe('platformApiIn', () => {
     expect(outside).toBeInstanceOf(PlatformApiError);
     expect(inside).toBeInstanceOf(PlatformApiError);
     expect(inside).toEqual(outside);
+  });
+
+  it('provision_tenant locks and provisions in the open transaction: it sees the signup that was written there, and nothing stays', async () => {
+    // It makes the plan `testing` when it is missing.
+    await createTestTenant();
+    const id = newId();
+    const subdomain = `pin${id.replaceAll('-', '').slice(-14)}`;
+    const seen = await rolledBack(async (tx) => {
+      const api = platformApiIn(tx);
+      await api.signup_create_staff({
+        id,
+        email: `${subdomain}@example.test`,
+        userId: null,
+        companyName: 'In a transaction',
+        subdomain,
+        planKey: 'testing',
+        seats: 1,
+      });
+      const before = hostChanges();
+      const tenantId = await api.provision_tenant(
+        id,
+        newId(),
+        newId(),
+        `${subdomain}.example.test`,
+      );
+      return {
+        tenantId,
+        counted: hostChanges() - before,
+        inside: await api.signup_get(id),
+        outside: await platformApi('admin').signup_get(id),
+      };
+    });
+    expect(seen.inside).toMatchObject({ status: 'provisioned', tenantId: seen.tenantId });
+    expect(seen.counted).toBe(1);
+    expect(seen.outside).toBeNull();
+    expect(await platformApi('admin').signup_get(id)).toBeNull();
   });
 
   it('refuses the function that needs a transaction of its own, and its transaction goes on', async () => {

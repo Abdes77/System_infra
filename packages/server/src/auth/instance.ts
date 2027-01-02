@@ -15,7 +15,14 @@
 // step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
-import { authDb, countLeavingAnew, getTenantDb, normaliseHost, platformApi } from '@erp/db';
+import {
+  authDb,
+  countLeavingAnew,
+  getTenantDb,
+  normaliseHost,
+  platformApi,
+  type SqlRunner,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
@@ -629,7 +636,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
   // trial's, else what the plan, the overrides and the bought seats say.
   const seatLimit =
     deps.seatLimit ??
-    (async (tenantId: string) => (await seatsInForce(tenantId)) ?? Number.POSITIVE_INFINITY);
+    (async (tenantId: string, on?: SqlRunner) =>
+      (await seatsInForce(tenantId, on)) ?? Number.POSITIVE_INFINITY);
 
   // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
   // reached through `auth_counter_hit`.
@@ -935,10 +943,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
         // The library only compares a count with it; the row is written under the same limit
-        // (./seats.ts), so members who join at one moment do not pass it.
+        // (./seats.ts), read again there, so members who join at one moment do not pass it.
         membershipLimit: async (_user, org) => {
           const limit = await noting(() => seatLimit(org.id));
-          limitMembers(org.id, limit);
+          limitMembers(org.id, (tx) => seatLimit(org.id, tx));
           return limit;
         },
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and

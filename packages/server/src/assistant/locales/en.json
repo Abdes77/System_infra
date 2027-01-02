@@ -448,9 +448,14 @@
       "siteImages": {
         "add": "Add a picture to a website"
       },
+      "siteVisitors": {
+        "figures": "Show how a website is used",
+        "forget": "Forget a person's visits to the websites"
+      },
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "endPreviewLinks": "End the private links to a version of a website",
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -459,7 +464,7 @@
         "resume": "Put a website online again",
         "saveVersion": "Save a version of a website",
         "versions": "List the versions of a website",
-        "withdraw": "Take back an approval of a website"
+        "withdraw": "Take back an approval of a website and end its private links"
       }
     },
     "card": {

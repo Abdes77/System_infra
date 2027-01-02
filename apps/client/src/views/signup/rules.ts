@@ -38,6 +38,13 @@ export function issuesOf(error: unknown): Issue[] {
   );
 }
 
+/**
+ * Whether `signup.status` says that the trial of an offer with a price of its own was refused: that price
+ * goes with the offer, so this signup ends, and a new one goes on `withoutOffer`.
+ */
+export const offerRefused = (error: unknown): boolean =>
+  issuesOf(error).some(({ path, code }) => path === 'seen' && code === 'terms_changed');
+
 /** The bound of the plan that refused seats name; null when the answer names none. */
 export function boundOf(issue: Issue): string | null {
   return typeof issue.message === 'string' && /^\d{1,9}$/.test(issue.message)
@@ -56,6 +63,18 @@ export function signupHref(asked: Asked, cancelled: boolean): string {
 }
 
 const ASKED_KEY = 'signup.asked';
+
+/** Whether what is kept in this tab is another user's than `user`. Nothing kept says nothing. */
+export function keptByAnother(user: string): boolean {
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) ?? 'null') as {
+      user?: unknown;
+    } | null;
+    return kept !== null && kept.user !== user;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * What `user` kept in this tab; empty when there is nothing or the storage cannot be used. The
@@ -98,15 +117,17 @@ export function forgetAsked(): void {
 export type Started = {
   signupId: string;
   checkoutUrl?: string | undefined;
-  trial?: { days: number; cardRequired: boolean } | undefined;
+  /** The offer; `days` absent: it has no end. */
+  trial?: { days?: number | undefined; cardRequired: boolean } | undefined;
   verify?: boolean | undefined;
 };
 
 export type NextStep =
   | { step: 'pay'; checkoutUrl: string }
   | { step: 'offer-gone'; checkoutUrl: string }
-  | { step: 'terms-card'; days: number; checkoutUrl: string }
-  | { step: 'terms-code'; days: number; signupId: string };
+  /** `days` null: no end. */
+  | { step: 'terms-card'; days: number | null; checkoutUrl: string }
+  | { step: 'terms-code'; days: number | null; signupId: string };
 
 /** What follows an answer of `start`; null for an answer that fits no way. */
 export function nextStepOf(answer: Started, asked: boolean): NextStep | null {
@@ -117,8 +138,8 @@ export function nextStepOf(answer: Started, asked: boolean): NextStep | null {
   }
   if (trial.cardRequired) {
     if (!checkoutUrl || verify) return null;
-    return { step: 'terms-card', days: trial.days, checkoutUrl };
+    return { step: 'terms-card', days: trial.days ?? null, checkoutUrl };
   }
   if (!verify || checkoutUrl) return null;
-  return { step: 'terms-code', days: trial.days, signupId };
+  return { step: 'terms-code', days: trial.days ?? null, signupId };
 }

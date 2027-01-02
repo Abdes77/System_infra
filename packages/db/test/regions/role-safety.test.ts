@@ -11,6 +11,7 @@ import { connect, createServer, type Server, type Socket } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localUrl } from '../../../../tools/db/regions-target.mjs';
 import { UnsafeDbRoleError } from '../../src/contract.ts';
+import type { DbLimits } from '../../src/db-limits.ts';
 import { flipToOps, giveBack } from '../../src/ops-reach.ts';
 import {
   CREDENTIAL_TTL_MS,
@@ -19,8 +20,15 @@ import {
   resetRegistryCaches,
   setRegistryClock,
 } from '../../src/registry.ts';
-import { assertSafeDbRole, tellUnsafeOps } from '../../src/role-safety.ts';
+import {
+  assertSafeDbRole,
+  forgetUnsafeRoles,
+  type RoleHearer,
+  type RoleWord,
+  tellUnsafeOps,
+} from '../../src/role-safety.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
+import { endTenantPools, getTenantDb } from '../../src/tenant-db.ts';
 import { closeConnections } from '../../src/testing.ts';
 import { psql } from '../dated/scratch.ts';
 import { on } from '../ops-role/support.ts';
@@ -75,6 +83,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  forgetUnsafeRoles();
   setRegistryClock();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -904,6 +913,181 @@ describe('a dedicated database', () => {
       await unseal();
     }
   });
+});
+
+describe('a dedicated database that is only read', () => {
+  it('is looked at while this process reads it, never woken after, and seen safe before it is left out', async () => {
+    const tenant = await regions.createTenant('na');
+    await regions.sql(
+      'platform',
+      `update platform.databases set kind = 'dedicated', touched_at = null where id = 'na1'`,
+    );
+    /** One check with this credential: what it says, and how many connections it made there. */
+    const check = async (url: string) => {
+      await seal('na1', url);
+      resetRegistryCaches();
+      resetRecorded();
+      return [await outcome(), clientsOf(regions.naDatabase).length];
+    };
+    const safe = localUrl('client', regions.naDatabase);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      deploy('na');
+      expect(await check(bypass(regions.naDatabase))).toEqual(['safe', 0]);
+      const read = async () => {
+        await seal('na1', safe);
+        resetRegistryCaches();
+        await getTenantDb(tenant.tenantId).read((tx) => tx.query('select 1'));
+        await endTenantPools();
+      };
+      await read();
+      // Nobody it refuses reads it any more: it is looked at all the same, until it is safe.
+      for (let i = 0; i < 3; i += 1) {
+        vi.setSystemTime(Date.now() + 4 * 60_000);
+        expect(await check(bypass(regions.naDatabase))).toEqual(['bypassrls', 1]);
+      }
+      vi.setSystemTime(Date.now() + 4 * 60_000);
+      expect(await check(safe)).toEqual(['safe', 1]);
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      expect(await check(safe)).toEqual(['safe', 0]);
+    } finally {
+      vi.useRealTimers();
+      await endTenantPools();
+      await regions.sql(
+        'platform',
+        `update platform.databases set kind = 'shared' where id = 'na1'`,
+      );
+    }
+  });
+});
+
+describe('what a check says beside its answer', () => {
+  /** What a hearer was told, as `found:database`. */
+  const hearer = () => {
+    const words: string[] = [];
+    const hear = ({ found, databaseId }: RoleWord) => void words.push(`${found}:${databaseId}`);
+    return { words, hear };
+  };
+  const answer = (hear: RoleHearer, kind: 'client' | 'admin' = 'client') =>
+    assertSafeDbRole(kind, hear).then(
+      () => 'safe',
+      (e: unknown) => (e instanceof UnsafeDbRoleError ? e.reason : `other: ${String(e)}`),
+    );
+
+  it('an unsafe role at once, though the answer waits for a database that hangs', async () => {
+    deploy('eu', {
+      CLIENT_TENANT_DATABASE_URL: `postgres://erp_client:x@127.0.0.1:${await port(true)}/x`,
+      CLIENT_TENANT_DATABASE_URL_EU2: owner(regions.euDatabase),
+    });
+    const first = hearer();
+    let said: string | undefined;
+    const answered = answer(first.hear).then((text) => {
+      said = text;
+    });
+    await vi.waitFor(() => expect(first.words).toEqual(['unsafe:null']), 1_500);
+    expect(said).toBeUndefined();
+    // Who comes later to the same check hears it too.
+    const second = hearer();
+    const same = answer(second.hear);
+    expect(second.words).toEqual(['unsafe:null']);
+    await answered;
+    expect([said, await same]).toEqual(['owns-tenant-table', 'owns-tenant-table']);
+    expect(first.words).toEqual(['unsafe:null']);
+  });
+
+  it('which database of the registry was unsafe or not seen, and a list that could not be read', async () => {
+    deploy('eu');
+    try {
+      for (const [url, said, words] of [
+        [localUrl('client', regions.euDatabase), 'safe', []],
+        [bypass(regions.euDatabase), 'bypassrls', ['unsafe:eu2']],
+        [`postgres://erp_client:x@127.0.0.1:${await port(false)}/x`, 'safe', ['unseen:eu2']],
+      ] as const) {
+        await seal('eu2', url);
+        resetRegistryCaches();
+        const { words: heard, hear } = hearer();
+        expect(await answer(hear)).toBe(said);
+        expect(heard).toEqual(words);
+      }
+      resetRegistryCaches();
+      await withoutList(async () => {
+        const { words, hear } = hearer();
+        expect(await answer(hear)).toBe('safe');
+        expect(words).toEqual(['unseen:null']);
+      });
+    } finally {
+      await unseal();
+    }
+  });
+
+  it('a dedicated one that is asleep only after it was found unsafe, until it is seen safe', async () => {
+    deploy('eu');
+    await regions.sql(
+      'platform',
+      `update platform.databases set kind = 'dedicated', touched_at = null where id = 'eu2'`,
+    );
+    try {
+      await seal('eu2', bypass(regions.naDatabase));
+      const touch = (at: string) =>
+        regions.sql(
+          'platform',
+          `update platform.databases set touched_at = ${at} where id = 'eu2'`,
+        );
+      const look = async () => {
+        resetRegistryCaches();
+        resetRecorded();
+        const { words, hear } = hearer();
+        return [await answer(hear), words, clientsOf(regions.naDatabase).length > 0];
+      };
+      expect(await look()).toEqual(['safe', [], false]);
+      await touch('now()');
+      expect(await look()).toEqual(['bypassrls', ['unsafe:eu2'], true]);
+      await touch('null');
+      expect(await look()).toEqual(['bypassrls', ['unsafe:eu2'], true]);
+      await seal('eu2', localUrl('client', regions.naDatabase));
+      expect(await look()).toEqual(['safe', [], true]);
+      expect(await look()).toEqual(['safe', [], false]);
+    } finally {
+      await regions.sql(
+        'platform',
+        `update platform.databases set kind = 'shared' where id = 'eu2'`,
+      );
+      await unseal();
+    }
+  });
+
+  it('a refusal names each database that was not looked at, one whose turn never came too', async () => {
+    deploy('na');
+    // One connection to tenant databases at a time: behind one that hangs, `na1` gets no turn.
+    // (`setDbLimits` is for good, so the place it writes to is set here and emptied again.)
+    const process = (globalThis as Record<symbol, unknown>)[Symbol.for('erp.db.limits')] as {
+      limits: DbLimits | null;
+    };
+    process.limits = { tenantConnections: 1 };
+    for (const [id, url] of [
+      ['na0', bypass(regions.naDatabase)],
+      ['na00', `postgres://erp_client:x@127.0.0.1:${await port(true, true)}/x`],
+    ] as const) {
+      await regions.sql(
+        'platform',
+        `insert into platform.databases (id, region, host) values ($1, 'na', 'local')`,
+        [id],
+      );
+      await seal(id, url);
+    }
+    try {
+      resetRegistryCaches();
+      const { words, hear } = hearer();
+      expect(await answer(hear)).toBe('bypassrls');
+      expect(words[0]).toBe('unsafe:na0');
+      expect(words.slice(1).sort()).toEqual(['unseen:na00', 'unseen:na1']);
+    } finally {
+      process.limits = null;
+      for (const table of ['database_credentials where database_id', 'databases where id']) {
+        await regions.sql('platform', `delete from platform.${table} in ('na0', 'na00')`);
+      }
+    }
+  }, 20_000);
 });
 
 describe('a staff process', () => {

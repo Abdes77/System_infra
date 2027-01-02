@@ -1,6 +1,6 @@
 {
   "ceiling": {
-    "route": 72,
+    "route": 74,
     "block": 3,
     "panel": 0,
     "table": 17
@@ -224,6 +224,20 @@
       "name": "admin /setting-presets",
       "reason": "What the settings of modules start with for a plan or a named preset: a list with operations replaces it.",
       "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /sites",
+      "reason": "The websites of all companies with the switch for all of them, and the reports of visitors in a second part: two lists with filters and operations on staff views; a standard page replaces it.",
+      "track": "TBLK12",
+      "added": "TWS12"
+    },
+    {
+      "kind": "route",
+      "name": "admin /sites/$tenantId/$siteId",
+      "reason": "One website: summaries, lists and operations on a staff view, and a version that waits for staff read as text beside what was found in it; a standard page replaces it.",
+      "track": "TBLK12",
+      "added": "TWS12"
     },
     {
       "kind": "route",

@@ -79,6 +79,12 @@ export interface SiteBase {
    * `^[a-z][a-z0-9/-]{0,60}$`.
    */
   own(path: string): string;
+  /**
+   * What the page says about keeping visits. `on`: the question, hidden, with its script, and the
+   * link to `/_s/c` in the footer. `link`: the link alone, where nothing new is kept and an answer
+   * can still be taken back. Null: nothing, as in every preview.
+   */
+  visits: 'on' | 'link' | null;
   /** Whether this is a preview and not the public site. */
   preview: boolean;
   /** What the server adds to the footer. */

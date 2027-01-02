@@ -190,6 +190,8 @@ describe('the list of job accounts', () => {
       'inbox.send',
       'inbox.whatsapp.templates.sync',
       'intake.collect',
+      'intake.load',
+      'intake.preview',
       'intake.propose',
       'notifications.deliver',
       'notifications.digest',
@@ -201,6 +203,7 @@ describe('the list of job accounts', () => {
       'payments.look',
       'payments.refund.send',
       'payments.tell',
+      'sites.visits-clean',
     ]);
     // A job that deletes by date or minimises personal data runs in every stage.
     for (const name of [
@@ -234,6 +237,8 @@ const SETTLES: Record<string, string> = {
   'payments.look': 'stores what the provider says of a payment made before the closing',
   'payments.tell': 'tells the admins of a dispute or a refund that did not arrive, by mail',
   'payments.daily': 'finds the looks and refunds above whose job was lost',
+  'sites.visits-clean':
+    'deletes what a website kept of its visitors when the time they were told is over; starts nothing',
 };
 
 it('exactly these jobs settle in a closed workspace, each with its reason', () => {
@@ -244,7 +249,7 @@ it('exactly these jobs settle in a closed workspace, each with its reason', () =
       .filter((s) => namedAccountOf(s.job) === 'settles')
       .map((s) => s.name)
       .sort(),
-  ).toEqual(['advertising.funds-closeout', 'payments.daily']);
+  ).toEqual(['advertising.funds-closeout', 'payments.daily', 'sites.visits-clean']);
 });
 
 describe('jobs for an account that does not pay', () => {

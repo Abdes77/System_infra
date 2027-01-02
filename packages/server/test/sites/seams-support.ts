@@ -6,9 +6,9 @@ import {
   getTenantDb,
   OUTBOX_SOURCE,
   type TenantWriteTx,
+  type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { TestTenant } from '@erp/db/testing';
 import type { SiteOutcome } from '../../src/sites/index.ts';
 import type { MadeSite } from './support.ts';
 

@@ -17,6 +17,7 @@ import type { ProcedureMeta } from '@erp/api-contract';
 import { billedBeyondOf } from '../billing/beyond.ts';
 import { grantHeld, holdsGrant } from '../context.ts';
 import { quotaRefusal } from '../limits/quota.ts';
+import { commandRan, liveRecordsOf } from '../limits/record-count.ts';
 import type { RequestContext } from './context.ts';
 import { stageRefusal } from './stage.ts';
 
@@ -31,6 +32,13 @@ export interface GateDeps {
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
   /** Builds the access between feature and grant; absent: `ctx` already carries it. */
   access?: ((ctx: RequestContext) => Promise<RequestContext>) | undefined;
+  /**
+   * For a call of `records.create` and no other procedure. Asked only once the limit of records
+   * refuses: `sent` answers the `commandId` as it was sent, and when that command was carried out
+   * the call passes and `passed` gets the id, which the caller must put on the handler's context
+   * (`RequestContext.repeats`).
+   */
+  repeat?: { sent(): Promise<unknown>; passed(commandId: string): void } | undefined;
 }
 
 const keysOf = (grant: string | readonly string[]): readonly string[] =>
@@ -91,6 +99,13 @@ export async function gateProcedure(
         limits,
         usage: ctx.usage,
         billedBeyond: () => billedBeyondOf({ tenantId, limits, billing }),
+        count: liveRecordsOf(tenantId),
+        repeats: async () => {
+          const sent = await deps.repeat?.sent();
+          if (typeof sent !== 'string' || !(await commandRan(tenantId, sent))) return false;
+          deps.repeat?.passed(sent);
+          return true;
+        },
       },
       meta.quota,
     );

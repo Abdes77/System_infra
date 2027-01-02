@@ -66,6 +66,10 @@
 //            `running`, looks again every minute, and shows the names and since when in its progress; staff are
 //            alarmed after 6 hours (`deletion_names`). The data is gone by then, and the company is called
 //            deleted only after it. Not in a local run or a test.
+//            Before it holds, here or in `platform`, what is left of the tenant's subscriptions is cancelled at
+//            Stripe (`endLeft`): of a tenant that was only shut, `check` cancelled nothing. While Stripe refuses
+//            or is silent the deletion holds and tries again every minute, never fails by it, and staff are
+//            alarmed after 6 hours (`deletion_subscription`).
 //   platform first the last reading of the paid invoices (track TAB2, `../revenue/before-delete.ts`):
 //            the rows it needs (the subscriptions, the signups, the tenant) go in the transaction
 //            below, and until then the webhook and the daily reading store what is paid too. It has
@@ -135,7 +139,7 @@
 // the deletion ends `not_closed`. Whatever takes the mark back takes that closing back with it, in one
 // transaction (`giveBack`): the customer finds `/billing` as it was.
 // Nobody is told `closed` meanwhile (`billing_deletion_begun`, 5991). It is no closing of staff: nothing is left to
-// end at Stripe but what is `unpaid`, which `platform` cancels, so no end is asked for and none is noted.
+// end at Stripe but what is `unpaid`, which `names` or `platform` cancels (`endLeft`), so no end is asked for and none is noted.
 // An event that is missing is asked for there too: a subscription left `unpaid` whose debt was paid runs again at
 // Stripe (`runsAtStripe`). The try that comes to the line asks right before it. One that finds the tenant past it,
 // for the try before died there or its database was away, asks again before it goes on, as long as nothing was
@@ -380,13 +384,19 @@ export async function cancelTenantSubscriptions(
   stripe: StripeClient = createStripeClient(),
 ): Promise<void> {
   const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
-  for (const id of ids) {
-    try {
-      // 'cancelled', 'already_cancelled' and 'not_found' all leave nothing to charge.
-      await cancelSubscription(id, { stripe });
-    } catch (error) {
-      throw new TenantDeleteError(id, stripeReason(error), { cause: error });
-    }
+  for (const id of ids) await cancelOne(id, stripe);
+}
+
+/** Cancels one; 'cancelled', 'already_cancelled' and 'not_found' all leave nothing to charge. */
+async function cancelOne(
+  id: string,
+  stripe: StripeClient,
+  bound?: Parameters<typeof cancelSubscription>[2],
+): Promise<void> {
+  try {
+    await cancelSubscription(id, { stripe }, bound);
+  } catch (error) {
+    throw new TenantDeleteError(id, stripeReason(error), { cause: error });
   }
 }
 
@@ -500,6 +510,9 @@ export async function deleteTenant(
     for (const table of ['handoffs', 'usage_daily', 'tenant_billing', 'tenant_overrides']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
+    // The prices staff gave it (TOF3S06): they reference platform.tenants without a cascade, and the
+    // database lets them go only in a transaction that removes the tenant too (4245).
+    await tx.query('delete from platform.tenant_prices where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.tenant_domains where tenant_id = $1::uuid', [tenantId]);
     // Tenant mail (T09CS01): these reference platform.tenants without a cascade.
     await tx.query('delete from platform.email_sends where tenant_id = $1::uuid', [tenantId]);
@@ -523,6 +536,12 @@ export async function deleteTenant(
     await tx.query('delete from platform.portal_domains where tenant_id = $1::uuid', [tenantId]);
     // Website names (TWS1S01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.site_domains where tenant_id = $1::uuid', [tenantId]);
+    // What staff see of its websites (TWS12S01): references platform.tenants without a cascade.
+    await tx.query('delete from platform.site_states where tenant_id = $1::uuid', [tenantId]);
+    // Their numbers by the hour (TWS12S07b): reference platform.tenants without a cascade.
+    await tx.query('delete from platform.site_measures where tenant_id = $1::uuid', [tenantId]);
+    // What visitors reported of them (TWS12S07a): references platform.tenants without a cascade.
+    await tx.query('delete from platform.site_reports where tenant_id = $1::uuid', [tenantId]);
     // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
@@ -537,6 +556,13 @@ export async function deleteTenant(
     ]);
     // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
+    // Calls to the hosting that got no answer (migration 6007). One that still stands keeps the name from
+    // others for its last minutes, without the tenant's id; the next call of anybody after that takes it
+    // away.
+    await tx.query(
+      'delete from platform.hosting_calls where tenant_id = $1::uuid and until <= now()',
+      [tenantId],
+    );
     // `platform.hostname_holds` (migration 2090) keeps its rows on purpose: a keyed hash of each name
     // the tenant had connected, and the time. Its foreign key takes the tenant's id out of them here.
     // A DNS record the customer leaves behind must not give the name to the next one who asks.
@@ -671,6 +697,8 @@ export const AUTOMATIC_REASON = AUTOMATIC_DELETION_REASON;
  * before it looks again.
  */
 export const NOTICE_WAIT_MS = 3_600_000;
+/** How long a deletion past its rows waits for one answer of Stripe; its next look is the next try. */
+const STRIPE_BOUND = { timeout: 5_000, maxNetworkRetries: 0 } as const;
 
 /** The two audit tables, unqualified: purged last, after the retain tail. */
 const AUDIT_TABLE_NAMES: readonly string[] = AUDIT_TABLES.map((t) => t.slice('tenant.'.length));
@@ -770,8 +798,12 @@ interface DeleteCursor {
   rows: Record<string, number>;
   /** Where the last reading of the paid invoices stands (track TAB2). */
   revenue: RevenueReading;
-  /** The subscription Stripe did not cancel (a failed check). */
+  /** The subscription Stripe did not cancel (a failed check, or one that `endLeft` still tries). */
   stripeSubscriptionId?: string;
+  /** The subscriptions `endLeft` ended at Stripe: none is asked for twice. */
+  stripeEnded?: string[];
+  /** Since when `endLeft` tries in vain, ISO UTC on the database's clock; absent: it does not. */
+  stripeSince?: string;
   /** Why an automatic deletion went without a notice: only in cursors of an earlier release. */
   notice?: string;
   /** The mark `progress.paused` of a deletion that staff took over since, carried on. */
@@ -847,6 +879,8 @@ function cursorOf(
     rows: c.rows ?? {},
     revenue: c.revenue ?? { spentMs: 0, cut: 0, done: false },
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
+    ...(Array.isArray(c.stripeEnded) ? { stripeEnded: c.stripeEnded } : {}),
+    ...(typeof c.stripeSince === 'string' ? { stripeSince: c.stripeSince } : {}),
     ...(typeof c.notice === 'string' ? { notice: c.notice } : {}),
     ...(typeof paused === 'string' ? { paused } : {}),
   };
@@ -871,6 +905,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     tablesDone: c.purge?.index ?? 0,
     tables: c.purge?.tables.length ?? 0,
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
+    ...(c.stripeSince ? { stripeSince: c.stripeSince } : {}),
     ...(c.notice ? { notice: c.notice } : {}),
     // Staff see by it that nothing stops the deletion any more.
     ...(c.removalStartedAt ? { removalStartedAt: c.removalStartedAt } : {}),
@@ -1154,6 +1189,24 @@ const pastLine = (c: DeleteCursor): boolean =>
 const CLOSINGS_SQL = `(select count(*)::int from platform.staff_audit a
   where a.target = 'tenant:' || $1::uuid::text and a.action = 'tenants.close')`;
 
+/** The line closed the tenant, and a deletion gave it back: in the audit log, apart from what staff close and open. */
+const LINE_CLOSED = 'lifecycle.line_closed';
+const GIVEN_BACK = 'lifecycle.given_back';
+async function noteLine(tx: SqlRunner, action: string, tenantId: string): Promise<void> {
+  const id = newId();
+  await staffAudit(
+    {
+      id,
+      staffId: null,
+      procedure: action,
+      target: `tenant:${tenantId}`,
+      input: null,
+      requestId: id,
+    },
+    tx,
+  );
+}
+
 /** Opens a tenant that the line closed, under its lock; false when staff have closed it since. */
 async function openAgain(tx: SqlRunner, tenantId: string, closings: number): Promise<boolean> {
   const opened = await tx.query(
@@ -1162,7 +1215,9 @@ async function openAgain(tx: SqlRunner, tenantId: string, closings: number): Pro
     returning id`,
     [tenantId, closings],
   );
-  return opened.length > 0;
+  if (opened.length === 0) return false;
+  await noteLine(tx, GIVEN_BACK, tenantId);
+  return true;
 }
 
 /**
@@ -1273,6 +1328,7 @@ async function beginRemoval(
           `update platform.tenants t set status = 'closed', closed_at = ${GONE_AT_SQL} where t.id = $1::uuid`,
           [operation.tenantId],
         );
+        await noteLine(tx, LINE_CLOSED, operation.tenantId);
         marked.closedHere = { closings: stored.closings };
       }
       const kept = await ctx.checkpointOn(
@@ -1658,6 +1714,48 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (c.waiting?.for === 'advertising') c.waiting = null;
       await save();
       return null;
+    };
+    /**
+     * Ends at Stripe what is left of the tenant's subscriptions, once its rows are gone: one left `unpaid` would
+     * take the payment of an old invoice for data that is no more. Each is asked for on its own, so that one
+     * Stripe refuses keeps no other. False: one is left, and the deletion holds and tries again at its next look.
+     * It cannot fail by it, nor give anything back; staff are alarmed after 6 hours (`deletion_subscription`).
+     */
+    const endLeft = async (): Promise<boolean> => {
+      if (!cancelSubscriptions) return true;
+      const ended = new Set(c.stripeEnded);
+      const left = (await openStripeSubscriptionIds(authDb('admin'), tenantId)).filter(
+        (id) => !ended.has(id),
+      );
+      let refused: TenantDeleteError | null = null;
+      for (const id of left) {
+        // A fresh lease for the calls to Stripe.
+        await save();
+        try {
+          await cancelOne(id, createStripeClient(), STRIPE_BOUND);
+          c.stripeEnded = [...(c.stripeEnded ?? []), id];
+        } catch (error) {
+          // Without a client, a key that is missing say, it is as little ended as by a refusal.
+          refused ??=
+            error instanceof TenantDeleteError
+              ? error
+              : new TenantDeleteError(id, stripeReason(error), { cause: error });
+        }
+      }
+      if (!refused) {
+        if (left.length === 0 && !c.stripeSince) return true;
+        delete c.stripeSince;
+        delete c.stripeSubscriptionId;
+        await save();
+        return true;
+      }
+      console.error(
+        `lifecycle: subscription.not_ended tenant ${tenantId} ${refused.subscriptionId} ${refused.reason}`,
+      );
+      c.stripeSubscriptionId = refused.subscriptionId;
+      c.stripeSince ??= (await ctx.databaseNow()).toISOString();
+      await save();
+      return false;
     };
     const enter = async (phase: DeletePhase, keep = save) => {
       c.phase = phase;
@@ -2165,6 +2263,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             since: since ?? (await ctx.databaseNow()).toISOString(),
           };
           await save();
+          // It may hold for days: what is left at Stripe ends now. Either way the names go on leaving.
+          await endLeft();
           return { hold: new Date(ctx.now.getTime() + DELETE_NAMES_HOLD_MS) };
         }
         case 'platform': {
@@ -2178,6 +2278,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Right in a local run; on a hosted staff process it says that `APP_ENV` is missing.
           if (named > 0) console.warn(`lifecycle: deletion.domains_not_awaited ${named}`);
+          if (!(await endLeft())) {
+            return { hold: new Date(ctx.now.getTime() + DELETE_NAMES_HOLD_MS) };
+          }
           if (!c.revenue.done) {
             // While every row it needs is there: they go in the transaction of `deleteTenant`.
             const stripe = options.revenue ?? (cancelSubscriptions && createStripeClient());
@@ -2292,7 +2395,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                   [tenantId, operation.id],
                 );
               },
-              { cancelSubscriptions, revenue: false, settleFunds: false },
+              // `endLeft` cancelled them all a moment ago: asked once more here, a silent Stripe would fail it.
+              { cancelSubscriptions: false, revenue: false, settleFunds: false },
             );
           } catch (error) {
             if (!(error instanceof TenantRowsLeftError)) throw error;

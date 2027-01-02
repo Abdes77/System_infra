@@ -54,12 +54,13 @@ const fake = vi.hoisted(() => ({
   save: vi.fn(),
   end: vi.fn(),
   plans: vi.fn(),
+  figures: vi.fn(),
 }));
 
 vi.mock('../src/api', async (original) => ({
   ...(await original<typeof import('../src/api')>()),
   api: {
-    trials: { offers: { list: fake.list, save: fake.save, end: fake.end } },
+    trials: { offers: { list: fake.list, save: fake.save, end: fake.end, figures: fake.figures } },
     plans: { list: fake.plans },
   },
   meQuery: () => ({
@@ -144,6 +145,12 @@ const draw = async (url = '/trials') => {
 
 const label = (name: string) => tx(`trialsPage.${name}`);
 const named = (name: string) => tx(`trialsPage.field.${name}`);
+/** The numbers of every stored offer, each with one version and this many signups. */
+const counted = (signups: number) =>
+  stored.map(({ id, family }) => {
+    const all = { signups, workspaces: 0, paying: 0 };
+    return { family: family ?? id, versions: [{ id, ...all }], all };
+  });
 const row = (id: string) => page.host.querySelector<HTMLElement>(`tr[data-offer="${id}"]`);
 /** The names of the buttons in the rows of the table, in order. */
 const actions = () =>
@@ -158,6 +165,19 @@ const pill = (filter: string, value: string) => {
   return found;
 };
 const save = () => click(button(dialog(), 'Save'));
+/** A new offer has no "Save": it is published, and the question is answered where one comes. */
+const publish = async () => {
+  await click(button(dialog(), label('publish')));
+  if (dialogs() > 1) await click(button(dialog(), label('publish')));
+};
+/** What a save says of the fields that the offer does not use (the price: offer-price.test.tsx). */
+const PLAIN = {
+  priceId: null,
+  recordTypes: null,
+  nextFamily: null,
+  title: null,
+  description: null,
+};
 const problem = () => dialog().querySelector('[data-slot="form-problem"]')?.textContent ?? null;
 const said = () => page.host.querySelector('[data-slot="page-said"]')?.textContent;
 const lastSaved = () => fake.save.mock.calls.at(-1)?.[0] as TrialOfferSaveInput;
@@ -182,6 +202,8 @@ beforeEach(() => {
   retired = [];
   fake.permissions = ['tenants.read', 'plans.write'];
   fake.staffId = 's1';
+  // As the server: it knows every version of every offer.
+  fake.figures.mockReset().mockImplementation(async () => ({ offers: counted(0) }));
   fake.plans.mockReset().mockImplementation(async () => structuredClone({ plans: PLANS }));
   fake.list
     .mockReset()
@@ -314,9 +336,12 @@ describe('the states of the trials page', () => {
     // Read and copy, nothing that changes or ends.
     expect(actions()).toEqual([
       tx('trialsPage.viewName', { who: 'spring-24' }),
+      tx('trialsPage.runningName', { who: 'spring-24' }),
       tx('trialsPage.copyName', { who: 'spring-24' }),
       tx('trialsPage.viewName', { who: 'ann@client.test' }),
+      tx('trialsPage.runningName', { who: 'ann@client.test' }),
       tx('trialsPage.viewName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
+      tx('trialsPage.runningName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
     ]);
     await click(button(page.host, tx('trialsPage.viewName', { who: 'spring-24' })));
     expect(dialog().textContent).toContain(label('readOnly'));
@@ -344,12 +369,74 @@ describe('the list', () => {
     // Only a running campaign has a link to copy.
     expect(actions()).toEqual([
       tx('trialsPage.changeName', { who: 'spring-24' }),
+      tx('trialsPage.runningName', { who: 'spring-24' }),
       tx('trialsPage.copyName', { who: 'spring-24' }),
       tx('trialsPage.endName', { who: 'spring-24' }),
       tx('trialsPage.changeName', { who: 'ann@client.test' }),
+      tx('trialsPage.runningName', { who: 'ann@client.test' }),
       tx('trialsPage.endName', { who: 'ann@client.test' }),
       tx('trialsPage.viewName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
+      tx('trialsPage.runningName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
     ]);
+  });
+
+  it('the numbers come after the list, a zero and a place while they are counted; asked for once', async () => {
+    let answer: (value: unknown) => void = () => {};
+    fake.figures.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await draw();
+    const numbers = (id: string) =>
+      [...(row(id)?.querySelectorAll('[data-figure]') ?? [])].map((cell) => cell.textContent);
+    expect(numbers('o1')).toEqual(Array(3).fill(`…${label('figuresLoading')}`));
+    answer({
+      offers: [
+        {
+          family: 'o1',
+          versions: [{ id: 'o1', signups: 1204, workspaces: 9, paying: 0 }],
+          all: { signups: 1204, workspaces: 9, paying: 0 },
+        },
+      ],
+    });
+    await settle();
+    expect(numbers('o1')).toEqual(['1,204', '9', '0']);
+    expect(page.host.textContent).toContain(label('figuresHelp'));
+    expect(fake.figures.mock.calls).toEqual([[{}]]);
+  });
+
+  it('numbers that fail take nothing away: a dash with the reason, and "Try again"', async () => {
+    fake.figures.mockRejectedValueOnce(new Error('down'));
+    await draw();
+    const cell = () => row('o1')?.querySelector('[data-figure="signups"]')?.textContent;
+    expect(cell()).toBe(`–${label('figuresFailed')}`);
+    expect(actions()).toContain(tx('trialsPage.changeName', { who: 'spring-24' }));
+    expect(accessProblems(page.host)).toEqual([]);
+    fake.figures.mockResolvedValue({ offers: counted(2) });
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(cell()).toBe('2');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    // A later question that fails leaves the numbers, and says that they may be old.
+    fake.figures.mockRejectedValueOnce(new Error('down'));
+    await act(async () => void page.client.invalidateQueries({ queryKey: ['trials', 'figures'] }));
+    await settle();
+    expect(cell()).toBe('2');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')?.textContent).toContain(
+      tx('pageParts.refreshFailed'),
+    );
+  });
+
+  it('an offer the numbers know nothing of is not "being counted" for ever', async () => {
+    fake.figures.mockResolvedValue({ offers: counted(1).filter((one) => one.family !== 'o1') });
+    await draw();
+    const cell = () => row('o1')?.querySelector('[data-figure="signups"]')?.textContent;
+    expect(cell()).toBe(`–${label('figuresFailed')}`);
+    fake.figures.mockResolvedValue({ offers: counted(3) });
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(cell()).toBe('3');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
   });
 
   it('expired or used up is shown as that, with no link to copy, also under "Active"', async () => {
@@ -367,6 +454,7 @@ describe('the list', () => {
     expect(actions()).toEqual(
       ['past', 'full'].flatMap((who) => [
         tx('trialsPage.changeName', { who }),
+        tx('trialsPage.runningName', { who }),
         tx('trialsPage.endName', { who }),
       ]),
     );
@@ -430,6 +518,8 @@ describe('the list', () => {
 });
 
 describe('a new offer', () => {
+  const save = publish;
+
   it('each kind has its own field only, and the others are sent as null', async () => {
     await draw();
     await openNew();
@@ -454,11 +544,13 @@ describe('a new offer', () => {
       days: 14,
       cardRequired: false,
       ...TRIAL_DEFAULTS,
+      ...PLAIN,
       maxUses: null,
       validUntil: null,
+      status: 'active',
     });
     expect(dialogs()).toBe(0);
-    expect(said()).toBe(tx('trialsPage.saved', { who: 'bo@client.test' }));
+    expect(said()).toBe(tx('trialsPage.published', { who: 'bo@client.test' }));
     expect(row('o9')?.textContent).toContain('bo@client.test');
   });
 
@@ -492,8 +584,10 @@ describe('a new offer', () => {
       cardRequired: true,
       featuresOff: ['domains.custom', 'records.pdf'],
       limits: { ...TRIAL_DEFAULTS.limits, 'records.count': 100 },
+      ...PLAIN,
       maxUses: 5,
       validUntil: new Date('2027-01-31T18:00').toISOString(),
+      status: 'active',
     });
   });
 
@@ -615,7 +709,7 @@ describe('a new offer', () => {
     await choose(planSelect(), 'pro');
     await type(field(dialog(), named('days')), '14');
     await save();
-    expect(said()).toBe(tx('trialsPage.saved', { who: 'summer' }));
+    expect(said()).toBe(tx('trialsPage.published', { who: 'summer' }));
     answer();
     await settle();
     expect(rowIds()).toEqual(['o9', 'o1']);
@@ -706,7 +800,7 @@ describe('a new offer', () => {
     );
     await draw();
     await openOffer('spring-24');
-    await save();
+    await click(button(dialog(), 'Save'));
     expect(problem()).toContain(tx('trialsPage.issue.immutable'));
   });
 });
@@ -731,6 +825,7 @@ describe('a change of an offer', () => {
       cardRequired: false,
       featuresOff: ['records.csv'],
       limits: { 'made.up_key': 7, 'records.count': 500 },
+      ...PLAIN,
       maxUses: 10,
       validUntil: CAMPAIGN.validUntil,
     });
@@ -824,6 +919,59 @@ describe('a change of an offer', () => {
     expect(problem()).toBeNull();
     await save();
     expect(lastSaved()).toMatchObject({ days: 60, expectedVersion: 'v2' });
+  });
+
+  it('a save that makes a version: it takes the place of the one before, and the next save is on it', async () => {
+    const first = { ...CAMPAIGN, family: 'o1', offered: true };
+    const second = { ...first, id: 'o1b', days: 45, version: 'w1' };
+    stored = [first, PERSON, OLD];
+    fake.save.mockImplementationOnce(async () => {
+      stored = [second, { ...first, offered: false }, PERSON, OLD];
+      return structuredClone(second);
+    });
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    await save();
+    expect(dialogs()).toBe(0);
+    for (const read of ['the answer', 'the list, read again']) {
+      expect(row('o1'), read).toBeNull();
+      expect(row('o1b')?.textContent, read).toContain('45');
+      await act(async () => {
+        await page.client.invalidateQueries({ queryKey: offersQuery({}).queryKey });
+      });
+      await settle();
+    }
+    await openOffer('spring-24');
+    await type(field(dialog(), named('maxUses')), '20');
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1b', expectedVersion: 'w1', maxUses: 20 });
+  });
+
+  it('stale because a colleague made a version: theirs is the newest, and the next save is on it', async () => {
+    const first = { ...CAMPAIGN, family: 'o1', offered: true };
+    stored = [first, PERSON, OLD];
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    stored = [
+      { ...first, id: 'o1b', days: 60, version: 'w1' },
+      { ...first, offered: false, version: 'v2' },
+      PERSON,
+      OLD,
+    ];
+    await save();
+    expect(problem()).toContain(tx('pageParts.issue.stale'));
+    const days = field(dialog(), named('days'));
+    expect(days.value).toBe('45');
+    expect(dialog().querySelector(`#${days.id}-help`)?.textContent).toContain(
+      tx('pageParts.newest', { value: '60' }),
+    );
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    await type(field(dialog(), named('maxUses')), '20');
+    fake.save.mockImplementationOnce(async () => structuredClone(stored[0] as TrialOffer));
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1b', expectedVersion: 'w1', days: 60, maxUses: 20 });
   });
 
   it('stale because a colleague ended it: it can then only be read', async () => {
@@ -1054,6 +1202,9 @@ describe('without a pointer', () => {
     await type(field(dialog(), named('days')), '7');
     await press('Enter');
     madeFrom(opener);
+    // The answer of before knows nothing of the new offer: its numbers are asked for again.
+    expect(fake.figures).toHaveBeenCalledTimes(2);
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
   });
 
   // The way from the days to "Save" is long: Tab stops at every feature. So the features are walked
@@ -1074,7 +1225,7 @@ describe('without a pointer', () => {
     await tabTo(stop(quarter));
   });
 
-  it('reaches "Save" from there, and saves with it', async () => {
+  it('reaches "Save as draft" from there, and saves with it', async () => {
     await draw();
     const opener = button(page.host, label('create'));
     await openNew();
@@ -1082,7 +1233,7 @@ describe('without a pointer', () => {
     await choose(planSelect(), 'pro');
     await type(field(dialog(), named('days')), '7');
     field(dialog(), named('maxUses')).focus();
-    await tabTo(button(dialog(), 'Save'));
+    await tabTo(button(dialog(), label('saveDraft')));
     await press('Enter');
     madeFrom(opener);
   });
@@ -1122,7 +1273,7 @@ describe('accessProblems finds nothing', () => {
     await draw();
     await openNew();
     await type(field(dialog(), named('days')), '0');
-    await save();
+    await publish();
     expect(refusalAt(field(dialog(), named('days')))).toBeDefined();
     expect(accessProblems(dialog())).toEqual([]);
   });

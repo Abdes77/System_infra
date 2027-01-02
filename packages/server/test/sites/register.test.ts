@@ -68,8 +68,11 @@ const SPAWN_TIMEOUT = 60_000;
 function runOf(
   { name, loads, env: own = {} }: SeamProcess,
   env: Record<string, string> = {},
-): { keys: string[]; log: string } {
+): { keys: string[]; log: string; look: string } {
+  // Which look it is: the stand-in passes what the real one cannot look at without a database.
   const code = `${loads}
+    const { lookOf } = await import('./packages/server/test/sites/which-look.ts');
+    process.stdout.write('\\nlook ' + (await lookOf()) + '\\n');
     const { siteSeamKeys } = await import('./packages/server/src/sites/index.ts');
     process.stdout.write('\\nkeys ' + JSON.stringify(siteSeamKeys()) + '\\n', () => process.exit(0));`;
   const run = spawnSync(
@@ -86,7 +89,12 @@ function runOf(
   if (run.status !== 0 || line === undefined) {
     throw new Error(`${name} printed no keys (exit ${run.status}): ${run.stderr}`);
   }
-  return { keys: JSON.parse(line.slice('keys '.length)) as string[], log: run.stderr };
+  const look = run.stdout.split('\n').find((l) => l.startsWith('look '));
+  return {
+    keys: JSON.parse(line.slice('keys '.length)) as string[],
+    log: run.stderr,
+    look: look?.slice('look '.length) ?? '',
+  };
 }
 const keysOf = (process: SeamProcess): string[] => runOf(process).keys;
 
@@ -99,6 +107,9 @@ function differences(keys: Record<string, readonly string[]>): string[] {
       : all.filter((key) => !has.includes(key)).map((key) => `${name} lacks ${key}`),
   );
 }
+
+/** What `registerSites` fills, in the order of `siteSeamKeys`. */
+const KEYS = ['consent:outcomes', 'consent:steps', 'erase:outcomes', 'look', 'visitor'];
 
 describe('the seams of the websites in every process', () => {
   it(
@@ -114,9 +125,13 @@ describe('the seams of the websites in every process', () => {
       );
       expect(differences(keys)).toEqual([]);
       for (const process of PROCESSES) {
-        expect(keys[process.name], process.name).toEqual(
-          expect.arrayContaining(['consent:outcomes', 'erase:outcomes']),
-        );
+        expect(keys[process.name], process.name).toEqual(expect.arrayContaining(KEYS));
+        // The lists `onConsent`, `onTakenBack` and `onVisitsFolded` may be empty, and still are
+        // (TWS3S04, TWS3S06).
+        expect(
+          keys[process.name]?.filter((key) => /^(answer|back|folded):/.test(key)),
+          process.name,
+        ).toEqual([]);
       }
 
       // A made-up third process that adds its lines by itself and forgets one.
@@ -127,6 +142,9 @@ describe('the seams of the websites in every process', () => {
       });
       expect(differences({ ...keys, 'made up': third })).toEqual([
         'made up lacks consent:outcomes',
+        'made up lacks consent:steps',
+        'made up lacks look',
+        'made up lacks visitor',
       ]);
       expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);
     },
@@ -134,12 +152,15 @@ describe('the seams of the websites in every process', () => {
   );
 
   it(
-    'the look: the stand-in in every process that is told so, and in production in none',
+    'the look: the real one in every process, but the stand-in where it is asked for outside production',
     () => {
       for (const process of PROCESSES) {
-        expect(runOf(process).keys, process.name).not.toContain('look');
+        const real = runOf(process);
+        expect(real.keys, process.name).toContain('look');
+        expect(real.look, process.name).toBe('real');
         const told = runOf(process, { SITES_RISK_CHECK: 'stand-in' });
         expect(told.keys, process.name).toContain('look');
+        expect(told.look, process.name).toBe('stand-in');
         expect(told.log).not.toContain('SITES_RISK_CHECK');
       }
       // The registration itself: a whole process in production asks for more than this test has.
@@ -149,15 +170,29 @@ describe('the seams of the websites in every process', () => {
         loads: `(await import('./packages/server/src/sites/index.ts')).registerSites();`,
       };
       for (const env of [{ APP_ENV: 'production' }, { APP_ENV: '', VERCEL_ENV: 'production' }]) {
-        const { keys, log } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
-        expect(keys).toEqual(['consent:outcomes', 'erase:outcomes']);
+        const { keys, log, look } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
+        expect(keys).toEqual(KEYS);
+        expect(look).toBe('real');
         expect(log.match(/SITES_RISK_CHECK/g)).toHaveLength(1);
       }
       const other = runOf(registers, { SITES_RISK_CHECK: 'yes' });
-      expect(other.keys).toEqual(['consent:outcomes', 'erase:outcomes']);
+      expect(other.keys).toEqual(KEYS);
+      expect(other.look).toBe('real');
     },
     8 * SPAWN_TIMEOUT,
   );
+
+  it('a line of the lists that may be empty is named, and a key given twice is a TypeError', async () => {
+    vi.resetModules();
+    const sites = await import('../../src/sites/index.ts');
+    sites.onConsent('draw', async () => {});
+    sites.onTakenBack('origins', async () => {});
+    sites.onVisitsFolded('units', async () => {});
+    expect(sites.siteSeamKeys()).toEqual(['answer:draw', 'back:origins', 'folded:units']);
+    expect(() => sites.onTakenBack('origins', async () => {})).toThrow(TypeError);
+    expect(() => sites.onConsent('draw', async () => {})).toThrow(TypeError);
+    expect(() => sites.onVisitsFolded('units', async () => {})).toThrow(TypeError);
+  });
 
   it('the stand-in refuses to be set in production', () => {
     for (const [name, value] of [
