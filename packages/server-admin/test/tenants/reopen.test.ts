@@ -837,11 +837,20 @@ describe('tenants.reopen and the deletion', () => {
   it('a deletion that staff ask for between the end of the old one and the commit waits, and removes nothing', async () => {
     const t = await closed();
     const file = upload(t.tenantId);
+    await sql(
+      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
+      [t.tenantId],
+    );
     const { opening, deleting } = await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       try {
-        // Holds the opening at its last statement, the row of the log: the tenant still reads as closed.
-        await c.query('lock table platform.staff_audit in share mode');
+        // Holds the opening behind its change of the tenant's row: the tenant still reads as closed. Not at the
+        // row of the log: the deletion asks for its count as a staff task first, which writes one too, so it
+        // would wait for the table and never come to the tenant's row. Here nobody waits but for this tenant.
+        await c.query(
+          'select 1 from platform.tenant_overrides where tenant_id = $1::uuid for update',
+          [t.tenantId],
+        );
         const opening = reopen(t.tenantId);
         await rowHeld(t.tenantId);
         await blocked(c);

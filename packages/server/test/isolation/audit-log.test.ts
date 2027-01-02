@@ -13,7 +13,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { csvLine, parseCsv, restore } from '../../src/procedures/csv.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -578,10 +578,18 @@ describe('staff touches stay in the tenant they touched', () => {
     const draft = await staff.call('tenantConfig.draftGet', { tenantId: a.tenantId });
     expect(draft.status, JSON.stringify(draft.data)).toBe(200);
 
-    const mine = (await walkA({ staffOnly: true })).filter((i) => i.actorStaffId === staffId);
+    const byStaff = async () =>
+      (await walkA({ staffOnly: true })).filter((i) => i.actorStaffId === staffId);
+    // The request answers after some seconds even where the export goes on: its last row stands first.
+    await vi.waitFor(
+      async () => expect((await byStaff()).map((i) => i.action)).toContain('tenant.exported'),
+      { timeout: 30_000, interval: 250 },
+    );
+    const mine = await byStaff();
     expect(mine.map((i) => i.action).sort()).toEqual([
       'staff_access.config_read',
       'staff_access.export',
+      'tenant.exported',
     ]);
     for (const item of mine) expect(item.staffName).toBe(`Test staff ${staffId.slice(-6)}`);
 
@@ -589,7 +597,8 @@ describe('staff touches stay in the tenant they touched', () => {
     const theirs = await walkB({ staffOnly: true });
     expect(theirs.map((i) => i.action)).toContain('staff_access.start');
     expect(theirs.filter((i) => i.actorStaffId === staffId)).toEqual([]);
-    expect(theirs.filter((i) => /^staff_access\.(export|config_read)$/.test(i.action))).toEqual([]);
+    const ofAlone = /^(staff_access\.(export|config_read)|tenant\.exported)$/;
+    expect(theirs.filter((i) => ofAlone.test(i.action))).toEqual([]);
     const rowsOfStaff = async (tenantId: string) =>
       (
         await asMigrator(
@@ -600,7 +609,7 @@ describe('staff touches stay in the tenant they touched', () => {
           [staffId],
         )
       ).length;
-    expect(await rowsOfStaff(a.tenantId)).toBe(2);
+    expect(await rowsOfStaff(a.tenantId)).toBe(3);
     expect(await rowsOfStaff(b.tenantId)).toBe(0);
-  });
+  }, 60_000);
 });
