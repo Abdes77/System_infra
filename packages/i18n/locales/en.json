@@ -15867,10 +15867,10 @@
       },
       "pages": {
         "title": "By page and version",
-        "help": "Each line is one page in one version of the website; the same page in another version has a line of its own. “Read to” says how many visits came at least so far down the page.",
+        "help": "Each line is one page in one version of the website; the same page in another version has a line of its own. “Visits” are those that began on the page. “Read to” says how many visits came at least so far down it.",
         "page": "Page",
         "version": "Version",
-        "visits": "Visits begun here",
+        "visits": "Visits",
         "views": "Views",
         "read": "Read to",
         "partsSeen": "Parts seen",

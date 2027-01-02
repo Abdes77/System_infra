@@ -267,16 +267,18 @@ describe('the figures', () => {
   it('says in plain words which days the details are of, and hints at nothing left out', async () => {
     await open();
     const told = slot('visitors-told');
-    // Intl sets thin spaces around the dash.
+    // Intl sets thin spaces around the dash; the days are set apart for a text from right to left.
     expect(told?.querySelector('h2')?.textContent?.replace(/\s/g, ' ')).toBe(
-      'In detail: Dec 8 – 30, 2026',
+      'In detail: \u2068Dec 8 – 30, 2026\u2069',
     );
     expect(told?.textContent).toContain(words.told.help);
     page?.unmount();
     fake.client?.clear();
     fake.figures.mockResolvedValue(figuresOf({ told: { from: '2026-12-30', to: '2026-12-30' } }));
     await open();
-    expect(slot('visitors-told')?.querySelector('h2')?.textContent).toBe('In detail: Dec 30, 2026');
+    expect(slot('visitors-told')?.querySelector('h2')?.textContent).toBe(
+      'In detail: \u2068Dec 30, 2026\u2069',
+    );
   });
 
   it('has a line of its own for each page of each version, in the order of the answer', async () => {
@@ -297,7 +299,7 @@ describe('the figures', () => {
     expect(heads).toEqual([
       'Page',
       'Version',
-      'Visits begun here',
+      'Visits',
       'Views',
       'Read to',
       'Parts seen',
@@ -330,7 +332,7 @@ describe('the figures', () => {
     expect([...(card?.children ?? [])].map((c) => c.textContent)).toEqual([
       'Welcome',
       'Version: 3',
-      'Visits begun here: 1,200',
+      'Visits: 1,200',
       'Views: 1,900',
       'Read to:25%: 90050%: 60075%: 300100%: 150',
       'Parts seen: 4,000',

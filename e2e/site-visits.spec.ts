@@ -643,7 +643,9 @@ async function asTheAdmin(browser: Browser): Promise<void> {
     await expect(async () => {
       // The worker may still count the last of them.
       await admin.goto(`http://${tenantHost(TENANT)}/websites/visitors`);
-      const shown = await admin.locator('[data-slot="visitors-totals"] dd').allTextContents();
+      const numbers = admin.locator('[data-slot="visitors-totals"] dd');
+      await expect(numbers).toHaveCount(2);
+      const shown = await numbers.allTextContents();
       const { site_days: days } = await rows();
       const sum = (wanted: string) =>
         days.reduce((all, { kind, n }) => all + (kind === wanted ? Number(n) : 0), 0);

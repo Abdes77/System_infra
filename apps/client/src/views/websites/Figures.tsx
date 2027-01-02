@@ -19,8 +19,11 @@ export function useWords() {
     lang,
     n: (value: number) => number.format(value),
     percent: (value: number) => percent.format(value / 100),
-    /** One day or a stretch of days. */
-    days: ({ from, to }: Days) => day.formatRange(new Date(from), new Date(to)),
+    /**
+     * One day or a stretch of days, set apart (FSI, PDI): inside a text that runs from right to left
+     * its numbers would else change places.
+     */
+    days: ({ from, to }: Days) => `\u2068${day.formatRange(new Date(from), new Date(to))}\u2069`,
   };
 }
 
@@ -173,7 +176,11 @@ function PageTable({ pages, more }: { pages: readonly Page[]; more: boolean }) {
         columns={COLUMNS.map(column)}
         rows={pages.map((page, i) => ({
           key: `${page.pageKey} ${page.versionId}`,
-          head: <span className="wrap-anywhere">{nameOf(page, titles[i] ?? '')}</span>,
+          head: (
+            <span className="block wrap-break-word sm:min-w-40">
+              {nameOf(page, titles[i] ?? '')}
+            </span>
+          ),
           cells: [
             cell(
               'version',
@@ -181,7 +188,7 @@ function PageTable({ pages, more }: { pages: readonly Page[]; more: boolean }) {
             ),
             cell('visits', n(page.visits)),
             cell('views', n(page.views)),
-            <div key="read" className="flex flex-wrap gap-x-3">
+            <div key="read" className="flex gap-x-3 max-sm:flex-wrap sm:flex-col">
               {phone ? <span>{column('read')}:</span> : null}
               {DEPTHS.map((depth) => (
                 <span key={depth} className="whitespace-nowrap tabular-nums">
