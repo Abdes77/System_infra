@@ -204,7 +204,9 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
       session says it is at the head: merge `main` once, run typecheck, lint, check, the tests of
       the packages the track changed, `node tools/checks/frozen.mjs --reviewed` and
       `node tools/checks/e2e-gate.mjs --reviewed`, push, and tell the chain session the new head.
-      GitHub's checks: `gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`; the log of
+      GitHub's checks: `gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`, the jobs of
+      the workflow `ci` by name (`verify` and `e2e` say whether the head is green), never every check
+      of the commit: the nightly `slow-tests` may stand among them and is no gate; the log of
       a failed job: `gh api repos/Abdes77/System_infra/actions/jobs/<job id>/logs`. Repair a failure
       the track caused by its cause; after three failed rounds go to step 7.
    g. When the chain session answers "merged": delete your check-in and stop. A track session
