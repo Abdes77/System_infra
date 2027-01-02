@@ -55,3 +55,7 @@ You did not see the work and try to break it. Read the new text against the code
 ## Out of scope
 
 The merge, the lane and the deployment: the track session's. No code.
+
+## Changed on 2 January 2027 (order 1574)
+
+- A green GitHub run on exactly the code that closes this step stands in place of the whole verify: the closing gate asks `autobuild/handoff/TWS8/run-check.sh`. What this brief says above of verify-run.sh and verify-check.sh no longer holds. The track session pushes, starts and names the run; nobody else does.

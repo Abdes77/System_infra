@@ -68,3 +68,9 @@ New functions; the documents (S08); files of other tracks.
 - The reviewer is told of: the frozen clause (docs/contracts/permissions.md 6.1, 6.2, records.ts), the check entry of clean-job.ts (b4f3424fcb), and the tests of TWS7 and TWS1 that were changed by ruling (the list at the end of autobuild/handoff/TWS8/NOTES-B.md).
 - The list of questions a form may not ask (packages/site/src/parts/form/forbidden.ts) is widened: bank account numbers and IBAN, passphrases, codes of a sign-in, tax and licence numbers, pictures of documents. It also reads title, intro, button and thanks. Harmless wordings near to them stay allowed, in every language of the sites; the tests have both sides.
 - **No Fable on this account** (chain session, 1 January 2027, 13:00 UTC): the review over the whole range runs on Opus, by somebody who saw nothing of the work, and the track session writes the owed Fable review as a row into autobuild/FABLE_OWED.md.
+
+## Changed on 2 January 2027 (order 1574)
+
+- A green GitHub run on exactly the code that closes this step stands in place of the 11 parts of the package tests: the closing gate asks `autobuild/handoff/TWS8/run-check.sh`. What this brief says above of those parts no longer holds. The track session pushes, starts and names the run; nobody else does.
+- S07t (one waiting run of `sites.entries.tell`) goes before this step; attack it like the rest.
+- Also to be tried: what a flood costs while the database is silent and no page of a refusal is kept yet; what the search for a lead costs when very many leads hold one address, and that the entry then waits for a person; `packages/site/src/parts/form/forbidden.ts` with other wordings and ways of spelling, harmless sentences beside them, in both languages.

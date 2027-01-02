@@ -10,48 +10,53 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | S04n Reading, deciding, telling | closed: built, reviewed (five faults repaired), both gates | 9b6795e8e8 |
 | Main cd920b8bac merged | done | the merge commit after it |
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
-| **S06n Measured, and once through a browser** | **built, both gates but the last passed; the review is under way since 08:05 UTC on 2 January** | 271fa00631 |
-| S07n The attack and the review over the whole range | after S06n | |
+| S06n Measured, and once through a browser | closed: whole verify green (197,756 passed), reviewed (no fault), both gates | 115d80bae1 |
+| Main 9b0cbaafe0 with keepers 81 to 83 merged | done | 3db2ddf9cc |
+| **S07t One waiting run stands for all** | **next** (new on 2 January; split off from S07n by order of the chain session) | |
+| S07n The attack and the review over the whole range | after S07t | |
 | S08n Acceptance and documents | last | |
 
-No pull request is open. `sites.forms` is off and stays off.
+A draft pull request is open for the GitHub runs only; it is not for the lane. `sites.forms` is off and stays off.
 
 ### Another session or chain goes on here
 
 1. `git checkout claude/final-build-tws8-f`; `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`.
-2. `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
-3. **If S06n is still open**, it lacks the review or the closing gate: `next` issues the review again. What the first reviewer had changed and not committed is in this folder as `S06n-open.patch`, if that file is there.
+2. `node autobuild/ab.mjs takeover`, then (if it says paused) `resume`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
 
-### What S06n still needs
+### How a step closes now (order 1574)
 
-- Done on 2 January: built (271fa00631), the whole verify green (197,755 passed), the build gate passed.
-- The review (opus, high). Tell the reviewer that the step begins after the merge (`git diff c2a97f3eee 271fa00631`, KWS8 of the second machine included), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
-- **Before the closing gate of S06n: `node autobuild/ab.mjs pause "plan of S07n and S08n"`.** The gate then closes S06n without issuing S07n, and the plan can be changed: see the next part; then `replan`, `resume`, `next`.
+A green GitHub run on exactly the code that closes stands in place of the local package tests (S07t, S07n) and of the whole verify (S08n). `run-check.sh <step>` proves it, in the closing gate only. So:
 
-### S07n, and how its plan changes before it starts (order 1574)
+1. Build, then the build gate: it commits and pushes, and the draft pull request starts a run of ci.yml by itself.
+2. Before that, take main in if main has moved: the run of a pull request tests the head merged with main, so a run counts only when its head holds the main of that moment.
+3. The review. Changes the reviewer code, commit and push it (`git commit` of those files), and the run of that commit counts.
+4. Is the run green (8 test parts, 3 browser parts, second-factor, portal, e2e), write `run: <number>` into `autobuild/handoff/TWS8/run-<step>.txt`, then the closing gate. A red job that is known as chance is run again, in the same run.
 
-- In autobuild/plan.json the eleven shard checks of S07n are replaced by one that proves a whole green GitHub run of ci.yml on exactly the closing commit. ci.yml runs only for a pull request or main, so a draft pull request is opened for it first; it does not join the lane by that. The gate keeps the step's own checks, typecheck, lint, check and every test file that names what changed. If the proof cannot be had before the gate commits, leave the shards as they are: that is the safe way, about 90 minutes more.
-- Its brief gets these tasks besides what it says:
-  1. `sites.entries.tell`: one waiting run stands for all. Today each new lead queues its own run. Measure it with many leads on a day that is over its limit, before and after; several processes at once; the figures for staff end up right.
-  2. packages/site/src/parts/form/forbidden.ts: the list of what a form may not ask for (sign-in, bank, card, identity papers) is tried with other wordings and ways of spelling, in both languages, and with harmless sentences that must pass; then widened at the cause, each with a case.
-  3. The page of a refused sending while the database is silent: what a flood costs when nothing is kept yet.
-  4. A person with very many entries or leads under one address: what the search costs and that an entry which is not finished waits for a person.
-- The review reads the whole range of the track (from 213ab6694f) on opus at high. The Fable review is owed: add the row to autobuild/FABLE_OWED.md.
-- Details of points 1, 2 and 4 that are not repaired yet are not written here, for the repository is public; the chain session has them, and the attack finds them anew.
+The reviewer of S07t also reads this change of the plan, for the track session wrote its own gate.
+
+### S07t and S07n
+
+- S07t: its brief says all. It is a condition before `sites.forms`.
+- S07n: the brief, with its part "Changed on 2 January 2027". The review reads the whole range of the track (from 213ab6694f) on opus at high. The Fable review is owed: add the row to autobuild/FABLE_OWED.md.
+- Details of what is not repaired yet are not written here, for the repository is public; the chain session has them, and the attack finds them anew.
+
+### The join with TWS3 and T12H (order 1657)
+
+**3817 never lands as it is once 3818 (TWS3) or 4588 (T12H) is in main.** TWS3 lands first. Whoever lands second makes `rule_of_restore` once more from the newest body, with every table of all three, in a new number above 4589 that the chain session gives at that join; the same for the guard of `sites` (T12H's 4589). Once TWS3 is in, `site_entries` also needs its part in packages/server/src/sites/visits/keep.ts. The forms have no staff call that opens a company's database: the one staff piece, packages/server-admin/src/fleet/site-rules.ts, reads figures of the platform database.
 
 ### S08n
 
-As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed`, `e2e-gate --reviewed`, the whole browser suite once (`test:e2e` was at 2,378 of 2,400 s), the whole verify `verify-run.sh S08`. Then the closing by autobuild/CHAIN.md, step 6: archive the run files, delete autobuild/specs/TWS8 and this folder's patch, merge main (check `rule_of_restore` against T12H's 4588 and TWS3's 3818, and packages/server/src/sites/visits/keep.ts once TWS3 is in), the pull request, "ready" to the chain session with the Deploy line.
+As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed`, `e2e-gate --reviewed`, the whole browser suite once (`test:e2e` was at 2,378 of 2,400 s), the whole GitHub run in place of the whole verify. Then the closing by autobuild/CHAIN.md, step 6: archive the run files, delete autobuild/specs/TWS8, merge main (see the join above), the pull request, "ready" to the chain session with the Deploy line.
 
 ### Conditions before `sites.forms` may go on for anybody
 
-1. S06n closed (two repairs in it).
-2. One waiting run of `sites.entries.tell`, measured (S07n, 1).
-3. The wider list of what a form may not ask for (S07n, 2).
+1. S06n closed: done.
+2. One waiting run of `sites.entries.tell`, measured (S07t).
+3. The wider list of what a form may not ask for (S07n).
 4. The independent review over the whole range, and its repairs; the owed Fable review.
 5. TWS3 (consent) as part 45 orders it, and the erasing of a person by T12I/T12H calling `eraseSitePerson`, which nothing calls today.
 
-**Deploy line so far:** tenant migrations 3817 and 4510 first, then the apps; no new variable; `sites.forms` stays off.
+**Deploy line so far:** tenant migrations 3817 (or its new number, see the join) and 4510 first, then the apps; no new variable; `sites.forms` stays off.
 
 The rest below is the hand-over of 1 January to chain E, kept for its details.
 
