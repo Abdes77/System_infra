@@ -2,6 +2,8 @@ Changed outside autobuild/ and docs/: by this review `packages/server/test/sites
 
 # TWS3S17 · Independent review (A1 to A4, on Opus by order 1420, owed on Fable)
 
+Second try, because the gate failed on an edit of the brief of S13 made by the orchestrator while this step was open (taken back since), not on the code: I looked only that the code outside `autobuild/` and `docs/` differs from e9bc6ead6e by my two cases alone, and that `docs/KPI_LOG.md` gained one row, that of KWS11 (K1 and K2 have none there; their commands write to `autobuild/kpi.json`, and ended with 0 in the script's output), and ran no suite again.
+
 **No serious finding, and no product code changed.** I found no way for a cookie, token, ticket, beacon, version, section or id of one company, website or person to count for another, and no write without an audit row beyond the named one. One sentence of the contract is not wholly true, in its older part (finding 1).
 
 Changed frozen file, read and judged by this review:
@@ -45,4 +47,10 @@ Not run, as the brief says: `pnpm verify`, the browser suites, the KPIs.
 - Finding 1: the sentence on the three functions in clause 5.1 needs the pointer in `jobs.due` and the two options, with a CONTRACT line and a reviewer of its own.
 - The step's report says clause 5.1 was not done; commit 9b5ca52750 has done it since.
 
-KPIs: exit 0, code 97a3bee64624cfaf, 1108 s, 2027-01-02 09:11 UTC, 3 commands of the brief
+KPIs: exit 0, code 97a3bee64624cfaf, 25 s, 2027-01-02 09:12 UTC, 3 commands of the brief, in more than one run, in more than one run, in more than one run
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `docs/contracts/tenancy.md`

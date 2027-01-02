@@ -4,29 +4,7 @@
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S17",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4ece7637866e4427ba179f9b842236344b512430",
-    "issued": false,
-    "issued_at": "2027-01-02T08:20:12Z",
-    "idle": 0,
-    "review_try": 2,
-    "built": "76e13404dc249e68c13c0b9ec26c253d4fb7fe23",
-    "tested": {
-      "commit": "76e13404dc249e68c13c0b9ec26c253d4fb7fe23",
-      "cmds": [
-        "head -n 1 autobuild/reports/TWS3S17.md | grep -qx 'STATUS: DONE'",
-        "[ ! -e autobuild/reports/TWS3S17.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S16 TWS3S17",
-        "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S17.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S17.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S17.review.md\"; tail -n 60 .tmp/after-TWS3S17.out 2>/dev/null; exit 1; }",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation packages/server/test/security packages/db/test/contract packages/db/test/write-path",
-        "node tools/verify.mjs --only typecheck",
-        "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
-      ]
-    }
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -205,15 +183,28 @@
       "review": "applied"
     },
     "TWS3S17": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
           "tests_passed_on": "76e13404dc249e68c13c0b9ec26c253d4fb7fe23",
           "at": "2027-01-02T08:19:04Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: autobuild/handoff/TWS3/MERGE3.md (A), autobuild/kpi.json (M), docs/DECISIONS.md (M), docs/KPI_LOG.md (M), docs/contracts/tenancy.md (M) and 2 more",
+          "at": "2027-01-02T09:30:04Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T09:30:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "docs/contracts/tenancy.md"
+      ]
     },
     "TWS3S18": {
       "status": "todo",
@@ -257,15 +248,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "S17 closes, then the merge of main and S13's join",
-  "last_failure": {
-    "id": "TWS3S17",
-    "phase": "review",
-    "attempt": 1,
-    "review_try": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TWS3S13.md. They were restored. What they held is saved in commit 349a3aa86793c46dd263f58d2cdf40120e7ada35 (git show 349a3aa86793c46dd263f58d2cdf40120e7ada35:<file>). Do the work without editing them.",
-    "log": null,
-    "no_report": false,
-    "at": "2027-01-02T09:11:39Z"
-  }
+  "reason": "S17 closes, then the merge of main and S13's join"
 }
