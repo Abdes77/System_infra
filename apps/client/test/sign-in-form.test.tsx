@@ -108,12 +108,12 @@ afterEach(async () => {
   window.history.replaceState(null, '', '/');
 });
 
+/**
+ * Some turns of the event loop. Each also lasts until every chunk under way is there: `/login` is one,
+ * and how long it takes to load depends on the machine.
+ */
 async function settle(): Promise<void> {
-  for (let k = 0; k < 8; k++) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
+  for (let k = 0; k < 8; k++) await act(() => vi.dynamicImportSettled());
 }
 
 async function render(element: ReactElement) {

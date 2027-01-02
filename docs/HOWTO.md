@@ -1840,6 +1840,14 @@ it (design part 38, 2.4). Do all of this in the same change:
    something that was in the archive is taken out. The same
    for a new column of a table that exists. Until then it is in no export, and
    `packages/server/test/export/export-secrets.test.ts` is red.
+6. Say what becomes of its rows when a person is erased: one line in `PERSON_TABLES`
+   (`packages/db/src/person-tables.ts`), a rule for the subject (a person a record stands for) and
+   one for the member (a user of the workspace). The rules stand at the head of that file. When in
+   doubt between `ids` and a place, take the place: a text that may hold a name, an address or a
+   number is no id. `law`, `expires:<days>` and `ids` on a table with text need a `why`; write
+   `expires` only when you read the code that removes the rows. A `place:` or `module:` key needs
+   the code that empties it. Run `pnpm test packages/db/test/person-tables.test.ts`: it names each
+   table without a line and the line to add.
 
 ## Add a document table
 

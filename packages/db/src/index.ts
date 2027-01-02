@@ -10,6 +10,17 @@ export type {
   LookAtArchive,
   PlatformQuery,
 } from './archive-drop.ts';
+// T12IS01 (design part-12-t12i, section 2): the hashes of the audit log's chain, pure.
+export {
+  type AuditChainKind,
+  type AuditChainLink,
+  type AuditRowText,
+  chainHash,
+  detailHash,
+  FIRST_PREV,
+  metaHash,
+  newSalt,
+} from './audit-chain.ts';
 // The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
 export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {
@@ -99,6 +110,7 @@ export { keepAlive } from './keep-alive.ts';
 export {
   AUDIT_LOG_SOURCE,
   AUDIT_PART_ROWS_MAX,
+  AUDIT_ROWS_TEXT_MAX,
   AUDIT_TABLES,
   AUDIT_VIEW,
   type AuditCursor,
@@ -107,11 +119,15 @@ export {
   type AuditPageFilter,
   type AuditPartRowsOptions,
   type AuditReader,
+  type AuditRowsAfterOptions,
   type AuditTable,
   auditDateOf,
+  auditLineText,
   auditListQuery,
   auditPartRows,
   auditRowStaffNames,
+  auditRowsAfter,
+  auditRowsByIds,
   auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
@@ -144,6 +160,17 @@ export {
 export { type OfferValues, offerInForce } from './offer-in-force.ts';
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
+export {
+  PERSON_ELSEWHERE,
+  PERSON_TABLES,
+  type PersonElsewhereRule,
+  type PersonEntry,
+  type PersonPlaceKey,
+  type PersonRule,
+  type PersonSide,
+  personPlaceKeys,
+  restoredPlaceKeys,
+} from './person-tables.ts';
 export {
   countLeavingAnew,
   markNameLater,

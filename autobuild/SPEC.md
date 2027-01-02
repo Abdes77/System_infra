@@ -1,100 +1,137 @@
-# Spec of track TOF1: a signup that says what it gives, and offers of any kind
+# Spec of track T12I: audit chain, erasure and export of one person, retention
 
-Part 42, plans, prices and offers (`docs/REQUIREMENTS.md` sections 1, 9, 17; board orders 974, 977, 1264, 1270 to 1272). Design: `docs/design/part-42.md`; **read sections 1, 3.4 to 3.6, 4, 5, 6 and 7 of it.**
+Part 12 of `docs/plan/BUILD_ORDER.md`, work group F12: a tamper-evident chain on the audit log;
+GDPR erasure of one person and export of one person's data; retention periods that tenants may
+lengthen themselves (`docs/REQUIREMENTS.md` section 14, B4).
 
-Step ids `TOF1S01` and so on. Migrations: platform `4200` to `4219`, and `5998` for S09a only. Branch `claude/final-build-tof1`.
-Needs: nothing for S01 to S08; **S09a, S09b and S10 need the first part of TUI26 in `main`** (migrations 5990 to 5995 and the customer's billing page; not its staff page or its deletion). S01 to S05 are needed to go live and go into `main` as a first pull request; the rest follows as a second one. Corrections of the independent review (`docs/design/part-42-review.md`) are in this text.
-
-**The idea:** a trial and a free version are both rows of one table, the offer: plan, length or no end, card or not, what is left out, limits, kinds of record, what follows. The 14-day trial and the free version are the first two to be tested. **No branch in code is named after either, and no number of theirs is in code.**
+**Corrected on 1 January 2027** against `main` (5a021f0f7) and T12H's branch (2cb2f80cb). The design
+is now `docs/design/part-12-t12i.md` ("the design" below); `docs/design/part-12.md` holds where it is
+silent. Steps `T12IS01` to `T12IS14`, with `T12IS03b` (built with S03 on a second machine, joined in `T12IS03j`), `T12IS05b` and `T12IS08b` (`autobuild/plan.json`). Migrations `platform/1240`,
+`tenant/1240` to `tenant/1243`, and one platform file for the retention functions with
+the number the chain session names (6006 on 1 January 2027); `1203` stays unused; no online step.
+Branch `claude/final-build-t12i-f`.
 
 ## Where the track starts
 
-- **The trial without a card is built, server and client. Do not build it again.** `packages/server/src/procedures/signup.ts`: `start` asks `judgeSale`, then `trial_offer_resolve`, `signup_create`, `signup_set_offer`, sends a six-digit code; `verify` checks it, calls `signup_mark_trial` and `provision`; a refused trial goes on to Checkout. `signups.trial_offer_id` holds the offer.
-- Several offers beside each other exist: `scope` `campaign` with a code (`/signup?offer=<code>`), `prospect`, and one `plan` offer per plan. An offer can open a plan that is not public (`plan_by_offer`, 5986).
-- `apps/client/src/views/signup/`: `signup.tsx`, `account-form.tsx`, `offer-terms.tsx` ("no price, no plan name": S02 changes this), `trial-code.tsx`, `done.tsx`, `asked.ts`, `rules.ts`.
-- `platform_api.billing_state` reads the offer's row: features and limits only in the state `trialing`. TUI26 replaces it in `5990`, and that body is final. `applyTrial` (`middleware/allowance.ts`) lays them over the plan's.
-- `trials.offers.save` (`packages/server-admin/src/procedures/trials.ts`) updates the row in place, also for those who have it. Page: `apps/admin/src/routes/trials/{page,offer-form,queries}`.
-- `trial_offer_resolve` and `signup_set_offer` are defined in 0642 only, `signup_mark_trial` in 0643 only. `trial_offers.code` is unique over all rows; `created_by` is `not null`.
-- `limits/quota.ts`, `limits/mode.ts`: limits other than users refuse only with `limits.enforce` 1 or `LIMITS_ENFORCE=1`, and then the request rates and the cap on database work refuse too (`limits/rate.ts`, `front-door.ts`). **No start value and no offer of this track sets `limits.enforce`.** `auth/seats.ts` always refuses.
-- `plan_by_offer` and `signup_plan_by_offer` (5986) read `status`, `valid_until`, `uses` and `max_uses` of one offer row. They run after `4200` on a new database, so `4200` cannot replace them.
-- `loadAccess` and `loadPortalAccess` are in `packages/config/src/server/{loader,portal}.ts` and keep resolved configurations under a key (`resolvedKey`) of tenant, version, reader, features and roles. `inbox/records.ts` and `schedule/records.ts` build their store with `systemPolicy()`.
-- `provision_tenant` (3111; a branch has 4502) needs an offer without a card for the status `trial`; with `days` null it writes no end. **Do not replace it; pin this with a test.**
-
-## Rules that hold for every step
-
-- Values are rows. Start values stand only in the seed.
-- Platform tables are reached by the client only through `platform_api.*`: `security definer`, `set search_path = pg_catalog, platform, pg_temp`, revoked from public, granted by name; each has its row in `packages/server/test/isolation-inputs/platform-api.ts`, `packages/db/test/client-role.extras.json` and `packages/db/src/{platform-api,contract}.ts`.
-- **`42xx` runs before `59xx` on a new database**: no 42xx file uses a table of 59xx or replaces a function that 59xx also replaces.
-- No CRM word outside `templates/crm`: an offer's record types are data. No new block, no new settings table, no new table.
-- Money in minor units with a currency. Nothing calls Stripe: the stand-in only.
-- Texts from the catalog (an offer's title and text are language maps on its row), `start` and `end`, 360 px, keyboard and screen reader, loading, empty and error states.
-- The new feature key starts off. Every procedure has its row in the assistant's rules and in K2.
-- Gates: `autobuild/COORDINATION.md` section 7. Fix the code, never weaken a test.
-- The repository is public: no secret, no address of a person, no description of how a limit could be passed, in code, tests, reports or commit messages.
+Needed in `main`: T12D, T11A, T11F, T12G, TRST1 (all there) and **T12H** (not yet). The steps that
+need nothing of T12H are T12IS01, T12IS02 and T12IS03. TWS8 (erasing website entries), TWS3 (visitors),
+TPREP1 (the register of erasers) and TUP2 (own notes on records) are open branches: `autobuild/handoff/T12I/CONDITIONS.md`
+says what to read again when one of them has landed, and what holds until then.
 
 ## Requirements
 
-- **Q42.101 Terms.** `signup.terms({ planKey?, offer?, seats? })`, feature `core`, scope `app`, `effect: 'read'`, signed in: `offer` (version id, title, description, days or null, cardRequired, featuresOff by name, limits on users and records, kinds) or none, `plan`, `seller`, `price` (`amount`, `currency`, `interval`, `tax`) or null, `total`, `after`: `charged`, `read_only`, or the next offer's title. Members that need `4200` or `4220` are optional until then. The price comes from `salePriceOf(planKey)` in the new `packages/server/src/billing/sale-price.ts`, which calls `priceObjectOf` with `fresh` until TOF2S06 changes its inside. The page shows all of it before any button that confirms.
-- **Q42.102 Seen.** `signup.start` takes `seen?: { offerId, days, amount, currency, interval }` and answers `VALIDATION` `terms_changed` at `seen` before the first write when it does not hold. It is compared and never used. Without `seen`: as today.
-- **Q42.103 Nothing is learned.** `terms` counts in the buckets `signup.offer:<user>` and `signup.address:<hash>` of `start`, has its own limit of 60 a minute per user, and gives one answer for an unknown, retired or non-public plan and for a code that is wrong, over, used up or a draft.
-- **Q42.104 Start values**, design 4.2: `pnpm seed:platform --start-values` adds the trial (S03) and the plan `limited` with the draft `start-free` (S08). `docs/HUMAN_TODO.md` gets what staff do when they publish the free version (design 4.2). `created_by` is the first staff member with the role `owner`; without one it says so and writes nothing. Twice is once; what staff changed stays.
-- **Q42.105 In the browser.** `e2e/signup-trial.spec.ts`: terms, code, workspace, days left on `/billing`; no Stripe object in the stand-in.
-- **Q42.106 The trial's size.** The start values of the trial hold `seats` 10, `records.count` 10,000 and the present guards, and no `limits.enforce`. The 11th user is refused without `LIMITS_ENFORCE`. The amounts refuse from S07 on, for an offer that holds `limits.enforce_quotas` 1.
-- **Q42.113 Versions** (`4200_offers.sql`, design 3.4): columns, trigger, indexes on `active` and `offered` rows, uses counted over the family. A save with other content is a new version in one transaction with the old one's `offered`. A signup that holds the older version finishes on it. `draft` is never resolved, by code or otherwise. `uses` and `max_uses` are the same on every row of a family, written in one statement under a lock on the family's first row. **`trials.offers.save` refuses to save or publish `recordTypes` (`not_yet`) until S07 and `days: null` until S09a**; each of those steps removes its refusal and has the test that it is gone. The seed's draft of the free version is written as a draft before that and is given to nobody.
-- **Q42.107 Without an end:** the same way through `start` and `verify`; `signup_mark_trial` counts open workspaces against `per_person` instead of "once for ever"; the funnel event stays `trial_started`, with the version's id where it is read. `signup.start` answers `trial.days` null; the contract and the pages take it.
-- **Q42.108 Limits on the server**, for the member API, API keys, imports, workflows, the portal, links, inbound mail and bookings:
-  - `limitWrites(policy, types)` in `@erp/permissions` (pure; `types` are keys, found through the schema): for every type outside the list, and for `all`, `create` and `update` are not allowed and of the named actions only `export` stays; `read`, `delete`, `hidden`, `readonly` as they are.
-  - The kinds are an **input** of `loadAccess` and `loadPortalAccess`, beside `features`, given by the server at each request, and a part of `resolvedKey`: a configuration kept for one list of kinds is never answered for another. `portal/link.ts`, `roleAccess`, `inbox/records.ts` and `schedule/records.ts` apply `limitWrites` to their policy too; what the last two do with a refused write stays theirs. A test lists every caller of `createRecordStore` in `packages/server/src` and fails on one that neither narrows nor only reads; staff's own store (`server-admin`) is not narrowed.
-  - `limits/offer-kinds.ts`: `tenant_offer_kinds`, 30 seconds per company and process. **Not** in `middleware/runtime.ts` (TUI26 changes it). A failed read keeps the last answer, else throws: it never opens a type. After a payment event the next read is the new one within those 30 seconds.
-  - **`limits.enforce_quotas`** (new key of `packages/config/src/fair-use.ts`, default null): with 1, `reached()` of `limits/quota.ts` refuses for this company whatever the mode; `limitsMode`, the rates and the cap on database work do not read it. Its name for staff: `apps/admin/src/routes/plans/limit-names.ts`.
-  - `quotaRefusal('records.count', add)`: where the limit refuses and is at most 5,000, live records are counted now, at most limit + 1, through `count?: () => Promise<number>` of `QuotaContext`, which `@erp/records` provides. Every site that asks for `records.count` passes it (the gate, `procedures/csv.ts`, `imports/start.ts`, `import-schedules/fire.ts`, `workflows/steps/createRecord.ts`, `portal/data.ts`, `ai/actions.ts`), the two system stores ask before a create, and a check fails on a site without it. Exact to within the requests in flight; KOF2 states the bound.
-  - The test of the free version's values also walks the first use (the second user invited, a contact, a task, a comment, a saved view) and the payment: every kind can be added at the next request after the event.
-- **Q42.112 State** (S09a; `5998_offer_state.sql`, design 3.5): the body of `5990`, with `stable`, `rows 1` and the grants said again, changed in its last block only: the offer's features and limits are also answered when `v_state = 'active'`, `not v_ever_subscribed`, `v_trial_ends is null` and the offer's `days` is null. Every answer compared with the old body over every combination of its inputs: state, stage and dates never differ. `workspace_end` is not touched. `applyTrial` applies what is given in `active` too; look at `shell/locks.ts`, which asks for `trialing`.
-- **Q42.109 The next offer** (S09b). `billing.takeOffer({ offerId })`, feature `billing.offers`, scope `tenant`, `lockExempt`, `effect: 'change'`, billing user only; design 4.3. Only for a company that never had a subscription (`has_subscription` otherwise): **an offer after a cancelled plan is TOF3's**. Members and open invitations are counted under the lock of `auth/seats.ts`, held until the platform transaction is done: `SEAT_LIMIT` with both numbers. `offer_changed` when the version is not the offered one. `tenant_take_offer` sets plan, offer and `offer_taken_at`, clears the end, counts the use and writes the row of `trial_uses`. Then the audit `billing.offer` through `commitChange`, as `billing.change` writes its own; a call that finds the offer taken writes a missing audit row and answers as done. `billing.status` gets the optional `nextOffer`. `members.remove` becomes `lockExempt` (a change of permissions: its own line in `docs/DECISIONS.md`); tests in a read-only, a shut and a closed workspace: only with `manageMembers`, never oneself or the last admin, with its audit row. The mails before the end name the next offer.
-- **Q42.110, 111** Paying, cancelling later, and who may not: design section 8.
-- **Q42.114 Any offer, no code.** The staff page makes it: no end, kinds, what follows, title and text, draft, publish, earlier versions, copy the link. An offer without an end is refused when its plan lacks `records.csv`. A check finds `limited`, `start-free` or 14 days outside the seed and tests.
+- **Q12.103 Data.** The migrations of the design, sections 2, 3, 9 and 10, additive; grants through
+  `staff_reach.staff_role()`; every new table in `TENANT_TABLES` (restore kind `keep`),
+  `PERSON_TABLES`, the export columns, the row factories; every new function in the lists of
+  `docs/HOWTO.md` and in tenancy section 3; `pnpm db:migrate` twice; migration check.
+- **Q12.104 The list of places.** `packages/db/src/person-tables.ts` classifies every tenant table and
+  every place outside for a subject and for a member (design 6); a test fails for a table without an
+  entry, a second one for a place or eraser that does not exist.
+- **Q12.105 Hashing.** `packages/db/src/audit-chain.ts` (pure): `metaHash`, `detailHash` with salt,
+  `chainHash`, from texts PostgreSQL makes (design 2), with fixed vectors; the same row gives the same
+  hash from the table, from the old table and from an archive line.
+- **Q12.106 Extending and anchoring.** `auditRowsAfter`, job `audit.chain.extend` (hourly, in id order,
+  5,000 a run, continued; 48 hours looked at again; all rows once a week; nothing written when nothing
+  is new), job `audit.chain.anchor` (daily), two runs at once never write one `seq` twice, and a write
+  path that leaves no audit row (design 2).
+- **Q12.107 Verification (KS7).** Operation kind `audit_verify`, staff procedure `audit.verify`, the
+  weekly run, alert `audit_chain_broken` (design 10). The self-test plants a changed detail, a changed
+  action, a deleted row, a rewritten chain without the anchor and a reordered pair; each is found; a row given the false marks of a redaction is found as far as design section 2 says;
+  a redaction, an expired month, a late row, a closed workspace and a restore give no false alarm.
+- **Q12.108 Redaction.** `tenant_fn.redact_walk` works only from `tenant.redactions`, in one walk for all pending rows, changes only
+  the named fields of the named record of that tenant in the history and both audit tables, deletes the
+  salts, can be repeated, and only the staff role of the database may run it (design 3). Tenancy 1.5,
+  2.5 and 5.3 with record lines.
+- **Q12.109 Erasing a record.** `privacy.erasePreview`, `privacy.eraseRecord`, `privacy.requests` and the
+  job (design 5). Refusals `FORBIDDEN`, `fields_locked`, `legally_retained`, `restore_running`,
+  `erasure_open`, `merged`. Afterwards no tenant table, no file and no search finds a planted value, but the kept
+  places of the design, which the answer names.
+- **Q12.110 Erasing a member.** `privacy.eraseMember` (design 7); every display reads "Erased person".
+- **Q12.111 Exporting one person's data.** `privacy.exportPerson`, `privacy.download` (design 8).
+- **Q12.112 Tenants lengthen retention.** `retention.get`, `retention.lengthen` (design 9); a waiting
+  deletion and the expiry of registered files follow.
+- **Q12.113 Isolation.** The cases of `part-12.md` 5.2 (T12I) and of the design, section 11.
+- **Q12.114 Screens.** TUI03 builds them (owner, 9 December 2026; `part-59-screens-first-cut.md`).
+- **Q12.115 Frozen clauses.** tenancy.md 1.5, 2.5, 3, 5.3 and 5 (the write path of the chain), records.md
+  (emptying a record; the erased mark in the history), each with its record line and review.
+- **Q12.116 No save waits on the chain.** K3 and the statements of an ordinary save are unchanged.
+- **Q12.117 Nothing is shortened by a tenant.** `retention_lengthen` keeps the greater value for every
+  input; called as `erp_client` for another tenant it can only lengthen.
+- **Q12.118 Documents.** `docs/ARCHITECTURE.md` (5, 13), `docs/RUNBOOK.md` (verifying the chain; answering
+  an erasure or access request; what is kept and why), `docs/HOWTO.md` ("Add a tenant table": its
+  `PERSON_TABLES` line; an eraser; removing a record for good), `docs/THREAT_MODEL.md`,
+  `docs/plan/DATA_MODEL.md` section 8, `docs/HUMAN_TODO.md` (the data-processing agreement).
+- **Q12.119 One list of redactions.** `tenant.redactions` and `redactLater` in the form of A12-54-2, used
+  by every module (design 3).
+- **Q12.120 A restore brings nobody back.** `lockAgainstRestore` and the swap's other side; what was written after an
+  erasure stays; hooks `privacy.erasures` and `privacy.redactions`, both required; the job after a restore; erased members
+  excluded (design 3).
+- **Q12.121 Emptying a record.** `eraseRecordValues` of the record store (design 4): also deleted
+  records, required fields, typed tables, values of fields the type no longer has and the old copy of a moved
+  workspace; never the old value in the history; posted documents refused.
+- **Q12.122 Places.** Each place of design 6 has a function that empties it, for a subject and for a member.
+- **Q12.123 Copies and twins.** Merged leads, named twins, conversations, messages, bookings (found without a relation), deleted ones too, equal values
+  in other records (design 5), without CRM code.
+- **Q12.124 The register of erasers.** `registerPersonEraser`, `registerMemberEraser`, in the form of TSAL0's Q52.012 to Q52.016 and TPREP1's code.
 
 ## KPIs of this track
 
-| KPI | Target | Command |
+| KPI | Target | How it is measured |
 | --- | --- | --- |
-| KOF1: p95 of `records.list` with and without the offer's kinds; the read at 5,000 companies | at most 1 ms more; at most 2 ms | `node tools/kpi/plans.mjs --only KOF1 --gate` |
-| KOF2: p95 of the exact count at 5,000 records; 50 creates at once at 499 of 500 | at most 5 ms; the bound the test states | `node tools/kpi/plans.mjs --only KOF2 --gate` |
+| K1 isolation leaks | 0; the new tables, procedures, jobs and operations covered | `pnpm kpi:k1 --gate` |
+| K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
+| K3 list page | not worse | `pnpm kpi:k3` |
+| K4 requests failed during an upgrade | 0 of at least 5,000 | `pnpm kpi:k4 --gate` |
+| KS7 tamper detection | 5 of 5 planted kinds found; 0 false alarms after redaction, expiry and restore | `pnpm test packages/server-admin/test/audit-chain` |
+| KPE Erasure completeness | 0 planted values left outside the kept places, before and after a restore | `pnpm test packages/server-admin/test/privacy` |
 
 ## What changes for people using the app
 
-Whoever signs up sees the terms before they go on. Paying customers notice nothing.
-
-## Frozen clauses changed
-
-The list of `platform_api` functions grows, `trial_offer_resolve` and `signup.start` may answer null days, `loadAccess` and `loadPortalAccess` take the kinds, `members.remove` becomes `lockExempt`. Each has its line in `docs/DECISIONS.md` and an independent review.
-
-## Browser time
-
-At most 60 seconds: `e2e/signup-trial.spec.ts` 25 s, `e2e/offers.spec.ts` 25 s, `e2e/admin/plans-offers.spec.ts` 10 s more. All other states by component tests.
-
-## Owns, and shared files
-
-Owns `billing/sale-price.ts` (its form), `limits/offer-kinds.ts`, `limitWrites`, `procedures/trials.ts`, `apps/admin/src/routes/trials/**`. Shared: `procedures/signup.ts` (S01, then TOF2S06, then S09a), `procedures/billing.ts` and `views/billing/**` (S09b after TOF2S09), `tools/seed/platform.mjs`.
+Nothing until a plan holds the keys. Then admins can erase a person's data and export it, and
+lengthen retention. Behind the scenes every tenant's audit log gets a chain; nobody waits for it.
 
 ## Out of scope
 
-Price lines (TOF2), an offer's own price, running trials and figures (TOF3), pages and websites for an offer (TIP5, TWS15), tests (TAB5), going on with the next offer by itself, an offer after a cancelled plan (TOF3, with `workspace_end`).
+Deleting a person's global account on the platform address; erasing data in backups (they age
+out in about four months, decision 025) and in audit months already archived to files (kept for
+the retention period); per-record encryption keys; tenant-side chain verification; shortening
+retention by the tenant; removing a record for good; telling receivers outside (the answer names the
+kinds); screens (TUI03).
 
-## Step outline
+## Decisions taken by default
 
-Titles, files, needs, tests and what runs at the same time: design section 9. Every review is done by an agent that did not see the work.
+- Redaction in place by one narrow function that reads its work from a list, not per-record keys.
+- The chain is its own table, built after the fact, anchored daily on the platform.
+- Emptying uses the admin's right on the person's own record; copies of it are emptied without asking
+  for the right on each, and the answer gives their number only.
+- A member's id stays in records and logs, displayed as "Erased person".
+- Tenants only lengthen; staff shorten on request.
+- No field of the templates gets the tag `personal`: it would leave every offline device.
 
-| Step | Kind | Build | Review | Covers |
-| --- | --- | --- | --- | --- |
-| TOF1S01 Terms and `seen` on the server | build | Opus, high | Opus, high | 101 102 103 |
-| TOF1S02 Terms on the signup pages | ui | Sonnet, medium | Opus, high | 101 102 |
-| TOF1S03 Start values, the trial | build | Sonnet, medium | Opus, high | 104 106 |
-| TOF1S04 A trial in the browser | test | Sonnet, medium | Opus, high | 105 |
-| TOF1S05 Acceptance, first pull request | accept | Sonnet, medium | Fable, high | 101 to 106 |
-| TOF1S06 `4200`, versions, functions | build | Opus, high | Opus, high | 113 |
-| TOF1S07 Kinds of record, `limits.enforce_quotas`, exact count | build | Opus, high | Fable, high | 108 |
-| TOF1S08 The staff's offer page, second start offer; 114 with the two offers that have an end | ui | Sonnet, medium | Opus, high | 104 114 |
-| TOF1S09a `5998`, `applyTrial`, signup without an end (after TUI26's first part) | build | Opus, high | Fable, high | 107 110 112 |
-| TOF1S09b `billing.takeOffer`, `/billing`, `members.remove`, the mails (after TUI26's first part and TOF2S09) | build | Opus, high | Fable, high | 109 111 |
-| TOF1S10 Acceptance, documents, KPIs; 114 with its third offer in the browser | accept | Sonnet, medium | Opus, high | all |
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12IS12 | Client `settings/privacy` (requests, export of a person, erasing a member) and the two record menu entries (erase record, export person); `settings/retention` (values, lengthen with fresh sign-in, note that shortening is asked of staff); admin "Verify audit chain" button on the tenant page; `e2e/privacy.spec.ts` | `privacy.requests`, `privacy.exportPerson`, `privacy.download`, `privacy.eraseRecord`, `privacy.eraseMember`, `retention.get`, `retention.lengthen`; admin `audit.verify` |
+| old T12IS13 | Accessibility scan and whole browser suite with the screens above | as above |
+
+## Steps
+
+`autobuild/plan.json` and `autobuild/steps/T12IS01.md` to `T12IS14.md`.
+
+## Note from the inbox design (10 December 2026, chain session)
+
+Customer identities in `tenant.inbox_identities` (TINB) are personal data: erasure must cover them (and the lead's messages per the erasure rules).
+
+## Notes from TRST1 "Restore one tenant" (10 December 2026, chain session; docs/design/part-38.md)
+
+An erased person must never come back on a restore. T12I's tables are kept live by TRST1; T12I registers the replay hook `privacy.erasures` (re-applies every erasure inside the restore swap) and an excluded-users provider. If `tenant.erasures` exists and no hook is registered, TRST1 refuses (`REPLAY_REQUIRED`). Classify T12I's tables in TRST1's manifest.
+
+## Note from the design of part 52 (25 December 2026, A12-52-1)
+
+The erasers of `docs/design/part-52.md` 4.5 are registered under the keys `sales`, `agreements`, `signatures`, `customer_checks`, `calls`, `contacts`, `campaigns`, `merges`. TSAL0 makes `privacy/erasers.ts` and `tenant.redactions` when nobody has made them (A00-52-3).

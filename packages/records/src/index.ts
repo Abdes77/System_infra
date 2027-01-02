@@ -22,6 +22,7 @@ export {
   patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
+export { type ProposedField, proposedFields } from './person-fields.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,

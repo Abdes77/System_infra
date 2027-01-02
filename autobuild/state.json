@@ -1,126 +1,159 @@
 {
   "version": 1,
   "status": "paused",
-  "started_at": "2027-01-01T01:04:54Z",
-  "runner": "016RdqYjrBHux3v3sK7aJboG",
+  "started_at": "2027-01-01T14:27:18Z",
+  "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
   "current": null,
   "steps": {
-    "TOF1S06a": {
-      "status": "todo",
-      "attempts": 2,
-      "rescued": true
-    },
-    "TOF1S06b": {
+    "T12IS01": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T08:44:27Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "6231bb768381941c84b58360cab4c3f5c09790be",
+          "at": "2027-01-01T16:52:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: autobuild/handoff/T12I/CONDITIONS.md (M), packages/db/src/audit-chain.ts (M), packages/db/src/logs.ts (M), packages/db/test/audit-chain/hash.test.ts (M), packages/db/test/audit-chain/rows.test.ts (M)",
+          "at": "2027-01-01T19:00:32Z"
+        }
+      },
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12"
+      ],
+      "done_at": "2027-01-01T19:00:32Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S07a": {
+    "T12IS02": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T08:18:46Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "e5e61e0fa11636c3607cf76a13e8033d38a68ec2",
+          "at": "2027-01-01T21:59:51Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/DECISIONS.md (M), packages/db/src/person-tables.ts (M), packages/db/test/person-tables.test.ts (M)",
+          "at": "2027-01-01T23:43:40Z"
+        }
+      },
+      "done_at": "2027-01-01T23:43:40Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S07b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T08:18:46Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF1S08a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T11:37:56Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF1S08b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T11:47:41Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF1S09a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T14:45:00Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF1S09b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T18:18:58Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF1S09c": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T19:49:14Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF1S10": {
+    "T12IS03": {
       "status": "todo",
       "attempts": 0
     },
-    "TOF1S06aa": {
-      "status": "done",
-      "attempts": 1,
-      "rescue_child": true,
-      "flaky_checks": [
-        "node autobuild/steps/tof1-gate.mjs 2/6"
-      ],
-      "done_at": "2027-01-01T05:55:45Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
+    "T12IS03b": {
+      "status": "todo",
+      "attempts": 0
     },
-    "TOF1S09ab": {
+    "T12IS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS03j": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T14:56:00Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "efd43003cd1b0e45bebc6f2f0dd3415bd7654d51",
+          "at": "2027-01-02T00:14:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-02T00:33:04Z"
+        }
+      },
+      "done_at": "2027-01-02T00:33:04Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     }
   },
   "known": [
-    "TOF1S06aa",
-    "TOF1S06b",
-    "TOF1S07a",
-    "TOF1S07b",
-    "TOF1S08a",
-    "TOF1S08b",
-    "TOF1S09a",
-    "TOF1S09b",
-    "TOF1S09c",
-    "TOF1S10"
+    "T12IS01",
+    "T12IS02",
+    "T12IS03j",
+    "T12IS04",
+    "T12IS05",
+    "T12IS05b",
+    "T12IS06",
+    "T12IS07",
+    "T12IS08",
+    "T12IS08b",
+    "T12IS09",
+    "T12IS10",
+    "T12IS11",
+    "T12IS12",
+    "T12IS13",
+    "T12IS14"
   ],
-  "watchdog": "trig_011gwtxvWECt17TXejnyJUgz",
-  "runner_started_at": "2027-01-01T01:05:05Z",
-  "last_failure": {
-    "id": "TOF1S06a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TOF1S06a.md) says:\n# TOF1S06a · Offers with versions, in the database\n\nEverything of the step is built and passes, except one test of today that only a protected file can satisfy.\n\n## What blocks it\n\n- **Test:** `packages/server-admin/test/export-delete/export-delete.test.ts`, \"names every platform column it archives: a new column is left out until somebody decides\". It is red in `tof1-gate.mjs 4/6`, in attempt 1 and now.\n- **Why:** the brief asks for the column `tenant_billing.offer_taken_at`. The test asks that every column of that table is named in `packages/server-admin/src/lifecycle/export.ts`, in `PLATFORM_TABLES` or in `PLATFORM_COLUMNS_LEFT_OUT`.\n- **Why the builder cannot do it:** `autobuild/plan.json` protects `packages/server-admin/src` for this step. An edit there is undone and the attempt fails. The test is right and was not touched. The column was not moved or dropped either: the brief and `docs/design/part-42.md` (line 139) name it where it is.\n- **What is needed:** take `packages/server-admin/src/lifecycle/export.ts` out of this step's protection, or have the coordinator add this line to `columns` of the table `tenant_billing`:\n\n```ts\n      'trial_offer_id',\n      'offer_taken_at',\n  ",
-    "log": null,
-    "at": "2027-01-01T03:05:06Z"
-  },
-  "reason": "S07a to S08b are built by chain E; before S09a the first half and TUI26's first part are merged and the plan is changed (handoff/TOF1/second/NOTES.md)"
+  "watchdog": null,
+  "runner_started_at": "2027-01-01T14:27:21Z",
+  "reason": "M1 is closed: everything after it waits for T12H in main"
 }
