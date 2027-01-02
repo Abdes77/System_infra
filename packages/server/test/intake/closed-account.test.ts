@@ -8,7 +8,7 @@ import { jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerCollector } from '../../src/intake/collect.ts';
-import { COLLECT_JOB, PROPOSE_JOB, type RunState } from '../../src/intake/store.ts';
+import { COLLECT_JOB, LOAD_JOB, PROPOSE_JOB, type RunState } from '../../src/intake/store.ts';
 import { addSource } from '../../src/intake/uploads.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { registerIntakeCollectJob, runIntakeCollect } from '../../src/jobs/intake-collect.ts';
@@ -17,6 +17,7 @@ import { runIntakeSweep } from '../../src/jobs/intake-sweep.ts';
 import { contextOf } from '../files/jobs-support.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import type { Workspace } from '../procedures/support.ts';
+import { handedLoad, registerLoadStandIn, whatIsLeft, writeSome } from './load-support.ts';
 import {
   call,
   intakeWorkspace,
@@ -55,6 +56,8 @@ beforeAll(async () => {
   // A page, and a table, a slice.
   registerIntakeCollectJob({ sliceMs: 0 });
   registerIntakeProposeJob({ sliceMs: 0 });
+  // The turn that settles the batch and ends; `intake.load` itself, once it is there, does more.
+  registerLoadStandIn();
   registerServerJobs();
   unregister = registerCollector(
     'files',
@@ -247,6 +250,52 @@ describe('a workspace closed while an import runs, and opened again', () => {
     await sweep();
     await work('collect');
     expect(await stateOf(runId)).toEqual({ state: 'done', code: null });
+  }, 30_000);
+
+  it('a load whose import ended just before: the end of the import is noted, and asked for again', async () => {
+    const load = await handedLoad(ws, ['Acme', 'Bolt']);
+    while (await writeSome(ws, load.importId, 10));
+    const turns = async () =>
+      (await runJobsUntilIdle({ tenantIds: [ws.tenantId] }))
+        .filter((r) => r.job === LOAD_JOB)
+        .map((r) => r.outcome);
+    const waiting = {
+      ...{ run: ['running', null], import: 'done' },
+      ...{ rows: ['handed', 'handed'], links: [] },
+    };
+    await lateBy(15);
+    // The event of the import, which names no run.
+    expect(await turns()).toEqual(['skipped']);
+    const noted = async () =>
+      (await logOf(ws, load.runId)).filter((l) => l.name === 'intake.run.drop').length;
+    expect(await noted()).toBe(1);
+    await sweep();
+    expect(await turns(), 'the sweep starts nothing meanwhile').toEqual([]);
+    expect(await whatIsLeft(ws, load)).toEqual(waiting);
+
+    await lateBy(null);
+    await sweep();
+    expect(await turns()).toEqual(['done']);
+    expect(await whatIsLeft(ws, load)).toEqual({
+      ...{ run: ['done', null], import: 'done' },
+      ...{ rows: ['written', 'written'], links: ['i:1', 'i:2'] },
+    });
+  }, 30_000);
+
+  it('the end of an ordinary import is dropped without a note', async () => {
+    const load = await handedLoad(ws, ['Acme']);
+    await sql(
+      ws,
+      `update tenant.intake_runs set batch_import_id = null
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [load.runId],
+    );
+    while (await writeSome(ws, load.importId, 10));
+    const before = await logOf(ws);
+    await lateBy(15);
+    const ran = await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+    expect(ran.filter((r) => r.job === LOAD_JOB).map((r) => r.outcome)).toEqual(['skipped']);
+    expect(await logOf(ws)).toEqual(before);
   }, 30_000);
 
   it('a dropped event of a run that is over, or of none, notes nothing', async () => {

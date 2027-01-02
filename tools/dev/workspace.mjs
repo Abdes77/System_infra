@@ -12,7 +12,16 @@ import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { dbEnv, envFile, listeners, PORTS, root, secretsEnv, sleep } from './lib.mjs';
+import {
+  dbEnv,
+  envFile,
+  LOCAL_SITES_DOMAIN,
+  listeners,
+  PORTS,
+  root,
+  secretsEnv,
+  sleep,
+} from './lib.mjs';
 
 /**
  * The environment of the workspace API: what tools/dev/stack.mjs gives its client API, so that no
@@ -24,7 +33,10 @@ export function workspaceEnv(target, base = process.env) {
     ...dbEnv(target),
     APP_DOMAIN: `localhost:${PORTS.clientApp}`,
     TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
-    PORTAL_DOMAIN: 'portal.localhost:3002',
+    PORTAL_DOMAIN: `portal.localhost:${PORTS.portalApp}`,
+    // Websites: their addresses, and the look at suspicious ones, which lets every one pass here.
+    SITES_DOMAIN: LOCAL_SITES_DOMAIN,
+    SITES_RISK_CHECK: 'stand-in',
     APP_ENV: 'development',
     RESEND_API_KEY: '', // the fake inbox, never a real mailbox
     STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock

@@ -112,8 +112,10 @@ export async function auditOf(db: TenantDb, action: string): Promise<Record<stri
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
     const found = await c.query<{ detail: Record<string, number> }>(
-      `select detail from tenant.audit_log where action = $1
-        union all select detail from tenant.audit_log_v2 where action = $1`,
+      `select detail from (
+         select at, id, detail from tenant.audit_log where action = $1
+          union all select at, id, detail from tenant.audit_log_v2 where action = $1) a
+        order by at, id`,
       [action],
     );
     await c.query('rollback');

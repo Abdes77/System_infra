@@ -14,12 +14,20 @@
 // checks active domains again every hour, warns the tenant's admins at the first failure and
 // disconnects a domain after 48 hours of unbroken failure; the rules are `domainAction` of
 // `./domain-rules.ts`. It also activates the pending domains whose record now verifies. The same
-// rules run on the portal's names of a tenant that has `portal.domains` (T20ES03b): audit actions
+// rules run on the portal's names (T20ES03b), whatever the tenant's features are, so that a name
+// always ends; only the activation asks for the surface's feature. Audit actions
 // `portal.domain.expire`, `portal.domain.warn`, `portal.domain.deactivate`, the same three event
 // topics with `scope: 'portal'`, and an expired or deactivated name's sessions end with it.
+//
+// A name that another workspace held before needs a proof tied to the workspace that asks for it
+// (`./domain-proof.ts`): asked when the name is requested and again before it is activated.
+//
+// The third surface, the websites' names, and its path of the job are in `./sites/domains.ts`
+// (track TWS1); this module knows nothing of them and is handed the path (`DomainJobOptions.more`).
 import type { FeatureKey } from '@erp/config';
 import {
   type Actor,
+  appRegion,
   type CustomDomain,
   commitChange,
   type DueDomain,
@@ -34,14 +42,18 @@ import {
   addDomain,
   checkDomain,
   type DnsRecord,
+  HostingConflictError,
   type HostingProject,
   HostingUnavailableError,
   hostingAvailable,
+  hostingFor,
   removeDomain,
 } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
-import type { CronJob } from './cron.ts';
+import type { Budget, CronJob } from './cron.ts';
 import { appDomain, tenantDomain } from './domain.ts';
+import { type HostingCall, hostingCall, IN_FLIGHT_MS, notAsked } from './domain-calls.ts';
+import { DomainProofError, holdName, missingProof } from './domain-proof.ts';
 import {
   checkOutcomeOf,
   checkRecordArgument,
@@ -53,6 +65,7 @@ import {
 import { portalDomain } from './portal/domain.ts';
 import { dropPortalDomain } from './portal/host.ts';
 import { sessionHostOf } from './portal/session.ts';
+import { sitesDomain } from './sites/host.ts';
 
 /** A domain as the API shows it. */
 export interface DomainView {
@@ -124,7 +137,7 @@ export interface DomainSurface {
 }
 
 /** The audit row and outbox event of a change of the surface, in one transaction. */
-async function audit(
+export async function audit(
   surface: DomainSurface,
   tenantId: string,
   actor: Actor,
@@ -215,9 +228,9 @@ export const WORKSPACE_DOMAINS: DomainSurface = {
   object: 'domain',
   actions: { request: 'domain.request', activate: 'domain.activate' },
   // No custom name at or under the platform's domains (item 1.11), nor at or under the portals'
-  // (T20E). `domain_request` compares with one of the tenant's subdomain rows only, which is not
-  // enough once a tenant has a row under each domain.
-  reserved: () => [appDomain(), tenantDomain(), portalDomain()],
+  // (T20E) or the websites' (TWS1). `domain_request` compares with one of the tenant's subdomain
+  // rows only, which is not enough once a tenant has a row under each domain.
+  reserved: () => [appDomain(), tenantDomain(), portalDomain(), sitesDomain()],
   // The client app takes a host whose first label is `app` for the shared address
   // (apps/client/src/host.ts) and would show the tenant picker there, so such a name is refused.
   refuses: (name) => name.split('.')[0] === 'app',
@@ -261,7 +274,7 @@ export const PORTAL_DOMAINS: DomainSurface = {
   feature: 'portal.domains',
   object: 'portal_domain',
   actions: { request: 'portal.domain.request', activate: 'portal.domain.activate' },
-  reserved: () => [appDomain(), tenantDomain(), portalDomain()],
+  reserved: () => [appDomain(), tenantDomain(), portalDomain(), sitesDomain()],
   onActivate: async (tx, hostname) => ({
     sessionsEnded: await deletePortalSessionsOn(tx, hostname),
   }),
@@ -295,10 +308,16 @@ async function withClocks(
 
 /**
  * The record of a pending domain; null when the hosting cannot be asked right now, or not at all
- * (the surface's project is unavailable: it is not asked then).
+ * (the surface's project is unavailable: it is not asked then). A proof that is missing comes first.
  */
-async function recordOf(surface: DomainSurface, hostname: string): Promise<DnsRecord | null> {
+async function recordOf(
+  surface: DomainSurface,
+  tenantId: string,
+  hostname: string,
+): Promise<DnsRecord | null> {
   if (!hostingAvailable(surface.project)) return null;
+  const proof = await missingProof(tenantId, hostname);
+  if (proof) return proof;
   try {
     return (await checkDomain(hostname, surface.project)).record;
   } catch (error) {
@@ -320,7 +339,7 @@ export async function listDomainsOn(
   const all = await surface.platform().list(tenantId);
   return Promise.all(
     all.map(async (d) =>
-      viewOf(d, d.status === 'pending' ? await recordOf(surface, d.hostname) : null),
+      viewOf(d, d.status === 'pending' ? await recordOf(surface, tenantId, d.hostname) : null),
     ),
   );
 }
@@ -332,9 +351,16 @@ export const listDomains = (tenantId: string): Promise<DomainView[]> =>
 /**
  * Adds a pending name of the surface and registers it with the surface's hosting project; throws
  * `PlatformApiError` (`RESERVED_HOSTNAME` before the platform is asked for a name at or under a
- * reserved domain), `HostingConflictError` when the hosting already holds the name (the row is
+ * reserved domain), `DomainProofError` when another workspace held the name before and the proof is
+ * not there, `HostingConflictError` when the hosting already holds the name (after both the row is
  * removed again), or `HostingUnavailableError` before anything is asked when the project cannot
  * be used.
+ *
+ * Any other failure takes the name off the hosting again, then the row. Whether the hosting took it
+ * is not always known (its answer may be lost), so it is asked first whether it holds the name
+ * already: what stood there before is never taken off. When the hosting cannot take the name off,
+ * the pending row stays: it keeps the name from everybody else, the tenant can remove it, and the
+ * job ends it after 7 days (`endDomain`).
  */
 export async function requestDomainOn(
   surface: DomainSurface,
@@ -350,13 +376,57 @@ export async function requestDomainOn(
   }
   const platform = surface.platform();
   const created = await platform.request(tenantId, name);
+  /** When this request's row was made: the tenant may remove the name and ask again meanwhile. */
+  let since: number | null = null;
+  const ownRow = async () =>
+    (await platform.list(tenantId)).find(
+      (d) =>
+        d.hostname === created.hostname &&
+        (since ?? d.requestedAt.getTime()) === d.requestedAt.getTime(),
+    );
+  // From before the name is added until the last answer about it (`domain-calls.ts`).
+  let under: HostingCall | null = null;
   try {
-    const { record } = await addDomain(created.hostname, surface.project);
+    since = (await ownRow())?.requestedAt.getTime() ?? Number.NaN;
+    // Only now, with the row in place: nobody else can take the name or give it up meanwhile.
+    const proof = await missingProof(tenantId, created.hostname);
+    if (proof) throw new DomainProofError(proof);
+    if (await hostingFor(appRegion(), surface.project).holds(created.hostname)) {
+      throw new HostingConflictError(created.hostname);
+    }
+    under = await hostingCall(tenantId, created.hostname);
+    // Removed already, and somebody else's since.
+    if (!under) throw new PlatformApiError('DOMAIN_NOT_FOUND');
+    const { record } = await under.ask(() => addDomain(created.hostname, surface.project));
+    // Removed while the hosting was adding it: what was added now belongs to no row.
+    const still = await ownRow();
+    if (!still) throw new PlatformApiError('DOMAIN_NOT_FOUND');
     await audit(surface, tenantId, actor, surface.actions.request, created.hostname);
-    return viewOf(await withClocks(surface, tenantId, created), record);
+    await under.over();
+    return viewOf(still, record);
   } catch (error) {
-    // Nothing is left half done: the pending row goes again when the hosting refused it.
-    await platform.withdraw(tenantId, created.hostname);
+    // Nothing is left half done: first the hosting, then the row that says whose the name is. A hosting
+    // that was never asked to add it has nothing of this request, and the name may be another's by now.
+    const asked = !(error instanceof HostingConflictError || notAsked(error));
+    if (under && asked) {
+      try {
+        await under.ask(() => removeDomain(created.hostname, surface.project));
+      } catch (left) {
+        console.error(
+          `${surface.label}: the hosting still holds a domain whose request failed; its pending row stays until the job ends both`,
+          scrubError(left),
+        );
+        throw error;
+      }
+    }
+    await under?.over();
+    try {
+      // Only the row of this request: a later one of the same name goes its own way.
+      if (await ownRow()) await platform.withdraw(tenantId, created.hostname);
+    } catch (gone) {
+      // The tenant removed it meanwhile; what the caller learns is why the request failed.
+      if (!(gone instanceof PlatformApiError && gone.code === 'DOMAIN_NOT_FOUND')) throw gone;
+    }
     throw error;
   }
 }
@@ -374,7 +444,8 @@ export const requestDomain = (
 /**
  * Checks the DNS of one of the tenant's names of the surface and activates it when it verifies.
  * Null when the tenant has no such name, or when the surface's hosting project cannot be used
- * (nothing is asked then).
+ * (nothing is asked then). A name another workspace held before stays pending without the proof, and
+ * the answer names that record. From its activation on the name counts as held by the tenant.
  */
 export async function verifyDomainOn(
   surface: DomainSurface,
@@ -390,6 +461,11 @@ export async function verifyDomainOn(
   if (found.status === 'active') return viewOf(found, null);
   const check = await checkDomain(name, surface.project);
   if (!check.verified) return viewOf(found, check.record);
+  // Only for a name that would be activated now: the periodic check looks nothing up for the others.
+  const proof = await missingProof(tenantId, name);
+  if (proof) return viewOf(found, proof);
+  // Before the name answers for the tenant: a crash in between leaves no name that nobody noted.
+  await holdName(tenantId, name);
   const after = (await platform.activate(tenantId, name)).find((d) => d.hostname === name);
   if (!after) return null;
   if (after.status === 'active') {
@@ -416,6 +492,13 @@ export const verifyDomain = (
  * hosting does. Then the surface's `afterRemove` (the audit row; for a portal name the drop from
  * this process's cache and the end of its sessions), then the hosting: an error there is logged,
  * and a project that cannot be used is not asked (logged too).
+ *
+ * A pending name resolves nowhere, so there the hosting comes first and its error is thrown: the row
+ * stays, and with it the knowledge that the hosting may still hold the name. A young one is taken
+ * off once more after its row is gone: its request may still have been under way, and added the
+ * name after the first time. (`requestDomainOn` looks for its row after it added the name, so one of
+ * the two always finds it.) No other workspace gets the name before the hosting answered
+ * (`domain-calls.ts`).
  */
 export async function removeDomainOn(
   surface: DomainSurface,
@@ -424,21 +507,37 @@ export async function removeDomainOn(
   hostname: string,
 ): Promise<boolean> {
   const name = normaliseHostname(hostname);
+  const seen = new Date();
+  const found = (await surface.platform().list(tenantId)).find((d) => d.hostname === name);
+  if (!found) return false;
+  if (found.status === 'active') await holdName(tenantId, name, seen);
+  // While the row still keeps the name from everybody else; null: it went meanwhile.
+  const call = hostingAvailable(surface.project) ? await hostingCall(tenantId, name) : undefined;
+  if (call === null) return false;
+  if (found.status === 'pending') {
+    await call?.ask(() => removeDomain(name, surface.project));
+  }
   try {
     await surface.platform().deactivate(tenantId, name);
   } catch (error) {
+    await call?.over();
     if (error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND') return false;
     throw error;
   }
   await surface.afterRemove(tenantId, actor, name);
-  if (!hostingAvailable(surface.project)) {
+  if (!call) {
     console.error(
       `${surface.label}: the ${surface.project} hosting project is not configured; the hosting was not asked to remove a domain`,
     );
     return true;
   }
+  if (found.status === 'pending' && seen.getTime() - found.requestedAt.getTime() > IN_FLIGHT_MS) {
+    await call.over();
+    return true;
+  }
   try {
-    await removeDomain(name, surface.project);
+    await call.ask(() => removeDomain(name, surface.project));
+    await call.over();
   } catch (error) {
     console.error(`${surface.label}: the hosting did not remove a domain`, scrubError(error));
   }
@@ -457,12 +556,14 @@ export const removeCustomDomain = (
 
 /**
  * Re-checks the pending domains of one tenant; returns the hostnames it activated. The names in
- * `skip` (requests that have expired and wait for the job to end them) are never activated.
+ * `skip` (requests that have expired and wait for the job to end them) are never activated. An
+ * expired `budget` ends the work after the name at hand.
  */
 export async function recheckPendingDomains(
   tenantId: string,
   skip: ReadonlySet<string> = new Set(),
   surface: DomainSurface = WORKSPACE_DOMAINS,
+  budget?: Budget,
 ): Promise<string[]> {
   const activated: string[] = [];
   const pending = (await surface.platform().list(tenantId)).filter(
@@ -473,6 +574,8 @@ export async function recheckPendingDomains(
   const runtime = await platformApi().tenant_runtime(tenantId);
   if (!runtime?.features.includes(surface.feature)) return activated;
   for (const d of pending) {
+    // What is left has its turn in the next call; the other tenants of this one come first.
+    if (budget?.expired()) break;
     try {
       if ((await verifyDomainOn(surface, tenantId, JOB_ACTOR, d.hostname))?.status === 'active') {
         activated.push(d.hostname);
@@ -499,17 +602,24 @@ export interface DomainJobHosting {
   remove(hostname: string): Promise<void>;
 }
 
-/** The platform functions of the job's portal path (T20ES03b), the feature check's included. */
+/** The platform functions of the job's portal path (T20ES03b). */
 export type PortalDomainJobPlatform = Pick<
   PlatformApi,
-  'tenant_runtime' | 'portal_domain_due' | 'portal_domain_check_record' | 'portal_domain_deactivate'
+  'portal_domain_due' | 'portal_domain_check_record' | 'portal_domain_deactivate'
 >;
+
+/**
+ * The path of a further kind of name, run for one tenant; returns the failures of its names. An
+ * expired `budget` ends its activations, as in `recheckPendingDomains`.
+ */
+export type DomainRules = (tenantId: string, now: Date, budget?: Budget) => Promise<unknown[]>;
 
 /**
  * What the job needs from outside, replaced in tests: the clock, and for each kind of name its
  * platform functions and its hosting. `platform` and `hosting` are the workspace's names (the
  * client hosting project); `portalPlatform` and `portalHosting` the portal's (the portal hosting
- * project), so a test drives each kind alone.
+ * project), so a test drives each kind alone. `more` runs after those two, its failures counted as
+ * theirs.
  */
 export interface DomainJobOptions {
   now?: () => Date;
@@ -517,21 +627,22 @@ export interface DomainJobOptions {
   hosting?: DomainJobHosting;
   portalPlatform?: PortalDomainJobPlatform;
   portalHosting?: DomainJobHosting;
+  more?: readonly DomainRules[];
 }
 
 /**
  * The scope of the job's events (`domains.expired`, `domains.failing`, `domains.deactivated`):
  * absent for the workspace's names, `portal` for the portal's (the emails then speak of the
- * "portal address").
+ * "portal address"), `site` for a website's (of the "website address").
  */
-export type DomainEventScope = 'portal';
+export type DomainEventScope = 'portal' | 'site';
 
 /**
  * One kind of name as the job works on it: its due rows, its check record and its deactivation,
  * its hosting, the object kind and actions of its audit rows, the scope its events carry, and what
  * ends with a name the job expired or deactivated once its platform row is gone.
  */
-interface DomainJobPath {
+export interface DomainJobPath {
   /** The prefix of log lines. */
   label: string;
   object: string;
@@ -621,12 +732,18 @@ async function noteChange(
 }
 
 /**
- * Expiry and deactivation: the audit row and the event first, then the hosting, then the
- * platform row, then what ends with the name (`afterEnd`: a portal name's sessions). If a later
- * call throws, the next run does it all again, including the audit row and the email (accepted,
- * docs/DECISIONS.md). A hosting that cannot take the name off does not keep it connected: the
- * platform row goes anyway, as in `removeDomainOn`. A row the tenant removed meanwhile is done:
- * its removal ended what ends with it.
+ * Deactivation: the audit row and the event first, then the hosting, then the platform row, then
+ * what ends with the name (`afterEnd`: a portal name's sessions). If a later call throws, the next
+ * run does it all again, including the audit row and the email (accepted, docs/DECISIONS.md). A
+ * hosting that cannot take the name off does not keep it connected: the platform row goes anyway, as
+ * in `removeDomainOn`. A row the tenant removed meanwhile is done: its removal ended what ends with it.
+ *
+ * Expiry: a pending name resolves nowhere, so the hosting comes first, and its error keeps the row
+ * for the next run, before anybody is told. A project that cannot be used was never asked for
+ * anything and keeps no row.
+ *
+ * Several runs may work on the same name at once: each notes its own call (`domain-calls.ts`), and the
+ * name is somebody else's only after the last of them was answered.
  */
 async function endDomain(
   tenantId: string,
@@ -635,12 +752,20 @@ async function endDomain(
   action: 'expire' | 'deactivate',
   note: () => Promise<void>,
 ): Promise<void> {
-  await note();
+  if (action === 'deactivate') await note();
+  const call = await hostingCall(tenantId, hostname);
+  // Another run ended it, and it is somebody else's since.
+  if (!call) return;
   try {
-    await path.hosting.remove(hostname);
+    await call.ask(() => path.hosting.remove(hostname));
+    await call.over();
   } catch (error) {
+    if (error instanceof HostingUnavailableError) await call.over();
+    // Never asked: the row stays for the next run, also of a name that was connected.
+    else if (action === 'expire' || notAsked(error)) throw error;
     console.error(`${path.label}: the hosting did not remove a domain`, scrubError(error));
   }
+  if (action === 'expire') await note();
   try {
     await path.deactivate(tenantId, hostname);
   } catch (error) {
@@ -659,12 +784,19 @@ async function applyAction(
   path: DomainJobPath,
 ): Promise<void> {
   const hostname = row.hostname;
+  // The rows were read before the names worked on first: one the tenant gave up since may be another
+  // tenant's by now, and neither a note nor the hosting may be touched for it.
+  const seen = new Date();
+  if (action !== 'check' && !(await path.due(tenantId)).some((d) => d.hostname === hostname)) {
+    return;
+  }
   if (action === 'expire') {
     return endDomain(tenantId, hostname, path, action, () =>
       noteChange(tenantId, path, path.actions.expire, 'domains.expired', { hostname }),
     );
   }
   if (action === 'deactivate') {
+    await holdName(tenantId, hostname, seen);
     return endDomain(tenantId, hostname, path, action, () =>
       noteChange(tenantId, path, path.actions.deactivate, 'domains.deactivated', {
         hostname,
@@ -693,8 +825,11 @@ async function applyAction(
     await path.checkRecord(tenantId, hostname, ok);
   } catch (error) {
     // The tenant removed it in the meantime: nothing is left to check.
-    if (!(error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND')) throw error;
+    if (error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND') return;
+    throw error;
   }
+  // The names that were connected before anybody kept a note of it get theirs here.
+  await holdName(tenantId, hostname, seen);
 }
 
 /**
@@ -714,7 +849,7 @@ export async function applyDomainRules(
  * The rules on one kind of name, also returning every pending name that has expired, those beyond
  * the limit and those whose expiry failed included: the job must not activate them meanwhile.
  */
-async function runDomainRules(
+export async function runDomainRules(
   tenantId: string,
   path: DomainJobPath,
   now: Date,
@@ -726,7 +861,13 @@ async function runDomainRules(
       (w): w is { row: DueDomain; action: Exclude<DomainAction, 'none'> } => w.action !== 'none',
     );
   const expired = new Set(due.filter((w) => w.action === 'expire').map((w) => w.row.hostname));
-  const work = due.slice(0, DOMAINS_PER_CALL);
+  // What the hosting answers with an error stays due. So that neither kind keeps the other from its
+  // turn for good, the connected names come first but leave one place to the expired requests.
+  const ending = due.filter((w) => w.action === 'expire');
+  const connected = due
+    .filter((w) => w.action !== 'expire')
+    .slice(0, DOMAINS_PER_CALL - Math.min(ending.length, 1));
+  const work = [...connected, ...ending].slice(0, DOMAINS_PER_CALL);
   const failures: unknown[] = [];
   for (const { row, action } of work) {
     try {
@@ -743,42 +884,43 @@ async function runDomainRules(
 }
 
 /**
- * The portal path of the job (spec Q20.54): only for a tenant whose runtime features hold
- * `portal.domains` (no other tenant is asked for `portal_domain_due`), the clock rules on the
- * portal's names, then the activation of its pending names that verify (not the expired ones).
+ * The portal path of the job: the clock rules on the portal's names whatever the tenant's features
+ * are (a name must always end, or nobody else could ever have it), then the activation of its
+ * pending names that verify (not the expired ones), which asks for `portal.domains` itself.
  */
 async function runPortalDomainRules(
   tenantId: string,
   options: DomainJobOptions,
   now: Date,
+  budget?: Budget,
 ): Promise<unknown[]> {
   const platform = options.portalPlatform ?? platformApi();
-  const runtime = await platform.tenant_runtime(tenantId);
-  if (!runtime?.features.includes(PORTAL_DOMAINS.feature)) return [];
   const { failures, expired } = await runDomainRules(
     tenantId,
     portalJobPath(options, platform),
     now,
   );
-  await recheckPendingDomains(tenantId, expired, PORTAL_DOMAINS);
+  await recheckPendingDomains(tenantId, expired, PORTAL_DOMAINS, budget);
   return failures;
 }
 
 /**
  * The job of the scheduled route: the route walks the tenants, the job applies the rules to one
  * of them (expiry, the hourly check, the warning, deactivation) and activates the pending
- * domains that verify, first on the workspace's names, then on the portal's. It throws after the
- * whole tenant is done when a domain failed, so the route counts the failure and the next call
- * tries again.
+ * domains that verify, first on the workspace's names, then on the portal's, then the paths of
+ * `options.more`. It throws after the whole tenant is done when a domain failed, so the route
+ * counts the failure and the next call tries again.
  */
 export function domainRecheckJob(options: DomainJobOptions = {}): CronJob {
   return {
     name: 'domain-recheck',
-    async run(tenantId) {
+    async run(tenantId, budget) {
       const now = (options.now ?? (() => new Date()))();
       const { failures, expired } = await runDomainRules(tenantId, workspaceJobPath(options), now);
-      await recheckPendingDomains(tenantId, expired);
-      failures.push(...(await runPortalDomainRules(tenantId, options, now)));
+      await recheckPendingDomains(tenantId, expired, WORKSPACE_DOMAINS, budget);
+      failures.push(...(await runPortalDomainRules(tenantId, options, now, budget)));
+      for (const rules of options.more ?? [])
+        failures.push(...(await rules(tenantId, now, budget)));
       if (failures.length > 0) {
         throw new Error(`domains: ${failures.length} domain(s) of tenant ${tenantId} failed`, {
           cause: failures[0],

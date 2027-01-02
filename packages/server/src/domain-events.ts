@@ -1,9 +1,10 @@
 // The outbox handlers of the custom-domain events (docs/design/part-01.md 2.7, item 1.10):
 // `domains.expired`, `domains.failing` and `domains.deactivated` email each admin of the tenant
 // (`tenantAdmins`). The job in `custom-domains.ts` writes the events, for the workspace's names
-// without a `scope` and for the portal's with `scope: 'portal'` (T20ES03b: the email then speaks
-// of the "portal address"); any other scope throws, so the outbox keeps the event rather than
-// mail it with the wrong text. A failed send makes the outbox retry the whole event, so an admin
+// without a `scope`, for the portal's with `scope: 'portal'` (T20ES03b: the email then speaks
+// of the "portal address") and for a website's with `scope: 'site'` (TWS1: of the "website
+// address"); any other scope throws, so the outbox keeps the event rather than mail it with the
+// wrong text. A failed send makes the outbox retry the whole event, so an admin
 // who already got the email may get a second copy (decided, as for `staff_access.started`).
 import type { OutboxDelivery, OutboxHandler } from '@erp/db';
 import { sendEmail } from './adapters/email.ts';
@@ -24,10 +25,10 @@ function domainNoticeHandler(kind: DomainNoticeKind, topic: string): OutboxHandl
     if (typeof payload.hostname !== 'string' || payload.hostname === '') {
       throw new Error(`${topic} ${event.id}: the payload has no hostname`);
     }
-    if (payload.scope !== undefined && payload.scope !== 'portal') {
+    if (payload.scope !== undefined && payload.scope !== 'portal' && payload.scope !== 'site') {
       throw new Error(`${topic} ${event.id}: the payload has an unknown scope`);
     }
-    const scope: DomainNoticeScope = payload.scope === 'portal' ? 'portal' : 'workspace';
+    const scope: DomainNoticeScope = payload.scope ?? 'workspace';
     const hostname = payload.hostname;
     const deadline =
       typeof payload.deactivatesAt === 'string' ? new Date(payload.deactivatesAt) : undefined;

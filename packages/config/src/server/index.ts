@@ -29,6 +29,7 @@ export type {
   LoadConfigOptions,
   LoadedConfig,
   PreviewOptions,
+  RecordTypeKeys,
 } from './loader.ts';
 export {
   holderAttributes,
@@ -42,6 +43,7 @@ export {
   rolesOf,
   roleVarsUsed,
   toSchemaView,
+  withinKinds,
 } from './loader.ts';
 export {
   type LoadPortalAccessInput,
@@ -72,3 +74,4 @@ export {
 } from './store.ts';
 export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
 export { holdPublishedVersion } from './turn.ts';
+export { readVersionDoc } from './version-doc.ts';

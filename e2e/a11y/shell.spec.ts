@@ -1,9 +1,10 @@
 // The page Today, where `/` leads (TUI01S06), and the frame (TUI01S04, S05): the open user menu and "More", the bar of the main button and the open
 // Ask panel on a phone, `/settings` and the page of a locked module (scans in English and
 // `ar-XB`), and the safe area of what is drawn outside the frame. The module page is reached by
-// answering `me/get` and `shell/module` in the browser.
+// answering `me/get` and `shell/module` in the browser. The page of a record (TUI01S20), with pictures.
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { call, expectToday, signIn, tenantHost } from '../helpers';
+import { expectNoSideways } from '../second-factor/scans';
 import { scan, scanBoth } from './scan';
 
 const ACME = tenantHost('acme');
@@ -143,7 +144,8 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   expect(chatCode.length).toBeGreaterThan(0);
   // A long conversation: each new message comes into sight from its start, also when the panel is
   // opened again, and the title, the close button and the input stay on the screen.
-  answer = Array.from({ length: 80 }, (_, line) => `Deal ${line}`).join('\n');
+  // (Paragraphs: the chat reads an answer as Markdown, where a single line end is a space.)
+  answer = Array.from({ length: 80 }, (_, line) => `Deal ${line}`).join('\n\n');
   await ask.click();
   const newest = () => messages.last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
   for (const count of [4, 6]) {
@@ -157,7 +159,9 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   await expect(askPanel).toHaveCount(0);
   await ask.click();
   await expect(askPanel.locator('input')).toBeInViewport({ ratio: 1 });
-  await expect(askPanel.getByRole('heading', { name: 'Ask' })).toBeInViewport({ ratio: 1 });
+  await expect(askPanel.getByRole('heading', { name: 'Ask', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   await expect(messages.first()).not.toBeInViewport();
   await askPanel.getByRole('button', { name: 'Close' }).click({ trial: true });
   await page.keyboard.press('Escape');
@@ -327,5 +331,56 @@ test('the header fits a narrow phone, with a long name and right to left', async
         expect(parts.find((part) => part.slot === 'top-brand')?.width, at).toBeGreaterThan(32);
       }
     }
+  }
+});
+
+test('the page of a record: its name, the way back and its status', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await signIn(page, 'admin@acme.test', ACME);
+  type Keyed = { id: string; key: string };
+  const { pages, recordTypes } = (await call(page, ACME, 'config.resolved')).data.config as {
+    pages: Keyed[];
+    recordTypes: (Keyed & { fields: Keyed[] })[];
+  };
+  const type = recordTypes.find((t) => t.key === 'deal');
+  const nameId = type?.fields.find((f) => f.key === 'name')?.id as string;
+  const { rows } = (await call(page, ACME, 'records.list', { typeId: type?.id, limit: 1 })).data;
+  const detail = pages.find((p) => p.key === 'deal_detail')?.id;
+  await page.goto(`http://${ACME}/p/${detail}?item=${rows[0].id}`);
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText(rows[0].values[nameId]);
+  const badge = page.locator('[data-slot="page-badge"]');
+  await expect(badge).toBeVisible();
+  const back = page.locator('[data-slot="page-header"] nav a');
+  const name = title.locator('bdi');
+  for (const lang of ['en', 'ar-XB']) {
+    await setLanguage(page, lang);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.mouse.move(0, 0);
+      // Its content is there since the title was; only the size and the language change.
+      await scan(page, `the page of a record, ${width} (${lang})`, { leastMs: 100 });
+      // At rest since the scan waited for it.
+      const file = `record-${lang === 'en' ? 'en' : 'rtl'}-${width}.png`;
+      await page.screenshot({ path: `.tmp/pictures/tui01b/${file}`, fullPage: true });
+      // A finger needs 44 px, a pointer 24.
+      const { height = 0 } = (await back.boundingBox()) ?? {};
+      expect(height).toBeGreaterThanOrEqual(width === 390 ? 44 : 24);
+    }
+    // A very long name breaks inside the window, and the status stands under it, at its start.
+    const shown = await name.textContent();
+    await name.evaluate((el) => {
+      el.textContent = `${'Globexinternational'.repeat(8)} and Trading Company`;
+    });
+    await expectNoSideways(page);
+    const [above, under] = [await title.boundingBox(), await badge.boundingBox()];
+    if (!above || !under) throw new Error('no title or no status');
+    expect(under.y).toBeGreaterThanOrEqual(above.y + above.height);
+    const start = (box: { x: number; width: number }) =>
+      lang === 'en' ? box.x : box.x + box.width;
+    expect(Math.abs(start(above) - start(under))).toBeLessThanOrEqual(1);
+    await name.evaluate((el, text) => {
+      el.textContent = text;
+    }, shown);
   }
 });

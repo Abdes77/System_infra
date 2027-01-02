@@ -1,235 +1,69 @@
 // `jobs.*` of the staff API (docs/design/part-02.md sections 2.11 and 4, "Staff API"): the
 // workers, queues and failed jobs of every tenant database, and the retry or discard of one
-// failure. The queue's tables (`jobs.*`, `pgboss.*`) are reached only through `@erp/db/queue`,
-// connected as `erp_dispatch` (the admin role has no grant there): one queue per tenant database,
-// opened on first use. The databases are those a worker serves (`queueDatabases`, TS6CS10). The
-// queue of a shared database is kept for the process; that of a dedicated one is closed after
-// `JOBS_QUEUE_IDLE_MS` without a use (and every one once its database is not served any more), so that the staff process does not keep it awake, and the
-// overview does not open one that sleeps. Tenant rows are written as the admin role, through
-// `commitChange` (retry) and `markEventDone` (discard), on the database `staffTenantDb` hands out
-// after the tenant's own log row (`staff_access.job_retry`, `staff_access.job_discard`); the
+// failure. The queue's tables (`jobs.*`, `pgboss.*`) are reached only through the reader of
+// `@erp/db/queue-figures`: functions the staff side's role may run, on the pool of the role each database
+// is reached by (TS6BS14c; T12H). The staff process needs no login of the queue for any of it, and
+// it holds nothing open: a dedicated database hears from it only when somebody asks. The databases
+// are the registry's shared and dedicated ones in service (`queueMayRunOn`), and the overview does
+// not ask one that sleeps. A retry or discard writes in the tenant of the failure: a staff task does
+// that (`../staff-tasks/kinds/jobs.ts`, T12H), and no request here opens a tenant of a database. The
 // tenant and the outbox id always come from the failure row, never from the input.
 import {
-  type Actor,
   authDb,
-  commitChange,
   listDatabases,
-  markEventDone,
+  SealError,
   TenantNotFoundError,
-  type TenantWriteTx,
-  updateOutboxRow,
-  writePointer,
+  TenantReachOffError,
+  UnknownDatabaseError,
 } from '@erp/db';
 import {
-  dispatchConfigured,
-  dispatchDatabaseIds,
   type FailureDetail,
   type FailurePage,
   type FailureRow,
   type ListFailuresOptions,
-  openQueue,
-  type Queue,
   type QueueDatabase,
   type QueueOverview,
-  queueDatabases,
+  queueMayRunOn,
 } from '@erp/db/queue';
+import { QueueFiguresMissingError, type QueueReader, queueReader } from '@erp/db/queue-figures';
 import { isAsleep, readSleepNote } from '@erp/jobs';
 import { mapLimit } from '../fleet/health.ts';
-import { staffTenantDb } from '../tenant-access.ts';
+import { runStaffTask } from '../staff-tasks/request.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMIT = 50;
-/** A queue of a dedicated database is closed this long after its last use. */
-export const JOBS_QUEUE_IDLE_MS = 60_000;
-/** How many queues are opened at once. */
-const OPEN_AT_ONCE = 8;
+/** How many databases are asked at once. */
+const ASKED_AT_ONCE = 8;
 
 // ---- the queues of this process ----
 
-/** Opens the queue of one tenant database; the product opens `openQueue` as `erp_dispatch`. */
-export type JobsQueueOpener = (databaseId: string) => Promise<Queue>;
+/** Gives the queue of one tenant database; the product's is the reader of its figures. */
+export type JobsQueueOpener = (databaseId: string) => Promise<QueueReader>;
 
-const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });
+const productOpener: JobsQueueOpener = async (databaseId) => queueReader(databaseId);
 let opener: JobsQueueOpener = productOpener;
-const opened = new Map<string, Promise<Queue>>();
-
-/** The uses of one dedicated database's queue, and the timer that closes it when there are none. */
-interface Idle {
-  uses: number;
-  timer: unknown;
-}
-const idle = new Map<string, Idle>();
-
-/** The timer of the idle close. */
-export interface JobsIdleTimer {
-  set(run: () => void, ms: number): unknown;
-  clear(handle: unknown): void;
-}
-const productTimer: JobsIdleTimer = {
-  set: (run, ms) => setTimeout(run, ms).unref(),
-  clear: (handle) => clearTimeout(handle as NodeJS.Timeout),
-};
-let timer = productTimer;
-
-/** Test seam: the idle close is timed by `own`; `null` restores the process's timers. */
-export function setJobsIdleTimer(own: JobsIdleTimer | null): void {
-  timer = own ?? productTimer;
-}
 
 /** The last list of databases this process read, for when the list itself fails. */
 let lastList: QueueDatabase[] | null = null;
 
-function forgetQueues(): void {
-  for (const state of idle.values()) timer.clear(state.timer);
-  idle.clear();
-  opened.clear();
+/**
+ * Test seam: the procedures get their queues from `open` (scratch queues) instead of the
+ * product's reader; `null` restores it.
+ */
+export function setJobsQueueOpener(open: JobsQueueOpener | null): void {
+  opener = open ?? productOpener;
   lastList = null;
 }
 
 /**
- * Test seam: the procedures open their queues with `open` (scratch queues) instead of the
- * product's `openQueue`; `null` restores the product opener. Either way the queues opened so far
- * are forgotten (not closed: their owner closes them).
+ * The queue of tenant database `databaseId` (the one way of the staff process to it: the `jobs.*`
+ * procedures, the fleet's parts and the rollout gate use it).
  */
-export function setJobsQueueOpener(open: JobsQueueOpener | null): void {
-  opener = open ?? productOpener;
-  forgetQueues();
-}
-
-/** Closes the queues the product opener opened in this process. */
-export async function closeJobsQueues(): Promise<void> {
-  const all = [...opened.values()];
-  const own = opener === productOpener;
-  forgetQueues();
-  if (!own) return;
-  for (const pending of all) {
-    const queue = await pending.catch(() => null);
-    await queue?.close({ timeoutMs: 1000 });
-  }
-}
-
-/** The queue as it is open now; opened when it is not. */
-function openOnce(databaseId: string): Promise<Queue> {
-  let open = opened.get(databaseId);
-  if (!open) {
-    open = opener(databaseId);
-    opened.set(databaseId, open);
-    // A failed open is tried again by the next request.
-    open.catch(() => {
-      if (opened.get(databaseId) === open) opened.delete(databaseId);
-    });
-  }
-  return open;
-}
-
-/** Runs `run` on the queue of a dedicated database, which is not closed while it runs. */
-async function use<T>(databaseId: string, run: (queue: Queue) => Promise<T>): Promise<T> {
-  let state = idle.get(databaseId);
-  if (!state) {
-    state = { uses: 0, timer: undefined };
-    idle.set(databaseId, state);
-  }
-  timer.clear(state.timer);
-  state.uses++;
-  try {
-    return await run(await openOnce(databaseId));
-  } finally {
-    state.uses--;
-    // A state that was forgotten meanwhile closes nothing.
-    if (state.uses === 0 && idle.get(databaseId) === state) {
-      state.timer = timer.set(() => closeIdle(databaseId), JOBS_QUEUE_IDLE_MS);
-    }
-  }
-}
-
-function closeIdle(databaseId: string): void {
-  if ((idle.get(databaseId)?.uses ?? 1) > 0) return;
-  closeQueueOf(databaseId);
-}
-
-/** Closes the queue of a database and forgets it; the next use opens it anew. */
-function closeQueueOf(databaseId: string): void {
-  const open = opened.get(databaseId);
-  timer.clear(idle.get(databaseId)?.timer);
-  idle.delete(databaseId);
-  opened.delete(databaseId);
-  open
-    ?.then((queue) => queue.close({ timeoutMs: 1000 }))
-    .catch((error) => warn('jobs.queue_close_failed', databaseId, error));
-}
-
-/**
- * Closes the queues of the databases that are not in `served`, the list just read: an open queue
- * asks its database something every minute, also of one that was retired. `main` stays.
- */
-export function closeUnservedQueues(served: ReadonlySet<string>): void {
-  for (const databaseId of [...opened.keys()]) {
-    if (databaseId !== 'main' && !served.has(databaseId)) closeQueueOf(databaseId);
-  }
-}
-
-/** SQLSTATE invalid_password. */
-const WRONG_PASSWORD = '28P01';
-
-/**
- * Closes a queue whose use failed because the database refused the password: the queue keeps the
- * one it was opened with, and only a new opening reads a changed credential.
- */
-export function closeRefusedQueue(databaseId: string, error: unknown): void {
-  if ((error as { code?: unknown } | null)?.code === WRONG_PASSWORD) closeQueueOf(databaseId);
-}
-
-/** A queue whose every call opens the database's queue again when it was closed for idleness. */
-function idleClosing(databaseId: string, schema: string): Queue {
-  const call =
-    (...path: string[]) =>
-    (...args: unknown[]) =>
-      use(databaseId, async (queue) => {
-        let owner = queue as unknown as Record<string, unknown>;
-        for (const name of path.slice(0, -1)) owner = owner[name] as Record<string, unknown>;
-        const method = owner[path.at(-1) as string] as (...a: unknown[]) => unknown;
-        return method.apply(owner, args);
-      });
-  const failures = new Proxy({}, { get: (_, name) => call('failures', String(name)) });
-  return new Proxy(
-    {},
-    {
-      get(_, name) {
-        // Not a promise: `await` asks for `then`.
-        if (name === 'then') return undefined;
-        if (name === 'databaseId') return databaseId;
-        if (name === 'schema') return schema;
-        return name === 'failures' ? failures : call(String(name));
-      },
-    },
-  ) as Queue;
-}
-
-/** Whether the registry names the database as dedicated; false when it cannot be read. */
-async function isDedicated(databaseId: string): Promise<boolean> {
-  if (databaseId === 'main') return false;
-  try {
-    const listed = await listDatabases();
-    return listed.some((entry) => entry.id === databaseId && entry.kind === 'dedicated');
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The queue of tenant database `databaseId`, opened on first use (the one opener of the staff
- * process: the `jobs.*` procedures, the fleet's parts and the rollout gate use it). A shared
- * database's queue is kept for the process; a dedicated one's is closed when idle.
- */
-export function jobsQueueOf(databaseId: string): Promise<Queue> {
-  return isDedicated(databaseId).then(async (dedicated) => {
-    if (!dedicated) return openOnce(databaseId);
-    const schema = await use(databaseId, async (queue) => queue.schema);
-    return idleClosing(databaseId, schema);
-  });
+export function jobsQueueOf(databaseId: string): Promise<QueueReader> {
+  return opener(databaseId);
 }
 
 /** One log line: the database and a code, never a message (it may hold a URL). */
@@ -239,38 +73,56 @@ function warn(event: string, databaseId: string | null, error: unknown): void {
   console.warn(`${event} ${JSON.stringify(fields)}`);
 }
 
-/** A database whose queue cannot be opened or read: the line, and its queue when it is refused. */
+/** A database that cannot be read: the line; one whose migrations are behind has had its own. */
 function unavailable(databaseId: string, error: unknown): void {
+  if (error instanceof QueueFiguresMissingError) return;
   warn('jobs.database_unavailable', databaseId, error);
-  closeRefusedQueue(databaseId, error);
 }
 
-/** The databases a worker serves, `main` first; the last list read, or `main`, when that fails. */
-async function databaseList(errors: unknown): Promise<readonly QueueDatabase[]> {
-  if (!dispatchConfigured()) {
-    throw (errors as Raise).CONFLICT?.({ data: { reason: 'dispatch_not_configured' } });
-  }
+/**
+ * Whether staff have no usable connection to a database at all (no credential, one that does not
+ * open, or a database this process does not reach: T12H), which another try would not change. Its
+ * failures are in no list staff see, so it does not keep an unknown id from being called unknown; the
+ * alert `database_unreached` names it.
+ */
+const hasNoConnection = (error: unknown): boolean =>
+  error instanceof UnknownDatabaseError ||
+  error instanceof SealError ||
+  error instanceof TenantReachOffError;
+
+/**
+ * The registry's databases in service, `main` first, also while the registry does not name it; the
+ * last list read, or `main`, when that fails.
+ */
+async function databaseList(): Promise<readonly QueueDatabase[]> {
+  const unlisted: QueueDatabase = { id: 'main', kind: 'shared', touchedAt: null };
   try {
-    lastList = await queueDatabases();
-    closeUnservedQueues(new Set(lastList.map(({ id }) => id)));
+    const listed = await listDatabases();
+    const inService = listed
+      .filter(queueMayRunOn)
+      .map(({ id, kind, touchedAt }): QueueDatabase => ({ id, kind, touchedAt }));
+    const main = listed.some(({ id }) => id === 'main')
+      ? inService.filter(({ id }) => id === 'main')
+      : [unlisted];
+    lastList = [...main, ...inService.filter(({ id }) => id !== 'main')];
     return lastList;
   } catch (error) {
     warn('jobs.databases_unlisted', null, error);
-    return lastList ?? [{ id: 'main', kind: 'shared', touchedAt: null }];
+    return lastList ?? [unlisted];
   }
 }
 
 /**
- * What `read` gives for the queue of each of `databases`, in their order; one that cannot be opened
- * or read is left out with a log line. When that is every one of them, the first error is thrown:
+ * What `read` gives for the queue of each of `databases`, in their order; one that cannot
+ * be read is left out with a log line. When that is every one of them, the first error is thrown:
  * an empty answer would say that there is nothing to see.
  */
 async function readQueues<T>(
   databases: readonly QueueDatabase[],
-  read: (queue: Queue) => Promise<T>,
+  read: (queue: QueueReader) => Promise<T>,
 ): Promise<T[]> {
   const failed: unknown[] = [];
-  const found = await mapLimit<QueueDatabase, T[]>(databases, OPEN_AT_ONCE, async ({ id }) => {
+  const found = await mapLimit<QueueDatabase, T[]>(databases, ASKED_AT_ONCE, async ({ id }) => {
     try {
       return [await read(await jobsQueueOf(id))];
     } catch (error) {
@@ -283,9 +135,9 @@ async function readQueues<T>(
   return found.flat();
 }
 
-/** The queue of every tenant database, `main` first; `CONFLICT` without the dispatch URL. */
-async function allQueues(errors: unknown): Promise<Queue[]> {
-  return readQueues(await databaseList(errors), async (queue) => queue);
+/** The queue of every tenant database, `main` first. */
+async function allQueues(): Promise<QueueReader[]> {
+  return readQueues(await databaseList(), async (queue) => queue);
 }
 
 /**
@@ -350,10 +202,10 @@ export function addOverviews(parts: readonly QueueOverview[]) {
   };
 }
 
-export const jobsOverview = impl.jobs.overview.handler(async ({ errors }) => {
-  const databases = await databaseList(errors);
-  // A sleeping database is not opened: its note holds what it had to show.
-  const noted = await mapLimit(databases, OPEN_AT_ONCE, asleepFailures);
+export const jobsOverview = impl.jobs.overview.handler(async () => {
+  const databases = await databaseList();
+  // A sleeping database is not asked: its note holds what it had to show.
+  const noted = await mapLimit(databases, ASKED_AT_ONCE, asleepFailures);
   const awake = databases.filter((_, i) => noted[i] === null);
   const overview = addOverviews(await readQueues(awake, (queue) => queue.stats()));
   for (const open of noted) overview.openFailures += open ?? 0;
@@ -453,7 +305,7 @@ function mergeNewest(lists: readonly (readonly FailureRow[])[], limit: number) {
  * so does one whose list cannot be read, unless none can.
  */
 export async function failuresAcross(
-  queues: readonly Queue[],
+  queues: readonly QueueReader[],
   filter: Omit<ListFailuresOptions, 'cursor' | 'limit'>,
   limit: number,
   cursor?: string,
@@ -464,10 +316,10 @@ export async function failuresAcross(
     cursor === undefined
       ? Object.fromEntries(ids.map((id) => [id, null]))
       : decodePositions(cursor, [...ids, ...known]);
-  const list = (queue: Queue, c: string | null, n: number) =>
+  const list = (queue: QueueReader, c: string | null, n: number) =>
     queue.failures.list({ ...filter, ...(c === null ? {} : { cursor: c }), limit: n });
 
-  const sources: { queue: Queue; c: string | null; page: FailurePage }[] = [];
+  const sources: { queue: QueueReader; c: string | null; page: FailurePage }[] = [];
   const unread = new Map<string, unknown>();
   for (const queue of queues) {
     if (!Object.hasOwn(positions, queue.databaseId)) continue; // nothing was left there
@@ -509,10 +361,10 @@ export async function failuresAcross(
   };
 }
 
-/** Every id that is or was a tenant database: the registry's, retired ones too, and the environment's. */
+/** Every id that is or was a tenant database: the registry's, retired ones too, and `main`. */
 async function databaseIds(): Promise<string[]> {
   const rows = await authDb('admin').query<{ id: string }>('select id from platform.databases');
-  return [...rows.map((r) => r.id), ...dispatchDatabaseIds()];
+  return [...rows.map((r) => r.id), 'main'];
 }
 
 export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors }) => {
@@ -520,7 +372,7 @@ export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors })
   if (input.tenantId !== undefined && !UUID.test(input.tenantId)) {
     throw raise.VALIDATION?.({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
-  const queues = await allQueues(errors);
+  const queues = await allQueues();
   const limit = input.limit ?? DEFAULT_LIMIT;
   const filter = {
     ...(input.state === undefined ? {} : { state: input.state }),
@@ -563,12 +415,12 @@ export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors })
  * The failure `id` and the queue of the database that holds it; `NOT_FOUND` when none does,
  * `VALIDATION` when `id` is not a failure id at all.
  */
-async function findFailure(
+export async function findFailure(
   id: string,
   errors: unknown,
-): Promise<{ queue: Queue; failure: FailureDetail }> {
+): Promise<{ queue: QueueReader; failure: FailureDetail }> {
   const raise = errors as Raise;
-  const queues = await allQueues(errors);
+  const queues = await allQueues();
   if (!UUID.test(id)) {
     throw raise.VALIDATION?.({ data: { issues: [{ path: 'id', code: 'invalid_id' }] } });
   }
@@ -579,7 +431,7 @@ async function findFailure(
       if (failure) return { queue, failure };
     } catch (error) {
       unavailable(queue.databaseId, error);
-      failed.push(error);
+      if (!hasNoConnection(error)) failed.push(error);
     }
   }
   // Where one could not be read, nobody knows that the failure is nowhere.
@@ -593,89 +445,89 @@ function assertOpen(failure: FailureDetail, errors: unknown): void {
   }
 }
 
-/**
- * Resolves the failure and writes the staff audit row of the request. `resolve` changes only an
- * `open` row: when it changed none, somebody else resolved the failure since it was read, and
- * this request answers `not_open` like any later one, with no audit row.
- */
-async function resolveOpen(
-  queue: Queue,
+/** The event that a retry of `failure` runs again; refused when there is none. */
+export function eventToRetry(
   failure: FailureDetail,
-  state: 'retried' | 'discarded',
-  context: AdminContext,
   errors: unknown,
-): Promise<void> {
-  if (!(await queue.failures.resolve(failure.id, state, context.staff.staffId))) {
-    throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
-  }
-  await context.audit.record(undefined, { target: `job_failure:${failure.id}` });
-}
-
-const actorOf = (context: AdminContext): Actor => ({
-  userId: null,
-  staffId: context.staff.staffId,
-  requestId: context.requestId,
-});
-
-const isTenantGone = (error: unknown): boolean =>
-  error instanceof TenantNotFoundError ||
-  (error as { code?: unknown } | null)?.code === 'TENANT_NOT_FOUND';
-
-/** Thrown inside the retry's transaction when the event row is not there (it rolls back). */
-class EventGoneError extends Error {}
-
-export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors }) => {
-  const raise = errors as unknown as Raise;
-  const { queue, failure } = await findFailure(input.id, errors);
+): { tenantId: string; outboxId: string } {
+  const raise = errors as Raise;
   assertOpen(failure, errors);
   // A scheduled job has no event: its next run comes by itself.
   if (failure.outboxId === null) throw raise.CONFLICT?.({ data: { reason: 'scheduled' } });
   if (failure.tenantId === null) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
-  const { tenantId, outboxId, job } = failure;
+  return { tenantId: failure.tenantId, outboxId: failure.outboxId };
+}
+
+/** The event whose job a discard of `failure` marks as done; null when no tenant has one. */
+export function eventToDiscard(
+  failure: FailureDetail,
+  errors: unknown,
+): { tenantId: string; outboxId: string } | null {
+  assertOpen(failure, errors);
+  const { tenantId, outboxId } = failure;
+  return tenantId === null || outboxId === null ? null : { tenantId, outboxId };
+}
+
+/**
+ * Resolves the failure and answers what the staff audit row of the request says. `resolve` changes
+ * only an `open` row: when it changed none, somebody else resolved the failure since it was read, and
+ * this request answers `not_open` like any later one, with no audit row.
+ */
+export async function resolveOpen(
+  queue: QueueReader,
+  failure: FailureDetail,
+  state: 'retried' | 'discarded',
+  staffId: string,
+  errors: unknown,
+): Promise<{ target: string }> {
+  if (!(await queue.failures.resolve(failure.id, state, staffId))) {
+    throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
+  }
+  return { target: `job_failure:${failure.id}` };
+}
+
+/** Whether `error` says that the tenant is gone: the database's own error, or the answer of a task. */
+export const isTenantGone = (error: unknown): boolean => {
+  const { code, data } = (error ?? {}) as { code?: unknown; data?: { reason?: unknown } };
+  return (
+    error instanceof TenantNotFoundError ||
+    code === 'TENANT_NOT_FOUND' ||
+    (code === 'CONFLICT' && data?.reason === 'tenant_gone')
+  );
+};
+
+/** What both kinds of task (`../staff-tasks/kinds/jobs.ts`) are asked: the failure, nothing else. */
+const askTask = (context: AdminContext, name: string, failure: FailureDetail) =>
+  runStaffTask<{ ok: true }>(context, name, failure.tenantId, { id: failure.id });
+
+// A repeated call (`context.staffTask`) waits for its task, which may have resolved the failure by
+// now: what is refused before a task is made is not asked again.
+
+export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors }) => {
+  const { failure } = await findFailure(input.id, errors);
+  if (context.staffTask === undefined) eventToRetry(failure, errors);
   try {
-    const db = await staffTenantDb(context, tenantId, 'job_retry', 'admin');
-    await commitChange(db, {
-      actor: actorOf(context),
-      action: 'job.retry',
-      object: { kind: 'job', id: outboxId },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx: TenantWriteTx) => {
-        // The row is reset in the outbox table that holds it (part 11, 2.3); in neither, its day
-        // was dropped or the id is not of this tenant.
-        const found = await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' });
-        if (!found) throw new EventGoneError();
-        await writePointer(tx, { outboxId, topic: `job.${job}` });
-        return null;
-      },
-      audit: () => ({ failureId: failure.id, job }),
-      // Not `job.*`: that prefix names a job to run.
-      events: () => [{ topic: 'jobs.failure.retried', payload: { failureId: failure.id, job } }],
-    });
+    return await askTask(context, 'jobs.retry', failure);
   } catch (error) {
-    if (isTenantGone(error)) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
-    if (error instanceof EventGoneError) {
-      throw raise.CONFLICT?.({ data: { reason: 'event_gone' } });
+    if (isTenantGone(error)) {
+      throw (errors as unknown as Raise).CONFLICT?.({ data: { reason: 'tenant_gone' } });
     }
     throw error;
   }
-  await resolveOpen(queue, failure, 'retried', context, errors);
-  return { ok: true as const };
 });
 
 export const jobsDiscard = impl.jobs.discard.handler(async ({ input, context, errors }) => {
   const { queue, failure } = await findFailure(input.id, errors);
-  assertOpen(failure, errors);
-  if (failure.outboxId !== null && failure.tenantId !== null) {
+  if (context.staffTask !== undefined || eventToDiscard(failure, errors) !== null) {
     try {
-      // This job only, and never `processed_at`: other jobs of the event may still be open.
-      const db = await staffTenantDb(context, failure.tenantId, 'job_discard', 'admin');
-      await markEventDone(db, failure.outboxId, failure.job, null);
+      return await askTask(context, 'jobs.discard', failure);
     } catch (error) {
       // A tenant that is gone has nothing left to mark; the failure is still given up.
       if (!isTenantGone(error)) throw error;
     }
   }
-  await resolveOpen(queue, failure, 'discarded', context, errors);
+  const { staffId } = context.staff;
+  const audit = await resolveOpen(queue, failure, 'discarded', staffId, errors);
+  await context.audit.record(undefined, audit);
   return { ok: true as const };
 });

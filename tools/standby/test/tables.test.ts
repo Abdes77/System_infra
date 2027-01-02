@@ -131,6 +131,7 @@ describe('the skip list', () => {
     expect(STANDBY_SKIP.map((s) => s.name)).toEqual([
       'meta.schema_migrations',
       'standby.state',
+      'staff_reach.*',
       'pgboss.*',
       'jobs.due',
       'jobs.workers',
@@ -330,7 +331,8 @@ describe('synthetic tables', () => {
     const owner = connect(one, false);
     const superuser = connect(one);
     const tenant = '0190f0a0-0000-7000-8000-0000000000a1';
-    // jobs.due forces row-level security and has no policy for erp_migrator.
+    // jobs.due forces row-level security, and its policy for erp_migrator (`due_figures`) holds only
+    // inside a function that an app role called, never in a session of the owner itself.
     await superuser.unsafe(
       `insert into jobs.due (tenant_id, outbox_id, topic)
        values ('${tenant}', '0190f0a0-0000-7000-8000-0000000000a2', 'standby.digest')`,
@@ -388,9 +390,9 @@ describe('migrations 3100 and 3101', () => {
     expect(rows).toEqual({ heartbeat: 1, state: 1 });
   });
 
-  it('grant nothing to erp_client, erp_admin or erp_dispatch (Q31.1)', async () => {
+  it('grant nothing to erp_client, erp_admin, erp_dispatch or erp_ops (Q31.1)', async () => {
     const sql = connect(one);
-    for (const role of ['erp_client', 'erp_admin', 'erp_dispatch']) {
+    for (const role of ['erp_client', 'erp_admin', 'erp_dispatch', 'erp_ops']) {
       const [row] = await sql`
         select pg_catalog.has_schema_privilege(${role}, 'standby', 'USAGE, CREATE') as schema,
                pg_catalog.has_table_privilege(${role}, 'standby.heartbeat',

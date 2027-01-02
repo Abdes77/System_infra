@@ -778,6 +778,16 @@ export function progress(state, view) {
       weeksHigh: weeks(total.stepsLeft, usage.low ?? per),
     },
     waiting,
+    screens: screensOf(view.screens),
+  };
+}
+
+/** Lines to convert and lines that stay in the allow file of the blocks-first check, or null. */
+function screensOf(file) {
+  if (!Array.isArray(file?.lines)) return null;
+  return {
+    convert: file.lines.filter((l) => typeof l?.track === 'string' && l.track !== '').length,
+    stay: file.lines.filter((l) => l?.stays === true).length,
   };
 }
 
@@ -823,6 +833,9 @@ export function progressText(state, view) {
       : 'No usage figure in autobuild/tracks/parts.json: weeks cannot be given.',
     '',
     `In main: ${p.total.merged} of ${p.total.tracks} tracks. Left: ${p.total.stepsLeft} steps, about ${wk(p.total.weeks)} weeks of one account's usage (${wk(p.total.weeksLow)} to ${wk(p.total.weeksHigh)}).`,
+    ...(p.screens
+      ? [`Hand-coded screens: ${p.screens.convert} to convert, ${p.screens.stay} stay`]
+      : []),
     `With ${accountsN} accounts at full speed: about ${wk(p.total.weeks === null ? null : p.total.weeks / accountsN)} calendar weeks, if each uses its whole weekly allowance and no track waits long for another.`,
     '',
     'Part  Name                                         Tracks  In main  Building  Steps left  Weeks',
@@ -1037,6 +1050,7 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
       return {
         now,
         catalog,
+        screens: json(`${main}:tools/checks/blocks-first-allow.json`),
         merged,
         branches,
         progress,

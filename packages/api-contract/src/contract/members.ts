@@ -2,11 +2,17 @@
 // Role ids given to a member (`invite`, `setRoles`) are refused with `VALIDATION`, each at
 // `roleIds`: `unknown_role` for an id the configuration does not define, `portal_role` for a role
 // of the customer portal (one issue per id; no member holds one), `out_of_range` for too many; and
-// then, at `roleIds.<id>`, `exceeds_own_rights` for a role the caller does not cover.
+// then, at `roleIds.<id>`, `exceeds_own_rights` for a role the caller does not cover
+// (one whose id opens a data source, a workflow or an approval that no role of theirs opens, too).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
 const manage = { feature: 'core', scope: 'tenant', grant: 'manageMembers' } as const;
+/**
+ * What makes room also works in a read-only or shut workspace, so that a company with more people than its
+ * next offer allows can go on with it (`billing.takeOffer`).
+ */
+const makesRoom = { ...manage, lockExempt: true } as const;
 
 export const memberSchema = z.object({
   userId: z.string(),
@@ -43,10 +49,10 @@ export const members = {
   invite: procedure({ ...manage, effect: 'change' })
     .input(z.object({ email: z.string(), roleIds: z.array(z.string()) }))
     .output(invitationSchema),
-  revokeInvitation: procedure({ ...manage, effect: 'change' })
+  revokeInvitation: procedure({ ...makesRoom, effect: 'change' })
     .input(z.object({ invitationId: z.string() }))
     .output(z.object({ id: z.string() })),
-  remove: procedure({ ...manage, effect: 'change' })
+  remove: procedure({ ...makesRoom, effect: 'change' })
     .input(z.object({ userId: z.string() }))
     .output(z.object({ userId: z.string() })),
   /** `VALIDATION` `portal_role` for a portal role; one a member already has is taken as any role. */

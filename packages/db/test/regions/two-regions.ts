@@ -44,7 +44,7 @@ export interface TwoRegions {
    */
   stub(region: DeployedRegion): Record<string, string | undefined>;
   /**
-   * `stub(region)`, and beside it the URLs of the admin, the migrator and the dispatcher to every
+   * `stub(region)`, and beside it the URLs of the staff side, the migrator and the dispatcher to every
    * database by its id: what the tests' own helpers need (`withConn`, `createTestTenant({ database
    * })`, a read as the admin). The client's variables are those of `stub`, so the client's code
    * runs as in the deployment.
@@ -107,7 +107,7 @@ export async function twoRegions(): Promise<TwoRegions> {
   const stub = (region: DeployedRegion) => regionVars(region, names, ring);
   const stubWithHelpers = (region: DeployedRegion) => {
     const vars = stub(region);
-    for (const role of ['admin', 'migrator', 'dispatch'] as const) {
+    for (const role of ['admin', 'ops', 'migrator', 'dispatch'] as const) {
       const name = `${role.toUpperCase()}_TENANT_DATABASE_URL`;
       vars[name] = localUrl(role, euDatabase);
       for (const at of ['na', 'ca'] as const) {
@@ -161,6 +161,8 @@ export async function twoRegions(): Promise<TwoRegions> {
     const id = DATABASE_OF[region];
     const name = nameOf(region);
     await own(region, `update hosting.settings set value = $1 where key = 'database_id'`, [id]);
+    // The same id for the staff side, which never uses a database that says it is another one.
+    await own(region, 'update staff_reach.record set database_id = $1', [id]);
     await registerRegionDatabase(registry, { id, region, name, vars: env('eu'), keys });
   }
 

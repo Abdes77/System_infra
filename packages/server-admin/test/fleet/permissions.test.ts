@@ -13,11 +13,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething, type StaffAuditEntry } from '../../src/audit.ts';
 import { defineAlertRule, getAlert, raiseAlert } from '../../src/fleet/alerts.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
-import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { fakeIsolationSeam } from './isolation-seam.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+useOwnDatabase();
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();
@@ -82,10 +84,12 @@ const fakeSession = (roleKey: string) => ({
   secondFactor: true as const,
 });
 
+/** What the procedures wrote; the rows of the staff task behind one are not theirs. */
 const auditRowsOf = (staffId: string) =>
   withConn('migrator', 'platform', (c) =>
     c.query<{ action: string; target: string | null }>(
-      'select action, target from platform.staff_audit where staff_id = $1 order by at',
+      `select action, target from platform.staff_audit
+        where staff_id = $1 and action not like 'staff\\_task.%' order by at`,
       [staffId],
     ),
   );

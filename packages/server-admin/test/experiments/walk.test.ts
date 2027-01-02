@@ -23,11 +23,17 @@ import {
   unitCounts,
 } from '../../../server/test/experiments/planted-tests.ts';
 import { closingStep } from '../../src/experiments/close.ts';
-import { TICK_MS } from '../../src/experiments/pace.ts';
+import { LATE_MS, TICK_MS } from '../../src/experiments/pace.ts';
 import { mendIndexStep } from '../../src/experiments/steps/mend-index.ts';
 import { upkeepStep } from '../../src/experiments/steps/upkeep.ts';
 import { experimentsPart, type PlatformTickStep } from '../../src/experiments/tick.ts';
-import { answerOf, type Walk, walkTenants } from '../../src/experiments/walk.ts';
+import {
+  answerOf,
+  notePosition,
+  UNFLUSHED,
+  type Walk,
+  walkTenants,
+} from '../../src/experiments/walk.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
 import { FLEET_STOP_MARGIN_MS } from '../../src/fleet/tick.ts';
 
@@ -172,7 +178,9 @@ const run = (
   tenantIds: readonly string[],
   { now = NOW, left = () => PLENTY }: { now?: Date; left?: () => number } = {},
 ) => step.run({ now, left, tenantIds, cursorPrefix: prefix });
-const cursorOf = (name = 'walker') => readCursor(`${prefix}.experiments.${name}`);
+/** The position among the tenants that are gone, or among those of `databaseId`. */
+const cursorOf = (databaseId?: string) =>
+  readCursor(`${prefix}.experiments.walker${databaseId ? `:${databaseId}` : ''}`);
 const times = (visited: readonly string[]) => {
   const counts = new Map<string, number>();
   for (const id of visited) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -196,6 +204,7 @@ describe('who is visited', () => {
     });
     const [stray] = await gone(1);
     const wanted = new Map<string, boolean>([[stray as string, false]]);
+    const home = new Map<string, string>();
     for (const { id: database } of tenantDatabases()) {
       for (const planKey of [undefined, plan]) {
         for (const status of ['active', 'closed'] as const) {
@@ -208,11 +217,14 @@ describe('who is visited', () => {
             if (on !== undefined) await override(tenantId, { [FEATURE]: on });
             await plantIndexRow(tenantId, newId(), 'running');
             wanted.set(tenantId, status === 'active' && (on ?? planKey !== undefined));
+            home.set(tenantId, database);
           }
         }
       }
     }
-    const ids = [...wanted.keys()].sort();
+    // The order of the walk: who is gone, then database by database.
+    const place = (id: string) => `${home.get(id) ?? ''} ${id}`;
+    const ids = [...wanted.keys()].sort((x, y) => (place(x) < place(y) ? -1 : 1));
     const without = ids.filter((id) => !wanted.get(id));
     for (const id of ids) {
       const runtime = await platformApi('admin').tenant_runtime(id);
@@ -254,13 +266,13 @@ describe('who is visited', () => {
   });
 
   it('a feature that is lost after the page was read is seen by the next pass', async () => {
-    const [stray] = await gone(1);
-    const t = await newTenant();
+    const { tenantId: stray, databaseId } = await newTenant();
+    const t = await newTenant({ database: databaseId });
     await grantTenantFeature(t.tenantId, FEATURE);
-    await plantIndexRow(t.tenantId, newId(), 'running');
-    const ids = [stray as string, t.tenantId];
+    for (const id of [stray, t.tenantId]) await plantIndexRow(id, newId(), 'running');
+    const ids = [stray, t.tenantId];
     const { step, visited } = walker();
-    // The id of the stray one is older, so it is asked for first.
+    // Both on one page. The id of the one without the feature is older, so it is asked for first.
     seam.beforeAnswer = (id) =>
       id === stray ? override(t.tenantId, {}).then(() => {}) : Promise.resolve();
     await run(step, ids);
@@ -455,6 +467,59 @@ describe('the time of the tick', () => {
     expect(visited).toEqual(ids);
   });
 
+  it('in a tick that something made late a daily walk has a short share, and still visits somebody', async () => {
+    const ids = await gone(9);
+    const visited: string[] = [];
+    let clock = tickClock();
+    let visitMs = 10;
+    const { step } = walker({
+      ...DAILY,
+      visit: async (id) => {
+        visited.push(id);
+        clock.spend(visitMs);
+        return { units: 1 };
+      },
+    });
+    const tickAt = async (tick: number, spent: number) => {
+      clock = tickClock(spent);
+      return (await run(step, ids, { now: later(tick * TICK_EVERY), left: clock.left })).units;
+    };
+    expect(await tickAt(0, TICK_MS)).toBe(5);
+    expect(await tickAt(1, LATE_MS)).toBe(2);
+    visitMs = 500;
+    expect(await tickAt(2, LATE_MS + 5_000)).toBe(1);
+    expect(await tickAt(3, LATE_MS)).toBe(1);
+    expect(visited).toEqual(ids);
+  });
+
+  it('a position is written without a wait for the disk, by whoever holds the lease last', async () => {
+    const ids = await gone(130);
+    const { step } = walker();
+    await run(step, ids);
+    const writes = seam.statements.filter((text) =>
+      text.includes('insert into platform.job_cursors'),
+    );
+    expect(writes.length).toBeGreaterThan(1);
+    for (const text of writes) expect(text).toContain(UNFLUSHED);
+    expect(seam.statements.filter((text) => /^\s*(insert|update)\b/.test(text))).toEqual([]);
+
+    // Only the transaction of the note itself goes without that wait.
+    const setting = `select current_setting('synchronous_commit') as value`;
+    await withConn('migrator', 'platform', async (c) => {
+      // The servers of the tests never wait for the disk; this connection does, like a hosted one.
+      await c.query('set synchronous_commit = on');
+      await c.query('begin');
+      await c.query(`with ${UNFLUSHED} select * from unflushed`);
+      expect(await c.query(setting)).toEqual([{ value: 'off' }]);
+      await c.query('commit');
+      expect(await c.query(setting)).toEqual([{ value: 'on' }]);
+    });
+
+    const name = `${prefix}.experiments.note`;
+    for (const after of ids.slice(0, 2)) await notePosition(name, { after });
+    expect(await readCursor(name)).toEqual({ after: ids[1] });
+  });
+
   it('a page that takes the whole share leaves time for a visit', async () => {
     const ids = await gone(3);
     let clock = tickClock();
@@ -472,8 +537,9 @@ describe('the time of the tick', () => {
   it('a database that does not answer is waited for once in a pass of several ticks', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const ids: string[] = [];
+    const { databaseId } = await newTenant();
     for (let i = 0; i < 4; i += 1) {
-      const { tenantId } = await newTenant();
+      const { tenantId } = await newTenant({ database: databaseId });
       await plantIndexRow(tenantId, newId(), 'running');
       ids.push(tenantId);
     }
@@ -495,7 +561,7 @@ describe('the time of the tick', () => {
       await run(step, ids, { now: later(tick * TICK_EVERY), left: clock.left });
     }
     expect(visited).toEqual(ids.slice(0, 1));
-    expect(await cursorOf()).toMatchObject({ done: true });
+    expect(await cursorOf(databaseId)).toMatchObject({ done: true });
     // The next pass asks it again.
     answers = true;
     await run(step, ids, { now: later(DAY) });
@@ -558,9 +624,18 @@ describe('a process that dies, and a lease that ran out', () => {
 
   it('a walk killed in any of its statements reaches every tenant', async () => {
     const ids = await gone(130);
+    // A walk writes a position for each database of the platform, and the rows of other test files come and
+    // go: every walk of this case finds those the first one found, so that each has as many statements.
+    let databases: unknown[] | undefined;
+    seam.answer = (text, rows) => {
+      if (!text.includes('from platform.databases')) return rows;
+      databases ??= rows;
+      return databases;
+    };
     const counted = walker();
     await run(counted.step, ids);
     const all = seam.statements.length;
+    expect(databases?.length).toBeGreaterThan(0);
     expect(all).toBeGreaterThan(5);
     for (let nth = 1; nth <= all; nth += 1) {
       const { step, visited } = walker();

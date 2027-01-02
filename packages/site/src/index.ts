@@ -2,6 +2,7 @@
 // network, clock, randomness, `process` or `node:` module. Add each new name here by name, never
 // as a star export. The example sites are at `@erp/site/examples` and never exported here.
 
+export { dirOf } from '@erp/i18n/text';
 export { readAddress, type SiteAddress } from './address.ts';
 export { canonicalSite } from './canonical.ts';
 export {
@@ -67,4 +68,28 @@ export type { PartDef, PartRenderInput, PartSite, SiteBase, TextSlot } from './p
 export { definePart } from './part.ts';
 export { PARTS } from './parts/index.ts';
 export { pictureWidths, SITE_IMAGE_WIDTHS } from './pictures.ts';
-export { renderPage, type SiteData } from './render/page.tsx';
+export { ConsentForm, type ConsentState, type DoorAsks } from './render/consent.tsx';
+export {
+  type ConsentPageInput,
+  renderConsentPage,
+  renderPage,
+  type SiteData,
+} from './render/page.tsx';
+export { siteText } from './text.ts';
+export {
+  ANSWER_COOKIE,
+  ANSWER_SECTION,
+  type Answer,
+  BEACON,
+  type Channel,
+  type EventKind,
+  eventOf,
+  readAnswer,
+  type SiteEvent,
+  type Standing,
+  standing,
+  VISITOR_COOKIE,
+  WORDING,
+  writeAnswer,
+  YES_DAYS,
+} from './words.ts';

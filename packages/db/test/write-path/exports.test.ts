@@ -1,6 +1,7 @@
 // One way to change tenant data (docs/contracts/tenancy.md §5.1): `commitChange` is the only
 // export of @erp/db that leads to a writable tenant transaction for a caller's code; beside it the
-// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements,
+// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements, as
+// does `insertBeacon`, which adds page views of websites to one working table,
 // and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
@@ -13,6 +14,7 @@ import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
+import * as queueFigures from '../../src/queue-figures.ts';
 import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
@@ -37,11 +39,12 @@ const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f)
   f.endsWith('.ts'),
 );
 // Code that opens a transaction or reaches the connection pools directly, also through the pool
-// seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool`, `tenantAdminPool` and
-// `tenantStatement`, one statement on a role's pool outside any tenant transaction and so without
-// `hosting.enter`): a file that reaches a pool through them stays on the list below.
+// seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool` and `tenantStatement`, one
+// statement on a role's pool outside any tenant transaction and so without `hosting.enter`; T12HS03:
+// `tenantReachPool`, `reachStatement` and `reachTransaction`, the same on the pool a database is
+// reached by): a file that reaches a pool through them stays on the list below.
 const opensTransactions =
-  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantAdminPool|tenantStatement)\(/;
+  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantReachPool|tenantStatement|reachStatement|reachTransaction)\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
@@ -56,16 +59,28 @@ const ENTRY_FUNCTIONS = [
   // T12GS03b (design part 12, 2.28): pure checks and builders of the audit log reader (a date
   // filter, the statement of a page); they reach no database.
   'auditDateOf',
+  // T12IS01 (design part-12-t12i, 2): `auditLineText`, `auditRowsAfter` and `auditRowsByIds` are one
+  // fixed select each in the given transaction, of its tenant's audit rows (or of the lines given
+  // to it); they open nothing.
+  'auditLineText',
   'auditListQuery',
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
   'auditPartRows',
+  // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
+  // transaction's tenant (audit log); opens nothing.
+  'auditRowStaffNames',
+  'auditRowsAfter',
+  'auditRowsByIds',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
   'bumpFeedEpoch',
+  // T12IS01: `chainHash`, `detailHash`, `metaHash` and `newSalt` are pure functions of node:crypto;
+  // they reach no database.
+  'chainHash',
   // TS10AS05 (part 33, 2.6): a pure parse of rendered SQL against the renderer's templates; it
   // runs nothing and reaches no database.
   'checkRenderedSql',
@@ -74,16 +89,23 @@ const ENTRY_FUNCTIONS = [
   'claimCommand',
   // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
   'closeSnapshot',
-  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes` on the admin pool:
-  // the mark that ends every write of one tenant; it hands out no row and no handle.
+  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes`, as the
+  // role of the database's reach: the mark that ends every write of one tenant; it hands out no row and no handle.
   'closeTenantToChanges',
   // Step S4 of chain-f-lifecycle-1: the same mark, undone when the caller's question, asked in the same
   // transaction after it was set read only, says so.
   'closeTenantUnless',
   'commitChange',
   'completeCommand',
+  // T12HS06: the platform's time, and a tenant's published version as a report of it: one fixed
+  // read on the connection the caller gives, and a pure mapping.
+  'configStateMoment',
+  'configStateOf',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
+  // TUP1S11 (TUP5-F6): one fixed update of the one row of `personal_users` of the given user, for the
+  // tenant of the given transaction, which takes the note `gone_since` off; opens nothing.
+  'countLeavingAnew',
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',
@@ -92,8 +114,10 @@ const ENTRY_FUNCTIONS = [
   // TS6CS07 (part 30, 2.12): one fixed read (`pg_database_size`) on the admin pool of one tenant
   // database, for no tenant and outside any transaction.
   'databaseSizeBytes',
-  // T11AS08: the tenant database ids with an admin connection, from the environment and the
-  // registry (`tenantDatabaseIds`); opens no tenant database.
+  // T12HS03: `datedPartsStatus` once per tenant database, a refused one named with its reason.
+  'datedPartsByDatabase',
+  // T11AS08: the ids of all tenant databases (`staffDatabaseIds`), or of the environment's; opens
+  // no tenant database.
   'datedPartsDatabaseIds',
   // T11AS08: a pure reading of the rows of `datedPartsStatus` (ends, estimates, warnings).
   'datedPartsReport',
@@ -103,11 +127,15 @@ const ENTRY_FUNCTIONS = [
   'decodeAuditCursor',
   // TS6AS03: the strict base64 decoder of the key rings; pure.
   'decodeBase64Strict',
+  'detailHash',
   // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
   'expireFeed',
   'failEvent',
   // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
   'fieldColumn',
+  // TWS1S08b: the names, never the values, of the database addresses in the environment that a
+  // process of the client's role has no use for; no database.
+  'foreignDbUrls',
   'generatedTableName',
   'getTenantDb',
   // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
@@ -115,7 +143,13 @@ const ENTRY_FUNCTIONS = [
   'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
+  // TS6BS14d: a pure look at a text for the `user:password@` of a URL.
+  'holdsCredentials',
   'hostChanges',
+  // TWS3S02 (Q45.305, tenancy.md 5.1): page views of websites, one constant insert into
+  // `tenant.site_beacons` in a transaction of its own, without audit row and event; it takes rows
+  // and answers a number: no callback, and no transaction handed out.
+  'insertBeacon',
   // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
   // connection, not one inside a started transaction); it reaches no database.
   'isDbUnavailable',
@@ -140,15 +174,26 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUI04 (own name, migration 5941): as `markPersonal`, its one fixed upsert and nothing more.
+  'markNameLater',
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
+  // TOF1S09b: takes a mark off an error the caller has; it reaches no database.
+  'markUndone',
+  'metaHash',
+  'newSalt',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
   'noteHostChange',
+  // TOF1S09a (design part 42, 3.5): a pure reading of a `BillingState` the caller already has
+  // (whether an offer is in force); it reaches no database.
+  'offerInForce',
   // TS6AS03: pure (see credentialAad).
   'openSecret',
+  // T12HS01: whether the addresses of erp_ops are set, by name; it reaches no database.
+  'opsConfigured',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
   // TUP5S01 (part 47, 4): these two and `personalUser` are pure builders; they reach no database.
@@ -160,10 +205,18 @@ const ENTRY_FUNCTIONS = [
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  // T12IS02 (design part-12-t12i, 6): `personPlaceKeys` and `restoredPlaceKeys` are pure readings of
+  // PERSON_TABLES and PERSON_ELSEWHERE; they reach no database.
+  'personPlaceKeys',
   'personalUser',
   'pingDb',
+  // T12HS01: one fixed read of the role catalog over the caller's own connection.
+  'plainRoleProblem',
   'planHash',
   'platformApi',
+  // TAB3S03c: `platformApi` over a platform transaction the caller already has (`authDb`); it opens
+  // nothing and reaches no tenant.
+  'platformApiIn',
   // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
   'positiveIntegerOr',
   'probeIsolation',
@@ -197,6 +250,9 @@ const ENTRY_FUNCTIONS = [
   // another database, as the migrator (URLs or variables given by the caller); DDL and ledger
   // rows only, no tenant data and no handle leaves it.
   'replayGeneratedMigrations',
+  // T12HS06: one fixed statement on the platform connection the caller gives, which calls
+  // `platform_api.tenant_config_report`; no tenant database.
+  'reportConfigStates',
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',
@@ -210,12 +266,16 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  'restoredPlaceKeys',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
+  // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
+  // numbers, answers nothing and opens nothing.
   // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
   'servedDatabaseRegions',
   'servesDatabase',
   'servingRegion',
+  'setDbLimits',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
@@ -231,6 +291,9 @@ const ENTRY_FUNCTIONS = [
   'snapshotTenantDb',
   // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
   'staffChangeWaitMs',
+  // T12HS03: the ids of every tenant database, from the environment and the registry's list; it
+  // opens no tenant database and no credential.
+  'staffDatabaseIds',
   // TUI08 (migration 5984): a pure reading of a jsonb map that an old server stored as text; it
   // reaches no database.
   'storedMap',
@@ -243,12 +306,17 @@ const ENTRY_FUNCTIONS = [
   'takeTenantWorkOver',
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
+  // T12HS15b: runs the role check of kind `ops` and writes one line at most; hands out nothing.
+  'tellUnsafeOps',
   'tenantDatabaseIds',
   // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
   'tenantIsOpen',
+  // T12HS03: fixed reads of `staff_reach.state()` and the role catalog on the `erp_ops` and `erp_admin`
+  // pools of one tenant database; it answers a role's name and no handle.
+  'tenantReach',
   // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
-  // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
-  // back; it hands out no row and no handle.
+  // the owner function of `purgeTenantBatch`, as the role of the database's reach, in a transaction
+  // it always rolls back; it hands out no row and no handle.
   'tenantRowsLeft',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
@@ -265,6 +333,9 @@ const ENTRY_FUNCTIONS = [
   // TS7BS12 (part 31, 2.18): the scope in which provisioning may reach another region's database;
   // it runs the function it is given and opens nothing.
   'withCrossRegion',
+  // T12HS03: runs a function in a scope in which a `getTenantDb` handle without a role opens its
+  // tenant by `tenantReach`; opens nothing itself.
+  'withTickReach',
   // TS6CS06: runs a function in a scope that only stops the touch of one database id.
   'withoutTouch',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
@@ -419,12 +490,16 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // as `erp_dispatch` and holds no tenant transaction. `./storage` holds the storage state
     // helpers of T02BS01 (design part-02 2.15): migrator only, a tenant's state written through
     // commitChange, the database default by one fixed statement each.
+    // `./queue-figures` reads the queue's figures as the app roles through the functions of migration
+    // 3011 (TS6BS14c): no tenant transaction, no handle and no pool leaves it.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
     expect(Object.keys(exported).sort()).toEqual([
       '.',
       './id',
+      './neon-api',
       './queue',
+      './queue-figures',
       './snapshot-fake',
       './storage',
       './testing',
@@ -438,6 +513,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
+      expect(Object.keys(queueFigures)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
     }
@@ -462,6 +538,11 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
+        // TS6BS10: the stages of a new tenant database, on the migrator's connection to the platform
+        // database and the host's owner connection; owner code only (not exported from the entry),
+        // no tenant data. TS6BS10a: before a drop it looks whether any tenant is left there (ids,
+        // states and "a row exists"), in a transaction that is always rolled back.
+        'create.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
@@ -469,22 +550,57 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'generated/apply.ts',
         // TS10AS12: the replay of one tenant's generated migrations, as the migrator (part 33, 4.1).
         'generated/replay.ts',
+        // TS6BS02: `create database` and `drop database` as the local superuser, refused off
+        // localhost; and two catalog reads on the owner URL an operator gives. Owner code only (not
+        // exported from the entry), no tenant data.
+        'hosts/local.ts',
+        'hosts/postgres.ts',
+        // TS6BS01: the login roles of a new database, made on the host's owner connection; owner
+        // code only (not exported from the entry), no tenant data.
+        'hosts/roles.ts',
         'isolation-probe.ts',
         // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
         // flag of each database on the migrator pool and the tenant list on a platform connection.
         'logs-switch.ts',
+        // TS6BS07: the registry rows, read on one migrator connection to the platform database;
+        // owner code only (not exported from the entry), no tenant data.
+        'migrate-targets.ts',
         'migrate.ts',
+        // What migrate.ts shares with the owner's code: the migrator's connection, and the id and the
+        // migration list a tenant database holds; not exported from the entry, no tenant data.
+        'migrator.ts',
         'online.ts',
+        // T12HS02a, T12HS02b: the rights of erp_ops and erp_admin, from the catalog and the record of
+        // the state alone, on the migrator's connection of a migrate run or of the command that
+        // changes the state (not exported from the entry); no row of a tenant is read or written.
+        'ops-reach.ts',
         'platform-api.ts',
-        // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
+        // TWS1S11b: a part of the platform's own pool for the counts of the door (`reserve` of the pool
+        // platform-api.ts hands it); it sends nothing, opens no pool and never sees a tenant's.
+        'platform-share.ts',
+        // T11FS01: the owner-function calls of the batch deletion, as the role of the reach.
         'purge.ts',
+        // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction
+        // of its own with a time limit, on the pool of the client or of the role the staff side is reached by (T12H).
+        'queue-figures.ts',
+        // T12HS03: the look that decides as which role a tenant database is opened for background
+        // work: fixed reads of its reach record and the role catalog, no row of a tenant.
+        'reach.ts',
+        // TS6BS06: the owner's writes to `platform.databases` and `platform.database_credentials` on
+        // the caller's migrator connection; owner code only (not exported from the entry), no
+        // tenant data.
+        'registry-write.ts',
         // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
         // two platform tables; not exported from the entry.
         'repair-5984.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
-        // The one read of a connection's own role; in role-safety.ts until TS7B's merge of main.
+        // The one read of a connection's own role and the check of a named one, over the caller's
+        // connection; in role-safety.ts until TS7B's merge of main.
         'role-check.ts',
+        // T12HS02b: the advisory lock of a migrate run, on the migrator's connection of the caller
+        // (not exported from the entry); no table is read or written.
+        'runner-lock.ts',
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',
@@ -493,12 +609,22 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'storage.ts',
         'tenant-db.ts',
         'testing.ts',
+        // TS6BS08: the recorded migrations of each database, read on a read-only migrator
+        // connection; owner code only (not exported from the entry), no tenant data.
+        'versions.ts',
       ].filter((f) => files.includes(f)),
     );
     const writable = files.filter((f) => /read write/.test(source(f)));
     expect(writable).toEqual(['tenant-db.ts']);
     const callers = files.filter((f) => /runWriteTransaction/.test(source(f))).sort();
     expect(callers).toEqual(['tenant-db.ts', 'write-path.ts']);
+    // Inside write-path.ts: `commitChange`, `runOutboxTransaction` and, with one constant statement,
+    // `insertBeacon` (TWS3S02).
+    const opened = source('write-path.ts').match(/\brunWriteTransaction(?:<[^>]*>)?\(.*/g) ?? [];
+    expect(opened).toHaveLength(3);
+    expect(opened.filter((line) => line.includes('(db, fn)'))).toHaveLength(1);
+    const beacons = files.filter((f) => /\binto\s+tenant\.site_beacons\b/.test(source(f)));
+    expect(beacons).toEqual(['site-beacons.ts']);
     const outboxCallers = files.filter((f) => /runOutboxTransaction/.test(source(f))).sort();
     expect(outboxCallers).toEqual(['outbox.ts', 'write-path.ts']);
     expect(Object.keys(tenantDb)).toContain('runWriteTransaction');

@@ -39,9 +39,11 @@ import {
   isMember,
   LOCAL_PATH_MAX_LENGTH,
   localPath,
+  sessionCookies,
   supportSessionEnd,
 } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
+import { browserCookie, browserOfLink } from '../auth/signin-browser.ts';
 import { hasAuthenticator } from '../auth/signin-hooks.ts';
 import { sessionState } from '../auth/signin-session.ts';
 import { afterSpent } from '../auth/unavailable.ts';
@@ -82,16 +84,24 @@ export function setSupportRedeemHookForTests(hook: (() => Promise<void>) | null)
   beforeSupportSession = hook;
 }
 
-/** The browser follows this and arrives signed in; the cookie belongs to this host only. */
-function signedIn(setCookie: string, requestId: string, location = '/'): Response {
+/** The browser follows this and arrives with the cookies, which belong to this host only. */
+function sendOn(setCookies: string[], requestId: string, location = '/'): Response {
   const headers = new Headers({
     location,
     'cache-control': 'no-store',
     'referrer-policy': 'no-referrer',
     'x-request-id': requestId,
   });
-  headers.append('set-cookie', setCookie);
+  for (const cookie of setCookies) headers.append('set-cookie', cookie);
   return new Response(null, { status: 302, headers });
+}
+
+/** True for the refusal of `auth_session_insert` (`AUTH_HANDOFF_MISMATCH`), however it is wrapped. */
+function originEnded(error: unknown): boolean {
+  for (let e = error; e instanceof Error; e = e.cause) {
+    if (e.message.includes('AUTH_HANDOFF_MISMATCH')) return true;
+  }
+  return false;
 }
 
 /**
@@ -157,10 +167,12 @@ async function redeemSelf(
   } catch (error) {
     // The session hook's refusals (an authenticator without a second factor, a method the
     // policy refuses, a policy changed meanwhile): no session exists, the answer is a 4xx.
-    if (isHookRefusal(error)) return fail(c, 'FORBIDDEN');
+    // So is the database's: the sign-in the hand-off came from was ended meanwhile (signed out).
+    if (isHookRefusal(error) || originEnded(error)) return fail(c, 'FORBIDDEN');
     throw error;
   }
-  return signedIn(session.setCookie, c.get('requestId'), safeNext(c.req.query('next')));
+  const cookies = await sessionCookies(session, c.req.header('cookie'));
+  return sendOn(cookies, c.get('requestId'), safeNext(c.req.query('next')));
 }
 
 /** The row of `tenant.staff_access` a support sign-in writes; the payload of its event. */
@@ -276,7 +288,7 @@ async function redeemSupport(
     await deleteHandoffSession(session);
     return fail(c, 'NOT_FOUND');
   }
-  return signedIn(session.setCookie, c.get('requestId'));
+  return sendOn([session.setCookie], c.get('requestId'));
 }
 
 export const handoffRoute: RouteModule = {
@@ -284,6 +296,19 @@ export const handoffRoute: RouteModule = {
   stage: 'host',
   mount(app, deps) {
     const auth = deps?.auth;
+    // The picker sends whoever has to sign in on the workspace's own address here first: the
+    // sign-in there then joins the one of the platform address (../auth/signin-browser.ts), and one
+    // sign-out ends both. `from` opens nothing: it counts only for a person who has a session of it.
+    // Without a sound one the way still leads to the sign-in page, whose sign-in is then its own.
+    // `next` is the page wanted there, under the rule of the redeem.
+    app.get('/api/handoff/signin', (c) => {
+      if (!c.get('host').tenant) return fail(c, 'NOT_FOUND');
+      const from = browserOfLink(c.req.query('from'));
+      const cookies = from ? [browserCookie(from, c.req.header('cookie'))] : [];
+      const next = safeNext(c.req.query('next'));
+      const login = next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+      return sendOn(cookies, c.get('requestId'), login);
+    });
     app.get('/api/handoff/redeem', async (c) => {
       const host = c.get('host');
       const tenant = host.tenant;

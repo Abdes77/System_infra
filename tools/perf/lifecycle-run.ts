@@ -224,14 +224,18 @@ async function kl3(subdomain: string): Promise<void> {
   );
   const operation = await createOperation(tenantId, 'delete', { reason: OPERATION_REASON });
 
-  const adminUser = new URL(perfEnv.ADMIN_PLATFORM_DATABASE_URL as string).username;
+  // The deletion works as these two: the platform as erp_admin, the tenant by the reach of its database
+  // (T12H). The reader beside it is erp_client.
+  const users = [perfEnv.ADMIN_PLATFORM_DATABASE_URL, perfEnv.OPS_PLATFORM_DATABASE_URL].map(
+    (url) => new URL(url as string).username,
+  );
   const phases: Partial<Record<DeletePhase, PhaseTimes>> = {};
   const batches: number[] = [];
   let phase: DeletePhase = 'check';
   let phaseFrom = performance.now();
-  /** Ends `phase`: its time, and what the driver noted for the admin role meanwhile. */
+  /** Ends `phase`: its time, and what the driver noted for the deletion's roles meanwhile. */
   const endPhase = (next: DeletePhase | null): void => {
-    const timings = takeTimings(adminUser);
+    const timings = takeTimings(...users);
     for (const t of timings) if (t.text.includes('purge_tenant_batch(')) batches.push(t.ms);
     phases[phase] = {
       ms: Math.round(performance.now() - phaseFrom),
@@ -250,7 +254,7 @@ async function kl3(subdomain: string): Promise<void> {
   })();
   // A failed page ends the reader; it is thrown below, once the ticks have ended.
   reading.catch(() => {});
-  takeTimings(adminUser);
+  takeTimings(...users);
   const slices: number[] = [];
   const from = performance.now();
   phaseFrom = from;

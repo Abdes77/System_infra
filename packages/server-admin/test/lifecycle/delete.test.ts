@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { authDb } from '@erp/db';
+import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -30,6 +30,7 @@ import { correctExpiry, registerRetainedFile } from '../../src/lifecycle/retaine
 import { openWriter } from '../../src/lifecycle/writer.ts';
 import { restoreGuards } from '../../src/restore/replay.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   auditCounts,
   auditLog,
@@ -48,6 +49,8 @@ import {
   storeTenantFile,
   stubStores,
 } from './delete-support.ts';
+
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -262,6 +265,19 @@ describe('the deletion operation', () => {
     expect(existsSync(join(stores.objectsDir, 't', a.tenantId))).toBe(false);
     expect(existsSync(join(stores.opsDir, 'retained', a.tenantId, 'audit'))).toBe(true);
 
+    // Its name is given to nobody else (migration 6011).
+    await expect(
+      platformApi('admin').signup_create_staff({
+        id: newId(),
+        email: 'next@example.test',
+        userId: null,
+        companyName: 'Next',
+        subdomain: a.subdomain,
+        planKey: 'standard',
+        seats: 1,
+      }),
+    ).rejects.toMatchObject({ code: 'SUBDOMAIN_TAKEN' });
+
     // B: every row as it was (key, xmin, content), its file and its tenant row.
     expect(await fingerprint('tenant', b.tenantId, tables)).toEqual(bBefore);
     expect(await platformCount('platform.tenants where id = $1::uuid', b.tenantId)).toBe(1);
@@ -303,6 +319,26 @@ describe('the deletion operation', () => {
     const res = await del(r.tenantId, r.subdomain);
     expect(res.status).toBe(422);
     expect(res.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+  });
+
+  it('fails with other_region for a tenant another region serves, before anything is written (TS7B-F4)', async () => {
+    const far = await newTenant('dlf');
+    const file = await storeFile(far.tenantId, 'bytes in another region');
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    for (const region of ['na', 'ca']) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set region = $2 where id = $1::uuid', [
+          far.tenantId,
+          region,
+        ]),
+      );
+      const op = await createOperation(far.tenantId, 'delete');
+      expect((await runToEnd(op.id, { runner: createDeleteRunner() })).state).toBe('failed');
+      expect((await operationRow(op.id))?.error_code).toBe('other_region');
+      expect(await registered(far.tenantId)).toEqual([]);
+      expect(await stores.objects.read({ tenantId: far.tenantId, fileId: file })).not.toBeNull();
+      expect(await platformCount('platform.tenants where id = $1::uuid', far.tenantId)).toBe(1);
+    }
   });
 
   it('fails with restore_open while a restore run is open, and the procedure refuses', async () => {
@@ -480,7 +516,7 @@ describe('the deletion operation', () => {
     // Its day is over, so that only the new closing can stop it.
     await withConn('migrator', 'platform', (c) =>
       c.query(
-        `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
+        `update platform.tenants set closed_at = now() - interval '100 days' where id = $1::uuid`,
         [t.tenantId],
       ),
     );

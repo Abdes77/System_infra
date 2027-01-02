@@ -20,6 +20,7 @@ import {
   type ScratchLayout,
 } from '../restore/scratch.ts';
 import { onTenant } from '../restore/swap-support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   asMigrator,
   bodyWith,
@@ -41,6 +42,8 @@ import {
   waiterOf,
   withdraw,
 } from './support.ts';
+
+useOwnDatabase();
 
 const NAME = `Known system ${letters()}`;
 const staff = staffApp();

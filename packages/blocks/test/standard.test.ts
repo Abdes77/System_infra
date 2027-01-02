@@ -7,6 +7,7 @@ import { isFeatureKey } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRegistry, registerStandardBlocks, settingsJsonSchema } from '../src';
+import { registerTemplateParts } from '../src/template-parts';
 
 const root = join(import.meta.dirname, '..');
 const blocksDir = join(root, 'src', 'blocks');
@@ -17,6 +18,8 @@ const catalog = JSON.parse(
 const registry = createRegistry();
 registerStandardBlocks(registry);
 const blocks = registry.list();
+const parts = createRegistry();
+registerTemplateParts(parts);
 
 const STANDARD = ['board', 'button', 'chart', 'detail', 'figure', 'form', 'list', 'tabs', 'text'];
 
@@ -24,7 +27,14 @@ const STANDARD = ['board', 'button', 'chart', 'detail', 'figure', 'form', 'list'
 function catalogText(key: string): unknown {
   const [ns, path] = key.split(':') as [string, string];
   let at: unknown = catalog[ns];
-  for (const part of path.split('.')) at = (at as Record<string, unknown> | undefined)?.[part];
+  const parts = path.split('.');
+  for (const [i, part] of parts.entries()) {
+    const here = at as Record<string, unknown> | undefined;
+    // As i18next does: a text beside a parent stands under its whole rest, `settings["marginsMm.top"]`.
+    const rest = parts.slice(i).join('.');
+    if (here && Object.hasOwn(here, rest)) return here[rest];
+    at = here?.[part];
+  }
   return at;
 }
 
@@ -57,11 +67,20 @@ function sources(type: string): [string, string][] {
     .map((f) => [`${type}/${f}`, readFileSync(join(dir, f), 'utf8')]);
 }
 
-/** Modules a block may import: the hooks come from inside the package, never an API client. */
+/**
+ * Modules a block may import: the hooks come from inside the package, never an API client. Of
+ * `@erp/db` only `/id` (`newId`, Web Crypto alone), as the import rules say.
+ */
 const ALLOWED_IMPORTS = new Set([
   '@dnd-kit/core',
   '@erp/config',
+  '@erp/db/id',
   '@erp/i18n',
+  '@erp/print/blocks/settings',
+  // The report blocks draw the models that write the PDF: pure code, loaded with the component
+  // (below: no definition brings it into the first load).
+  '@erp/print/report/screen',
+  '@erp/print/report/settings',
   '@erp/records/expr',
   '@erp/records/model',
   '@erp/ui',
@@ -153,6 +172,20 @@ describe('the standard block set', () => {
     });
   }
 
+  it('no definition loads a report model or a printing half: it would be in the first load', () => {
+    for (const def of blocks) {
+      for (const file of ['definition.ts', 'settings.ts']) {
+        const text = readFileSync(join(blocksDir, def.type, file), 'utf8');
+        for (const [, spec] of text.matchAll(/from '(@erp\/print[^']*|[^']*\/report\/[^']*)'/g)) {
+          expect(spec, `${def.type}/${file}`).toMatch(/^@erp\/print\/(blocks|report)\/settings$/);
+        }
+        // What a definition may load later: its component and its needs.
+        const later = [...text.matchAll(/\bimport\('([^']+)'\)/g)].map(([, spec]) => spec);
+        expect(['./Component.tsx', './query.ts'], file).toEqual(expect.arrayContaining(later));
+      }
+    }
+  });
+
   it('every block that renders children declares a slot for them', () => {
     for (const def of blocks) {
       const component = readFileSync(join(blocksDir, def.type, 'Component.tsx'), 'utf8');
@@ -195,7 +228,8 @@ describe('the standard block set', () => {
       slots?: Record<string, Node[]>;
     };
     const walk = (node: Node, file: string) => {
-      const def = registry.get(node.type);
+      // The inner blocks of a template are registered for the builder alone.
+      const def = registry.get(node.type) ?? parts.get(node.type);
       expect(def, `${file}: ${node.type}`).toBeTruthy();
       const parsed = def?.settings.safeParse(fill(node.settings));
       expect(parsed?.success, `${file}: ${node.type} ${node.id} ${parsed?.error?.message}`).toBe(

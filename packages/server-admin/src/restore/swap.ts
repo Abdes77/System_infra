@@ -4,7 +4,9 @@
 // 1. takes a lock of the run for the transaction (a second worker that finds it taken stops, and the
 //    run is resumed: `swap_running`) and looks for the run's `tenant.restore.applied`
 //    entry: when there is one, the swap committed before a stop, nothing is done again and the
-//    run goes on from that entry (a swap never runs twice);
+//    run goes on from that entry (a swap never runs twice). Then it asks the run row whether the run
+//    is still this worker's to swap: whoever ends the run holds the same lock while it writes that
+//    (`decideSwap`), so a swap and an end of the run never both happen;
 // 2. takes the tenant's records lock, which every write of an app role holds shared, exclusively:
 //    writes under way commit first and are rewound with the rest, later ones wait for the swap.
 //    Then it reads what is in force: the greatest live configuration version (and the draft's
@@ -16,15 +18,19 @@
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
 //    calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
-//    every `restore` and `guard` table that exists live are replaced by the staged rows, the
-//    staged `counter` rows are merged to the greater value of each named column, the stage is
-//    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
-//    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
-//    `records_copying` when the tenant's records are being moved, and `changed_since:
-//    storage_state` when the layout after the rows were replaced is not the one before (the
-//    check phase's guard could not see a change made after it). For the same reason every `guard`
-//    table must still hold the snapshot's rows, and the same rows after the swap as before it, else
-//    the run is refused `changed_since:<table>`: an invoice posted after the check is never lost;
+//    every `restore` table that exists live, and of every `guard` table the function's rule does
+//    not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
+//    greater value of each named column, the stage is deleted. The function takes only the tables
+//    its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and never writes the
+//    `guard` table `storage_state`, a document table or the payments (3815, 3816): it compares the
+//    staged rows with the live ones and raises `changed_since:<table>` before it deletes anything when they differ (the
+//    check phase's guard could not see a change made after it). The record layout (design part-02 2.15) is also
+//    checked around it, under the shared tenant lock every write holds, so the copy engine cannot
+//    begin or flip meanwhile: refused `records_copying` when the tenant's records are being moved,
+//    and `changed_since:storage_state` when the layout after the rows were replaced is not the one
+//    before. For the same reason every `guard` table must still hold the snapshot's rows, and the
+//    same rows after the swap as before it, else the run is refused `changed_since:<table>`: an
+//    invoice posted after the check is never lost;
 //    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what
@@ -81,6 +87,7 @@ import {
   RESTORE_SWAP_SQL,
   type Row,
   type TenantDb,
+  TenantReachOffError,
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
@@ -100,13 +107,14 @@ import {
   DELETE_RULES_JOB,
   deletedToKeep,
   filesNotNamed,
+  INDEX_JOB,
   type KnownDeletions,
   keepComments,
   keepDeleted,
   knownDeletions,
 } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
-import { failureCode, RestoreRefusal } from './errors.ts';
+import { failureCode, LeaseLost, RestoreRefusal } from './errors.ts';
 import { endLinks } from './links.ts';
 import {
   keepSent,
@@ -482,6 +490,82 @@ async function lockBeforeSwap(
   }
 }
 
+// ---- whether the swap was applied ----
+
+/** The run's own lock for the transaction, only tried: whoever holds it may be in the swap. */
+async function takeRunLock(q: Query, runId: string): Promise<void> {
+  const [own] = await q(`select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as mine`, [
+    `tenant_restore:${runId}`,
+  ]);
+  if (own?.mine !== true) throw new SwapUnsettled('swap_running');
+}
+
+/**
+ * The detail of the run's applied swap, or null when it is known not to have been applied: asked
+ * with the run's lock held, which a swap holds until its commit or its end is in the database. So a
+ * swap still open is never read as rolled back. With null, `write` runs before the lock is given
+ * back: what it writes into the run row (its end, its wait for the command) is there before any
+ * other swap of the run can begin. Throws `SwapUnsettled` when nobody can tell now. It opens the
+ * tenant by the reach of the database (T12H); a `TenantReachOffError` goes through, and the engine
+ * leaves the run to a host that reaches it.
+ */
+export async function decideSwap(
+  run: Pick<RestoreRun, 'id' | 'tenantId'>,
+  write?: () => Promise<void>,
+): Promise<JsonObject | null> {
+  try {
+    return await getTenantDb(run.tenantId).read(async (tx) => {
+      const q = queryOf(tx);
+      await takeRunLock(q, run.id);
+      // A statement of its own, after the lock: it sees what the last holder committed.
+      const applied = await appliedDetail(q, run.tenantId, run.id);
+      if (applied === null) await write?.();
+      return applied;
+    });
+  } catch (error) {
+    if (
+      error instanceof SwapUnsettled ||
+      error instanceof LeaseLost ||
+      error instanceof TenantReachOffError
+    ) {
+      throw error;
+    }
+    throw new SwapUnsettled(failureCode(error));
+  }
+}
+
+const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+/**
+ * Whether the swap did not put back every row the run counted in the snapshot. The function asks for
+ * one page per table before it deletes, so a stage cleared or cut short by then or later would empty
+ * a table in silence; seen here, all of it is taken back. A table the function only compares
+ * answers zero for both counts and still has the snapshot's rows.
+ */
+async function lostRows(
+  q: Query,
+  tenantId: string,
+  run: RestoreRun,
+  manifest: PhaseContext['manifest'],
+  tables: readonly string[],
+  counts: JsonObject,
+): Promise<boolean> {
+  const counted = asObject(run.report.tables);
+  for (const table of tables) {
+    const rows = asObject(counted[table]).snapshot;
+    if (manifest[table]?.restore !== 'restore' || typeof rows !== 'number') continue;
+    const { deleted, inserted } = asObject(counts[table]);
+    if (inserted === rows) continue;
+    if (deleted !== 0 || inserted !== 0) return true;
+    const [any] = await q(
+      `select exists (select 1 from tenant.${ident(table)} t where t.tenant_id = $1::uuid) as rows`,
+      [tenantId],
+    );
+    if (any?.rows !== true) return true;
+  }
+  return false;
+}
+
 // ---- the change ----
 
 interface SwapOutcome {
@@ -610,13 +694,15 @@ function swapChange(
       // One swap of a run at a time. The second never waits here: it holds the tenant's records
       // lock shared, as every write, and the first may be about to take that one exclusively
       // (step 2), so each would wait for the other. It stops, is resumed and finds the entry below.
-      const [own] = await q(`select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as mine`, [
-        `tenant_restore:${run.id}`,
-      ]);
-      if (own?.mine !== true) throw new SwapUnsettled('swap_running');
+      await takeRunLock(q, run.id);
       // 1. The applied-row check: a swap that committed before a stop is never run again.
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
+      // Under the run's lock: ended or taken over meanwhile, this swap replaces nothing.
+      await ctx.keepLease().catch((error) => {
+        // Not asked, so not known: nothing is replaced, and the run is resumed.
+        throw error instanceof LeaseLost ? error : new SwapUnsettled(failureCode(error));
+      });
       if (ctx.refuseSwap !== undefined) throw new RestoreRefusal(ctx.refuseSwap);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
@@ -634,7 +720,7 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
-      // A `guard` table is replaced below: a row written since the check phase would be lost.
+      // The restored records belong to the `guard` rows of the point: one written since refuses.
       const [guarded] = await guardsChanged(within(tx), prepared.guards);
       if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
       await checkReviewed(ctx, tx, prepared);
@@ -681,8 +767,14 @@ function swapChange(
         JSON.stringify(merge),
       ]);
       const counts = asObject(swapped?.result);
-      // The layout the replaced rows give the tenant is the one it had: the tenant's state row,
-      // else the default of its database, as every transaction reads it (tenancy §4.1).
+      // The old record tables of a tenant in the split layout are left alone (the function's rule).
+      const unread = tx.storage.records === 'split' ? ['records', 'record_index'] : [];
+      const written = replace.filter((t) => !unread.includes(t));
+      const lost = await lostRows(q, tx.tenantId, run, ctx.manifest, written, counts);
+      if (lost) throw new RestoreRefusal('stage_missing');
+      // The layout after the swap is the one the tenant had: its state row, else the default of its
+      // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so
+      // this holds unless the database is one from before migration 3811.
       const [layout] = await q(
         `select coalesce(
            (select s.value from tenant.storage_state s
@@ -696,7 +788,11 @@ function swapChange(
       const rewound = await guardTableRewound(
         q,
         guardedBefore,
-        (t) => Number(asObject(counts[t]).deleted),
+        (t) => {
+          const { deleted, inserted } = asObject(counts[t]);
+          // A table the function's rule compares or leaves alone is not written: zero for both.
+          return deleted === 0 && inserted === 0 ? null : Number(deleted);
+        },
         tx.tenantId,
       );
       if (rewound !== null) throw new RestoreRefusal(`changed_since:${rewound}`);
@@ -760,6 +856,9 @@ function swapChange(
         });
       }
       for (const rule of o.rules) events.push(jobEvent(DELETE_RULES_JOB, rule));
+      if (Number(o.detail.keptDeleted) > 0) {
+        events.push(jobEvent(INDEX_JOB, { restoreRun: run.id }));
+      }
       return events;
     },
   };
@@ -828,7 +927,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
  */
 export const swappingPhase: RestorePhase = async (ctx) => {
   const run = ctx.run;
-  const db = getTenantDb(run.tenantId, 'admin');
+  const db = getTenantDb(run.tenantId);
   let detail: JsonObject;
   let ids: string[];
   try {
@@ -836,15 +935,12 @@ export const swappingPhase: RestorePhase = async (ctx) => {
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {
-    let found: JsonObject | null;
-    try {
-      found =
-        error instanceof AlreadyApplied
-          ? error.detail
-          : await db.read((tx) => appliedDetail(queryOf(tx), run.tenantId, run.id));
-    } catch {
-      throw new SwapUnsettled(failureCode(error));
-    }
+    // Raised by an opening, before any statement of it: the swap has not begun, or its change had no
+    // connection. The engine leaves the run to a host that reaches the database.
+    if (error instanceof TenantReachOffError) throw error;
+    // The run is another worker's now, or has ended: nothing here decides about it.
+    if (error instanceof LeaseLost) throw error;
+    const found = error instanceof AlreadyApplied ? error.detail : await decideSwap(run);
     if (found === null) {
       // Rolled back: nothing live changed, the stage is kept.
       if (limitEnded(error)) return { next: 'needs_command' };

@@ -17,16 +17,37 @@
 // (`endDeletions`): the automatic one that waits for its day, and one that staff asked for. Its notice
 // to the customer is not taken back here (docs/RUNBOOK.md); a later closing makes a new one with a new
 // notice. The retention row and an export under way stay as they are.
+//
+// The old `closed_at` becomes `tenant_overrides.gone_floor` (migration 5990), never lower than one that stands
+// and never a time to come: whatever staff do to the dates later, the workspace does not count as gone since
+// before this closing, so no deletion comes earlier than `lifecycle.retention` said while it was closed.
+//
+// Opening gives no access back that had ended: a workspace whose subscription was cancelled and whose last
+// paid day has passed is open again and still shut. The answer then has `shut: true`: it buys again, or staff
+// give it a later day (`overrides.setStage`). That is read once more after Stripe was asked, since what Stripe says
+// is saved then: a subscription that ended unheard shuts it.
+//
+// The closing set the subscriptions to end with their paid period. That is taken back after the commit
+// (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
+// and what Stripe does not do at once the hourly part does. The answer says what became of them.
+//
+// The events that waited in the workspace are sent again by a staff task (`../staff-tasks/kinds/tenants.ts`),
+// which opens its database; the answer does not wait for it.
 import { authDb, type SqlRunner } from '@erp/db';
-import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
-import { NOT_CLOSED } from '../lifecycle/auto.ts';
-import { removalBegunSql } from '../lifecycle/operations.ts';
+import { fleetErrorCode } from '../fleet/budget.ts';
+import { GONE_SQL, NOT_CLOSED } from '../lifecycle/auto.ts';
+import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
+import { phaseBegunSql, removalBegunSql } from '../lifecycle/operations.ts';
+import { startStaffTask } from '../staff-tasks/index.ts';
 import { lockTenant } from '../tenant-lock.ts';
-import { impl } from './base.ts';
+import { type AdminContext, impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
 import { cleanReason, futureTime, reasonIssues } from './overrides.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
+import { EXTEND_MAX_MS } from './trials.ts';
+
+export { sendWaitingEvents } from '../lifecycle/waiting-events.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,12 +55,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * True of an operation `o` of kind `delete` that has begun to remove (`lifecycle/delete.ts`): the
  * uploaded files go first, in phase `objects`, after the mark of its line (`beginRemoval`,
  * `cursor.removalStartedAt`; `removalBegunSql`). After the mark it goes to its end whatever the tenant's
- * status says, so nothing opens then. A `running` one counts from the start of that phase already: it
- * may just stand at the line. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
+ * status says, so nothing opens then. A `running` one counts from the start of that phase already, while
+ * somebody holds it: it may just stand at the line. One whose lease ended (its database is not reached any
+ * more, its slice ran out, its process died) has removed nothing, and holds staff up no longer. A holder that
+ * is only slow loses nothing by it: it writes its mark under the lock on the tenant, so either the mark is
+ * seen here or it finds its deletion ended. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
  */
-const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or o.cursor->>'phase' in ('purge', 'platform')
+const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or ${phaseBegunSql('o')}
   or (o.cursor->>'phase' = 'objects'
-      and (o.state = 'running' or o.cursor->>'filesRemoved' is not null)))`;
+      and ((o.state = 'running' and o.lease_until > now()) or o.cursor->>'filesRemoved' is not null)))`;
 
 /**
  * Whether a deletion has begun to remove what belongs to the tenant: any of its deletions, also one that
@@ -88,19 +112,15 @@ async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | n
   return ended?.id ?? null;
 }
 
-/**
- * The events that waited when the tenant was closed: the queue skipped their jobs, so they are sent
- * again, as after a restore. The workspace is open whatever comes of it; `pnpm jobs:rebuild` repeats it.
- */
-async function sendWaitingEvents(tenantId: string): Promise<void> {
+/** Has the events sent again; the workspace is open whatever comes of it. */
+async function askForWaitingEvents(context: AdminContext, tenantId: string): Promise<void> {
   try {
-    await rebuildPointers({ tenantId, role: 'client' });
-    await rebuildPointers({ tenantId, role: 'admin' });
+    await startStaffTask(context, { name: 'tenants.reopen', tenantId, input: { tenantId } });
   } catch (error) {
-    const code = (error as { code?: unknown } | null)?.code;
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
     console.error('tenants.reopen_events_failed', {
       tenantId,
-      code: typeof code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error',
+      code: typeof reason === 'string' ? reason : fleetErrorCode(error),
     });
   }
 }
@@ -114,6 +134,9 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
   if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
   const until = input.until === undefined ? null : futureTime(input.until, new Date());
   if (typeof until === 'string') issues.push({ path: 'until', code: until });
+  else if (until && until.getTime() > Date.now() + EXTEND_MAX_MS) {
+    issues.push({ path: 'until', code: 'too_far' });
+  }
   issues.push(...reasonIssues(input.reason));
   refuse(errors, issues);
   const reason = cleanReason(input.reason);
@@ -128,9 +151,10 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
       plan_key: string;
       status: string;
       closed_at: Date | null;
+      closed_text: string | null;
     }>(
-      `select name, subdomain, plan_key, status, closed_at from platform.tenants
-        where id = $1::uuid`,
+      `select name, subdomain, plan_key, status, closed_at, closed_at::text as closed_text
+         from platform.tenants where id = $1::uuid`,
       [input.tenantId],
     );
     if (!tenant) throw errors.NOT_FOUND();
@@ -171,9 +195,18 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     await tx.query(
       `update platform.tenant_overrides
           set override_reason = $2, override_by = $3::uuid, override_at = now(),
-              shut_until = case when $4::boolean then null else shut_until end
+              shut_until = case when $4::boolean then null else shut_until end,
+              gone_floor = case when $5::text is null then gone_floor
+                                else greatest(gone_floor, least($5::text::timestamptz, now())) end
         where tenant_id = $1::uuid`,
-      [input.tenantId, reason, context.staff.staffId, cleared !== null],
+      [
+        input.tenantId,
+        reason,
+        context.staff.staffId,
+        cleared !== null,
+        // As text: a Date of this process has no microseconds.
+        tenant.closed_text,
+      ],
     );
     // After the rows above: its trigger takes the lock of the AI meter (0670; tenant-lock.ts, 4.). Before
     // the lock of `endDeletions`: a deletion takes the meter too before it writes its operation.
@@ -204,6 +237,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     // whether one has begun meanwhile: that one is not ended, and nothing of the opening stays.
     const endedDeletion = await endDeletions(tx, input.tenantId);
     if (await removalBegun(tx, input.tenantId)) conflict(errors, 'deletion_started');
+    await askForTakingBack(tx, input.tenantId, context.staff.staffId);
     await context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,
       detail: {
@@ -216,12 +250,23 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     });
     return tenant;
   });
-  await sendWaitingEvents(input.tenantId);
+  await askForWaitingEvents(context, input.tenantId.toLowerCase());
+  const subscription = await subscriptionAfterOpening(
+    input.tenantId.toLowerCase(),
+    context.staff.staffId,
+  );
+  // Open again it is gone only when its subscription ended and access with it.
+  const [left] = await authDb('admin').query<{ gone: boolean }>(
+    `select ${GONE_SQL} as gone from platform.tenants t where t.id = $1::uuid`,
+    [input.tenantId],
+  );
   return {
     id: input.tenantId.toLowerCase(),
     name: opened.name,
     subdomain: opened.subdomain,
     status: 'active' as const,
     planKey: opened.plan_key,
+    ...(left?.gone === true ? { shut: true as const } : {}),
+    ...(subscription ? { subscription } : {}),
   };
 });

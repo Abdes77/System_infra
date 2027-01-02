@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-25T01:57:24Z",
+  "runner": "01LiNex2PjHXpvggELkkWZx1",
+  "lean": true,
+  "current": {
+    "id": "T12HS11",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ff9b560e1fdc0ade84fdb76b84b1c1987e82befe",
+    "issued": true,
+    "issued_at": "2027-01-02T16:36:32Z",
+    "idle": 0,
+    "review_try": 1,
+    "built": "62c4eb45e67dc21658baaa7552bce6c48ffc12d6",
+    "tested": {
+      "commit": "62c4eb45e67dc21658baaa7552bce6c48ffc12d6",
+      "cmds": [
+        "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "test -f packages/server-admin/test/moved.test.ts",
+        "pnpm test packages/server-admin/test/moved.test.ts packages/api-contract-admin packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/overrides packages/server-admin/test/audit-usage packages/server-admin/test/gate packages/server-admin/test/views packages/server-admin/test/boundary packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access/logged.test.ts apps/admin packages/i18n packages/server/test/isolation/audit-log.test.ts packages/server-admin/test/templates/ai-propose.test.ts packages/server-admin/test/logs packages/server/test/support packages/server-admin/test/module-views packages/server/test/isolation/logs.test.ts packages/server-admin/test/sites/detail.test.ts packages/server-admin/test/sites/switch.test.ts apps/client/test/audit-words.test.ts",
+        "pnpm test:e2e e2e/admin/overrides.spec.ts e2e/admin/upgrades.spec.ts e2e/extras/admin-audit-usage.spec.ts e2e/support.spec.ts",
+        "pnpm check:contract",
+        "grep -q 'objectNames' packages/api-contract-admin/src/contract.ts && test -z \"$(git diff HEAD --numstat -- packages/api-contract-admin/src | awk '$2 > 3')\"",
+        "test -z \"$(grep -rlE 'tenantConfig\\b|api\\.audit\\.list' apps/admin/src)\"",
+        "test -f packages/server-admin/src/procedures/moved.ts && test -f packages/server-admin/src/procedures/object-names.ts && ! grep -q 'staffTenantDb\\|getTenantDb' packages/server-admin/src/procedures/moved.ts packages/server-admin/src/procedures/object-names.ts",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "grep -q '^NOT FROM BLOCKS: ' autobuild/reports/T12HS11.md",
+        "grep -q '^- T12HS11' docs/DECISIONS.md",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qxE 'Verify: open, the whole GitHub run on the commit this step closes on decides' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }",
+        "grep -qE '^Named tests: [0-9]+ files, [0-9]+ tests, exit 0$' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Named tests: line'; exit 1; }"
+      ]
+    }
+  },
+  "steps": {
+    "T12HS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:04:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS02": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T12HS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:35:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T19:43:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS04b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T21:48:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:40:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T10:43:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/archive/TUI08/PLAN_REVIEW.md",
+        "autobuild/archive/TUI08/SPEC.md",
+        "autobuild/archive/TUI08/plan.json",
+        "autobuild/archive/TUI08/state.json",
+        "tools/checks/index.json"
+      ]
+    },
+    "T12HS07a": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-30T13:07:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS07b": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-30T15:28:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS10": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin/test/upgrades packages/server-admin/test/rollouts packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/tenant-access/logged.test.ts tools/seed packages/server/test/isolation/rollouts.test.ts packages/server-admin/test/views/views-staff.test.ts packages/server-admin/test/overrides/no-record-data.test.ts tools/test/rollout-tick.test.ts"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "e918aede2db56fe60d4005611c064430a5bd5850",
+          "at": "2027-01-02T09:14:07Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), docs/RUNBOOK.md (M), docs/contracts/configuration.md (M), packages/server-admin/src/fleet/rollouts/one-off.ts (M) and 4 more",
+          "at": "2027-01-02T10:00:02Z"
+        }
+      },
+      "done_at": "2027-01-02T10:00:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS11": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true,
+      "flaky_checks": [
+        "bash -c 'f=$(mktemp); pnpm rehearse:archive > $f 2>&1; rc=$?; tail -40 $f; [ $rc = 0 ] && exit 0; grep -q \"the file of the tenant that was read\" $f && exit 1; ms=$(sed -nE \"s/^.*KL5: target missed \\(a save took ([0-9]+) ms during the drop, over 500\\)$/\\1/p\" $f); [ -n \"$ms\" ] && [ \"$ms\" -le 1530 ] && grep -qE \"KL5_RESULT .*\\\"failed\\\":0,.*\\\"mismatched\\\":0,.*\\\"dropped\\\":true.*\\\"auditReadsFailed\\\":0\" $f && echo \"only the recorded miss of KL5: $ms ms\"'"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "62c4eb45e67dc21658baaa7552bce6c48ffc12d6",
+          "at": "2027-01-02T16:36:24Z"
+        }
+      }
+    },
+    "T12HS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS16a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:32:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:13:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS02b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T15:33:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS04c": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T00:22:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS15b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS15c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS01c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:57:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T20:04:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/kpi/payments.mjs",
+        "tools/kpi/test/payments-clock.test.ts"
+      ]
+    },
+    "T12HS08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T16:54:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS08b": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/ --shard 3/4"
+      ],
+      "done_at": "2027-01-01T05:56:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS09a": {
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "89a69c3d1699e31596c2e4c74c184a27de941cca",
+          "at": "2027-01-01T21:41:33Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: .env.example (M), docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), docs/RUNBOOK.md (M), e2e/admin/plans-billing.spec.ts (M) and 6 more",
+          "at": "2027-01-02T00:07:42Z"
+        }
+      },
+      "done_at": "2027-01-02T00:07:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        ".env.example"
+      ]
+    },
+    "T12HS09b": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts packages/server-admin/test/ops"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "a256c4d74ca995f2b3bfeb9169e81ccf9497662c",
+          "at": "2027-01-02T05:01:03Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "no command of package tests passed at the first go in the gate before",
+          "at": "2027-01-02T05:48:51Z"
+        }
+      },
+      "done_at": "2027-01-02T05:48:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS08c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T12:30:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "apps/admin/src/api.ts"
+      ]
+    },
+    "T12HS08d": {
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "f66b448b5319a19488249ccae286cacafffa07e7",
+          "at": "2027-01-01T16:12:30Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), packages/server-admin/src/staff-tasks/store.ts (M), packages/server-admin/test/staff-tasks/compare.test.ts (M)",
+          "at": "2027-01-01T16:28:54Z"
+        }
+      },
+      "done_at": "2027-01-01T16:28:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS11c": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "T12HS01",
+    "T12HS01b",
+    "T12HS01c",
+    "T12HS02a",
+    "T12HS02b",
+    "T12HS03",
+    "T12HS03b",
+    "T12HS04a",
+    "T12HS04b",
+    "T12HS04c",
+    "T12HS05",
+    "T12HS06",
+    "T12HS07a",
+    "T12HS07b",
+    "T12HS08a",
+    "T12HS08b",
+    "T12HS08c",
+    "T12HS08d",
+    "T12HS09a",
+    "T12HS09b",
+    "T12HS10",
+    "T12HS11",
+    "T12HS11b",
+    "T12HS11c",
+    "T12HS12",
+    "T12HS13",
+    "T12HS14",
+    "T12HS15",
+    "T12HS15b",
+    "T12HS15c",
+    "T12HS16a",
+    "T12HS16b",
+    "T12HS17",
+    "T12HS18",
+    "T12HS19"
+  ],
+  "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
+  "runner_started_at": "2026-12-25T01:57:29Z",
+  "taken_over_at": "2026-12-31T21:19:24Z",
+  "push_failures": 0,
+  "last_failure": {
+    "id": "T12HS11",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/PLAN_REVIEW.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2027-01-02T15:58:44Z"
+  },
+  "reason": "T12HS11: KL5 comparison not met (six pairs); the step stays open, no repair before the chain session says so"
+}

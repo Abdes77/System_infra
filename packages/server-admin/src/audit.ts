@@ -9,6 +9,7 @@
 // more, so a row recorded in a transaction that rolled back (a retry, a caught failure) is not lost.
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { storableJson } from '@erp/server/storable-text';
 
 /**
  * The procedures of the staff contract that change nothing. Every other procedure is audited, so a
@@ -23,11 +24,18 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.intakeProfiles.offer',
   'staff.intakeProfiles.list',
   'staff.intakeProfiles.get',
+  'staff.sites.list',
+  'staff.sites.get',
+  'staff.sites.getSwitch',
+  'staff.sites.look',
+  'staff.sites.reports.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
   'tenants.get',
   'tenants.plans',
+  'tenants.objectNames',
+  'tenants.price.get',
   'templates.list',
   'templates.get',
   'templates.draftGet',
@@ -57,12 +65,16 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'tenantRestore.list',
   'plans.list',
   'plans.get',
+  'plans.prices',
   'billingPolicies.list',
+  'trials.offers.figures',
   'trials.offers.list',
+  'trials.running',
   'fleet.overview',
   'fleet.health',
   'alerts.list',
   'isolation.checks',
+  'databases.list',
   'design.platformGet',
   'advertisingFunds.fees.list',
   'advertisingFunds.funds.get',
@@ -86,6 +98,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.events',
   'experiments.report',
   'experiments.forecast',
+  'experiments.kinds.list',
+  'experiments.limits.get',
+  'experiments.limits.history',
+  'experiments.applies.list',
   'finder.catalogue.list',
   'finder.changes.list',
   'finder.removals.list',
@@ -97,6 +113,8 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'automations.versions',
   'automations.differences',
   'automations.events',
+  'views.plans.all',
+  'views.tenants.all',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -132,18 +150,11 @@ export function storableText(text: string): string {
 }
 
 /**
- * JSON text as `jsonb` can hold it. `jsonb` refuses the escapes `\u0000` and half a surrogate pair
- * (`\ud800` to `\udfff`; `JSON.stringify` writes a whole pair as the character itself), and a
- * refused row would leave a change that already committed without its audit row. Staff choose the
- * input, also fields the contract does not know, and the cut of a long text can halve a pair, so
- * every such escape, in a key or a value, becomes U+FFFD. The pattern reads each escape from its
- * backslash, so the text `\\u0000` (an escaped backslash, then `u0000`) is kept.
+ * A row refused by `jsonb` would leave a change that already committed without its audit row. Staff
+ * choose the input, also fields the contract does not know, and the cut of a long text can halve a
+ * surrogate pair, so the detail goes through this.
  */
-export function storableJson(json: string): string {
-  return json.replace(/\\(?:u(?:0000|[dD][89a-fA-F][0-9a-fA-F]{2})|[\s\S])/g, (found) =>
-    found.length === 6 ? UNSTORABLE : found,
-  );
-}
+export { storableJson };
 
 /**
  * Writes one audit row on `conn` (default: the admin role's platform connection); a row with the
@@ -215,6 +226,10 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.playbooks.edit': ['document'],
   'advertisingManagers.setCredential': ['refreshToken'],
   'automations.write': ['content'],
+  // It may say what a visitor reported; the report keeps it, and goes with it after 24 months.
+  'staff.sites.reports.close': ['note'],
+  // What a person asks an automation for is never kept (as `templates.aiPropose`).
+  'staff.sites.build': ['wish'],
 };
 
 /**

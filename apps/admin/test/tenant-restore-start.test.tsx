@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   accessSaid,
   accessToReview,
+  configIdsOf,
   deletedOf,
   giveBackOf,
 } from '../src/views/care/restore/report-read';
@@ -22,8 +23,10 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   i18n,
+  loadStaff,
   mount,
   refusal,
   refusalAt,
@@ -36,7 +39,7 @@ import {
 
 let page: { host: HTMLElement; unmount: () => Promise<void> } | null = null;
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
   vi.restoreAllMocks();
 });
@@ -48,6 +51,8 @@ const PAGE = '44444444-4444-4444-8444-444444444444';
 const UNIT = '55555555-5555-4555-8555-555555555555';
 const OWNER = ['tenants.read', 'tenants.restore', 'plans.write', 'audit.read', 'config.edit'];
 const ADDRESS = `/tenants/${T1}?tab=restore`;
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff(ADDRESS);
 const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -88,38 +93,11 @@ const ALLOWED = {
     },
   ],
 };
-const object = (id: string, kind: string, body: object) => ({
-  id,
-  kind,
-  key: `x_${kind}`,
-  rev: 1,
-  body,
-});
-const CONFIG = {
-  draft: {
-    doc: {
-      schemaVersion: 2,
-      objects: [
-        object(DEAL, 'record_type', {
-          name: { en: 'Deal' },
-          pluralName: { en: 'Deals' },
-          storage: 'json',
-        }),
-        object(ROLE, 'role', {
-          name: { en: 'Seller' },
-          grants: {},
-          rules: {},
-        }),
-        object(PAGE, 'page', {
-          title: { en: 'Margins' },
-          params: [],
-          vars: [],
-          root: { id: UNIT, type: 'page', v: 1, settings: {} },
-        }),
-      ],
-    },
-  },
-  layers: [],
+/** The names of the customer's configuration, as `tenants.objectNames` answers them. */
+const NAMES: Record<string, object> = {
+  [DEAL]: { name: { en: 'Deal' }, pluralName: { en: 'Deals' } },
+  [ROLE]: { name: { en: 'Seller' } },
+  [PAGE]: { name: { en: 'Margins' } },
 };
 
 type Part = Record<string, unknown>;
@@ -211,8 +189,9 @@ async function open(shown: RestoreRunDetail | null, more: Answers = {}, permissi
       'tenantRestore.get': (input: { runId: string }) =>
         input.runId === 'run-1' ? shown : run({ id: 'run-2', state: 'requested', dryRun: false }),
       'tenantRestore.start': { runId: 'run-2' },
-      'audit.list': { items: [], nextCursor: null },
-      'tenantConfig.draftGet': CONFIG,
+      'tenants.objectNames': ({ ids }: { ids: string[] }) => ({
+        names: Object.fromEntries(ids.flatMap((id) => (NAMES[id] ? [[id, NAMES[id]]] : []))),
+      }),
       ...more,
     },
     permissions,
@@ -666,7 +645,7 @@ describe('whose access changes', () => {
     const seen = await open(preview(CHANGES), {}, ['tenants.read', 'tenants.restore']);
     await ask();
     expect(people()).toContain(`Role ${ROLE.slice(-8)}`);
-    expect(seen.sent('tenantConfig/draftGet')).toEqual([]);
+    expect(seen.sent('tenants/objectNames')).toEqual([]);
   });
 
   it('names exactly who gets access back, once that is ticked', async () => {
@@ -1044,6 +1023,35 @@ describe('the report', () => {
   });
 });
 
+describe('the ids whose names are asked for', () => {
+  it('are those of the configuration that the report shows, each once', () => {
+    const report = {
+      ...NOTHING,
+      records: { [DEAL]: {} },
+      changedRecords: { [DEAL]: 2 },
+      ...access({
+        roleDefinitionsChanged: [{ roleId: ROLE }],
+        configAccessChanged: [{ kind: 'page', id: PAGE }],
+        rolesLowered: ['u2'],
+        giveBack: ['member:u1:admin'],
+      }),
+      notConfirmed: [`role:${ROLE}:print`, 'user:u1:print', `unit:${UNIT}:print`, 'record:rec-1'],
+    };
+    expect(configIdsOf(report)).toEqual([DEAL, ROLE, PAGE].sort());
+    expect(configIdsOf(NOTHING)).toEqual([]);
+    expect(configIdsOf(null)).toEqual([]);
+  });
+
+  it('are sent, and no others', async () => {
+    const report = { ...deleted(3, 0, 0), ...access({ rolesLowered: ['u2'] }) };
+    const seen = await open(preview(report));
+    await until(() => expect(text()).toContain('Deals'));
+    expect(seen.sent('tenants/objectNames').map((r) => r.input)).toEqual([
+      { tenantId: T1, ids: [DEAL] },
+    ]);
+  });
+});
+
 describe('a restore that failed', () => {
   it('names what the preview had not shown', async () => {
     await open(
@@ -1091,6 +1099,8 @@ describe('a restore that failed', () => {
     const notOfARun = new Set([
       ...[...PREVIEW_REFUSALS, ...START_REFUSALS].map(([code]) => code),
       ...['needs_command', 'swap_busy', 'swap_running', 'run_busy', 'not_cancellable'],
+      // The run waits, as it is, for a host that reaches the workspace's database (T12H).
+      'database_unreached',
     ]);
     const ofARun = [
       ...[...known.matchAll(/'(\w+)'/g)].map((m) => m[1] as string),

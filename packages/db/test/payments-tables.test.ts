@@ -4,12 +4,23 @@
 // The database itself holds the rules: the state follows from the facts, what was agreed never
 // changes, a fact is set once, and the refunds of a payment never exceed what came in, also
 // with two at once. A refusal of a guard or a missing right is 42501, one of a check 23514.
+// The guards bind every role but the owner of the table (4534, T12HS03b).
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbTarget, JsonObject, JsonValue, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
+import {
+  LOCAL_SUPERUSER,
+  newTenantId,
+  purgeTenant,
+  type ScratchInState,
+  scratchInState,
+  tenantDatabases,
+  unsafeDbEnv,
+  withConn,
+} from '../src/testing.ts';
 import { DENIED, insertSql, inTenant } from './contract/support.ts';
+import { SCRATCH_TIMEOUT_MS } from './dated/scratch.ts';
 import { tenantRows } from './tenant-rows.ts';
 
 const CHECK = '23514';
@@ -21,6 +32,8 @@ const TABLES = ['payments', 'payment_events', 'payment_refunds'];
 const AT = '2030-01-07T09:00:00Z';
 const LATER = '2030-01-08T09:00:00Z';
 const AMOUNT = 1000;
+/** The roles the guards bind and that hold rights on these tables (T12HS03b). */
+const APP_ROLES = ['client', 'admin', 'ops'] as const;
 
 const hash = (): string => createHash('sha256').update(newId()).digest('hex');
 const codeOf = (e: unknown): string => String((e as { code?: unknown }).code ?? e);
@@ -92,11 +105,46 @@ const refundRow = (tenant: string, paymentId: string, over: JsonObject = {}): Js
   ...over,
 });
 
-/** Runs `fn` as erp_client with a new tenant set, in every tenant database; rolled back. */
+// erp_admin holds rights on tenant rows in state A alone (T12H, ops-reach.ts), and the shared
+// databases are in the state of the run: its cases have a database of their own.
+let stateA: ScratchInState | undefined;
+beforeAll(async () => {
+  stateA = await scratchInState('A');
+}, SCRATCH_TIMEOUT_MS);
+afterAll(() => stateA?.drop());
+
+/** `fn` in one transaction with `tenant` set, over the addresses of `env`; rolled back. */
+const inEnv = (
+  role: 'client' | 'admin',
+  target: DbTarget,
+  tenant: string,
+  env: Record<string, string | undefined>,
+  fn: (c: SqlRunner) => Promise<void>,
+): Promise<void> =>
+  withConn(
+    role,
+    target,
+    async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
+      await fn(c);
+      await c.query('rollback');
+    },
+    env,
+  );
+/**
+ * Runs `fn` as erp_client with a new tenant set, in every tenant database; rolled back. As
+ * erp_admin in `stateA`, which `target` does not name: such a case works on `c` alone.
+ */
 async function everywhere(
   fn: (c: SqlRunner, tenant: string, target: DbTarget) => Promise<void>,
-  role: 'client' | 'admin' | 'migrator' = 'client',
+  role: 'client' | 'admin' | 'ops' | 'migrator' = 'client',
 ): Promise<void> {
+  if (role === 'admin') {
+    if (stateA === undefined) throw new Error('no database in state A');
+    const tenant = newTenantId();
+    return inEnv(role, 'tenant', tenant, stateA.env, (c) => fn(c, tenant, 'tenant'));
+  }
   for (const { target } of tenantDatabases()) {
     const tenant = newTenantId();
     await inTenant(role, target, tenant, (c) => fn(c, tenant, target));
@@ -211,7 +259,7 @@ describe('tenant.payments: a new row', () => {
     ['another state', { state: 'paid' }],
     ['no state', { state: null }],
   ])('refuses %s: a new payment is started (42501)', async (_what, over) => {
-    for (const role of ['client', 'admin'] as const) {
+    for (const role of APP_ROLES) {
       await everywhere(async (c, tenant) => {
         expect(await insert(c, 'payments', rowOf('payments', tenant, over)), role).toBe(DENIED);
         expect(await insert(c, 'payments', rowOf('payments', tenant)), role).toBe('ok');
@@ -430,7 +478,7 @@ describe('tenant.payments: a change', () => {
   it.each(Object.entries(FIXED))(
     'of %s is refused, its own value passes',
     async (column, value) => {
-      for (const role of ['client', 'admin'] as const) {
+      for (const role of APP_ROLES) {
         await everywhere(async (c, tenant) => {
           const row = rowOf('payments', tenant, { created_at: '2030-01-07T00:00:00Z' });
           const id = String(row.id);
@@ -694,7 +742,7 @@ describe('tenant.payment_refunds: a new row', () => {
     ['an id of the provider', { provider_refund_id: 're_1' }],
     ['a reason', { error_code: 'account_closed' }],
   ])('is asked for, without a fact of the provider: not %s (42501)', async (_what, over) => {
-    for (const role of ['client', 'admin'] as const) {
+    for (const role of APP_ROLES) {
       await everywhere(async (c, tenant) => {
         const id = await payment(c, tenant, PAID);
         expect(await insert(c, 'payment_refunds', refundRow(tenant, id, over)), role).toBe(DENIED);
@@ -810,7 +858,7 @@ describe('tenant.payment_refunds: a change', () => {
     // The provider had it all the same.
     ['failed', { state: 'done', provider_refund_id: 're_1' }, 'ok'],
   ])('from %s to %j: %s', async (from, to, answer) => {
-    for (const role of ['client', 'admin'] as const) {
+    for (const role of APP_ROLES) {
       await everywhere(async (c, tenant) => {
         const own = await refund(c, tenant, await payment(c, tenant, PAID), from);
         expect(await update(c, 'payment_refunds', own, to), role).toBe(answer);
@@ -831,6 +879,51 @@ describe('tenant.payment_refunds: a change', () => {
         expect(await update(c, 'payment_refunds', own, { state: 'asked' })).toBe(DENIED);
       }
     });
+  });
+});
+
+describe('the guards bind every role but the owner of the table', () => {
+  /** Four writes that break a rule of a guard and no check of a table: what each answered. */
+  const forbidden = async (c: SqlRunner, tenant: string): Promise<Record<string, string>> => {
+    const id = await payment(c, tenant, { ...PAID, session_id: 'cs_1' });
+    const above = refundRow(tenant, id, { amount_minor: AMOUNT + 1 });
+    return {
+      'a new payment with a fact': await insert(c, 'payments', rowOf('payments', tenant, PAID)),
+      'a second setting of a fact': await update(c, 'payments', id, { session_id: 'cs_2' }),
+      'a new amount': await update(c, 'payments', id, { amount_minor: AMOUNT + 1 }),
+      'a refund above what came in': await insert(c, 'payment_refunds', above),
+    };
+  };
+  const all = (answer: string): Record<string, string> => ({
+    'a new payment with a fact': answer,
+    'a second setting of a fact': answer,
+    'a new amount': answer,
+    'a refund above what came in': answer,
+  });
+
+  it.each(APP_ROLES)('refuses erp_%s each of the four (42501)', async (role) => {
+    await everywhere(async (c, tenant) => {
+      expect(await forbidden(c, tenant)).toEqual(all(DENIED));
+    }, role);
+  });
+
+  it('refuses a role that no guard ever named: a superuser', async () => {
+    const env = { ...process.env, ...unsafeDbEnv('superuser') };
+    for (const { target } of tenantDatabases()) {
+      const tenant = newTenantId();
+      await inEnv('client', target, tenant, env, async (c) => {
+        expect(await c.query('select current_user::text as name')).toEqual([
+          { name: LOCAL_SUPERUSER.name },
+        ]);
+        expect(await forbidden(c, tenant)).toEqual(all(DENIED));
+      });
+    }
+  });
+
+  it('lets the owner make the same four', async () => {
+    await everywhere(async (c, tenant) => {
+      expect(await forbidden(c, tenant)).toEqual(all('ok'));
+    }, 'migrator');
   });
 });
 
@@ -973,7 +1066,7 @@ describe('the rights and the tenant', () => {
   };
 
   it('no app role deletes a payment, an event or a refund, or changes an event', async () => {
-    for (const role of ['client', 'admin'] as const) {
+    for (const role of APP_ROLES) {
       await everywhere(async (c, tenant) => {
         await seed(c, tenant);
         const got: Record<string, string[]> = {};
@@ -1089,7 +1182,8 @@ describe('the catalog', () => {
           `select p.proname::text as name, p.prosecdef as definer,
                   array_to_string(p.proconfig, ';') as config,
                   has_function_privilege('erp_client', p.oid, 'execute')
-                    or has_function_privilege('erp_admin', p.oid, 'execute') as callable,
+                    or has_function_privilege('erp_admin', p.oid, 'execute')
+                    or has_function_privilege('erp_ops', p.oid, 'execute') as callable,
                   (select string_agg(t.tgrelid::regclass::text || ' ' || t.tgenabled::text, ',')
                      from pg_trigger t where t.tgfoid = p.oid) as on
              from pg_proc p

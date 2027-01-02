@@ -1120,7 +1120,8 @@ describe('6. on moved, a generated table made by the phase is a tenant table: pr
       },
       movedEnv(),
     );
-    const expected = ['erp_admin', 'erp_client'].flatMap((role) =>
+    // erp_ops holds what erp_admin holds in state A, by the default privileges as well (T12HS02a).
+    const expected = ['erp_admin', 'erp_client', 'erp_ops'].flatMap((role) =>
       ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege) => ({ role, privilege })),
     );
     expect(facts).toEqual({
@@ -1230,7 +1231,13 @@ describe('6. on moved, a generated table made by the phase is a tenant table: pr
     await withConn(
       'admin',
       'tenant',
-      (c) => underGeneratedLock(c, () => c.query('select tenant_fn.purge_tenant($1::uuid)', [w.a])),
+      async (c) => {
+        // The admin role may empty only a tenant that a deletion closed in this database.
+        await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [w.a]);
+        await underGeneratedLock(c, () =>
+          c.query('select tenant_fn.purge_tenant($1::uuid)', [w.a]),
+        );
+      },
       movedEnv(),
     );
     expect({

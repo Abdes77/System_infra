@@ -21,6 +21,7 @@ import {
   staffApp,
 } from '../../src/testing.ts';
 import { issuesOf } from '../plans/support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   book,
   change,
@@ -42,6 +43,8 @@ afterAll(async () => {
   await closeConnections();
   vi.resetModules();
 });
+
+useOwnDatabase();
 
 /** The context the runner gives a run of the closeout job for this tenant. */
 const closeoutContext = (db: TenantDb): JobContext => ({

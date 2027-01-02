@@ -3,8 +3,7 @@
 // platform connection and map what it refuses to the contract's error codes. Reads need
 // `templates.read`, writes `templates.write`; publishing a version changes no tenant (§9.2).
 import { ConfigConflictError, ConfigFormatError, type DraftOp } from '@erp/config';
-import { getPublished } from '@erp/config/server';
-import { type Actor, authDb, getTenantDb, ValidationError } from '@erp/db';
+import { type Actor, authDb, ValidationError } from '@erp/db';
 import { staffNames } from '../auth/names.ts';
 import {
   createTemplate,
@@ -12,6 +11,7 @@ import {
   listTemplateVersions,
   publishTemplateVersion,
   saveTemplateDraft,
+  tenantsPinning,
 } from '../config/index.ts';
 import { inStore } from '../config/store-conn.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -148,29 +148,13 @@ export const templatesPublish = impl.templates.publish.handler(
 );
 
 /**
- * How many tenants have each template version pinned in their published configuration. A closed
- * tenant is not counted: it is never upgraded, and a library that scanned every tenant ever made
- * would slow down with each one.
+ * How many tenants have each template version pinned in their published configuration, as they last
+ * reported it. A closed tenant is not counted: it is never upgraded.
  */
 async function pinCounts(templateId: string): Promise<Map<number, number>> {
-  const tenants = await authDb('admin').query<{ id: string }>(
-    "select id::text as id from platform.tenants where status = 'active'",
-  );
   const counts = new Map<number, number>();
-  const BATCH = 8;
-  for (let i = 0; i < tenants.length; i += BATCH) {
-    const published = await Promise.all(
-      tenants.slice(i, i + BATCH).map((t) =>
-        // A tenant without a configuration (not provisioned) pins nothing.
-        getPublished(getTenantDb(t.id, 'admin')).catch(() => null),
-      ),
-    );
-    for (const config of published) {
-      for (const pin of config?.pins ?? []) {
-        if (pin.templateId === templateId)
-          counts.set(pin.version, (counts.get(pin.version) ?? 0) + 1);
-      }
-    }
+  for (const { version } of await tenantsPinning(authDb('admin'), templateId)) {
+    counts.set(version, (counts.get(version) ?? 0) + 1);
   }
   return counts;
 }

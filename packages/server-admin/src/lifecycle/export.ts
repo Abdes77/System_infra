@@ -39,25 +39,39 @@
 //             `notClean`: the `file_objects` entries the scanner has not found clean, by status;
 //             `leftOut`: the columns the database has and the archive has not, `column` null for a
 //             whole table; `replaced`: the columns whose values are not all as stored).
-//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`.
+//   finish    `writer.finish`; the row `tenant.exported` of an export that staff asked for (`logExported`);
+//             the result `{ key, bytes, sha256, fileName, rule }`.
 // The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
 // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
 // Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
 // to the customer, whose admin does not get these rows in the log either. Left out are the audit
-// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
-// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
+// rows of `hiddenFromTenant`, the events `personal.*` and the rows `personal` of the change feed that
+// name a member; the tables that say who has such a layer, how they arranged the app and which pages
+// they made are out
+// whole (`UNEXPORTED_PERSONAL_TABLES`).
+// Also out is a proposal of the assistant that stands in no conversation yet (TAS1S03d), and one of a
+// procedure `personal.*`: its input is a member's own page, or what they wanted to change of it.
 //
-// A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
-// tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
+// An export that a staff member asked for leaves the row `staff_access.export` in the tenant's own log
+// before anything of the tenant is read, whoever runs its first slice (`logAccess`; autobuild/SPEC.md Q12.119): once
+// for the operation, whose id is the row's request id, however often the slice repeats. While the row cannot be
+// written nothing is read, and the slice is tried again like any other.
+//
+// A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
+// serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
+// tenant that is running (checked at every slice) fails it `deletion_running`, one that began to remove its data
+// and failed `deletion_begun` when staff asked. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
 //
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
 import {
+  AUDIT_LOG_SOURCE,
   authDb,
+  commitChange,
   getTenantDb,
   hiddenFromTenant,
   type TenantDb,
@@ -68,15 +82,18 @@ import {
 import { VOICE_RECORDING_KIND } from '@erp/server';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
+import { accessOpened, writeAccessRow } from '../staff-tasks/access-log.ts';
 import { exportSource } from './branch.ts';
 import { withoutRestoreRun } from './delete.ts';
 import { columnSql, EXPORT_RULE, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
+  DELETION_BEGUN,
   deletionRunning,
   type LifecyclePartContext,
   type LifecyclePartReport,
+  type LifecyclePartRun,
   type LifecycleRunner,
   type Operation,
   OTHER_REGION,
@@ -165,6 +182,22 @@ export const PLATFORM_TABLES = [
     ],
   },
   {
+    table: 'site_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'site_id',
+      'kind',
+      'status',
+      'requested_at',
+      'verified_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
     table: 'tenant_overrides',
     column: 'tenant_id',
     order: 'tenant_id',
@@ -192,6 +225,7 @@ export const PLATFORM_TABLES = [
       'updated_at',
       'trial_ends_at',
       'trial_offer_id',
+      'offer_taken_at',
       'state',
       'state_since',
     ],
@@ -208,6 +242,11 @@ export const PLATFORM_TABLES = [
 export const PLATFORM_COLUMNS_LEFT_OUT = [
   { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
   { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
+  // Empty until the workspace is deleted (migration 6003).
+  ...(['tenant_domains', 'portal_domains', 'site_domains'] as const).flatMap((table) => [
+    { table, column: 'release_lease', reason: 'which run of a job takes the name off the hosting' },
+    { table, column: 'release_until', reason: 'how long that run has the name for itself' },
+  ]),
   {
     table: 'tenant_billing',
     column: 'checkout_session_id',
@@ -227,6 +266,44 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     table: 'tenant_billing',
     column: 'clock_event_at',
     reason: 'when the clock of non-payment was last written, to order the writes',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'price_id',
+    reason: 'a copy for the lists of staff; it never decides a charge',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_for',
+    reason:
+      'the last paid day the hold of an ended workspace counts for; the day itself is Stripe’s',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_at',
+    reason: 'when the server set that hold, to weigh it against a date staff gave',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_until',
+    reason:
+      'how long the server keeps an ended workspace open before it was told (infinity: no day yet)',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_pressed_at',
+    reason: 'the server’s own note beside a closing by staff; the press itself is in the audit log',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'left_subscriptions',
+    reason:
+      'the server’s own note of which subscriptions were over when an offer was taken after them (migration 6190); the offer itself is in the audit log',
+  },
+  {
+    table: 'tenant_overrides',
+    column: 'gone_floor',
+    reason: 'the server’s own note, so that a corrected date never brings the deletion forward',
   },
 ] as const;
 
@@ -261,18 +338,28 @@ const ABOUT_RECORDING = {
 /**
  * The rows about what a member made of the app for themselves, in the tables that hold other rows
  * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
- * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
+ * (`hiddenFromTenant`, the one predicate of the log), the events of the personal layer, the rows of
+ * the change feed that tell one member of their own change, and what the assistant proposed of it. A
+ * row without a user is about the workspace's setting and stays; the `coalesce` keeps the rows of
+ * records, which have no subject.
  */
 const ABOUT_PERSONAL = {
   audit: hiddenFromTenant('t'),
   event: `t.topic like 'personal.%'`,
+  feed: `t.user_id is not null and coalesce(t.subject, '') = 'personal'`,
+  // A proposal of another kind names no procedure: the `coalesce` keeps it.
+  proposal: `coalesce(t.procedure, '') like 'personal.%'`,
 };
+/** By table: the rows that no archive holds. */
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
   ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
   ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['change_log', ABOUT_PERSONAL.feed],
   ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
   ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+  // Of a turn of the assistant that has not ended: it goes with the turn, which stays out too.
+  ['ai_proposals', `conversation_id is null or ${ABOUT_PERSONAL.proposal}`],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -395,7 +482,11 @@ export interface ExportSource {
     | { more: Record<string, unknown> }
   >;
   /** The tenant database the rows are read from (read only). */
-  tenantDb(tenantId: string, state: Record<string, unknown>): Pick<TenantDb, 'read'>;
+  tenantDb(
+    tenantId: string,
+    state: Record<string, unknown>,
+    operationId: string,
+  ): Pick<TenantDb, 'read'>;
   /**
    * Removes what `open` made; idempotent, also for a state of a source never opened.
    * `operationId` lets a source find what an `open` made whose state was never kept (a cancel
@@ -410,7 +501,7 @@ export const liveSource: ExportSource = {
   async open() {
     return { ready: {} };
   },
-  tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),
+  tenantDb: (tenantId) => getTenantDb(tenantId),
   async close() {},
 };
 
@@ -589,6 +680,90 @@ function addPage(
   });
 }
 
+/**
+ * The row in the tenant's own log of the staff member who asked for the export, written once; null when it
+ * is there and the export may read, or when nobody asked. One whose deletion closed the log for good ends here.
+ * Any other failure is thrown.
+ */
+async function logAccess({
+  id,
+  tenantId,
+  requestedBy,
+  createdAt,
+}: ClaimedOperation): Promise<SliceAnswer | null> {
+  if (!requestedBy) return null;
+  const entry = {
+    tenantId,
+    access: 'export',
+    role: 'reach',
+    procedure: 'tenants.export',
+    staffId: requestedBy,
+    requestId: id,
+  } as const;
+  try {
+    await writeAccessRow(getTenantDb(tenantId), entry, { onceSince: createdAt });
+  } catch (error) {
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    if (reason === DELETION_BEGUN) return { failed: DELETION_BEGUN };
+    throw error;
+  }
+  // A deletion claimed since the slice began may have kept the log's tail before the row was there.
+  if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
+  accessOpened(entry);
+  return null;
+}
+
+/** How much older than its operation a row of the tenant's log may say it is: two databases, two clocks. */
+const CLOCKS_APART_MS = 3_600_000;
+/** Thrown inside the change whose row is already there: nothing is written. */
+class AlreadyTold extends Error {}
+
+/**
+ * Tells the tenant that staff have its data: the row `tenant.exported` in its own log and the event that
+ * mails its admins (`packages/server/src/export-notice.ts`), in one change, once the file is whole. Nothing
+ * of the file is named. Nobody is told of an export that no staff member asked for. The log itself says
+ * whether the row is there, in the transaction that writes it, so a last slice that repeats adds none.
+ */
+async function logExported(
+  { id, tenantId, requestedBy, createdAt }: ClaimedOperation,
+  exportedAt: string,
+): Promise<void> {
+  if (!requestedBy) return;
+  const action = 'tenant.exported';
+  try {
+    await commitChange(getTenantDb(tenantId), {
+      actor: { userId: null, staffId: requestedBy, requestId: id },
+      action,
+      object: { kind: 'tenant', id: tenantId },
+      authorize: async () => {},
+      validate: async (tx) => {
+        // Two that write it at once come one after the other, and the second finds the row.
+        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `${action}:${id}`,
+        ]);
+        const rows = await tx.query(
+          `select 1 as one from ${AUDIT_LOG_SOURCE} a
+            where a.tenant_id = $1::uuid and a.at >= $2::timestamptz
+              and a.action = $3 and a.request_id = $4
+            limit 1`,
+          [
+            tx.tenantId,
+            new Date(Date.parse(createdAt) - CLOCKS_APART_MS).toISOString(),
+            action,
+            id,
+          ],
+        );
+        if (rows.length > 0) throw new AlreadyTold();
+      },
+      apply: async () => null,
+      audit: () => ({ operationId: id }),
+      events: () => [{ topic: action, payload: { operationId: id, exportedAt } }],
+    });
+  } catch (error) {
+    if (!(error instanceof AlreadyTold)) throw error;
+  }
+}
+
 /** The runner of kind `export` with `options` (tests); the tick's default is `exportRunner`. */
 export function createExportRunner(options: ExportRunnerOptions = {}): LifecycleRunner {
   const pageRows = options.pageRows ?? EXPORT_PAGE_ROWS;
@@ -636,7 +811,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
       await save();
     };
     const mtime = () => Math.floor(Date.parse(c.exportedAt as string) / 1000);
-    const db = () => source.tenantDb(tenantId, c.source);
+    const db = () => source.tenantDb(tenantId, c.source, operation.id);
     const shapes = new Map<string, TableShape>();
     // The lines of the entry being made; its memory serves every entry of the slice.
     const entry = new LineBuffer();
@@ -649,8 +824,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           // from after its swap: it waits for the run's end (docs/DECISIONS.md F12-15).
           // From here on the operation is seen as reading by whoever starts a run (F12-19).
           if ((await withoutRestoreRun(tenantId, { real: true }, async () => null)).open) {
+            // Kept before the wait: a place at the back of the claims, and whoever asked sees that it was looked at.
+            await save();
             return { wait: new Date(ctx.now.getTime() + EXPORT_RESTORE_WAIT_MS) };
           }
+          const refused = await logAccess(operation);
+          if (refused) return refused;
           const opened = await source.open(operation, ctx, c.source);
           if ('more' in opened) {
             c.source = opened.more;
@@ -861,6 +1040,11 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
               : await (writer ?? (await openWriter(store, key, c.writer ?? undefined))).finish();
           writer = null;
           await source.close(tenantId, c.source, operation.id);
+          if (operation.requestedBy) {
+            // Stops here when the export was cancelled, or another host took it over, since the last look.
+            await save();
+            await logExported(operation, c.exportedAt as string);
+          }
           return {
             done: {
               key,
@@ -920,13 +1104,14 @@ const EXPIRY_RESERVE_MS = 1_000;
 /**
  * The hourly part `exportExpiry` (`LIFECYCLE_HOURLY`): the file of every export that finished
  * more than EXPORT_KEEP_DAYS before `ctx.now` is removed from the ops store, and its operation's
- * `result` notes `removedAt`. Without an ops store it does nothing.
+ * `result` notes `removedAt`. Without an ops store it does nothing, and the tick leaves its hour to a
+ * host that has one.
  */
 export function createExportExpiry(
   options: { store?: () => OpsStore | null } = {},
-): (ctx: LifecyclePartContext) => Promise<LifecyclePartReport> {
+): LifecyclePartRun {
   const storeOf = options.store ?? opsStore;
-  return async (ctx): Promise<LifecyclePartReport> => {
+  const run = async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
     const store = storeOf();
     if (!store) return { ran: false, units: 0, detail: { skipped: 'no_store' } };
     const db = authDb('admin');
@@ -963,6 +1148,7 @@ export function createExportExpiry(
       if (due.length < EXPIRY_BATCH) return { ran: true, units: removed };
     }
   };
+  return Object.assign(run, { ready: () => (storeOf() ? null : 'no_store') });
 }
 
 /** The hourly part of LIFECYCLE_HOURLY. */

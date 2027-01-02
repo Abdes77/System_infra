@@ -532,11 +532,12 @@ describe('the migrations of the repository', () => {
           STANDBY_SOURCE_URLS: `main=${a.url('erp', 'replicator')}`,
         },
       };
-      // What `standby:init` needs: the schemas, platform.tenants and the standby's own tables.
+      // What `standby:init` needs: the schemas, platform.tenants, the standby's own tables and, since
+      // T12HS15c, the record of which role holds the staff rights (tenant/0000).
       const migrationsDir = join(dir, 'first');
       cpSync(defaultMigrationsDir, migrationsDir, {
         recursive: true,
-        filter: (path) => !path.endsWith('.sql') || /000[12]_|_standby\.sql$/.test(path),
+        filter: (path) => !path.endsWith('.sql') || /000[012]_|_standby\.sql$/.test(path),
       });
       const log = () => {};
       await Promise.all([a, b].map((c) => migrate({ env: envOf(c), migrationsDir, log })));

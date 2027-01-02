@@ -1146,7 +1146,7 @@ describe('the environment of the children', () => {
     };
     const env = paymentsEnv(base, { folder: '/scratch' }) as Record<string, string>;
     const urls = Object.entries(env).filter(([name]) => name.endsWith('_DATABASE_URL'));
-    expect(urls).toHaveLength(7);
+    expect(urls).toHaveLength(9);
     for (const [, url] of urls) expect(url.endsWith(`/${DATABASE}`)).toBe(true);
     expect(Object.keys(env).filter((name) => /^(STRIPE|RESEND)_/.test(name))).toEqual([]);
     expect(env.APP_ENV).toBe('test');

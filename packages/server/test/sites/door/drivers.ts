@@ -17,6 +17,8 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { VISITOR_COOKIE } from '@erp/site';
+import { consentRoutes } from '../../../src/sites/consent/routes.ts';
 import {
   askAgain,
   CALLER_KEEPS,
@@ -29,6 +31,12 @@ import {
   type Ticket,
   type TicketPlace,
 } from '../../../src/sites/door/index.ts';
+import { REPORTS_PER_HOUR, sendReport } from '../../../src/sites/report.ts';
+import type { LiveSite, OpenSite, SiteRoute } from '../../../src/sites/serve.ts';
+import { addVisitor } from '../consent/support.ts';
+import { example, onlineSite, putVersion } from '../serve-support.ts';
+import { docOf, rowsOf } from '../store-support.ts';
+import { platformSql, siteStatement, tenantSql } from '../support.ts';
 import { newPlace, newSite } from './support.ts';
 
 export interface OpenDriver {
@@ -47,6 +55,11 @@ export interface OpenDriver {
 export interface DoorDriver {
   /** The line of `DOOR_RULES`. */
   rule: DoorRule;
+  /**
+   * How often the endpoint does its thing for one site in an hour, where it has a limit of its own
+   * behind the door: a sending above it is refused, and a repeat counts again.
+   */
+  perHour?: number;
   /** Opens a site of its own. */
   open(): Promise<OpenDriver>;
 }
@@ -151,8 +164,130 @@ const sample = (rule: DoorRule): DoorDriver => ({
   },
 });
 
+/**
+ * The answer to the question on visits (track TWS3), at a live site of its own; its effect is the row
+ * of the proof. `known`: every sending comes from a browser that has a visitor, each address one of
+ * its own, because a visitor may change the answer 20 times an hour and no more.
+ */
+const answer = (name: string, what: string, known = false): DoorDriver => ({
+  rule: DOOR_RULES.find((line) => line.name === name) as DoorRule,
+  async open() {
+    const t = await createTestTenant();
+    const { tenantId } = t;
+    const siteId = newId();
+    await tenantSql(t, 'client', [siteStatement(tenantId, siteId)]);
+    const { versionId, approvalId } = await putVersion(t, siteId, docOf(1));
+    const ref = newSite({ tenantId, siteId });
+    const site: LiveSite = {
+      ...ref,
+      kind: 'subdomain',
+      mainHost: ref.host,
+      mode: 'open',
+      features: new Set(['sites.core', 'sites.tracking']),
+      status: 'live',
+      versionId,
+      approvalId,
+      sha256: '',
+    };
+    const visitors = new Map<string, ReturnType<typeof addVisitor>>();
+    const visitorAt = (address: string) => {
+      const there = visitors.get(address) ?? addVisitor(t, siteId);
+      visitors.set(address, there);
+      return there;
+    };
+    // Where the laws of the sender's country want nobody asked.
+    const route = consentRoutes({ asks: async () => false }).find(
+      ({ method }) => method === 'POST',
+    );
+    return {
+      site: ref,
+      place: { versionId, pageKey: 'home', sectionId: 'consent' },
+      async send(request) {
+        const headers = new Headers(request.headers);
+        if (known) {
+          const { token } = await visitorAt(headers.get('x-forwarded-for') ?? '');
+          headers.set('cookie', `${VISITOR_COOKIE}=${token}`);
+        }
+        const address = `https://${ref.host}/_s/c${what === 'unasked' ? '?for=unasked' : ''}`;
+        const body = `${await request.text()}&what=${what}`;
+        const sent = new Request(address, { method: 'POST', headers, body });
+        return (route as SiteRoute).handle(sent, site, {});
+      },
+      effects: async () => {
+        const [row] = await rowsOf<{ n: number }>(
+          t,
+          `select count(*)::int as n from tenant.site_consents
+            where tenant_id = $1::uuid and site_id = $2::uuid`,
+          [tenantId, siteId],
+        );
+        return row?.n ?? 0;
+      },
+      close: () => purgeTenant(tenantId),
+    };
+  },
+});
+
+/** "Report this site" (`sites/report.ts`), for a site that is online. */
+const report: DoorDriver = {
+  rule: {
+    name: 'report',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 500 },
+    proofAfter: 30,
+    usedBy: 'door',
+  },
+  perHour: REPORTS_PER_HOUR.max,
+  async open() {
+    const online = await onlineSite(example('craftsman'));
+    const { tenantId } = online.t;
+    const { siteId, host, versionId } = online;
+    const site: OpenSite = {
+      ...{ tenantId, siteId, host, mainHost: host, kind: 'subdomain', status: 'live' },
+      ...{ mode: 'open', features: new Set<string>() },
+    };
+    return {
+      site: { tenantId, siteId, host },
+      place: { versionId, pageKey: 'home', sectionId: 'report' },
+      async send(request) {
+        const body = new URLSearchParams(await request.text());
+        body.set('text', body.get('message') ?? '');
+        body.set('reason', 'fraud');
+        const { headers } = request;
+        const address = `https://${host}/_s/report?lang=sv`;
+        return sendReport(new Request(address, { method: 'POST', headers, body }), site);
+      },
+      effects: () =>
+        withConn('admin', 'platform', async (c) => {
+          const [row] = await c.query<{ n: number }>(
+            `select count(*)::int as n from platform.site_reports
+              where tenant_id = $1::uuid and site_id = $2::uuid`,
+            [tenantId, siteId],
+          );
+          return row?.n ?? 0;
+        }),
+      async close() {
+        await withConn('admin', 'platform', (c) =>
+          c.query('delete from platform.site_reports where tenant_id = $1::uuid', [tenantId]),
+        );
+        // Its own name only: others may be open, and a report of a site without one is not stored.
+        await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+          tenantId,
+        ]);
+        await purgeTenant(tenantId);
+      },
+    };
+  },
+};
+
 /** Every driver, the samples first. */
-export const DRIVERS: readonly DoorDriver[] = [sample(sampleDoor), sample(sampleCaller)];
+export const DRIVERS: readonly DoorDriver[] = [
+  sample(sampleDoor),
+  sample(sampleCaller),
+  answer('consent', 'all'),
+  answer('consent-back', 'all', true),
+  report,
+  answer('unasked', 'unasked'),
+];
 
 /** The lines of the door's own lists and those of the samples, for the tickets of a test. */
 export function driverLists(): Pick<DoorDeps, 'rules' | 'keeps'> {

@@ -1,5 +1,5 @@
 // Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`,
-// `ended-debt.test.ts`).
+// `ended-debt.test.ts`, `ended-sweep.test.ts`, `ended-paid-late.test.ts`).
 // `billing_advance` and `billing_notices_claim(_region)` act on tenants of the whole shared test
 // database while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
 // that runs beside the whole suite"):
@@ -9,7 +9,13 @@
 //     never closes or restores a tenant of another file. A hold that had to skip a row is tried
 //     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
-//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but
+//     neither mailed nor asserted).
+//   * `billing_ends_to_check` answers only the file's tenants' late ends (another tenant's is noted as
+//     asked in the database, as by any sweep, but Stripe is not asked about it).
+//   * `billing_end_wishes_take` answers only the file's tenants' wished ends, in the same way.
+//   * `tenant_prices_due` answers nothing and asks nothing: the prices staff gave are swept by
+//     `grant-support.ts`, which then needs no lock against the sweeps of the other files.
 // What stays shared is the sweep itself: a claim takes the notice from its own file as well, and a run
 // moves the cursor of every file. So a file that sweeps holds `holdSweep` while it does.
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
@@ -17,7 +23,14 @@
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { type BillingNotice, getTenantDb, type PlatformApi, platformApi } from '@erp/db';
+import {
+  type BillingNotice,
+  type EndToCheck,
+  type EndWish,
+  getTenantDb,
+  type PlatformApi,
+  platformApi,
+} from '@erp/db';
 import { holdLock, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
@@ -107,8 +120,29 @@ export function narrowedPlatform(
       if (ofMine.length > 0 || claimed.length === 0) return ofMine;
     }
   };
+  /** The next late ends of `own`; what was handed out before comes last, so a repeat ends the search. */
+  const lateOfMine = async (region: string, limit: number): Promise<EndToCheck[]> => {
+    const seen = new Set<string>();
+    for (;;) {
+      const late = await real.billing_ends_to_check(region, limit);
+      const ofMine = late.filter((e) => mine(e.tenantId));
+      if (ofMine.length > 0 || late.every((e) => seen.has(e.subscriptionId))) return ofMine;
+      for (const e of late) seen.add(e.subscriptionId);
+    }
+  };
+  /** The next wished ends of `own`; each one handed out is not due again for some time. */
+  const wishesOfMine = async (region: string, limit: number): Promise<EndWish[]> => {
+    for (;;) {
+      const due = await real.billing_end_wishes_take(region, limit);
+      const ofMine = due.filter((e) => mine(e.tenantId));
+      if (ofMine.length > 0 || due.length === 0) return ofMine;
+    }
+  };
   return {
     ...real,
+    tenant_prices_due: async () => [],
+    billing_ends_to_check: lateOfMine,
+    billing_end_wishes_take: wishesOfMine,
     billing_advance: (limit) =>
       withConn('migrator', 'platform', async (c) => {
         await holdOthers(c, own);

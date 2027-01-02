@@ -10,19 +10,14 @@
 import './faults.ts';
 import type { DbTarget, SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import {
-  createTestTenant,
-  newTenantId,
-  purgeTenant,
-  type TestTenant,
-  tenantDatabases,
-  withConn,
-} from '@erp/db/testing';
+import { newTenantId, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DatedPartsError, maintainDatedPartsOn } from '../../../db/src/dated-parts.ts';
 import { openTenantPool } from '../../../db/src/tenant-db.ts';
 import { countOrCode, DENIED, inTenant } from '../../../db/test/contract/support.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
+import { testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
+import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { tenantRows } from './registry.ts';
 
 const DBS = tenantDatabases();
@@ -522,19 +517,20 @@ describe.each(DBS)(
 );
 
 describe('the staff audit list of part 11 (T11A)', () => {
-  const tenants: TestTenant[] = [];
+  const tenants: { tenantId: string }[] = [];
   afterAll(async () => {
     for (const t of tenants.splice(0)) await purgeTenant(t.tenantId);
   }, 60_000);
 
-  it('T11A case 9: the staff audit list of tenant A shows no row of tenant B from either table', async () => {
-    const a = await createTestTenant();
-    const b = await createTestTenant();
+  it('T11A case 9: the audit list of tenant A shows no row of tenant B from either table', async () => {
+    const a = await crmWorkspace();
+    const b = await crmWorkspace();
     tenants.push(a, b);
+    for (const t of [a, b]) await overrideFeatures(t.tenantId, { 'audit.log': true });
     const ids = { old: newId(), oldV4: crypto.randomUUID(), v2: newId(), early: EARLY() };
     /** One audit row of `t` in `table`, its object marked with whose it is. */
-    const row = (t: TestTenant, table: string, id: string, mark: string) =>
-      plantAs(t.target, t.tenantId, (c) =>
+    const row = (t: Workspace, table: string, id: string, mark: string) =>
+      plantAs('tenant', t.tenantId, (c) =>
         c.query(
           `insert into ${table} (tenant_id, id, action, object_kind, object_id)
            values ($1::uuid, $2::uuid, 'k1logs.audit', 'k1logs', $3)`,
@@ -555,35 +551,39 @@ describe('the staff audit list of part 11 (T11A)', () => {
     await row(b, 'tenant.audit_log_v2', ids.early, 'k1logs-b');
     await row(b, 'tenant.audit_log', EARLY(), 'k1logs-b');
 
-    const app = adminTestApp({
-      session: { staffId: crypto.randomUUID(), roleKey: 'owner', secondFactor: true },
-    });
-    type Item = { id: string; objectId: string; action: string };
-    /** The action of the row each staff read of a tenant's log writes there first (T12GS02). */
-    const READ = 'staff_access.audit_read';
-    /** Every page of A's list with `filter`, `limit` rows a page. */
-    async function listOf(filter: Record<string, string> | undefined, limit: number) {
+    const app = testApp();
+    type Item = { id: string; objectKind: string; objectId: string };
+    /** Every page of the list of `t`, asked by its admin with `filter`, `limit` rows a page. */
+    async function listOf(t: Workspace, filter: Record<string, string>, limit: number) {
       const items: Item[] = [];
       let cursor: string | undefined;
-      for (let page = 0; page < 50; page++) {
-        const res = await app.call('audit.list', {
-          tenantId: a.tenantId,
-          limit,
-          ...(filter ? { filter } : {}),
-          ...(cursor ? { cursor } : {}),
-        });
+      for (let page = 0; page < 100; page++) {
+        const res = await app
+          .as(t.members.admin.session, t.host)
+          .call('audit.list', { ...filter, limit, ...(cursor ? { cursor } : {}) });
         expect(res.status, JSON.stringify(res.data)).toBe(200);
         const data = res.data as { items: Item[]; nextCursor: string | null };
         items.push(...data.items);
         if (!data.nextCursor) return items;
         cursor = data.nextCursor;
       }
-      throw new Error('audit.list did not end in 50 pages');
+      throw new Error('audit.list did not end in 100 pages');
     }
+    /** Every id and object in the log of `t`, both tables, as the owner of the tables sees them. */
+    const logOf = async (t: Workspace) => {
+      const rows = await plantAs('tenant', t.tenantId, (c) =>
+        c.query(
+          `select id::text as id, object_id from tenant.audit_log where tenant_id = $1::uuid
+           union select id::text, object_id from tenant.audit_log_v2 where tenant_id = $1::uuid`,
+          [t.tenantId],
+        ),
+      );
+      return new Set((rows as Record<string, unknown>[]).map((r) => `${r.id} ${r.object_id}`));
+    };
     const day = 86_400_000;
-    for (const [filter, limit] of [
-      [undefined, 100],
-      [undefined, 2],
+    const asked = [
+      [{}, 100],
+      [{}, 2],
       [{ action: 'k1logs.audit' }, 100],
       [
         {
@@ -593,31 +593,29 @@ describe('the staff audit list of part 11 (T11A)', () => {
         2,
       ],
       [{ from: '2000-01-01T00:00:00.000Z' }, 100],
-    ] as const) {
-      const listed = await listOf(filter, limit);
+    ] as const;
+    for (const [filter, limit] of asked) {
       const label = JSON.stringify({ filter, limit });
-      // Each staff read of A's log first logs itself in A's log (T12GS02): those rows are A's
-      // own, about tenant A; every other row is a planted row of A.
-      const reads = listed.filter((i) => i.action === READ);
-      expect(
-        reads.filter((i) => i.objectId !== a.tenantId).map((i) => i.objectId),
-        label,
-      ).toEqual([]);
-      const items = listed.filter((i) => i.action !== READ);
-      expect(
-        items.filter((i) => i.objectId !== 'k1logs-a').map((i) => i.objectId),
-        label,
-      ).toEqual([]);
-      expect(items.map((i) => i.id).sort(), label).toEqual([ids.old, ids.oldV4, ids.v2].sort());
+      for (const [t, mark, planted] of [
+        [a, 'k1logs-a', 3],
+        // The planted rows were there to be leaked.
+        [b, 'k1logs-b', 7],
+      ] as const) {
+        const own = await logOf(t);
+        const listed = await listOf(t, filter, limit);
+        expect(
+          listed.filter((i) => !own.has(`${i.id} ${i.objectId}`)),
+          `${mark} ${label}`,
+        ).toEqual([]);
+        const rows = listed.filter((i) => i.objectKind === 'k1logs');
+        expect(
+          rows.map((i) => i.objectId),
+          `${mark} ${label}`,
+        ).toEqual(Array(planted).fill(mark));
+        if (t === a) {
+          expect(rows.map((i) => i.id).sort(), label).toEqual([ids.old, ids.oldV4, ids.v2].sort());
+        }
+      }
     }
-    // And B's own list holds its rows: the planted rows were there to be leaked, and the one row
-    // of this read of B's log (T12GS02), about tenant B.
-    const theirs = await app.call('audit.list', { tenantId: b.tenantId, limit: 100 });
-    const theirItems = (theirs.data as { items: Item[] }).items;
-    const theirReads = theirItems.filter((i) => i.action === READ);
-    expect(theirReads.map((i) => i.objectId)).toEqual([b.tenantId]);
-    const theirRows = theirItems.filter((i) => i.action !== READ);
-    expect(theirRows.every((i) => i.objectId === 'k1logs-b')).toBe(true);
-    expect(theirRows.length).toBe(7);
-  }, 60_000);
+  }, 120_000);
 });

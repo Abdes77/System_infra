@@ -100,7 +100,8 @@ describe('runIsolationCheck', () => {
       probe,
       deps: { env: ENV },
     });
-    expect(calls).toEqual(IDS.map((id) => ({ role: 'admin', databaseIds: [id] })));
+    // No role: the probe opens each database by its reach.
+    expect(calls).toEqual(IDS.map((id) => ({ databaseIds: [id] })));
     expect(check.ok).toBe(false);
     expect(check.databases).toEqual([
       {
@@ -151,6 +152,30 @@ describe('runIsolationCheck', () => {
     expect(await readFakeInboxSince(MAIL, since)).toHaveLength(2);
   });
 
+  it('keeps the reason of a database the probe names as not reached', async () => {
+    const id = `t11d_${SUFFIX}_off`;
+    const answer = async (reason: string) => {
+      const check = await runIsolationCheck({
+        now: at(7200),
+        databaseIds: [id],
+        cursorPrefix: PREFIX,
+        probe: async () => ({
+          ok: false,
+          checkedAt: NOW.toISOString(),
+          durationMs: 1,
+          databases: [],
+          unreached: [{ id, reason }],
+        }),
+        deps: { env: {} },
+      });
+      expect(check.ok).toBe(false);
+      return check.databases;
+    };
+    const row = { id, relations: 0, defects: [] };
+    expect(await answer('ECONNREFUSED')).toEqual([{ ...row, error: 'ECONNREFUSED' }]);
+    expect(await answer('no credential')).toEqual([{ ...row, error: 'no_credential' }]);
+  });
+
   it('throws IsolationRunningError and writes nothing while another check holds the lease', async () => {
     const other = newId();
     const lease = `${PREFIX}.isolation.running`;
@@ -176,7 +201,7 @@ describe('runIsolationCheck', () => {
         parts: [isolationPart({ probe, databaseIds: IDS })],
       });
       expect(summary.parts.isolation).toMatchObject({ ran: false, units: 0 });
-      expect(await readCursor(`${p}.isolation`)).toBeNull();
+      for (const id of IDS) expect(await readCursor(`${p}.isolation:${id}`)).toBeNull();
       expect(calls).toEqual([]);
       await releaseLease(`${p}.isolation.running`, other);
     } finally {
@@ -198,14 +223,14 @@ describe('isolationPart', () => {
     const short = await tick(NOW, ISOLATION_MIN_LEFT_MS - 1);
     expect(short.parts.isolation).toEqual({ ran: false, units: 0, detail: { stopped: 'budget' } });
     expect(short.stoppedEarly).toBe(true);
-    expect(await readCursor(`${p}.isolation`)).toBeNull();
+    expect(await readCursor(`${p}.isolation:${DB.clean}`)).toBeNull();
     expect(calls).toHaveLength(0);
 
     // The next tick with time runs it; two at once run it once.
     const both = await Promise.all([tick(at(10), 20_000), tick(at(10), 20_000)]);
     expect(calls).toHaveLength(1);
     expect(both.map((s) => s.parts.isolation?.units).sort()).toEqual([0, 1]);
-    expect(await readCursor(`${p}.isolation`)).toEqual({ slot: '2026-12-17T10' });
+    expect(await readCursor(`${p}.isolation:${DB.clean}`)).toEqual({ slot: '2026-12-17T10' });
 
     // Later in the same hour: nothing; the next hour: once more.
     await tick(at(3000), 20_000);
@@ -217,14 +242,18 @@ describe('isolationPart', () => {
 });
 
 describe('the real probe', () => {
+  // The settings of the databases under test and of the whole server; the scratch databases of other files come and go.
   const SETTINGS = `select r.rolname, s.setdatabase::text as db, s.setconfig::text as config
       from pg_db_role_setting s join pg_roles r on r.oid = s.setrole
      where r.rolname in ('erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator')
+       and (s.setdatabase = 0 or s.setdatabase in (select d.oid from pg_database d
+             where d.datname = current_database() or d.datname = any($1::text[])))
      order by 1, 2, 3`;
 
   it('leaves no tenant on a pooled connection of the admin role and no role setting changed', async () => {
     const databases = tenantDatabases();
-    const roleSettings = () => withConn('migrator', 'platform', (c) => c.query(SETTINGS));
+    const roleSettings = () =>
+      withConn('migrator', 'platform', (c) => c.query(SETTINGS, [databases.map((db) => db.name)]));
     const before = await roleSettings();
     const real = databases[0]?.id ?? 'main';
     const own = `t11d_${SUFFIX}_real`;

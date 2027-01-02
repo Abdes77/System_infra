@@ -31,8 +31,10 @@ import {
   listStaffRoleRows,
   readStaffRoleRow,
   type StaffRoleRow,
+  staffIdsOfRole,
   updateStaffRoleRow,
 } from '../auth/index.ts';
+import { pauseRolloutsOf } from '../fleet/rollouts/control.ts';
 import { clearStaffRoleCache } from '../staff-roles.ts';
 import {
   editorRights,
@@ -225,6 +227,10 @@ export async function saveStaffRole(
   ) {
     await endSupportAccess(tx, { roleKey: key });
   }
+  // Nor is a customer upgraded any more in the name of somebody whose role may not.
+  const paused = permissions.includes('upgrades.run')
+    ? []
+    : await pauseRolloutsOf(tx, await staffIdsOfRole(tx, key));
   return {
     ok: true,
     value: {
@@ -238,6 +244,7 @@ export async function saveStaffRole(
     detail: {
       before: { name: current.name, permissions: [...current.permissions] },
       after: { permissions: [...permissions] },
+      ...(paused.length > 0 ? { pausedRollouts: paused } : {}),
     },
   };
 }

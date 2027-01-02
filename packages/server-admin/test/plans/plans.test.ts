@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { staffAudit } from '../../src/audit.ts';
 import { setPlanFeature } from '../../src/procedures/plans.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { removeOffers } from '../trials/support.ts';
 import { issuesOf, removeTestRows, sql, staffAuditRows, testKey, unique } from './support.ts';
 
 interface Plan {
@@ -99,6 +100,7 @@ describe('plans.save, plans.get and plans.list', () => {
       seatMin: 1,
       seatMax: 10,
       billingPolicy: 'default',
+      nextFamily: null,
       features: [],
       limits: {},
       tenantCount: 0,
@@ -224,6 +226,55 @@ describe('plans.setFeature and plans.setLimit', () => {
       'plans.setFeature',
       'plans.setFeature',
     ]);
+  });
+
+  it('leaves the export on a plan while an offer without an end stands on it', async () => {
+    const plan = await newPlan();
+    const set = (on: boolean) =>
+      call('plans.setFeature', { key: plan.key, feature: 'records.csv', on });
+    expect((await set(true)).status).toBe(200);
+    const saved = await call('trials.offers.save', {
+      ...{ scope: 'campaign', code: testKey('t6p-offer'), planKey: plan.key },
+      ...{ days: null, cardRequired: false, status: 'active' },
+    });
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    const refused = await set(false);
+    expect(refused.status).toBe(409);
+    expect(refused.data).toMatchObject({ data: { reason: 'offer_needs_export' } });
+    const { id } = saved.data as { id: string };
+    expect((await call('trials.offers.end', { id })).status).toBe(200);
+    // Nobody gets it any more, but a company is on it.
+    const { tenantId } = await seedTenant({
+      subdomain: unique('t6p'),
+      plan: 'standard',
+      users: [`${unique('owner')}@example.test`],
+    });
+    await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+      tenantId,
+      plan.key,
+    ]);
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, trial_offer_id, updated_at)
+       values ($1::uuid, $2::uuid, now())
+       on conflict (tenant_id) do update set trial_offer_id = $2::uuid`,
+      [tenantId, id],
+    );
+    try {
+      expect((await set(false)).data).toMatchObject({ data: { reason: 'offer_needs_export' } });
+      // With its first subscription the offer is over.
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+         values (gen_random_uuid(), $2, $1::uuid, $3, 'active')`,
+        [tenantId, plan.key, unique('sub')],
+      );
+      expect((await set(false)).status).toBe(200);
+    } finally {
+      await sql('delete from auth.subscription where reference_id = $1::uuid', [tenantId]);
+      await sql(`update platform.tenants set plan_key = 'standard' where id = $1::uuid`, [
+        tenantId,
+      ]);
+      await removeOffers([id]);
+    }
   });
 
   it('refuses admin.core, an unknown feature, giving staff and an unknown plan with VALIDATION', async () => {

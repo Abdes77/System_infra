@@ -199,12 +199,15 @@ export async function tenantLog(tenantId: string, staffId: string) {
   return rows;
 }
 
-/** The rows a staff member left in the log of the platform, oldest first. */
+/**
+ * The rows a staff member's requests left in the log of the platform, oldest first; not those of the
+ * staff tasks they made, which are about the tasks.
+ */
 export const staffLog = (staffId: string) =>
   withConn('migrator', 'platform', (c) =>
     c.query<{ action: string; target: string | null; input: unknown }>(
       `select action, target, detail -> 'input' as input
-         from platform.staff_audit where staff_id = $1::uuid order by at, id`,
+         from platform.staff_audit where staff_id = $1::uuid and action not like 'staff_task.%' order by at, id`,
       [staffId],
     ),
   );

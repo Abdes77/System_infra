@@ -25,6 +25,7 @@ import { cancelOperation, createOperation } from '../../src/lifecycle/operations
 import { createS3OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { ADMIN_TEST_HOST, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   inTenant,
   newTenant,
@@ -41,6 +42,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -326,6 +328,23 @@ describe('the export operation (T11FS07)', () => {
           [deleting],
         ),
       );
+    }
+  });
+
+  it('fails other_region for a tenant another region serves, with no file (TS7B-F4)', async () => {
+    const far = await newTenant('exf', 'active');
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    for (const region of ['na', 'ca']) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set region = $2 where id = $1::uuid', [
+          far.tenantId,
+          region,
+        ]),
+      );
+      const op = await createOperation(far.tenantId, 'export', { notBefore: START });
+      expect((await runExport(op.id, { runner: runner(), start: START })).state).toBe('failed');
+      expect((await operationRow(op.id))?.error_code).toBe('other_region');
+      expect(await opsStore()?.stat(exportKeyOf(op))).toBeNull();
     }
   });
 

@@ -94,9 +94,50 @@ describe('restoreCopy', () => {
     expect(psql(`select tableowner from pg_tables where tablename = 'items'`, { db: target })).toBe(
       'erp_migrator',
     );
+    // A new database gives PUBLIC the right to create temporary objects, and a dump says nothing of it.
+    const mayMake = (role: string) =>
+      psql(`select pg_catalog.has_database_privilege('${role}', '${target}', 'TEMPORARY')`);
+    expect([mayMake('public'), mayMake('erp_ops')]).toEqual(['f', 'f']);
+    expect(out.lines.join('\n')).not.toContain('REVOKE');
     // The temporary dump was private and is gone.
     expect(seen).toEqual([0o600]);
     expect(readdirSync(tmp)).toEqual([]);
+  }, 60_000);
+
+  it('says what the owner of the target runs when its role may not take TEMPORARY away', async () => {
+    const { store } = await copyOf(source);
+    const target = await dbs.create('not_owner', { empty: true });
+    const role = 'erp_not_owner_restore';
+    psql(
+      `drop role if exists ${role}; create role ${role} login bypassrls password 'not-owner-pw';`,
+    );
+    try {
+      psql(
+        `grant create on database ${target} to ${role}; grant create on schema public to ${role};`,
+        {
+          db: target,
+        },
+      );
+      const to = new URL(superUrl(target));
+      to.username = role;
+      to.password = 'not-owner-pw';
+      const out = collector();
+      const result = await restoreCopy({
+        store,
+        name: 'main',
+        to: to.toString(),
+        owners: false,
+        log: out.log,
+      });
+      expect(result.rows).toBe(7 + 3 + 5);
+      expect(out.lines[0]).toBe(
+        `restore main: the owner of the database runs there: REVOKE TEMPORARY ON DATABASE ${target} FROM PUBLIC;`,
+      );
+      expect(out.lines.join('\n')).not.toContain('not-owner-pw');
+    } finally {
+      psql(`drop owned by ${role}`, { db: target });
+      psql(`drop role ${role}`);
+    }
   }, 60_000);
 
   it('a dump with one changed byte fails on the checksum before anything is restored', async () => {

@@ -1,0 +1,1 @@
+3816_bad.sql:1: tenant_fn.rule_of_restore is made again in a file before 4581

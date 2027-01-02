@@ -4,14 +4,14 @@
 // `process.env` or another `env` object is seen by the next call.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from '../src/env.ts';
+import { type Env, foreignDbUrls, loadDbEnv, platformUrlOf, tenantUrlOf } from '../src/env.ts';
 import { tenantPool } from '../src/tenant-db.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const ROLES = ['client', 'admin', 'migrator', 'dispatch'] as const;
+const ROLES = ['client', 'admin', 'ops', 'migrator', 'dispatch'] as const;
 const IDS = ['main', 'MAIN', 'b', 'B', 'eu_2', 'x-y', 'c', 'constructor', '__proto__', 'ß', ''];
 
 /** What `fn` gives, or the message of what it throws. */
@@ -61,7 +61,26 @@ const ENVS: Env[] = [
     DISPATCH_TENANT_DATABASE_URL_B: u('dtb'),
     DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
   },
+  { OPS_PLATFORM_DATABASE_URL: u('op'), PLATFORM_DATABASE_URL: u('p') },
+  {
+    OPS_PLATFORM_DATABASE_URL: u('op'),
+    OPS_TENANT_DATABASE_URL: u('ot'),
+    OPS_TENANT_DATABASE_URL_B: u('otb'),
+    OPS_TENANT_DATABASE_URL_EU_2: '',
+    OPS_TENANT_DATABASE_URL_MAIN: u('omain'),
+    TENANT_DATABASE_URL_C: u('tc'),
+  },
   { DISPATCH_TENANT_DATABASE_URL: '', TENANT_DATABASE_URL: u('t'), PLATFORM_DATABASE_URL: u('p') },
+  // `dispatch` reads only its own names: a database that has the plain form alone is none of its.
+  {
+    PLATFORM_DATABASE_URL: u('p'),
+    DISPATCH_TENANT_DATABASE_URL: u('dt'),
+    TENANT_DATABASE_URL: u('t'),
+    TENANT_DATABASE_URL_B: u('tb'),
+    TENANT_DATABASE_URL_MAIN: u('tmain'),
+    CLIENT_TENANT_DATABASE_URL_B: u('ctb'),
+    ADMIN_TENANT_DATABASE_URL_B: u('atb'),
+  },
   // TS7BS02: a regional deployment names no main tenant database; `eu` and an empty value are the
   // control plane's, an unfit value is regional.
   { APP_REGION: 'na' },
@@ -137,5 +156,39 @@ describe('database URLs read by name', () => {
     expect(tenantUrlOf('admin', 'b', env)).toBe(u('atb'));
     env.PLATFORM_DATABASE_URL = u('p2');
     expect(platformUrlOf('admin', env)).toBe(u('p2'));
+  });
+});
+
+describe('foreignDbUrls', () => {
+  it('names the addresses of stronger roles and of the import, and none of the client', () => {
+    const foreign = [
+      'ADMIN_PLATFORM_DATABASE_URL',
+      'ADMIN_TENANT_DATABASE_URL',
+      'ADMIN_TENANT_DATABASE_URL_B',
+      'BACKUP_DATABASE_URL_NA1',
+      'DISPATCH_TENANT_DATABASE_URL',
+      'FINDER_IMPORT_DATABASE_URL',
+      'FINDER_KPI_DATABASE_URL',
+      'MIGRATOR_PLATFORM_DATABASE_URL',
+      'MIGRATOR_TENANT_DATABASE_URL_NA1',
+      'OPS_PLATFORM_DATABASE_URL',
+      'OPS_TENANT_DATABASE_URL',
+      'OPS_TENANT_DATABASE_URL_B',
+      'SWITCH_ADMIN_TENANT_DATABASE_URL_B',
+      'SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL',
+    ];
+    const own = [
+      'PLATFORM_DATABASE_URL',
+      'TENANT_DATABASE_URL',
+      'TENANT_DATABASE_URL_B',
+      'CLIENT_PLATFORM_DATABASE_URL',
+      'CLIENT_TENANT_DATABASE_URL_B',
+      'REPORTING_TENANT_DATABASE_URL',
+    ];
+    const env = Object.fromEntries([...own, ...foreign].map((name) => [name, u('x')]));
+    expect(foreignDbUrls(env)).toEqual(foreign);
+    expect(foreignDbUrls({ ...env, ...Object.fromEntries(foreign.map((n) => [n, ' '])) })).toEqual(
+      [],
+    );
   });
 });

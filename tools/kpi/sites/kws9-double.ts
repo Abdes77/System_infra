@@ -34,9 +34,17 @@ import {
 } from '../../../packages/server/test/sites/door/support.ts';
 import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import { crashOnce } from './kws9-crash.ts';
+import { withShortSum } from './kws9-sums.ts';
 
-/** Each lane has a site of its own and one case at a time, so the rows of a case are told apart. */
+/**
+ * Each lane has one case at a time, so the rows of a case are told apart, and for each way a site of
+ * its own: all of a lane's cases at one site are more than an endpoint does for a site in an hour
+ * (`perHour` of its driver), and what that limit refuses says nothing about a ticket sent twice.
+ */
 const LANES = 10;
+/** A case counts at most so often at its site: each of two sendings, and a third for the repeat. */
+const DONE_A_CASE = 2;
+const PASSED_A_CASE = 3;
 const WAYS = ['after', 'at once', 'press', 'other', 'crash'] as const;
 type Way = (typeof WAYS)[number];
 /** What was counted of one endpoint and way. */
@@ -68,6 +76,9 @@ const idOf = (ticket: string): string =>
 /** The tickets of `door` rules that were let through; each has to have its mark. */
 const letThrough: string[] = [];
 
+/** The case at each site that solved the door's own sums. */
+const ownSums = new Map<OpenDriver, Case>();
+
 /** One case at an endpoint: sends, and remembers what the door said to each ticket. */
 class Case {
   readonly address = newAddress();
@@ -79,6 +90,15 @@ class Case {
     readonly driver: DoorDriver,
     readonly to: OpenDriver,
   ) {}
+  /**
+   * What the endpoint answers, as this case's sender gets it. The first case at a site that is asked
+   * for a sum solves those the door itself makes; every later one gets short ones (./kws9-sums.ts).
+   */
+  async #given(response: Response): Promise<Response> {
+    if (response.headers.get('x-door') !== 'proof_needed') return response;
+    if (!ownSums.has(this.to)) ownSums.set(this.to, this);
+    return ownSums.get(this.to) === this ? response : withShortSum(response);
+  }
 
   opened(ticket: string): void {
     if (this.driver.rule.usedBy !== 'door') return;
@@ -103,7 +123,7 @@ class Case {
           headers: { accept: 'application/json' },
         }),
       );
-    let response = await post();
+    let response = await this.#given(await post());
     if (response.headers.get('x-door') === 'proof_needed') {
       const { challenge } = (await response.json()) as { challenge: never };
       response = await post(await proofOf(challenge));
@@ -147,8 +167,8 @@ class Case {
         request.headers.set('x-forwarded-for', this.address);
         const ticket = String(new URLSearchParams(String(init?.body)).get('_ticket'));
         const broken = await crash?.(request);
-        if (broken) return broken;
-        const response = await this.to.send(request);
+        if (broken) return this.#given(broken);
+        const response = await this.#given(await this.to.send(request));
         if (!response.headers.has('x-door')) this.opened(ticket);
         else if (((await response.clone().json()) as { repeat?: boolean }).repeat)
           this.repeats += 1;
@@ -191,15 +211,41 @@ const run: Record<Exclude<Way, 'other'>, (one: Case) => Promise<void>> = {
   },
 };
 
+/** Throws when the cases of one way are more than a site may have: no such run measures the door. */
+function checkLimits(
+  { rule, perHour = Number.POSITIVE_INFINITY }: DoorDriver,
+  cases: number,
+): void {
+  const most = Math.min(
+    Math.floor(perHour / DONE_A_CASE),
+    Math.floor(rule.perSite.max / PASSED_A_CASE),
+  );
+  if (cases > most)
+    throw new Error(`"${rule.name}": ${cases} cases at a site, its limits hold ${most}`);
+}
+
+/** Closes every site, also after one that fails; then throws its error. */
+async function closeAll(sites: OpenDriver[]): Promise<void> {
+  const errors: unknown[] = [];
+  for (const site of sites) await site.close().catch((error: unknown) => errors.push(error));
+  if (errors.length > 0) throw errors[0];
+}
+
 async function lane(driver: DoorDriver, cases: number, first: number) {
-  const to = await driver.open();
+  const sites: OpenDriver[] = [];
+  let effects = 0;
+  const newSite = async (): Promise<OpenDriver> => {
+    const to = await driver.open();
+    sites.push(to);
+    effects = await to.effects();
+    return to;
+  };
   const counts = new Map<Way, Count>(
     WAYS.map((way) => [way, { cases: 0, twice: 0, lost: 0, repeats: 0 }]),
   );
-  let effects = await to.effects();
   /** Counts what the rows have more than before the case. */
   const count = async (way: Way, one: Case): Promise<void> => {
-    const now = await to.effects();
+    const now = await one.to.effects();
     const tally = counts.get(way) as Count;
     tally.cases += 1;
     tally.repeats += one.repeats;
@@ -209,14 +255,20 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
   };
   try {
     for (const way of ['after', 'at once', 'press', 'crash'] as const) {
+      const to = await newSite();
       for (let i = 0; i < cases; i += 1) {
         const one = new Case(driver, to);
         await run[way](one);
         await count(way, one);
       }
+      // Each case takes one of the site's trust at least, so more cases than that meet a sum.
+      if (cases > driver.rule.proofAfter && !ownSums.has(to)) {
+        throw new Error(`"${driver.rule.name}", ${way}: nobody solved a sum of the door's own`);
+      }
     }
     // The tickets of the others, each for this very site and place. First none may do anything;
     // the ones the door gives in answer wait their two seconds together.
+    const to = await newSite();
     const others = DRIVERS.filter((other) => other !== driver);
     const asked: { one: Case; ticket: string }[] = [];
     for (let i = 0; i < cases; i += 1) {
@@ -235,11 +287,13 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
       await count('other', one);
     }
   } finally {
-    await to.close();
+    await closeAll(sites);
   }
   return counts;
 }
 
+// Before the first case: a wrong number ends the run at once.
+for (const driver of DRIVERS) checkLimits(driver, Math.ceil(times / LANES));
 const endpoints: { name: string; usedBy: string; ways: Record<string, Count> }[] = [];
 for (const driver of DRIVERS) {
   const shares = Array.from({ length: LANES }, (_, i) => ({

@@ -1,5 +1,5 @@
 // The small numbers of `me.shell`, through `me.get` itself: the registry answers its own entries
-// and those of the test (no entry of the product has a number yet).
+// and those of the test. The product's own one with a number is `notifications`.
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { KnownCounts, ShellEntry } from '../../src/shell/registry.ts';
@@ -15,10 +15,45 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-const extra = vi.hoisted(() => ({ entries: [] as ShellEntry[] }));
+const extra = vi.hoisted(() => ({
+  entries: [] as ShellEntry[],
+  /** An entry of the product that is left out. */
+  without: null as string | null,
+}));
 vi.mock('../../src/shell/registry.ts', async (importActual) => {
   const actual = await importActual<typeof import('../../src/shell/registry.ts')>();
-  return { ...actual, shellEntries: () => [...actual.shellEntries(), ...extra.entries] };
+  return {
+    ...actual,
+    shellEntries: () => [
+      ...actual.shellEntries().filter(({ key }) => key !== extra.without),
+      ...extra.entries,
+    ],
+  };
+});
+
+/** The statements on the tenant's data while `on`, as `request-path/access-attributes.test.ts`. */
+const probe = vi.hoisted(() => ({ on: false, sent: [] as string[] }));
+vi.mock('@erp/db', async (importActual) => {
+  const actual = await importActual<typeof import('@erp/db')>();
+  return {
+    ...actual,
+    getTenantDb: (tenantId: string, role?: never) => {
+      const db = actual.getTenantDb(tenantId, role);
+      if (!probe.on) return db;
+      const read: typeof db.read = (fn) =>
+        db.read((tx) =>
+          fn({
+            tenantId: tx.tenantId,
+            storage: tx.storage,
+            query: (text: string, params?: unknown[]) => {
+              probe.sent.push(text.replace(/\s+/g, ' ').trim());
+              return tx.query(text, params as never);
+            },
+          } as unknown as typeof tx),
+        );
+      return { tenantId: db.tenantId, read } as typeof db;
+    },
+  };
 });
 
 let ws: Workspace;
@@ -36,6 +71,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   extra.entries = [];
+  extra.without = null;
   vi.restoreAllMocks();
 });
 
@@ -133,6 +169,43 @@ describe('me.get shell numbers', () => {
     expect(answer.inbox?.unread).toBe(1);
     expect(answer.approvals).toEqual({ open: 0 });
     expect(seen[1]).toEqual({ inboxUnread: 1, approvalsOpen: 0 });
-    expect(answer.shell?.numbers).toEqual([{ key: 'x', count: 1, textKey: 'test:x.waiting' }]);
+    expect(answer.shell?.numbers).toEqual([
+      { key: 'x', count: 1, textKey: 'test:x.waiting' },
+      { key: 'notifications', count: 1, textKey: 'notifications:unread' },
+    ]);
+  });
+
+  it('draws the unread notifications at their entry without a statement of its own', async () => {
+    await overrideFeatures(ws.tenantId, {
+      'notifications.inbox': true,
+      'workflows.approvals': false,
+    });
+    const { session } = ws.members.sales;
+    /** `me.get` as a new process answers it, and what it sent. */
+    const counted = async () => {
+      const app = freshApp();
+      // What only the first request of a process reads is read before.
+      await meOf(session, ws.host, app);
+      probe.sent = [];
+      probe.on = true;
+      try {
+        const { shell } = await meOf(session, ws.host, app);
+        return { shell, sent: probe.sent };
+      } finally {
+        probe.on = false;
+      }
+    };
+    expect((await me('sales')).shell?.numbers).toEqual([]);
+    expect((await freshApp().as(session, ws.host).call('notifications.test')).status).toBe(200);
+    const drawn = await counted();
+    expect(drawn.shell?.numbers).toEqual([
+      { key: 'notifications', count: 1, textKey: 'notifications:unread' },
+    ]);
+    extra.without = 'notifications';
+    const before = await counted();
+    expect(before.shell?.numbers).toEqual([]);
+    expect(drawn.sent).toEqual(before.sent);
+    // The count is among them, once: the comparison saw what it is about.
+    expect(drawn.sent.filter((text) => text.includes('tenant.notifications'))).toHaveLength(1);
   });
 });

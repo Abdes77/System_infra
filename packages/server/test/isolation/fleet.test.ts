@@ -11,7 +11,7 @@
 //    handle is the only connection a `read` callback has: `TenantDb` has no other method), and the
 //    queue through a recording proxy of the scratch queue. Every statement is a read inside
 //    `db.read`, in a read-only transaction, naming no record table; the queue side is one grouped
-//    `openCounts`. Pass-through spies of `getTenantDb`, `openQueue` and `jobsQueueOf` prove that
+//    `openCounts`. Pass-through spies of `getTenantDb`, `openQueue`, `queueReader` and `jobsQueueOf` prove that
 //    nothing opened a tenant database or a queue around the two seams. No pooled connection of the
 //    admin role keeps a tenant afterwards.
 // 2. A fingerprint (count and md5 of the ordered rows) of every table of schema `tenant`, for A
@@ -78,14 +78,17 @@ import {
   setIsolationCheckForTests,
 } from '../../../server-admin/src/fleet/isolation.ts';
 import { runFleetTick } from '../../../server-admin/src/fleet/tick.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { fakeIsolationSeam } from '../../../server-admin/test/fleet/isolation-seam.ts';
+import { adminTestApp, useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { PLAN } from './world.ts';
 
+// The runner of the staff task behind `isolation.run` is this file's own.
+useOwnDatabase();
+
 /**
  * Every tenant database and job queue opened in this file, by any module: pass-through spies of
- * `getTenantDb`, `openQueue` and the staff process's `jobsQueueOf`. Case 1 and the tick of case 2
+ * `getTenantDb`, `openQueue`, the reader of the queue's figures and the staff process's `jobsQueueOf`. Case 1 and the tick of case 2
  * use them to prove the refresh reaches no tenant database and no queue around its two seams, so
  * the recordings see every statement it sends.
  */
@@ -108,6 +111,20 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
     openQueue(...args: Parameters<typeof real.openQueue>) {
       opened.queues.push(`openQueue:${args[0]?.databaseId ?? 'main'}`);
       return real.openQueue(...args);
+    },
+  };
+});
+vi.mock('@erp/db/queue-figures', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db/queue-figures')>();
+  return {
+    ...real,
+    queueReader(...args: Parameters<typeof real.queueReader>) {
+      opened.queues.push(`queueReader:${args[0]}`);
+      return real.queueReader(...args);
+    },
+    readinessFigures(...args: Parameters<typeof real.readinessFigures>) {
+      opened.queues.push(`readinessFigures:${args[0]}`);
+      return real.readinessFigures(...args);
     },
   };
 });
@@ -409,11 +426,17 @@ async function expectNoTenantOnPool(): Promise<void> {
   }
 }
 
+/** The settings of the databases under test and of the whole server; the scratch databases of other files come and go. */
 const ROLE_SETTINGS = `select r.rolname, s.setdatabase::text as db, s.setconfig::text as config
     from pg_db_role_setting s join pg_roles r on r.oid = s.setrole
    where r.rolname in ('erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator')
+     and (s.setdatabase = 0 or s.setdatabase in (select d.oid from pg_database d
+           where d.datname = current_database() or d.datname = any($1::text[])))
    order by 1, 2, 3`;
-const roleSettings = () => withConn('migrator', 'platform', (c) => c.query(ROLE_SETTINGS));
+const roleSettings = () =>
+  withConn('migrator', 'platform', (c) =>
+    c.query(ROLE_SETTINGS, [tenantDatabases().map((db) => db.name)]),
+  );
 
 /** A write anywhere in a statement text. */
 const WRITES =
@@ -583,8 +606,16 @@ describe('the fleet', () => {
     expect(before[`${a.marker}.rt_sample`]).toMatch(/^1:/);
     expect(before[`${a.marker}.config_versions`]).not.toMatch(/^0:/);
 
+    resetOpened();
     await refreshHealthPage([a.id, b.id], { now: NOW });
     expect(await fingerprints()).toEqual(before);
+    // The spies see the product's own way to a queue: by the reader, never as `erp_dispatch`.
+    // (`jobsQueueOf` may be missing here: jobs.ts and health.ts import each other, and the module
+    // that is loaded first holds the other one without its spy.)
+    const databases = [...new Set([a.databaseId, b.databaseId])];
+    expect(opened.queues.filter((q) => !q.startsWith('jobsQueueOf:')).sort()).toEqual(
+      databases.map((d) => `queueReader:${d}`).sort(),
+    );
 
     const rec = recordingTenantDb();
     const calls: QueueCall[] = [];

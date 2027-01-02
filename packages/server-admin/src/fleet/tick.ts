@@ -7,6 +7,10 @@
 // statement on `platform.job_cursors` (`cursors.ts`), so two processes never take the same unit.
 // A part that throws is reported by a code and the tick goes on with the next part.
 //
+// The parts open tenant databases by the reach of each one (T12H; `withTickReach`, set here, once): a
+// part names no role. A database this process does not reach is left out, and `unreached` of the
+// summary names it.
+//
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
 // `sweep` (the daily delete of `isolation_checks` rows older than 90 days and of
 // `automation_totals` older than 180 days). `health` lives in
@@ -14,7 +18,8 @@
 // `experiments` in `../experiments/tick.ts` (TAB1S08).
 // `automations` in `../automations/part.ts` (TSI1S05).
 // `revenue` (the daily reading from Stripe) in `../revenue/daily.ts` (TAB2S05d).
-import { authDb } from '@erp/db';
+// `sites` (the cleaning of reports and numbers of the websites) in `../sites/part.ts` (TWS12S07b).
+import { authDb, withTickReach } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -22,12 +27,15 @@ import { automationsPart } from '../automations/part.ts';
 import { runMonthlyCredits } from '../credits/run.ts';
 import { experimentsPart } from '../experiments/tick.ts';
 import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
+import { REACH_RULES } from '../ops/alert-rules.ts';
 import { revenuePart } from '../revenue/index.ts';
+import { sitesPart } from '../sites/part.ts';
 import { FLEET_RULES, rulesPart } from './alert-rules.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budget.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
 import { isolationPart } from './isolation.ts';
+import { type LeftOut, unreachedIn } from './unreached.ts';
 
 export { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET };
 
@@ -38,17 +46,28 @@ export type FleetPartName =
   | 'credits'
   | 'automations'
   | 'revenue'
+  | 'sites'
   | 'health'
   | 'sweep';
 
 export interface FleetContext {
-  /** Every "is it due" decision uses this clock. */
+  /**
+   * When the part starts. Every "is it due" decision uses this clock, and every lease counts from it:
+   * the parts before it in the tick took time, which must not come off the lease.
+   */
   now: Date;
   /** Milliseconds of the budget still free (from `clock`). */
   left(): number;
   cursorPrefix: string;
   /** Seam: only these tenants. */
   tenantIds?: readonly string[];
+  /** Told each tenant database a part left out because this process does not reach it. */
+  leftOut?: LeftOut;
+  /**
+   * Seam: only the platform's own tests of these kinds. With `tenantIds` and without this a step over
+   * such tests looks at none.
+   */
+  kinds?: readonly string[];
 }
 
 export interface FleetPartReport {
@@ -68,13 +87,14 @@ export interface FleetPart {
 
 export interface FleetTickOptions {
   budgetMs: number;
-  /** Default `new Date()`. */
+  /** When the tick begins; default the machine's time. Given without `clock`, it stands still. */
   now?: Date;
   /** Milliseconds for the budget; default `performance.now`. */
   clock?: () => number;
   /** Default `fleet`. */
   cursorPrefix?: string;
   tenantIds?: readonly string[];
+  kinds?: readonly string[];
   /** Default `defaultFleetParts()`. */
   parts?: readonly FleetPart[];
 }
@@ -86,6 +106,8 @@ export interface FleetTickSummary {
   elapsedMs: number;
   /** Codes only, never a message or a tenant value. */
   errors: string[];
+  /** The ids of the tenant databases left out: this process does not reach them. Absent: none. */
+  unreached?: string[];
 }
 
 /** The most the admin cron route gives the fleet tick. */
@@ -266,11 +288,12 @@ export function sweepPart(deps: { totalsBatch?: number } & CursorDbOption = {}):
 export function defaultFleetParts(): FleetPart[] {
   return [
     isolationPart(),
-    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
+    rulesPart([...FLEET_RULES, ...REACH_RULES, ...LIFECYCLE_RULES]),
     experimentsPart(),
     creditsPart(),
     automationsPart(),
     revenuePart(),
+    sitesPart(),
     healthPart(),
     sweepPart(),
   ];
@@ -280,26 +303,39 @@ const reportFleetError = (error: unknown, info: { requestId: string }) =>
   Promise.resolve(reportError(error, info)).then(() => undefined);
 
 /** One tick: the parts in order within `budgetMs`; see the top of this file. */
-export async function runFleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+export function runFleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+  return withTickReach(() => fleetTick(options));
+}
+
+async function fleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+  const unreached = new Set<string>();
   const clock = options.clock ?? (() => performance.now());
   const started = clock();
   const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
-  const ctx: FleetContext = {
-    now: options.now ?? new Date(),
-    left: () => budget - (clock() - started),
+  const began = (options.now ?? new Date()).getTime();
+  const moves = options.now === undefined || options.clock !== undefined;
+  const left = () => budget - (clock() - started);
+  /** What a part gets that starts `elapsed` milliseconds after the tick. */
+  const startPart = (elapsed: number): FleetContext => ({
+    now: new Date(began + (moves ? elapsed : 0)),
+    left,
     cursorPrefix: options.cursorPrefix ?? 'fleet',
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
-  };
+    ...(options.kinds ? { kinds: options.kinds } : {}),
+    leftOut: (databaseId) => unreached.add(databaseId),
+  });
   const parts = options.parts ?? defaultFleetParts();
   const summary: FleetTickSummary = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
   for (const part of parts) {
-    if (ctx.left() < FLEET_STOP_MARGIN_MS) {
+    // One look at the clock for both: whether the part starts, and when.
+    const elapsed = clock() - started;
+    if (budget - elapsed < FLEET_STOP_MARGIN_MS) {
       summary.parts[part.name] = { ran: false, units: 0, detail: { stopped: STOPPED_FOR_BUDGET } };
       summary.stoppedEarly = true;
       continue;
     }
     try {
-      const report = await part.run(ctx);
+      const report = await part.run(startPart(elapsed));
       summary.parts[part.name] = report;
       if (report.detail?.stopped === STOPPED_FOR_BUDGET) summary.stoppedEarly = true;
     } catch (error) {
@@ -316,7 +352,7 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
     }
   }
   summary.elapsedMs = Math.max(0, clock() - started);
-  return summary;
+  return { ...summary, ...unreachedIn(unreached) };
 }
 
 /** A loop of ticks `startFleetTicks` started: the fleet's, the rollouts' (T11ES01b), the lifecycle's. */

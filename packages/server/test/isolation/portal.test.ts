@@ -33,13 +33,13 @@ import {
   BOOTSTRAP_PATH,
   CODE_INVALID,
   dropPortalSettings,
-  PORTAL_COOKIE,
   PORTAL_LINK_HEADER,
   PORTAL_LOGO_PATH,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   PORTAL_SIGNOUT_PATH,
   PORTAL_START_MIN_MS,
+  portalCookieName,
   portalDomain,
   portalHostFor,
   portalRateSubject,
@@ -281,7 +281,11 @@ const portalCookieOf = (res: Response): string | undefined =>
   res.headers
     .getSetCookie()
     .map((c) => c.split(';')[0] as string)
-    .find((c) => c.startsWith(`${PORTAL_COOKIE}=`) && c.length > PORTAL_COOKIE.length + 1);
+    .find(
+      (c) =>
+        c.startsWith(`${portalCookieName('https://portal.test/')}=`) &&
+        c.length > portalCookieName('https://portal.test/').length + 1,
+    );
 
 /** A call of the member API as A's owner on A's host. */
 const asOwner = (path: string, input?: unknown) =>
@@ -1531,7 +1535,7 @@ describe('the request buckets never cross tenants or kinds (T20C)', () => {
          values ($1::uuid, $2::uuid, $3::uuid, $4, $5, now() + interval '1 hour')`,
         [s.tenant.tenantId, newId(), id, portalTokenHash(token), s.portalHost],
       );
-      return `${PORTAL_COOKIE}=${token}`;
+      return `${portalCookieName('https://portal.test/')}=${token}`;
     };
     const [ofA, ofB] = [await planted(a), await planted(b)];
     const { store, me, member } = apps();

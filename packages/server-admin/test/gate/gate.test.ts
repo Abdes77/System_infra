@@ -10,7 +10,6 @@ import {
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
 import { withConn } from '@erp/db/testing';
-import { adminTestApp } from '@erp/server-admin/testing';
 import { oc } from '@orpc/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
@@ -18,6 +17,10 @@ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { implemented } from '../../src/procedures/index.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
+import { SECOND_RIGHT } from './second-right.ts';
+
+useOwnDatabase();
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -61,7 +64,15 @@ const handled = (tree: Record<string, unknown>, path: string[] = []): string[] =
   );
 const withHandler = new Set(handled(implemented));
 
-const session = (roleKey: string) => ({ staffId: 'staff-1', roleKey, secondFactor: true as const });
+/** An id as the platform has them: a staff task is made under it. */
+const STAFF = '0190f200-0000-7000-8000-0000000009a1';
+/** Signed in just now: a procedure that wants a fresh sign-in answers 403 to an older one. */
+const session = (roleKey: string) => ({
+  staffId: STAFF,
+  roleKey,
+  secondFactor: true as const,
+  signedInAt: new Date(),
+});
 
 /** A role that holds every permission except one, and one that holds only that one. */
 const rolesAround = (permission: string) => ({
@@ -85,6 +96,8 @@ beforeAll(async () => {
       PLAYBOOK,
     ),
   );
+  // The runner of a staff task asks the database for the role, which knows none of this file's own.
+  await adminTestApp({ session: session('owner') }).call('staff.me');
 });
 afterAll(async () => {
   setIsolationCheckForTests(null);
@@ -135,17 +148,21 @@ describe('the gate', () => {
     for (const p of procedures) expect((await app.call(p.path, p.input)).status, p.path).toBe(403);
   });
 
-  it('lets a role that holds exactly the permission through the gate', async () => {
+  it('lets a role that holds exactly the permission through the gate, and the second one where it takes two', async () => {
+    const paths = procedures.map((p) => p.path);
+    for (const path of Object.keys(SECOND_RIGHT)) expect(paths).toContain(path);
     for (const p of procedures) {
       const { only } = rolesAround(p.permission);
-      // A write that succeeds here (`isolation.run`, through the seam) leaves its row in memory:
-      // the fake staff id is no uuid of `platform.staff_audit`.
-      const app = adminTestApp({
-        session: session('one'),
-        rolePermissions: () => only,
-        audit: async () => undefined,
-      });
-      const res = await app.call(p.path, p.input);
+      const second = SECOND_RIGHT[p.path];
+      // A write that succeeds here (`isolation.run`, through the seam) leaves its row in memory.
+      const as = (permissions: readonly string[]) =>
+        adminTestApp({
+          session: session('one'),
+          rolePermissions: () => permissions,
+          audit: async () => undefined,
+        });
+      if (second) expect((await as(only).call(p.path, p.input)).status, p.path).toBe(403);
+      const res = await as(second ? [...only, second] : only).call(p.path, p.input);
       expect(res.status, p.path).not.toBe(401);
       expect(res.status, p.path).not.toBe(403);
       expect(res.status, p.path).not.toBe(404);
@@ -198,22 +215,32 @@ describe('the gate', () => {
       'credits.setSchedule',
       'credits.setUptime',
       'credits.waive',
+      'databases.list',
+      'databases.update',
       'design.platformGet',
       'design.platformSet',
       'emailOps.domains',
       'emailOps.pause',
       'emailOps.paused',
       'emailOps.resume',
+      'experiments.applies.list',
       'experiments.create',
+      'experiments.decide',
       'experiments.events',
       'experiments.forecast',
       'experiments.get',
+      'experiments.kinds.list',
+      'experiments.kinds.setMode',
+      'experiments.limits.get',
+      'experiments.limits.history',
+      'experiments.limits.save',
       'experiments.list',
       'experiments.report',
       'experiments.setShares',
       'experiments.start',
       'experiments.stop',
       'experiments.switch',
+      'experiments.undo',
       'finder.catalogue.activate',
       'finder.catalogue.list',
       'finder.changes.list',
@@ -250,6 +277,11 @@ describe('the gate', () => {
       'personalSwitch.set',
       'plans.get',
       'plans.list',
+      'plans.priceAdopt',
+      'plans.priceMake',
+      'plans.priceStop',
+      'plans.priceUse',
+      'plans.prices',
       'plans.save',
       'plans.setFeature',
       'plans.setLimit',
@@ -290,11 +322,24 @@ describe('the gate', () => {
       'staff.settingPresets.modules',
       'staff.settingPresets.remove',
       'staff.settingPresets.set',
+      'staff.sites.build',
+      'staff.sites.clear',
+      'staff.sites.endStop',
+      'staff.sites.get',
+      'staff.sites.getSwitch',
+      'staff.sites.giveMainDomain',
+      'staff.sites.list',
+      'staff.sites.look',
+      'staff.sites.reports.close',
+      'staff.sites.reports.list',
+      'staff.sites.stop',
+      'staff.sites.switch',
       'staffRoles.list',
       'staffRoles.remove',
       'staffRoles.save',
       'staffUsers.add',
       'staffUsers.list',
+      'staffUsers.openEnrolment',
       'staffUsers.setDisabled',
       'staffUsers.setRole',
       'support.start',
@@ -323,7 +368,10 @@ describe('the gate', () => {
       'tenants.export',
       'tenants.get',
       'tenants.list',
+      'tenants.objectNames',
       'tenants.plans',
+      'tenants.price.get',
+      'tenants.price.give',
       'tenants.reopen',
       'totalsRollups.create',
       'totalsRollups.rebuild',
@@ -331,13 +379,18 @@ describe('the gate', () => {
       'totalsRollups.tenant',
       'trials.extend',
       'trials.offers.end',
+      'trials.offers.figures',
       'trials.offers.list',
+      'trials.offers.reoffer',
       'trials.offers.save',
+      'trials.running',
       'upgrades.apply',
       'upgrades.candidates',
       'upgrades.plan',
       'upgrades.rollback',
       'usage.daily',
+      'views.plans.all',
+      'views.tenants.all',
     ]);
     for (const p of procedures.filter((x) => !withHandler.has(x.path))) {
       const res = await app.call(p.path, p.input);
@@ -396,7 +449,7 @@ describe('the seeded roles', () => {
     // The reader of staff.roles answers in the order of STAFF_PERMISSIONS, so compare sorted.
     const data = me.data as { permissions: string[] };
     expect({ ...data, permissions: [...data.permissions].sort() }).toEqual({
-      staffId: 'staff-1',
+      staffId: STAFF,
       roleKey: 'support',
       permissions: [...STAFF_ROLES.support].sort(),
     });
@@ -410,7 +463,11 @@ describe('the seeded roles', () => {
       (STAFF_ROLES.support as readonly string[]).includes(x.permission),
     )) {
       const status = (await app.call(p.path, p.input)).status;
-      expect([200, 422, 501], p.path).toContain(status);
+      const second = SECOND_RIGHT[p.path];
+      const refused = second && !(STAFF_ROLES.support as readonly string[]).includes(second);
+      // What is done in the workspace itself is refused past the gate (`moved.ts`).
+      const moved = /^(tenantConfig|audit)\./.test(p.path);
+      expect(refused ? [403] : moved ? [409] : [200, 422, 501], p.path).toContain(status);
     }
   });
 

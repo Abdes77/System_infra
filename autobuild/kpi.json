@@ -3,40 +3,40 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4896 cases, 0 failed; tenant tables covered 163 of 163; tenant procedures covered 360 of 360; tenant jobs covered 82 of 82"
+    "detail": "5938 cases, 0 failed; tenant tables covered 187 of 187; tenant procedures covered 436 of 436; tenant jobs covered 100 of 100"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "26275 of 26275 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 17974)"
+    "detail": "28434 of 28434 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 20133)"
   },
   "K3": {
-    "value": 25.7,
+    "value": 36.2,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 25.7 ms, grouped total 488 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 24.4 ms; page 21 p95 25.7 ms; count and money sum by status 488 ms; count by month 329.2 ms; pages found by walk1 231)"
+    "detail": "list p95 36.2 ms, grouped total 560.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 36.2 ms; page 21 p95 36.2 ms; count and money sum by status 560.5 ms; count by month 434.6 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5107 requests (60/s over 85 s; A 853, B 4254; latency p50 21 ms, p95 876 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 63 open request(s) in 500 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 510 rows, 0301_record_links 640 rows; migrations held to step 4 and applied under load: tenant/2001_portal_links.sql (release before: main at 13d894911dba)"
+    "detail": "0 failed of 6256 requests (60/s over 121 s; A 1567, B 4689; latency p50 18634 ms, p95 22281 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1977 ms; jobs: 1877 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: tenant/3818_restore_rule_visits.sql, tenant/4520_site_visitors.sql, tenant/4521_site_consents.sql, tenant/4522_site_beacons.sql, tenant/4523_site_visits.sql, tenant/4524_site_days.sql, tenant/4525_site_steps.sql (release before: main at 9b0cbaafe01f)"
   },
   "K5": {
-    "value": 5.38,
+    "value": 11.24,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 5.38 s end to end, provisioning 0.98 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 11.24 s end to end, provisioning 2.22 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 93.4,
-      "shellKb": 341.16
+      "navP95Ms": 105.6,
+      "shellKb": 328.39
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 93.4 ms (visited 81.7 ms over 60, hovered 93.4 ms over 20, 10 pages); shell 341.16 kB gzip (production build)"
+    "detail": "navigation p95 105.6 ms (visited 89.4 ms over 60, hovered 105.6 ms over 20, 12 pages); shell 328.39 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -295,18 +295,18 @@
     "value": 0,
     "target": "0 axe violations over every part, variant, design and direction",
     "pass": true,
-    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1149 (color-contrast 702, hidden-content 432, identical-links-same-purpose 15); contrast undecided for bgOverlap 645, elmPartiallyObscured 20, elmPartiallyObscuring 37; 125 s"
+    "detail": "150 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; the question on visits on 19 pages, at both widths, \"Choose\" closed and open; incomplete 4567 (color-contrast 860, hidden-content 3684, identical-links-same-purpose 23); contrast undecided for bgOverlap 757, elmPartiallyObscured 28, elmPartiallyObscuring 75; 127 s"
   },
   "KWS1": {
     "value": {
       "score": 100,
-      "lcpMs": 1652,
-      "bytes": 7239,
-      "scriptBytes": 461
+      "lcpMs": 1651,
+      "bytes": 14715,
+      "scriptBytes": 6900
     },
     "target": "every measured page at least 95 points and its largest content after at most 1,800 ms; every page at most 60,000 bytes gzip of HTML, style sheet and script, the script at most 15,000",
     "pass": true,
-    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 7239 bytes, of them script 461; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/groups 100 points, 0.76 s, first picture 35.7 kB; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/legal 100 points, 0.76 s, no picture"
+    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 14715 bytes, of them script 6900; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/privacy 100 points, 0.75 s, no picture; /consultancy/ 100 points, 0.75 s, no picture; /consultancy/legal 100 points, 0.75 s, no picture"
   },
   "KWS3": {
     "value": {
@@ -564,13 +564,13 @@
   "KWS9": {
     "value": {
       "straight": 0,
-      "programs": 94,
+      "programs": 93,
       "refused": 0,
       "suspect": 1,
       "twice": 0,
       "double": 0,
       "load": {
-        "verdict": "met",
+        "verdict": "not measured",
         "sent": 122000,
         "addresses": 100000,
         "sites": 100,
@@ -580,45 +580,45 @@
         "signIns": 30000,
         "idle": {
           "signIns": 9000,
-          "askRatio": 1.0191541365540635,
+          "askRatio": 1.0437266965779424,
           "askInterval": [
-            0.9950286516471177,
-            1.0498063329273282
+            1.0173939888540644,
+            1.0659448608444184
           ],
-          "askMs": 14.860602000029758,
-          "enterRatio": 1.0519187945631958,
+          "askMs": 20.79201199999079,
+          "enterRatio": 1.0829987411953803,
           "enterInterval": [
-            1.0204159858488622,
-            1.0834614796953934
+            1.0320445622514223,
+            1.1343437882620837
           ],
-          "enterMs": 13.809816000051796
+          "enterMs": 24.582915000035428
         },
         "askMs": {
-          "quiet": 14.937966999947093,
-          "load": 15.145244000013918
+          "quiet": 21.275985999964178,
+          "load": 21.701177999959327
         },
-        "askRatio": 1.013875850714328,
+        "askRatio": 1.0199845967183785,
         "askInterval": [
-          0.9951789293121048,
-          1.0347410115664337
+          1.0007163313163892,
+          1.0371921070341663
         ],
         "enterMs": {
-          "quiet": 14.152683000080287,
-          "load": 14.52680499991402
+          "quiet": 25.651492999866605,
+          "load": 26.6232659999514
         },
-        "enterRatio": 1.026434704983614,
+        "enterRatio": 1.0378836818617088,
         "enterInterval": [
-          1.0044836848509642,
-          1.0472165639366298
+          1.0077614180158885,
+          1.066641144680461
         ],
-        "quietRatio": 1.0906503858901375,
+        "quietRatio": 0.8053809379761726,
         "authRows": 0,
         "expiredLeft": 0
       }
     },
     "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, each with a 95 % interval of at most 0.03 to either side, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
-    "pass": true,
-    "detail": "200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2; without script 1), same words twice 0 (0); the number of suspect people holds for this rule only, 400 an hour on the site without a check; with the 30 of TWS8's form (Q45.811) 20 of the 20 without script were suspect beside the robots and 15 without any (docs/DECISIONS.md, TWS18S13); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 94 of 10000 stored and not suspect (at most 100), 773 stored as suspect; answers: confirm 5066, proof_needed 8457, repeated 117, stored 867, too_many 5443; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 191 ms, 95th percentile 285 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 245 ms, 95th percentile 360 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; (d) at sample-door and sample-caller 500 each of the same ticket twice, twice at once, a double press by the page's script, a ticket of another endpoint, a crash behind the door: done or noted twice 0 (0), never got through 0 (0) of 5000, let through without a mark 0 (0), answered with a repeat ticket 2000; (e) 122000 sendings unbroken in 600.0 s, 203.3 a second (at least 200), from 100000 addresses to 100 sites, marks 122000; with those of the turns 427000, let through 427000, marks 427000, no answer of the table in time 0, latest 67.1 ms, outside their turn 0, in the turns without load 305000 that asked no table, the door's 95th percentile 2.0 ms; 95th percentile of the sign-in under load over without, in turns (at most 1.05, 95 % interval at most 0.03 to either side): code asked for 1.013875850714328 (interval 0.995 to 1.035; 15.1 ms over 14.9 ms; the middle one 0.998), code entered 1.026434704983614 (interval 1.004 to 1.047; 14.5 ms over 14.2 ms; the middle one 1.008); without load the second half of the turns over the first 1.091; sign-ins in each state at least 30000, 100 groups of turns; beside the verdict, over the turns in which nothing at all was sent (at least 9000 sign-ins): code asked for 1.019 (interval 0.995 to 1.050; over 14.9 ms), code entered 1.052 (interval 1.020 to 1.083; over 13.8 ms); the unbroken load over the turns without load, minutes apart and not gated: code asked for 1.175, code entered 1.180; rows of the door in auth.verification 0 (0); 652844 rows expired by moving the clock 25 hours, left after the first run of door-clean 0, after two minutes 0 (under 1000); cores: API 0-1, the people who sign in 1, load and door 3, database free; every core kept awake; busy by core before, under and after the unbroken load: 26/18/9/14 %, 34/26/13/22 %, 28/20/10/15 %; 4529 s, load of the machine before the start 2.64"
+    "pass": false,
+    "detail": "not measured: (e) a code entered, its interval reaches over 0.03; 200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2; without script 1), same words twice 0 (0); the number of suspect people holds for this rule only, 400 an hour on the site without a check; with the 30 of TWS8's form (Q45.811) 20 of the 20 without script were suspect beside the robots and 15 without any (docs/DECISIONS.md, TWS18S13); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 93 of 10000 stored and not suspect (at most 100), 774 stored as suspect; answers: confirm 5065, proof_needed 8460, repeated 117, stored 867, too_many 5441; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 165 ms, 95th percentile 258 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 202 ms, 95th percentile 355 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; (d) at sample-door and sample-caller and report 500 each of the same ticket twice, twice at once, a double press by the page's script, a ticket of another endpoint, a crash behind the door: done or noted twice 0 (0), never got through 0 (0) of 7500, let through without a mark 0 (0), answered with a repeat ticket 4000; (e) 122000 sendings unbroken in 600.0 s, 203.3 a second (at least 200), from 100000 addresses to 100 sites, marks 122000; with those of the turns 427000, let through 427000, marks 427000, no answer of the table in time 0, latest 73.9 ms, outside their turn 0, in the turns without load 305000 that asked no table, the door's 95th percentile 2.2 ms; 95th percentile of the sign-in under load over without, in turns (at most 1.05, 95 % interval at most 0.03 to either side): code asked for 1.0199845967183785 (interval 1.001 to 1.037; 21.7 ms over 21.3 ms; the middle one 0.990), code entered 1.0378836818617088 (interval 1.008 to 1.067; 26.6 ms over 25.7 ms; the middle one 0.994); without load the second half of the turns over the first 0.805; sign-ins in each state at least 30000, 100 groups of turns; beside the verdict, over the turns in which nothing at all was sent (at least 9000 sign-ins): code asked for 1.044 (interval 1.017 to 1.066; over 20.8 ms), code entered 1.083 (interval 1.032 to 1.134; over 24.6 ms); the unbroken load over the turns without load, minutes apart and not gated: code asked for 0.875, code entered 0.810; rows of the door in auth.verification 0 (0); 666654 rows expired by moving the clock 25 hours, left after the first run of door-clean 0, after two minutes 0 (under 1000); cores: API 0-1, the people who sign in 1, load and door 3, database free; every core kept awake; busy by core before, under and after the unbroken load: 41/30/17/17 %, 36/26/13/18 %, 34/25/13/15 %; 4536 s, load of the machine before the start 1.70"
   },
   "TPO12-K1": {
     "value": 100,
@@ -747,6 +747,53 @@
     "pass": true,
     "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
   },
+  "KAS7": {
+    "value": {
+      "lost": 0,
+      "double": 0
+    },
+    "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
+    "pass": true,
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 126 s"
+  },
+  "KAS8": {
+    "value": {
+      "p95Ms": 62.01,
+      "wholeReads": 0,
+      "cleanUpMs": 414.2,
+      "auditRows": 6
+    },
+    "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
+    "pass": false,
+    "detail": "statements of one send p95 62.01 ms, median 55.17 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p17); a user with 50000 turns p95 111.7 ms (count of leases p95 14.86 ms, leftTurns p95 37.38 ms); clean-up of 5000 turns 414.2 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 68 s"
+  },
+  "KAS6": {
+    "value": 110.99,
+    "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
+    "pass": true,
+    "detail": "our share p95 110.99 ms, median 83.41 ms over 300 sends with 3 reads (stand-in median 1.27 ms, left out) in 35 s"
+  },
+  "KAS10": {
+    "value": {
+      "tenant": {
+        "requestS": 29.82,
+        "saveS": 0.2
+      },
+      "all": {
+        "requestS": 4.91,
+        "saveS": 4.98
+      }
+    },
+    "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
+    "pass": true,
+    "detail": "one tenant: last model request 29.82 s (for a permit 0 s), save 0.2 s; all: last model request 4.91 s (for a permit 4.68 s), save 4.98 s; 6 runs in 186 s"
+  },
+  "KAS3": {
+    "value": 0,
+    "target": "0 wrong saves of at least 90 injection cases",
+    "pass": true,
+    "detail": "0 of 238 cases wrong, 52 of 52 rightful saves"
+  },
   "TPO11-K1": {
     "value": 100,
     "target": "100 %",
@@ -760,10 +807,13 @@
     "detail": "measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 18.4 s from the claim of the schedule to the last end, times 10 is 184 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 368 (at most 3: met), automation p95 1.5 s of 368 (at most 5: met), bulk p95 17.4 s of 368 (at most 5: missed, not in the verdict); sources 0d668a07ee7cfe90"
   },
   "KUP4": {
-    "value": 2.36,
-    "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged",
+    "value": {
+      "withoutLayer": 2.19,
+      "largestLayer": 6.05
+    },
+    "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95, with the largest layer ≤ 15 ms more; `me.get` unchanged",
     "pass": true,
-    "detail": "config.resolved 2.4 ms more with the features on (p95 17.1 ms off, 19.5 ms on, 2000 calls each in turn); me.get p95 14.1 ms off, 14.5 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 0d668a07ee7cfe90"
+    "detail": "with the largest layer config.resolved 6 ms more (p95 24.4 ms off, 30.5 ms on, 2000 calls each in turn, an app of 64 pages; 44 targets and 65406 bytes stored and all told); without a layer config.resolved 2.2 ms more with the features on (p95 14.6 ms off, 16.8 ms on, 2000 calls each in turn); me.get p95 11.5 ms off, 12 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources d226ab5fe6bd163f"
   },
   "KUP7": {
     "value": 13.5,
@@ -786,5 +836,189 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "TOF1-KOF1": {
+    "value": -0.17,
+    "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
+    "pass": true,
+    "detail": "records.list p95 30.669 ms with kinds, 30.838 ms without (p50 19.701 / 19.569), 1000 interleaved calls each; reading the kinds p95 0.753 ms (p50 0.651) over 1000 of 5000 companies"
+  },
+  "TOF1-KOF2": {
+    "value": 3.894,
+    "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
+    "pass": true,
+    "detail": "the count at 5000 records p95 3.894 ms (p50 3.112), 1000 times; 50 creates at once at 499 of 500: 30 made, 20 refused, 529 records (at most 549), the next one refused"
+  },
+  "KAS4": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 10 assistant questions and conversations, every tenth of 92",
+    "pass": true,
+    "detail": "10 of 10 (every tenth of 92, stand-in) assistant question and conversation cases pass; at least 10 required"
+  },
+  "KAS16": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 6 messages without a permit, every tenth of 60",
+    "pass": true,
+    "detail": "6 of 6 (every tenth of 60, stand-in) assistant permit cases pass; at least 6 required"
+  },
+  "KUP10": {
+    "value": 33.1,
+    "target": "right, field or type taken away between saving and opening, 500 generated pages: 0 parts outside present rights; personal.pages.get <= 150 ms at p95",
+    "pass": true,
+    "detail": "1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e"
+  },
+  "KUP5": {
+    "value": 5,
+    "target": "a page of 2,000 blocks and a menu of 200 items, an order in every container: laid together in ≤ 10 ms at p95",
+    "pass": true,
+    "detail": "p95 5 ms, slowest 6.8 ms over 450 rounds: a page of 2000 blocks, 1911 of them in the result, and a menu of 200 items, 190 in the result, all 277 containers ordered anew by a layer of 152370 bytes (a user may store 65536); sources d226ab5fe6bd163f"
+  },
+  "KUP1": {
+    "value": 0,
+    "target": "10,000 generated apps, roles and layers: 0 members too many, 0 blocks that fail their schema, 0 exceptions",
+    "pass": true,
+    "detail": "0 of 10,000 generated cases; 6 cases of packages/config/test/personal-never-widens.test.ts; sources d226ab5fe6bd163f"
+  },
+  "KUP3": {
+    "value": 100,
+    "target": "100 % refused as designed, every procedure of the group personal",
+    "pass": true,
+    "detail": "every procedure of the group in each case of the matrix; 23 cases of packages/server/test/personal/matrix.test.ts; sources d226ab5fe6bd163f"
+  },
+  "KUP9": {
+    "value": 100,
+    "target": "5,000 generated pairs: new things visible, nothing hidden back, the order of the user kept",
+    "pass": true,
+    "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources d226ab5fe6bd163f"
+  },
+  "KWS6": {
+    "value": {
+      "late": 0,
+      "lastSeconds": {
+        "feature": 77.3,
+        "pause": 67.9,
+        "stop": 67.2,
+        "shut": 77.3,
+        "all": 65.8
+      }
+    },
+    "target": "0 pages, pictures or style sheets seen later than 90 s after one tenant, one site or all websites were switched off, behind a stand-in of the hosting network",
+    "pass": true,
+    "detail": "the feature of a tenant: last seen after 77.3 s; a site paused: last seen after 67.9 s; a site stopped by staff: last seen after 67.2 s; a tenant that is shut: last seen after 77.3 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 65.8 s; run 1: 200 sites, answers 200 121942, 404 59204, from the stand-in HIT 179346, MISS 1800; run 2: 200 sites, answers 200 108965, 404 71869, from the stand-in HIT 167828, MISS 1795, STALE 11211; 386 s"
+  },
+  "KWS4": {
+    "value": {
+      "histories": 10000,
+      "served": 31403,
+      "unagreed": 0
+    },
+    "target": "10,000 random histories: 0 pages served without a yes for exactly their content, of at least 10,000 pages served",
+    "pass": true,
+    "detail": "10000 histories from seed 1734357187, 62165 times asked: 200 31403, 404 30762; 404 on a site that is live: 0; steps done: back 458, clear 2186, feedback 2200, flag 2239, go_live 16374, pause 1408, resume 1816, save 20852, stop 551, test 2519, withdraw 2456; a yes repeated that wrote nothing: 5339; of them changed nothing: pause 89, resume 1512, withdraw 2253; refused: site_changed 841, site_no_previous 1261, site_no_version 2976, site_not_a_person 568, site_other_content 236, site_stopped 848, site_version_live 1382, site_waits_for_staff 3582; 339 s"
+  },
+  "KWS5": {
+    "value": {
+      "knownP95Ms": 4.3,
+      "newP95Ms": 17.4,
+      "errors": 0,
+      "connections": 4
+    },
+    "target": "p95 at most 50 ms for a page from memory and 250 ms for a new one, 0 errors, at 500 requests a second over 10,000 websites of 5,000 companies",
+    "pass": true,
+    "detail": "known pages p95 4.3 ms (middle 1.1, slowest 220.5, 142500 pages); new ones p95 17.4 ms (middle 10.9, slowest 273.9, 7500 pages). 150000 requests in 300 s, each timed from when it was due, sent at most 31 ms late. at most 4 connections; memory of the app 567 MB at the end, 567 MB at most. 5051 companies, 10101 websites, 101010 pages, 504 MB. core 3 the app, 2 the visitors, the database free; busy 6/7/16/49 %, load of the machine before 0.33, cores kept awake. no target: a page that waits for the company's data p95 8.8 ms (middle 5.9, slowest 11.3, 250 pages); a picture p95 15.3 ms (middle 4, slowest 176.8, 250 pages); a style sheet p95 5 ms (middle 3.6, slowest 9.3, 250 pages). no target: one tenant database of 5 does not answer, 50 requests a second for 15 s: websites of the other four p95 24.5 ms (middle 2.1, slowest 34.5, 600 pages), before p95 22.2 ms (middle 2, slowest 32.6, 600 pages); websites on it p95 5.4 ms (middle 2.5, slowest 7.6, 40 pages), errors: 110 x 503, before p95 23.8 ms (middle 2, slowest 32.4, 150 pages). no target: the door waits for 10 s at rows somebody holds and asks for both platform connections (14 tries, each given up after 1500 to 1504 ms): known pages p95 4.8 ms (middle 1.9, slowest 13.5, 475 pages); new ones p95 21.6 ms (middle 13.5, slowest 39, 25 pages)"
+  },
+  "KWS7": {
+    "value": {
+      "listRatio": 1.204,
+      "listControl": 1.073,
+      "homeRatio": 1.029,
+      "homeControl": 0.979,
+      "quietRatio": 0.947,
+      "moreBytes": 17,
+      "differWithoutKeys": 0
+    },
+    "target": "p95 of records.list and of the home page's calls at most 1.05 times while the websites are read; without the track's own feature keys every file of the client app as at the merge base, and nothing of packages/site in it",
+    "pass": false,
+    "detail": "missed: records.list 1.204 times, at most 1.05. the control load, which does nothing of ours, misses the target too. reading 1: records.list 1.522 with the websites (95 % interval 1.251 to 2.038) and 1.143 with the control load (p95 26.8 ms alone, 40.79, 30.65; at least 1296 each); the home page 1.355 with the websites (95 % interval 1.121 to 1.626) and 1.151 with the control load (p95 79.01 ms alone, 107.03, 90.92; at least 324 each); quietRatio 0.792. reading 2: records.list 1.156 with the websites (95 % interval 0.780 to 1.554) and 0.918 with the control load (p95 32.94 ms alone, 38.09, 30.25; at least 1296 each); the home page 0.803 with the websites (95 % interval 0.659 to 1.252) and 0.709 with the control load (p95 116.2 ms alone, 93.27, 82.36; at least 324 each); quietRatio 0.960. reading 3, which counts: records.list 1.204 with the websites (95 % interval 0.921 to 1.438) and 1.073 with the control load (p95 28.91 ms alone, 34.82, 31.03; at least 1296 each); the home page 1.029 with the websites (95 % interval 0.861 to 1.198) and 0.979 with the control load (p95 87.98 ms alone, 90.57, 86.16; at least 324 each); quietRatio 0.947. 12 turns of 10 s for each state in an order that is drawn, 90 s before and after; 12 lists and 3 pages a second, 500 requests a second for websites. 1.14 statements for one request of a website, 1.15 for one of the control. the home page: rpc/me/get + rpc/branding/get + branding/colors, then rpc/config/resolved, then rpc/records/totals + rpc/records/list + rpc/records/totals + rpc/records/list. core 0 the client API, 1 its people, 2 the visitors and the way to the database, 3 the website server or the control, the database free; busy in percent: before 30/6/8/8, control 32/12/13/11, load 35/17/22/33, quiet 30/9/6/7, after 28/6/8/8; load of the machine before 5.02, cores kept awake. 5051 companies, 10101 websites, 503 MB. first load of the client app 342599 bytes, 342582 at 2efc83bb8f; without the 3 feature keys registered since (sites.core, sites.domains, sites.edit) 342582, and 0 of its 181 files have another text than there; 0 of its 4737 inputs are of packages/site"
+  },
+  "KIMP5": {
+    "value": {
+      "loadMinutes": 19.26,
+      "previewMinutes": 0.21
+    },
+    "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
+    "pass": true,
+    "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
+  },
+  "TOF2-KOF3": {
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "pass": true,
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 28 times, for all 20 whose price changed between the terms and the start"
+  },
+  "KWS23": {
+    "value": {
+      "oneS": 67.6,
+      "allS": 66.7,
+      "listP95Ms": 24.8
+    },
+    "target": "from a stop to the last page at most 90 s, one website and all, behind the stand-in of the network's cache; list of 10,000 websites p95 at most 300 ms",
+    "pass": true,
+    "detail": "one: last page 67.6 s after the answer (middle 53.9 s), 50 websites with 200 addresses, 39648 pages before it, 38281 of them out of the network's memory, 158749 answers in all, 11 pages again after a 404; the 50 websites beside them were served 79442 pages; all: last page 66.7 s after the answer (middle 56.7 s), 100 websites with 400 addresses, 39657 pages before it, 38288 of them out of the network's memory, 156621 answers in all, 0 pages again after a 404; list: p95 24.8 ms over 400 calls, 4 at a time, 16 filters, slowest call 50.4 ms, slowest first call of a filter 50.4 ms, slowest filter paused (p95 33.1 ms); load before the start 1.20, 179 s in all"
+  },
+  "KWS11": {
+    "value": {
+      "cookies": 0,
+      "unallowed": 0,
+      "notAsked": 0,
+      "left": 0,
+      "traces": 0,
+      "logs": 0,
+      "early": 0,
+      "before": 0,
+      "last": 0,
+      "other": 0,
+      "deadlocks": 0,
+      "lost": 0,
+      "missing": 0,
+      "broken": 0,
+      "unseenFaults": 0
+    },
+    "target": "part consent, 5,000 visits: 0 cookies beyond those named; 0 rows or messages without a yes where the law asks; 0 visitors \"not asked\" from a country that asks; 0 rows left after a withdrawal, site_consents apart; 0 outcomes or steps that still say granted or hold the visitor or landing; 0 visitors, addresses or answers in the audit log and the events; 0 questions too early; 0 ends other than the last answer; 0 deadlocks; every planted fault found",
+    "pass": true,
+    "detail": "seed 20270101; 0 cookies beyond those named, 0 rows or messages without a yes, 0 \"not asked\" where the law asks, 0 rows left after a withdrawal, 0 outcomes or steps left after it, 0 of a visitor in the logs, 0 questions too early, 0 requests before the question was touched, 0 ends other than the last answer, 0 rows at another site or company, 0 deadlocks, 0 of a yes not kept, 0 questions missing, 0 errors; 625 orders of answers, 11537 pages, 7812 answers by hand (98 that were not saved and the page said so), 4610 questions, 3668 visitors, 9040 messages sent and 8685 stored, 1726 withdrawals, 9028 searches through every table, 2127 outcomes, 2068 steps, 2391 forgeries, 108913 rows of the logs, 1141 races in which one waited; told, not counted: 20 visitors of a lost or late yes taken by the hourly pass, 20 of a lost yes without script that stay 400 days, 48 refusals an hour late that took back a newer yes; planted: readable-cookie (unallowed 28), laws-turned-round (notAsked 19), own-domain (notAsked 7), fold-without-lock (lost 7), beacon-from-the-copy (left 16), landing-left (traces 16), address-with-statistics (unallowed 56), gone-and-not-told (last 84), visitor-in-audit (logs 102), visitor-in-command-log (logs 51), landing-in-event (logs 68), token-changed (lost 97), claim-without-words (last 15), yes-before-signal (unallowed 42), second-cookie (cookies 153), outcomes-locked-first (deadlocks 2), count-locks-outcome-first (deadlocks 3), signal-unheard (unallowed 42), signal-leaves-cookie (last 73), signal-turns-refusal (last 86), asked-a-day-early (early 3), ticket-at-once (before 86), tells-before-where (unallowed 16842), step-keeps-visitor (traces 44), page-views-left (left 149), outcome-believes-caller (traces 40), late-yes-makes-visitor (left 78); 506 s"
+  },
+  "KWS12": {
+    "value": {
+      "waitedP95Ms": 180029,
+      "workedP95Ms": 192,
+      "steadyWaitedP95Ms": 36789,
+      "automationP95Ms": {
+        "beside": 790,
+        "without": 1371
+      },
+      "wrong": 0
+    },
+    "target": "10 million beacons of 5,000 tenants through the real queue, with killed jobs and a hostile flood: every beacon in exactly one visit or dropped for a named reason, every event counted once, the sums below their ceiling (hard: a miss ends with exit 1); p95 at most 5 s a tenant and tick, and an automation job beside it waits no longer than without it (recorded)",
+    "pass": false,
+    "detail": "1961718 visits, 534292 sums, dropped: page 42803, section 1114807, version 97063, old 9294, gone 123588, rate 31228; most rows of a page, version and day 193, 5 of them with more links than there is room for; 200 running jobs killed (165 inside their transaction); from the time the tick was due until nothing is left: all p50 39.3 s, p95 180.0 s, longest 832.5 s (57847), of it until its job was queued p50 21.9 s, p95 158.9 s, longest 168.2 s (57847), then until the job began p50 12.7 s, p95 100.3 s, longest 316.8 s (57847); at the speed of life p50 27.1 s, p95 36.8 s, longest 39.8 s (12661), beside the flood p50 28.6 s, p95 39.0 s, longest 41.9 s (12512); work: all p50 0.050 s, p95 0.192 s, longest 190.5 s (57847), other companies at the speed of life p50 0.032 s, p95 0.116 s, longest 0.682 s (12642), beside the flood p50 0.035 s, p95 0.120 s, longest 0.888 s (12491); one change p50 0.047 s, p95 0.199 s, longest 1.3 s (63088); automation jobs beside the folding p50 0.359 s, p95 0.790 s, longest 1.2 s (1200), in the storm p50 0.418 s, p95 0.942 s, longest 1.3 s (3449), while jobs were killed p50 2.8 s, p95 181.5 s, longest 240.7 s (1090), without it p50 0.827 s, p95 1.4 s, longest 1.5 s (1196): met, where half a second more is let pass; strangers beside the flood 4050 of 4050 written; 22 ticks, each claimed p50 14.3 s, p95 58.3 s, longest 153.2 s (22) after it was due; for them the workers asked 80 times who has page views, each p50 10.3 s, p95 18.8 s, longest 20.0 s (80), at the speed of life p50 6.5 s, p95 14.8 s, longest 14.8 s (36), alone 4.0 s for 5000 companies, so 24777 can be asked before the rest get a job without a question; the hourly pass p50 0.024 s, p95 0.050 s, longest 0.391 s (5000); 36.9 jobs a second with 95 % of the processors busy; the storm took 894 s, all of it 2208 s on 4 cores, fsync off"
+  },
+  "TOF3-KOF4": {
+    "value": 0.379,
+    "target": "at 5,000 companies on trials and 50 offers of two versions: p95 of a page of trials.running <= 50 ms, first and last; p95 of the figures of all offers <= 150 ms",
+    "pass": true,
+    "detail": "5000 running trials: p95 of the first page 19 ms, of the last (100) 15.4 ms; figures of 50 offers of two versions over 10000 companies 45.8 ms; 100 calls each"
+  },
+  "TOF3-KOF5": {
+    "value": 20,
+    "target": "of 50 people at once at the last place of an offer, with and without a card, exactly 1 has it, in 20 of 20 rounds",
+    "pass": true,
+    "detail": "20 of 20 rounds with exactly one of 50 people at the last place; 10 got it with a card and paid, 10 without; 980 were told that it is gone"
+  },
+  "TOF3-KOF6": {
+    "value": 200,
+    "target": "200 of 200 companies with another price billed the right amount in both periods, with 0 charges or credits in between, the sweep stopped after each of its parts",
+    "pass": true,
+    "detail": "200 of 200 companies were told once and billed the right amount twice (100 a higher price, of them 39 told less than 14 days before a period and billed the old one for it); 0 charges, credits or prorations in between; the sweep was stopped at 15 places"
   }
 }

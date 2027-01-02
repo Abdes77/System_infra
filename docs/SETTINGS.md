@@ -45,3 +45,10 @@ applies.
 | `navigation.desktop` | Desktop | one of: `side`, `bottom`, `both` | `"side"` | preset, tenant | yes |
 | `navigation.members` | Members with their own choice | list (up to 100) of: { user: text, up to 36 characters; desktop: one of: `side`, `bottom`, `both`, or empty; mobile: one of: `side`, `bottom`, `both`, or empty } | `[]` | tenant | yes |
 | `navigation.mobile` | Phone | one of: `side`, `bottom`, `both` | `"side"` | preset, tenant | yes |
+
+## sites
+
+| Key | Label | Accepts | Default | Layers | Tenant-editable |
+| --- | --- | --- | --- | --- | --- |
+| `unpaid.website` | Website of a company that does not pay | one of: `until_shut`, `keep`, `until_restricted` | `"until_shut"` | preset | no |
+| `visits.own_domains_direct` | The company's own domains reach us directly | yes / no | `false` | preset | no |

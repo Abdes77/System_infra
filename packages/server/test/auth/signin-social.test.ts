@@ -16,7 +16,7 @@ import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { BUILT_METHODS } from '../../src/auth/signin-methods.ts';
-import { STEP_COOKIE } from '../../src/auth/signin-step.ts';
+import { stepCookie } from '../../src/auth/signin-step.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { ensureStandardPlan, provisionForTest } from '../billing/support.ts';
 import { customDomain, features } from './passkey-support.ts';
@@ -127,10 +127,10 @@ describe('the start (guardSocialStart, design 2.13 rule 5)', () => {
         'openid',
         'profile',
       ]);
-      expect(jar.find(STEP_COOKIE)).toBeTruthy();
-      const line = res.headers.getSetCookie().find((c) => c.startsWith(`${STEP_COOKIE}=`)) ?? '';
+      expect(jar.find(stepCookie())).toBeTruthy();
+      const line = res.headers.getSetCookie().find((c) => c.startsWith(`${stepCookie()}=`)) ?? '';
       expect(line).toMatch(/HttpOnly/i);
-      expect(line).toMatch(/Path=\/api\/auth/);
+      expect(line).toMatch(/Path=\/(;|$)/);
       expect(line).toMatch(/SameSite=Lax/i);
       expect(line).not.toMatch(/Domain=/i);
     }
@@ -156,7 +156,7 @@ describe('the start (guardSocialStart, design 2.13 rule 5)', () => {
         400,
         'field_not_allowed',
       ]);
-      expect(jar.find(STEP_COOKIE)).toBeUndefined();
+      expect(jar.find(stepCookie())).toBeUndefined();
     }
   });
 
@@ -181,7 +181,7 @@ describe('the start (guardSocialStart, design 2.13 rule 5)', () => {
         400,
         'callback_not_allowed',
       ]);
-      expect(jar.find(STEP_COOKIE)).toBeUndefined();
+      expect(jar.find(stepCookie())).toBeUndefined();
     }
   });
 
@@ -400,9 +400,9 @@ describe('stay signed in across the redirect (the step cookie)', () => {
       const userId = String((await personOf(email))?.id);
       expect((await sessionsOfUser(userId)).map((r) => r.remember)).toEqual([remember]);
       // The callback expired the step cookie it read.
-      const expired = callback.headers.getSetCookie().find((c) => c.startsWith(`${STEP_COOKIE}=`));
+      const expired = callback.headers.getSetCookie().find((c) => c.startsWith(`${stepCookie()}=`));
       expect(expired).toMatch(/Max-Age=0/i);
-      expect(jar.find(STEP_COOKIE)).toBeUndefined();
+      expect(jar.find(stepCookie())).toBeUndefined();
     }
   });
 
@@ -424,8 +424,8 @@ describe('stay signed in across the redirect (the step cookie)', () => {
     const started = await s.start(other, { provider: 'google', callbackURL: '/home' });
     const at = await s.authorize(String((await bodyOf(started))?.url));
     // The Google callback reached with the first browser's Microsoft step (and the second's state).
-    const step = jar.find(STEP_COOKIE) as string;
-    other.cookies.set(STEP_COOKIE, step);
+    const step = jar.find(stepCookie()) as string;
+    other.cookies.set(stepCookie(), step);
     const res = await s.callback(other, at);
     expect(res.headers.get('location')).toBe('/home');
     const userId = String((await personOf(email))?.id);
@@ -504,7 +504,12 @@ describe('the return path of Q5.21', () => {
       .call('tenants.handoff', { tenantId: t.tenantId, host: t.host, next: '/' });
     expect([handed.status, (handed.data as { data?: unknown }).data]).toEqual([
       403,
-      { reason: 'policy', methods: ['email-code'], secondFactor: false },
+      {
+        reason: 'policy',
+        methods: ['email-code'],
+        secondFactor: false,
+        from: expect.any(String),
+      },
     ]);
   });
 });

@@ -15,40 +15,64 @@
 // `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
 // `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
+// `staff_not_enrolled` of keeper repairs 16 (`staff-enrolment.ts`, warning, platform, 3600 s),
 // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
-// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), and one of track
-// TAB2 (`../experiments/figures.ts`):
+// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), `sites_main_domain` of track
+// TWS12 (`../sites/alert-rules.ts`, critical, tenant, 300 s) with `sites_flagged_live` (critical),
+// `sites_flagged`, `sites_look_failed` (warning), `sites_reported` (critical) and, for all websites
+// together, `sites_failing`, `sites_refusing` and `sites_entries_failing` (warning, platform) of the same
+// file, and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
+// and seven of track TAB3 about the brake of the test engine (`../experiments/alerts.ts`, platform):
+//
+//   experiment_waits, experiment_applied, experiment_returned, experiment_worse,
+//   experiment_undo_blocked   warning  300 s
+//   experiment_none_allowed, experiment_watch_silent   critical  60 s
+//
 // The rules of this file read platform tables only (`tenant_health` joined to the active tenants,
-// `isolation_checks`, `uptime_months`, `plans`) and, through the staff process's queue opener (as
-// `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
-// (`failures.openCounts`) of each tenant database. The databases are the registry's shared and
-// dedicated ones in service (TS6CS10); one a worker cannot serve or that cannot be opened counts as
-// `worker_down`. A sleeping database is not queried: its note on the platform speaks for it. No record and no tenant row is read, and every
-// param is a number, a code of a closed list, an id, a month or a time. Without the dispatch URL
-// (and no `queueOf` seam) the two queue rules return no condition.
+// `isolation_checks`, `uptime_months`, `plans`) and, through the staff process's reader of the queues
+// (by the reach of each database, `@erp/db/queue-figures`), the heartbeats (`liveWorker`) and the grouped count of open
+// failures (`failures.openCounts`) of each tenant database. The databases are the registry's shared
+// and dedicated ones in service (TS6CS10); one that cannot be asked counts as `worker_down`, and so
+// does one that a living worker does not serve (`unservedBy`, TS6BS14c). One whose migrations are
+// behind, or that this process does not reach (T12H), is not known: it opens nothing, and nothing open
+// ends for it; one not reached is named, and its interval stays due for a host that reaches it. A sleeping database is not
+// queried: its note on the platform speaks for it. No record and no tenant row is read, and every
+// param is a number, a code of a closed list, an id, a month or a time. Without a restriction the
+// rule on the isolation check looks at the databases in use only (`servedDatabaseIds`).
 //
 // The `rules` part evaluates each rule whose interval is due, one rule per unit: the claim of
 // `<prefix>.rule.<code>` moves its cursor to the start of the rule's current interval (one
-// statement), so of two ticks at once only one evaluates the rule in that interval.
-import { authDb, type DatabaseEntry, listDatabases } from '@erp/db';
+// statement), so of two ticks at once only one evaluates the rule in that interval. A rule that needs a
+// tenant database (`AlertRule.databases`) has a cursor per database, `<prefix>.rule.<code>:<id>`, and
+// is evaluated for one at a time, by a process that reaches it: the alerts of the others stay as
+// they are.
 import {
-  dispatchConfigured,
-  type Queue,
-  queueDatabases,
-  queueMayRunOn,
-  type WorkerKind,
-} from '@erp/db/queue';
+  authDb,
+  CONTROL_PLANE_REGION,
+  type DatabaseEntry,
+  listDatabases,
+  platformApi,
+  servingRegion,
+  TenantReachOffError,
+} from '@erp/db';
+import { queueMayRunOn, type WorkerKind } from '@erp/db/queue';
+import { QueueFiguresMissingError, type QueueReader } from '@erp/db/queue-figures';
 import {
   answersWithin,
   isAsleep,
+  parseServesNote,
   readSleepNote,
+  type ServesNote,
   type ServingKind,
   type SleepNote,
+  servesCursor,
+  servesNoteFresh,
 } from '@erp/jobs';
 import { PLAN_KEY } from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
 import { deployMode } from '@erp/server/domain';
 import { pendingCreditMonths } from '../credits/run.ts';
 import {
@@ -58,8 +82,27 @@ import {
   takesNewTenants,
   tenantsPerDatabase,
 } from '../databases/capacity.ts';
+import {
+  experimentAppliedRule,
+  experimentNoneAllowedRule,
+  experimentReturnedRule,
+  experimentUndoBlockedRule,
+  experimentWaitsRule,
+  experimentWatchSilentRule,
+  experimentWorseRule,
+} from '../experiments/alerts.ts';
 import { figuresMissingRule } from '../experiments/figures.ts';
-import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
+import { jobsQueueOf } from '../procedures/jobs.ts';
+import {
+  SITES_ENTRIES_FAILING_RULE,
+  SITES_FAILING_RULE,
+  SITES_FLAGGED_LIVE_RULE,
+  SITES_FLAGGED_RULE,
+  SITES_LOOK_FAILED_RULE,
+  SITES_MAIN_DOMAIN_RULE,
+  SITES_REFUSING_RULE,
+  SITES_REPORTED_RULE,
+} from '../sites/alert-rules.ts';
 import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
@@ -69,9 +112,11 @@ import {
   defineAlertRule,
   evaluateRules,
   fitsParamKind,
+  mailWrittenAlerts,
 } from './alerts.ts';
 import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
-import { claimSlot } from './cursors.ts';
+import { claimSlot, databaseCursor, giveBackSlot } from './cursors.ts';
+import { servedDatabaseIds } from './databases.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { ADS_FUNDS_ALARM_RULE, ADS_FUNDS_STRANGER_RULE } from './funds-rules.ts';
 import { mapLimit } from './health.ts';
@@ -82,12 +127,15 @@ import {
 } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
+import { STAFF_NOT_ENROLLED_RULE } from './staff-enrolment.ts';
 import {
   FLEET_STOP_MARGIN_MS,
+  type FleetContext,
   type FleetPart,
   type FleetPartReport,
   STOPPED_FOR_BUDGET,
 } from './tick.ts';
+import { databasesDue, type LeftOut, type ReachOf } from './unreached.ts';
 
 /** The reason codes a health snapshot can carry: the closed list of `tenant_bad`'s `reason`. */
 export const HEALTH_REASON_CODES: readonly HealthReasonCode[] = [
@@ -117,37 +165,66 @@ export const CREDITS_PENDING_DAYS = 6;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
 
-/** The queue opener of a rule: the seam, else the process's one opener when dispatch is set. */
-function queueOpener(ctx: AlertRuleContext): ((databaseId: string) => Promise<Queue>) | null {
-  if (ctx.queueOf) return ctx.queueOf;
-  return dispatchConfigured() ? jobsQueueOf : null;
-}
+/** The queues a rule reads: the seam, else the staff process's one reader. */
+const queuesOf = (ctx: AlertRuleContext): ((databaseId: string) => Promise<QueueReader>) =>
+  ctx.queueOf ?? jobsQueueOf;
 
 /** A database a database-wide rule looks at. */
 interface Watched {
   id: string;
   /** Its row of the registry; undefined for an id of the restriction the list does not hold. */
   entry: DatabaseEntry | undefined;
-  /** True when a worker cannot serve it: listed, and `queueDatabases()` leaves it out. */
-  unserved: boolean;
 }
 
 /**
- * The databases a database-wide rule looks at: the restriction, else the registry's shared and
- * dedicated ones in service. Rejects when the platform cannot be read.
+ * The databases a queue rule looks at: the restriction, else the registry's shared and dedicated
+ * ones in service, of every region. Rejects when the platform cannot be read.
  */
 async function databasesOf(ctx: AlertRuleContext): Promise<Watched[]> {
   const listed = await listDatabases({ maxAgeMs: 0 });
   const entries = new Map(listed.filter(queueMayRunOn).map((entry) => [entry.id, entry]));
-  // From the list just read; [] without the dispatch URL, which says nothing about a database.
-  const served = dispatchConfigured()
-    ? new Set((await queueDatabases()).map((database) => database.id))
-    : null;
-  if (served && !ctx.queueOf) closeUnservedQueues(served);
-  return (ctx.databaseIds ?? [...entries.keys()]).map((id) => {
-    const entry = entries.get(id);
-    return { id, entry, unserved: entry !== undefined && served !== null && !served.has(id) };
+  return (ctx.databaseIds ?? [...entries.keys()]).map((id) => ({ id, entry: entries.get(id) }));
+}
+
+/** `read`, once per key. */
+function once<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const kept = new Map<string, Promise<T>>();
+  return (key) => {
+    const known = kept.get(key) ?? read(key);
+    kept.set(key, known);
+    return known;
+  };
+}
+
+/**
+ * Whether a worker of a kind is alive that should serve a database and says that it does not: the
+ * fresh note of the region that serves the database (`servesCursor`; the staff worker is the same
+ * for all) leaves it out. This alone proves nothing: there is one note per kind and region, which
+ * an old and a new worker write in turn during a release, so the caller asks the database for
+ * heartbeats first. A row changed within `WORKER_DOWN_SECONDS` (registered, taken into service) is
+ * given that time, because the workers read their list once a minute. One look at each note and at
+ * the times of the rows per evaluation. Rejects when the platform cannot be read.
+ */
+function unservedBy(ctx: AlertRuleContext) {
+  const note = once(async (cursor: string): Promise<ServesNote | null> => {
+    const read = parseServesNote(await platformApi('admin').job_cursor_get(cursor));
+    const ours = read && (ctx.workerIds === undefined || ctx.workerIds.includes(read.worker));
+    return ours && servesNoteFresh(read, ctx.now.getTime()) ? read : null;
   });
+  const changes = once(async () => {
+    const rows = await authDb('admin').query<{ id: string; updated_at: Date | string }>(
+      'select id, updated_at from platform.databases',
+    );
+    return new Map(rows.map((row) => [row.id, new Date(row.updated_at).getTime()]));
+  });
+  return async (kind: ServingKind, { id, entry }: Watched): Promise<boolean> => {
+    if (!entry) return false;
+    const region = kind === 'staff' ? CONTROL_PLANE_REGION : servingRegion(entry.region);
+    const worker = await note(servesCursor(kind, region));
+    if (!worker || worker.serves.includes(id)) return false;
+    const changedAt = (await changes('')).get(id);
+    return changedAt !== undefined && ctx.now.getTime() - changedAt >= WORKER_DOWN_SECONDS * 1000;
+  };
 }
 
 /** The note of the worker of `kind` about a dedicated database; null for any other. */
@@ -197,11 +274,23 @@ function noteStillCounts(
   return now - firstTouchSince(`${kind}:${entry.id}`, note, touchedAt) < grace;
 }
 
-function unavailable(databaseId: string, error: unknown): void {
+/**
+ * A database that could not be asked. True when its figures are not known because its migrations
+ * are behind, which the reader has logged once; else false, with one line.
+ */
+function isBehind(rule: string, databaseId: string, error: unknown): boolean {
+  if (error instanceof QueueFiguresMissingError) return true;
   const code = (error as { code?: unknown } | null)?.code;
-  const fields = { databaseId, code: typeof code === 'string' ? code : 'internal' };
+  const fields = { rule, databaseId, code: typeof code === 'string' ? code : 'internal' };
   console.warn(`alerts.database_unavailable ${JSON.stringify(fields)}`);
-  closeRefusedQueue(databaseId, error);
+  return false;
+}
+
+/** Whether a database was not asked because this process does not reach it (T12H); `ctx` is told. */
+function isOff(ctx: AlertRuleContext, databaseId: string, error: unknown): boolean {
+  if (!(error instanceof TenantReachOffError)) return false;
+  ctx.leftOut?.(databaseId);
+  return true;
 }
 
 const fitsDatabaseId = (id: string): boolean => fitsParamKind('databaseId', id);
@@ -265,8 +354,8 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
   everySeconds: 60,
   params: { databaseId: 'databaseId', kind: WATCHED_WORKER_KINDS },
   async evaluate(ctx) {
-    const queueOf = queueOpener(ctx);
-    if (!queueOf) return [];
+    const queueOf = queuesOf(ctx);
+    const unserved = unservedBy(ctx);
     const live = {
       now: ctx.now,
       ...(ctx.workerIds !== undefined ? { ids: ctx.workerIds } : {}),
@@ -280,7 +369,6 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
         subjectId: databaseId,
         params: { databaseId, kind },
       });
-      if (database.unserved) return [down('worker')];
       // The kinds to ask the database about: not the one whose note says that it sleeps.
       const asked: WorkerKind[] = [];
       for (const kind of WATCHED_WORKER_KINDS) {
@@ -291,12 +379,23 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
         asked.push(kind);
       }
       if (asked.length === 0) return [];
+      // Before the database is asked, so that a platform that fails is not taken for its fault.
+      const leftOut = new Set<WorkerKind>();
+      for (const kind of asked) {
+        if (await unserved(kind as ServingKind, database)) leftOut.add(kind);
+      }
       const ask = async (): Promise<AlertCondition[]> => {
         const queue = await queueOf(databaseId);
         const found: AlertCondition[] = [];
         for (const kind of asked) {
-          // A kind never seen in 24 hours is not watched (a database without that worker).
-          if (!(await queue.liveWorker(kind, WORKER_SEEN_SECONDS, live))) continue;
+          if (!(await queue.liveWorker(kind, WORKER_SEEN_SECONDS, live))) {
+            // Not seen in 24 hours: watched only while a worker that lives elsewhere leaves this
+            // database out and no drain pass stands in for it here.
+            const unwatched =
+              !leftOut.has(kind) || (await queue.liveWorker('drain', WORKER_DOWN_SECONDS, live));
+            if (!unwatched) found.push(down(kind));
+            continue;
+          }
           if (await queue.liveWorker(kind, WORKER_DOWN_SECONDS, live)) continue;
           found.push(down(kind));
         }
@@ -305,8 +404,11 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
       try {
         return await answersWithin(DATABASE_WAIT_MS, ask());
       } catch (error) {
-        unavailable(databaseId, error);
-        return [down('worker')];
+        // Nothing is known of the staff worker: an open alert about it stays.
+        ctx.notReached?.(databaseId);
+        // Nobody looked: that says nothing about its workers, and another host may look.
+        if (isOff(ctx, databaseId, error)) return [];
+        return isBehind('worker_down', databaseId, error) ? [] : [down('worker')];
       }
     };
     return (await mapLimit(await databasesOf(ctx), DATABASES_AT_ONCE, look)).flat();
@@ -320,8 +422,8 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
   everySeconds: 300,
   params: { open: 'count' },
   async evaluate(ctx) {
-    const queueOf = queueOpener(ctx);
-    if (!queueOf) return [];
+    const queueOf = queuesOf(ctx);
+    let all = true;
     /** The open failures of one database. */
     const count = async (database: Watched): Promise<number> => {
       const { id, entry } = database;
@@ -330,21 +432,24 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
       if (note && entry && isAsleep(note, { kind: entry.kind, touchedAt: touchOf(entry), now })) {
         return note.openFailures;
       }
-      // `worker_down` reports it.
-      if (database.unserved) return 0;
       const ask = async () => (await queueOf(id)).failures.openCounts(ctx.tenantIds);
       try {
         return (await answersWithin(DATABASE_WAIT_MS, ask())).total;
       } catch (error) {
-        unavailable(id, error);
+        if (!isOff(ctx, id, error)) isBehind('jobs_failing', id, error);
+        ctx.notReached?.(id);
+        all = false;
         return 0;
       }
     };
     const counts = await mapLimit(await databasesOf(ctx), DATABASES_AT_ONCE, count);
     const open = counts.reduce((sum, n) => sum + n, 0);
-    return open >= JOBS_FAILING_OPEN
-      ? [{ key: 'jobs_failing', subjectId: null, params: { open } }]
-      : [];
+    if (open >= JOBS_FAILING_OPEN) {
+      return [{ key: 'jobs_failing', subjectId: null, params: { open } }];
+    }
+    // Too few in a part of the databases do not say that there are too few in all: no open alert ends.
+    if (!all) throw new Error('jobs_failing: not every database could be asked');
+    return [];
   },
 });
 
@@ -362,8 +467,9 @@ export const ISOLATION_DEFECT_RULE: AlertRule = defineAlertRule({
   everySeconds: 300,
   params: { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
   async evaluate(ctx) {
-    const only = ctx.databaseIds !== undefined ? [...ctx.databaseIds] : null;
-    if (only !== null && only.length === 0) return [];
+    // Without a restriction, the databases in use: the last check of a retired one counts no more.
+    const only = ctx.databaseIds ? [...ctx.databaseIds] : await servedDatabaseIds();
+    if (only.length === 0) return [];
     // For each database, the newest check that names it.
     const rows = await authDb('admin').query<{
       database_id: string;
@@ -375,7 +481,7 @@ export const ISOLATION_DEFECT_RULE: AlertRule = defineAlertRule({
          from platform.isolation_checks c
         cross join lateral jsonb_array_elements(
           case when jsonb_typeof(c.databases) = 'array' then c.databases else '[]'::jsonb end) d
-        where ($1::text[] is null or d.value->>'id' = any($1::text[]))
+        where d.value->>'id' = any($1::text[])
         order by d.value->>'id', c.checked_at desc, c.id desc`,
       [only],
     );
@@ -524,18 +630,36 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   OAUTH_REFUSAL_UNLISTED_RULE,
   OAUTH_VENDOR_AWAY_RULE,
   SIGNIN_RULE_UNMET_RULE,
+  STAFF_NOT_ENROLLED_RULE,
   figuresMissingRule,
+  experimentWaitsRule,
+  experimentAppliedRule,
+  experimentReturnedRule,
+  experimentWorseRule,
+  experimentUndoBlockedRule,
+  experimentNoneAllowedRule,
+  experimentWatchSilentRule,
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,
+  SITES_MAIN_DOMAIN_RULE,
+  SITES_FLAGGED_LIVE_RULE,
+  SITES_FLAGGED_RULE,
+  SITES_LOOK_FAILED_RULE,
+  SITES_REPORTED_RULE,
+  SITES_FAILING_RULE,
+  SITES_REFUSING_RULE,
+  SITES_ENTRIES_FAILING_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */
 export interface RulesPartDeps {
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   databaseIds?: readonly string[];
   workerIds?: readonly string[];
   includePlatform?: boolean;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
   alert?: AlertDeps;
 }
 
@@ -545,10 +669,48 @@ export function ruleSlot(now: Date, everySeconds: number): string {
   return new Date(Math.floor(now.getTime() / ms) * ms).toISOString();
 }
 
+/** How often the alerts that no rule writes are looked through for the mail. */
+const WRITTEN_EVERY_SECONDS = 60;
+
+/**
+ * The databases for which `rule` (one with `databases`) is due at `slot` and that are reached from
+ * here. Under the part's restriction as the engine reads it (`scopeOf`): a rule it would not run is
+ * not claimed either. A list that cannot be read is a rule that failed; it stays due.
+ */
+async function ruleDatabasesDue(
+  rule: AlertRule,
+  name: string,
+  slot: string,
+  ctx: FleetContext,
+  deps: RulesPartDeps,
+): Promise<string[]> {
+  const restricted = [ctx.tenantIds, deps.databaseIds, deps.workerIds].some((x) => x !== undefined);
+  const only = rule.subjectKind === 'database' ? deps.databaseIds : undefined;
+  if (restricted && !(rule.subjectKind === 'database' ? only : deps.includePlatform)) return [];
+  try {
+    const ids =
+      (await rule.databases?.({
+        now: ctx.now,
+        ...(only ? { databaseIds: only } : {}),
+      })) ?? [];
+    return await databasesDue(name, slot, only ? ids.filter((id) => only.includes(id)) : ids, {
+      reachOf: deps.reachOf,
+      leftOut: ctx.leftOut,
+    });
+  } catch (error) {
+    console.error(`fleet: alert.rule_failed rule ${rule.code} ${scrubError(error)}`);
+    return [];
+  }
+}
+
 /**
  * The `rules` part of the fleet tick: each rule whose interval is due is claimed
  * (`<prefix>.rule.<code>`, one statement) and evaluated, one rule per unit, while at least
- * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction.
+ * `FLEET_STOP_MARGIN_MS` is left; a rule with `databases` once for each database, on the claim of that
+ * one. The tick's `tenantIds` pass through as the restriction. After the rules, so that a mail that
+ * hangs keeps none of them from being evaluated, a tick without that restriction mails the alerts the
+ * server of the clients wrote (`mailWrittenAlerts`): once a minute, claimed like a rule
+ * (`<prefix>.written_alerts`), so of two ticks at once only one sends them.
  */
 export function rulesPart(
   rules: readonly AlertRule[] = FLEET_RULES,
@@ -558,24 +720,26 @@ export function rulesPart(
     name: 'rules',
     async run(ctx): Promise<FleetPartReport> {
       const totals = { evaluated: 0, opened: 0, updated: 0, resolved: 0, emailed: 0 };
-      for (const rule of rules) {
-        if (ctx.left() < FLEET_STOP_MARGIN_MS) {
-          return {
-            ran: totals.evaluated > 0,
-            units: totals.evaluated,
-            detail: { ...totals, stopped: STOPPED_FOR_BUDGET },
-          };
-        }
-        const slot = ruleSlot(ctx.now, rule.everySeconds);
-        if (!(await claimSlot(`${ctx.cursorPrefix}.rule.${rule.code}`, slot))) continue;
+      const stopped = (): FleetPartReport => ({
+        ran: totals.evaluated > 0,
+        units: totals.evaluated,
+        detail: { ...totals, stopped: STOPPED_FOR_BUDGET },
+      });
+      const evaluate = async (
+        rule: AlertRule,
+        within: { databaseIds?: readonly string[] | undefined; includePlatform?: boolean },
+        leftOut: LeftOut | undefined,
+      ): Promise<void> => {
+        const { databaseIds, includePlatform = deps.includePlatform } = within;
         const result = await evaluateRules({
           rules: [rule],
           now: ctx.now,
           ...(ctx.tenantIds !== undefined ? { tenantIds: ctx.tenantIds } : {}),
-          ...(deps.databaseIds !== undefined ? { databaseIds: deps.databaseIds } : {}),
+          ...(databaseIds !== undefined ? { databaseIds } : {}),
           ...(deps.workerIds !== undefined ? { workerIds: deps.workerIds } : {}),
-          ...(deps.includePlatform !== undefined ? { includePlatform: deps.includePlatform } : {}),
+          ...(includePlatform !== undefined ? { includePlatform } : {}),
           ...(deps.queueOf ? { queueOf: deps.queueOf } : {}),
+          ...(leftOut ? { leftOut } : {}),
           ...(deps.alert ? { deps: deps.alert } : {}),
         });
         totals.evaluated++;
@@ -583,8 +747,52 @@ export function rulesPart(
         totals.updated += result.updated;
         totals.resolved += result.resolved;
         totals.emailed += result.emailed;
+      };
+      for (const rule of rules) {
+        if (ctx.left() < FLEET_STOP_MARGIN_MS) return stopped();
+        const slot = ruleSlot(ctx.now, rule.everySeconds);
+        const name = `${ctx.cursorPrefix}.rule.${rule.code}`;
+        if (!rule.databases) {
+          if (!(await claimSlot(name, slot))) continue;
+          let off = false;
+          await evaluate(rule, { databaseIds: deps.databaseIds }, (id) => {
+            off = true;
+            ctx.leftOut?.(id);
+          });
+          // A rule of the queues that could not look everywhere: a host that reaches more may do it
+          // in this interval still.
+          if (off) await giveBackSlot(name, slot);
+          continue;
+        }
+        for (const databaseId of await ruleDatabasesDue(rule, name, slot, ctx, deps)) {
+          if (ctx.left() < FLEET_STOP_MARGIN_MS) return stopped();
+          const cursor = databaseCursor(name, databaseId);
+          if (!(await claimSlot(cursor, slot))) continue;
+          let off = false;
+          await evaluate(rule, { databaseIds: [databaseId], includePlatform: true }, (id) => {
+            off = true;
+            ctx.leftOut?.(id);
+          });
+          // Not reached any more since the question: the rule said nothing, and another host may.
+          if (off) await giveBackSlot(cursor, slot);
+        }
       }
-      return totals.evaluated > 0
+      if (ctx.tenantIds === undefined && ctx.left() >= FLEET_STOP_MARGIN_MS) {
+        try {
+          const slot = ruleSlot(ctx.now, WRITTEN_EVERY_SECONDS);
+          if (await claimSlot(`${ctx.cursorPrefix}.written_alerts`, slot)) {
+            totals.emailed += await mailWrittenAlerts({
+              now: ctx.now,
+              forMs: ctx.left(),
+              ...(deps.alert ? { deps: deps.alert } : {}),
+            });
+          }
+        } catch (error) {
+          // The next claim looks again.
+          console.error(`fleet: alert.written_failed ${scrubError(error)}`);
+        }
+      }
+      return totals.evaluated + totals.emailed > 0
         ? { ran: true, units: totals.evaluated, detail: { ...totals } }
         : { ran: false, units: 0 };
     },

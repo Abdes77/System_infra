@@ -1,0 +1,6 @@
+pnpm test packages/db packages/server-admin packages/api-contract packages/server/test/domains packages/server/test/sites packages/server/test/isolation packages/server/test/regions packages/server/test/procedures
+on 8be968c7451a14c871c6641f220519d2f99a6b2e and the working tree, 2027-01-01, 10:49 to 11:16 UTC; erp_test built anew before
+exit code: 0, seconds: 1647, code unchanged while it ran: NO
+ Test Files  839 passed | 4 skipped (843)
+      Tests  20388 passed | 5 skipped (20393)
+note: between start and end only autobuild/reports/TWS1M15.review.md was committed (44844e74a2 to 8be968c745), no code

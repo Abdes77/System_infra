@@ -109,11 +109,14 @@
 // of all those tenants (`firstSchedulesDone`). Under load, in this process, `runLifecycleTick` runs
 // with its real parts, a budget of 20 seconds and a clock an hour later per call, until the month's
 // archive run is `copied`; its files go to an ops store under .tmp/rehearse. Then `pnpm db:parts`
-// drops the month, while staff requests of `audit.list` for the old month's tenants are timed. The
-// month after it is due too, but its run is still queued then, so one month leaves. Once the load
-// made MIN_REQUESTS requests it stops, the files are compared with the rows planted
-// (`compareArchive`) and `KL5_RESULT {...}` is printed; exits 1 unless every KL5 target is met
-// (`kl5Verdict`). Nothing stays behind but the rehearsal database.
+// drops the month, while requests of `audit.list` for that month are timed: those of the admin of
+// ARCHIVE_READER, a tenant of the seed whose feature `audit.log` is switched on and which has rows
+// of the month beside the 1,000 (they have no member who could ask), answered by an API process of
+// its own (API B, the build of A). The month after it is due too,
+// but its run is still queued then, so one month leaves. Once the load made MIN_REQUESTS requests it
+// stops, the files are compared with the rows planted (`compareArchive`) and `KL5_RESULT {...}` is
+// printed; exits 1 unless every KL5 target is met (`kl5Verdict`). Nothing stays behind but the
+// rehearsal database.
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -126,6 +129,7 @@ import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import {
+  apiSession,
   archiveMonth,
   changedParts,
   codeFor,
@@ -215,6 +219,7 @@ const SEEN_MARGIN = 100;
 const PASSWORDS = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
+  ops: 'erp_ops_local',
   migrator: 'erp_migrator_local',
 };
 
@@ -372,8 +377,8 @@ export function nextBuildId(previous, now = new Date()) {
  * As `run`, without blocking this process: the load's progress messages keep arriving while
  * the command runs, so the requests made meanwhile are counted.
  */
-async function runAsync(command, args) {
-  const child = spawn(command, args, { cwd: root, env, stdio: 'inherit' });
+async function runAsync(command, args, extra = {}) {
+  const child = spawn(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
   const status = await new Promise((resolve) => {
     child.once('error', () => resolve(-1));
     child.once('exit', (code) => resolve(code));
@@ -1029,7 +1034,9 @@ async function rehearse() {
   );
   const apiA = startApi('A', ids.A, prior);
   const workerA = startJobWorker('A', ids.A, prior);
+  const apiReader = ARCHIVE ? startApi('B', ids.A, prior) : null;
   await apiReady('A');
+  if (apiReader) await apiReady('B');
   await firstBeat('A', ids.A);
   log(`worker A (build ${ids.A}) beats at ${since()}`);
   const proxy = await startProxy();
@@ -1043,7 +1050,9 @@ async function rehearse() {
   const load = await startLoad();
   log(`load running at ${RATE} requests per second at ${since()}`);
 
-  if (ARCHIVE) return archiveUnderLoad({ archive, load, proxy, api: apiA, worker: workerA });
+  if (ARCHIVE) {
+    return archiveUnderLoad({ archive, load, proxy, apis: [apiA, apiReader], worker: workerA });
+  }
 
   // 3. The browser session on build A.
   const session = await browserSession();
@@ -1400,6 +1409,32 @@ export function archiveRowsSql(ids, from) {
     end $plant$`;
 }
 
+/**
+ * --archive: the tenant whose own log is read during the drop, and its member who may: one that the
+ * load leaves alone. Its rows are archived like those of the others and are no part of what is
+ * planted, counted and compared.
+ */
+const ARCHIVE_READER = {
+  subdomain: 'gallery',
+  email: 'admin@gallery.test',
+  host: `gallery.localhost:${PORT}`,
+};
+
+/** --archive: switches the audit log on for the tenant ARCHIVE_READER; its id. */
+function readerTenant() {
+  const id = sql(
+    `select id::text from platform.tenants where subdomain = ${literal(ARCHIVE_READER.subdomain)}`,
+  );
+  if (!id) throw new Error(`the seed made no tenant ${ARCHIVE_READER.subdomain}`);
+  asMigrator(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values (${literal(id)}::uuid, '{"audit.log": true}'::jsonb)
+     on conflict (tenant_id) do update
+       set features = coalesce(platform.tenant_overrides.features, '{}'::jsonb) || excluded.features`,
+  );
+  return id;
+}
+
 /** The hash of a tenant's row ids, as `plantedIn` makes it in the database. */
 const idsHash = (ids) =>
   createHash('md5')
@@ -1447,7 +1482,8 @@ function partsNow() {
 /**
  * --archive, before the load: the seed, the parts from the old month on (`pnpm db:parts`, so the
  * rows land in the month's own part), the tenants and their rows. Resolves to what the check at
- * the end needs: the product's functions, the month, the rows planted per tenant and the parts.
+ * the end needs: the product's functions, the month, the rows planted per tenant, those of the
+ * tenant whose log is read (`ownRows`) and the parts.
  */
 async function prepareArchive() {
   const product = await loadProduct();
@@ -1465,12 +1501,16 @@ async function prepareArchive() {
   if (planted.length !== ids.length || rows !== want) {
     throw new Error(`${month.part} holds ${rows} rows of ${planted.length} tenants, not ${want}`);
   }
+  const readerId = readerTenant();
+  asMigrator(archiveRowsSql([readerId], month.from));
+  const ownRows = plantedIn(month.part).filter((p) => p.tenantId === readerId);
+  if (ownRows.length !== 1) throw new Error(`no row of ${month.part} is the reader's`);
   log(`${rows} audit rows of ${planted.length} tenants planted in ${month.part} at ${since()}`);
-  return { product, month, planted, parts: partsNow() };
+  return { product, month, planted, ownRows, parts: partsNow() };
 }
 
 /**
- * --archive: the lifecycle tick and the staff API of the product in this process, on the rehearsal
+ * --archive: the lifecycle tick of the product in this process, on the rehearsal
  * database and the ops store OPS. Every database URL of the shell leaves the process first
  * (`rehearsalEnv`), and its bucket and Neon key are never used.
  */
@@ -1483,31 +1523,24 @@ async function loadProduct() {
     tsconfig: join(root, 'tools', 'dev', 'tsconfig.json'),
   };
   const { newId } = await tsImport('../../packages/db/src/id.ts', options);
-  const { createAdminApp, runLifecycleTick } = await tsImport(
-    '../../packages/server-admin/src/index.ts',
-    options,
-  );
-  const app = createAdminApp({
-    getStaffSession: () => ({ staffId: newId(), roleKey: 'owner', secondFactor: true }),
-  });
-  return {
-    newId,
-    runLifecycleTick,
-    /** One staff request `audit.list` of a tenant: `{ status, items, ms }`. */
-    async auditList(tenantId) {
-      const t = performance.now();
-      const res = await app.fetch(
-        new Request('http://admin.localhost/api/rpc/audit/list', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ json: { tenantId, limit: 50 } }),
-        }),
-      );
-      const text = await res.text();
-      const ms = performance.now() - t;
-      const items = res.status === 200 ? JSON.parse(text).json.items : null;
-      return { status: res.status, items, ms };
-    },
+  const { runLifecycleTick } = await tsImport('../../packages/server-admin/src/index.ts', options);
+  return { newId, runLifecycleTick };
+}
+
+/**
+ * --archive: signs the admin of ARCHIVE_READER in on API B, which serves nobody else: what a request
+ * waits for is then the database, not the load's own API process.
+ */
+async function archiveReader(month) {
+  const { email, host } = ARCHIVE_READER;
+  const session = await apiSession(API_PORT.B, host, email, INBOX);
+  const from = new Date(`${month.from}T00:00:00Z`);
+  const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1) - 1);
+  const window = { from: from.toISOString(), to: to.toISOString() };
+  /** One request `audit.list` for the month: `{ status, items }`. */
+  return async () => {
+    const { status, data } = await session.call('audit.list', { ...window, limit: 50 });
+    return { status, items: status === 200 ? data.items : null };
   };
 }
 
@@ -1565,18 +1598,23 @@ async function tickUntilCopied(product, part) {
 }
 
 /**
- * --archive: requests of `audit.list` one after another, each of the next of `tenantIds`, until
- * `stop()`, which resolves to the longest, their number and the failed ones.
+ * --archive: requests of `audit.list` (`list`, of `archiveReader`) one after another until `stop()`,
+ * which resolves to the longest, their number and the failed ones. One without an answer (`list`
+ * rejects) is a failed one.
  */
-function readAuditLog(product, tenantIds) {
+export function readAuditLog(list) {
   let on = true;
   const out = { maxMs: 0, reads: 0, failed: 0 };
   const done = (async () => {
     while (on) {
-      const r = await product.auditList(tenantIds[out.reads % tenantIds.length]);
+      const t = performance.now();
+      const { status } = await list().catch((error) => {
+        log(`audit.list got no answer: ${error.message}`);
+        return { status: 0 };
+      });
       out.reads++;
-      out.maxMs = Math.max(out.maxMs, Math.round(r.ms));
-      if (r.status !== 200) out.failed++;
+      out.maxMs = Math.max(out.maxMs, Math.round(performance.now() - t));
+      if (status !== 200) out.failed++;
       await sleep(5);
     }
     return out;
@@ -1616,6 +1654,13 @@ export function archivedFiles(dir) {
     });
 }
 
+/**
+ * --archive: what is wrong with the file of the tenant whose log was read (`compareArchive` of it
+ * alone), a line each. Who judges a run finds a wrong file by these words.
+ */
+export const readerFileLines = ({ mismatches }) =>
+  mismatches.map((m) => `the file of the tenant that was read: ${m.reason}`);
+
 /** --archive: the rows of `platform.retained_archives` (`compareArchive`). */
 function registeredFiles() {
   return sql(
@@ -1635,13 +1680,13 @@ function registeredFiles() {
  * --archive, once the load runs: the ticks, the drop, the rest of the load, the comparison and the
  * `KL5_RESULT` line; resolves to the exit code (0 when every KL5 target is met).
  */
-async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
-  const { product, month, planted } = archive;
-  const tenantIds = planted.map((p) => p.tenantId);
+async function archiveUnderLoad({ archive, load, proxy, apis, worker }) {
+  const { product, month, planted, ownRows } = archive;
   await waitFor('the load', async () => load.state.total >= RATE * 5);
 
-  // The old month is there for staff; this first request also loads the staff API's code.
-  const first = await product.auditList(tenantIds[0]);
+  // The old month is there for the tenant whose log is read.
+  const list = await archiveReader(month);
+  const first = await list();
   const old = (first.items ?? []).filter((i) => i.at.startsWith(month.from.slice(0, 7)));
   if (old.length === 0) {
     throw new Error(`audit.list answered ${first.status} without a row of ${month.from}`);
@@ -1654,12 +1699,16 @@ async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
   const duringArchive = load.state.total - before;
   log(`${month.part} copied by ${ticks} tick(s) in ${archiveMs} ms (${duringArchive} requests)`);
 
-  const reader = readAuditLog(product, tenantIds);
+  const reader = readAuditLog(list);
   load.phase('drop');
   const t2 = Date.now();
   let reads;
   try {
-    await runAsync('pnpm', ['db:parts', '--target', 'rehearsal']);
+    // It looks for the month's files where the ticks wrote them.
+    await runAsync('pnpm', ['db:parts', '--target', 'rehearsal'], {
+      OPS_DIR: OPS,
+      OPS_S3_BUCKET: '',
+    });
   } finally {
     load.phase('dropped');
     reads = await reader.stop();
@@ -1670,18 +1719,30 @@ async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
   await waitFor('the load', async () => load.state.total >= MIN_REQUESTS + RATE, 30 * 60_000);
   const stats = await load.stop();
   await stopJobWorker('A', worker);
-  api.kill('SIGTERM');
-  await exited(api);
-  proxy.child.kill('SIGTERM');
-  await exited(proxy.child);
+  for (const child of [...apis, proxy.child]) {
+    child.kill('SIGTERM');
+    await exited(child);
+  }
 
   const parts = partsNow();
   const archived = archiveRun(month.part);
+  const files = archivedFiles(OPS);
+  const registered = registeredFiles();
+  const readerId = ownRows[0].tenantId;
+  const { [readerId]: ownExpected, ...expected } = archived.expected;
   const { mismatches, ...comparison } = compareArchive({
     planted,
-    files: archivedFiles(OPS),
-    expected: archived.expected,
-    registered: registeredFiles(),
+    files: files.filter((f) => f.tenantId !== readerId),
+    expected,
+    registered: registered.filter((f) => f.tenantId !== readerId),
+    name: month.file,
+  });
+  // The tenant whose log was read, by the same rule: one file with its rows.
+  const own = compareArchive({
+    planted: ownRows,
+    files: files.filter((f) => f.tenantId === readerId),
+    expected: { [readerId]: ownExpected },
+    registered: registered.filter((f) => f.tenantId === readerId),
     name: month.file,
   });
   const result = {
@@ -1702,6 +1763,7 @@ async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
     saveP95MsDuringDrop: stats.savesDuringDrop.p95,
     auditReads: reads.reads,
     auditReadsFailed: reads.failed,
+    ownMismatched: own.mismatched,
     rate: RATE,
     latencyMs: stats.latencyMs,
     writeLatencyMs: Object.fromEntries(
@@ -1713,7 +1775,8 @@ async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
   const verdict = kl5Verdict(result);
   console.log(`KL5_RESULT ${JSON.stringify(result)}`);
   log(`KL5: target ${verdict.pass ? 'met' : `missed (${verdict.reasons.join('; ')})`}`);
-  return verdict.pass ? 0 : 1;
+  for (const line of readerFileLines(own)) log(line);
+  return verdict.pass && own.mismatched === 0 ? 0 : 1;
 }
 
 /** --split: the comparison, the `KS1_RESULT` line and the log row; resolves to the exit code. */

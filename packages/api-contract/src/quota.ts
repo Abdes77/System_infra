@@ -10,9 +10,16 @@ export const QUOTA_SITES = {
   /** Live records. */
   'records.count': ['records.create', 'records.importStart'],
   /** Stored file bytes. */
-  'storage.bytes': ['files.uploadStart', 'intake.files.start'],
+  'storage.bytes': ['files.uploadStart', 'intake.files.start', 'siteImages.add'],
   /** AI tokens of the calendar month (UTC). */
-  'ai.tokens_month': ['ai.ask', 'ai.converse', 'aiBuilder.propose'],
+  'ai.tokens_month': [
+    'ai.ask',
+    'ai.converse',
+    'aiBuilder.propose',
+    'assistant.send',
+    'assistant.continue',
+    'inbox.leads.assessNow',
+  ],
   /** Calls of data sources and import previews to outside systems of the calendar month (UTC). */
   'datasources.calls_month': ['dataSources.rows', 'importSchedules.preview'],
   /** Seconds of speech, heard and spoken, of the calendar month (UTC). */

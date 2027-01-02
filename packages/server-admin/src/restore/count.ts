@@ -28,7 +28,7 @@
 //   removed from the store;
 // - `schema`: migrations and online steps live but not in the snapshot, in both databases.
 // Counts and ids only, never a value of a record. Everything is read only: live through
-// `getTenantDb(tenantId, 'admin')` and the admin platform role, the snapshot through its
+// `getTenantDb(tenantId)` and the admin platform role, the snapshot through its
 // read-only handles.
 //
 // A step reads at most `countPageKeys` keys (500), crossing table ends, then saves its position in
@@ -99,7 +99,7 @@ async function onDb<T>(db: TenantDb, fn: (q: Query) => Promise<T>): Promise<T> {
   });
 }
 
-const live = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');
+const live = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId);
 
 /** The tables of the record layout (design part-02 2.15) whose rows are counted per type. */
 const RECORD_TABLES: ReadonlySet<string> = new Set(['records', 'records_v2']);

@@ -1,15 +1,18 @@
-// pnpm jobs:rebuild [--target dev|test|split|e2e|perf] [--tenant <id>] [--staff]
-// Writes the pointers of every unprocessed outbox row with `attempts < 10` again, tenant by tenant
+// pnpm jobs:rebuild [--target dev|test|split|e2e|perf] [--tenant <id>] [--staff] Writes the
+// pointers of every unprocessed outbox row with `attempts < 10` again, tenant by tenant
 // (docs/design/part-02.md section 2.12), as `erp_client`; `--staff` writes the pointers of the
-// staff jobs (`job.staff.*`) as `erp_admin` instead. Prints one line per tenant that got pointers
-// and the totals; exits 1 on an invalid tenant id or any other error.
+// staff jobs (`job.staff.*`) instead, as the role each tenant database is reached by (`erp_ops` or
+// `erp_admin`). Prints one line per tenant that got pointers and the totals; exits 1 on an invalid
+// tenant id or any other error.
 // Without `--tenant` it visits the active tenants of one region only, the one `APP_REGION` names
 // (unset: `eu`), and the last line says which; after a lost queue run it once per region, with
 // that project's variables. `--staff` visits every region (`region=all`). It goes on past a database
-// another region serves that fails (it does not answer, or its credential does not open), names it
-// in one line and exits with `REGION_LEFT_OUT` once every other database is done; a failure of a
-// database of the control plane's own region ends it at once, as without `--staff`.
+// another region serves that fails (it does not answer, its credential does not open, or this
+// process does not reach it: `TENANT_REACH_OFF`), names it in one line and exits with
+// `REGION_LEFT_OUT` once every other database is done; a failure of a database of the control
+// plane's own region ends it at once, as without `--staff`.
 import { fileURLToPath } from 'node:url';
+import { setDbRole } from '../../packages/db/src/db-role.ts';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
 import {
@@ -128,10 +131,13 @@ export async function main(argv: string[], rebuild = rebuildPointers): Promise<n
   // The connections of `@erp/db` read the process environment when they open: set it first.
   Object.assign(process.env, rebuildEnv(args.target));
   const role = args.staff ? 'admin' : 'client';
+  // The role that lists and looks up the tenants on the platform.
+  setDbRole(role);
   const scope = rebuildScope(args);
   const leftOut = new Set<string>();
   const result = await rebuild({
     role,
+    ...(args.staff ? { tenantRole: 'reach', topics: 'staff' } : {}),
     ...(args.tenantId ? { tenantId: args.tenantId } : {}),
     ...(args.staff && !args.tenantId ? { visit: pastOtherRegions(leftOut) } : {}),
     onTenant(tenantId, pointers) {

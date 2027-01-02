@@ -33,6 +33,7 @@ import {
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { feedHeads } from './feed/heads.ts';
+import { kindsKeyOf, offerKinds } from './limits/offer-kinds.ts';
 import { noGrants, type RequestContext, type StoreDeps } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -222,13 +223,27 @@ export interface MemberAccess {
   grants: Grants;
   /** `attributesHash` of the attributes the policy was built with; `''` when none were read. */
   attributesHash: string;
+  /** `kindsKeyOf` the kinds of record `policy` is narrowed to; absent: it is narrowed to none. */
+  kindsKey?: string;
+}
+
+/**
+ * `permissionsVersion` of an access (permissions.md §7.5): the roles it holds, its configuration
+ * version and the attributes it was built with. The one place that puts the three together: what
+ * a request answers as its number and what a made file is recorded and judged by are the same.
+ */
+export function accessVersion(
+  access: Pick<MemberAccess, 'config' | 'configVersion' | 'attributesHash'>,
+): number {
+  return permissionsVersion(access.config.heldRoleIds, access.configVersion, access.attributesHash);
 }
 
 /**
  * The access of one member, the one way it is built: `config`, `schema` and `policy` from
  * `loadAccess` (the roles the member holds, read through the role cache), and the record store
  * bound to them and to `actor`. A request (`withAccess`) and a job that reads as a member
- * (`recipientAccess`) both call it, so a job reads exactly what a request of that member would.
+ * (`recipientAccess`) both call it, so a job reads exactly what a request of that member would. It
+ * is narrowed to the kinds of record the tenant's offer names (`limits/offer-kinds.ts`).
  */
 export async function accessFor(
   input: AccessForInput,
@@ -239,9 +254,11 @@ export async function accessFor(
     tenantId,
     user: { id: user.id },
     features,
+    recordTypes: await offerKinds(tenantId),
     ...(options.roles ? { roles: options.roles } : {}),
     ...(options.attributes ? { attributes: options.attributes } : {}),
   };
+  const kindsKey = kindsKeyOf(base.recordTypes);
   let access: Access;
   let configVersion = 0;
   let grants: Grants = noGrants();
@@ -301,6 +318,7 @@ export async function accessFor(
     configVersion,
     grants,
     attributesHash: attributesHash(access.attributes),
+    ...(kindsKey === undefined ? {} : { kindsKey }),
   };
 }
 

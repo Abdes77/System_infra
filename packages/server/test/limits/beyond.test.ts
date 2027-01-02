@@ -336,11 +336,12 @@ describe('enforce', () => {
   });
 
   it('records.count and storage.bytes of a paying tenant with overage are still refused', async () => {
-    await arrange(PAYING, { 'records.count': 3, 'storage.bytes': 1000 });
-    used(ALLOWANCE, { records: 3, bytes: 1000 });
+    // Above 5,000 records, where the measured number counts.
+    await arrange(PAYING, { 'records.count': 6000, 'storage.bytes': 1000 });
+    used(ALLOWANCE, { records: 6000, bytes: 1000 });
     const { ctx } = await context();
     for (const [key, limit] of [
-      ['records.count', 3],
+      ['records.count', 6000],
       ['storage.bytes', 1000],
     ] as const) {
       await expect(checkQuota(ctx, key)).rejects.toMatchObject({
@@ -368,6 +369,9 @@ describe('who asks the quota of the AI tokens', () => {
       'ai.ask',
       'ai.converse',
       'aiBuilder.propose',
+      'assistant.continue',
+      'assistant.send',
+      'inbox.leads.assessNow',
     ]);
     expect(asking(contractToJson(publicContract(contract)))).toEqual([]);
   });

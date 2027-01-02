@@ -16,7 +16,7 @@
  * Raise it whenever something that was in the archive is taken out: an export under way then starts
  * over, and a finished file of another rule is linked no more (`lifecycle.exportLink`).
  */
-export const EXPORT_RULE = 1;
+export const EXPORT_RULE = 2;
 
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
@@ -34,7 +34,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   ai_messages:
     'tenant_id conversation_id seq id role parts stopped grounds grounds_overflow model tokens created_at',
   ai_proposals:
-    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at',
+    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at procedure input turn_id depends_on decided_by turn_key',
   api_keys:
     'tenant_id id name role_id last4 status expires_at audited_until version created_at created_by revoked_at revoked_by',
   assistant_files:
@@ -80,12 +80,14 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   email_settings: 'tenant_id reply_to alert_email last_daily_on version updated_at updated_by',
   email_suppressions: 'tenant_id address_hash reason message_id created_at',
   exchange_rates: 'tenant_id rate_type base quote day rate note created_by created_at updated_at',
+  experiment_applies:
+    'tenant_id id test_id kind subject version before after by staff_id reason at undone_at undone_by undone_staff_id undo_refused_at undo_code undo_reason',
   experiment_events: 'tenant_id id test_id event detail origin staff_id at',
   experiment_totals:
     'tenant_id test_id goal stage version source n sum squares hits seq updated_at',
   experiment_units: 'tenant_id test_id unit version stage share counted seen_at goals_done due_at',
   experiments:
-    'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at',
+    'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at return_wanted',
   file_objects:
     'tenant_id id kind name content_type size sha256 status scan_detail scanned_at uploaded_by type_id record_id field_id attached_at detached_at created_at deleted_at',
   files: 'tenant_id id kind content_type size created_at',
@@ -101,13 +103,19 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id kind name status external_id connection_id settings secret_names cursor last_ok_at last_error_code version created_at updated_at created_by updated_by verify_sent_at verify_expires_at ai_mode',
   inbox_identities:
     'tenant_id id channel_id external_id display_name phone email opted_out_at blocked first_seen_at last_seen_at lead_id lead_type_id lead_command_id channel_kind',
-  inbox_identity_keys: 'tenant_id kind value identity_id lead_id',
+  inbox_identity_confirmations:
+    'tenant_id suggestion_id identity_id from_lead_id confirmed_by confirmed_at',
+  inbox_identity_keys: 'tenant_id kind value identity_id lead_id source',
+  inbox_lead_assessments:
+    'tenant_id lead_id type_id assessed_seq writing_seq command_id pending_values pending_base_version written_values written_version assessment_hash not_a_fit_code requested_at last_run_at error_code updated_at assessed_at from_unproven unconfirmed',
   inbox_lead_state:
     'tenant_id lead_id type_id unread_count last_inbound_at last_message_at last_read_at last_read_by updated_at',
+  inbox_merge_suggestions:
+    'tenant_id id type_id lead_id other_lead_id reason key_kind state keep_lead_id merge_cursor decided_by decided_at created_at updated_at',
   inbox_message_parts: 'tenant_id message_id part external_id state sent_at error_code',
   inbox_messages:
-    'tenant_id message_id type_id conversation_id channel_id direction state external_id command_id conversation_command_id payload attempts error_code received_at queued_at sent_at delivered_at read_at failed_at created_at updated_at sender_proven automated seq',
-  inbox_settings: 'tenant_id bindings version updated_at updated_by ai',
+    'tenant_id message_id type_id conversation_id channel_id direction state external_id command_id conversation_command_id payload attempts error_code received_at queued_at sent_at delivered_at read_at failed_at created_at updated_at sender_proven automated seq sent_again other_sender names_bookings names_cancelled',
+  inbox_settings: 'tenant_id bindings version updated_at updated_by ai lead_binding leads',
   inbox_threads:
     'tenant_id conversation_id type_id channel_id identity_id external_thread_id state message_seq last_inbound_at last_outbound_at last_message_at created_at updated_at last_human_reply_at ai_paused_until ai_paused_by ai_paused_reason reply_lease_until handled_through_seq',
   inbox_wa_templates:
@@ -120,6 +128,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id name owner_user_id source_kind connection_id source_config state options plan plan_open plan_to_ask version preview_run_id created_at touched_at plan_checks plan_settled',
   intake_runs:
     'tenant_id id project_id kind state phase cursor progress cancel_requested plan plan_version sets_off leave_out counts error_code batch_import_id undoes_run_id undone_by_run_id created_at started_at progress_at finished_at asked_at',
+  intake_setup:
+    'tenant_id project_id revision state wishes items chosen counts plan_version plan_before made base_version published_version created_at updated_at',
   intake_sources:
     'tenant_id id project_id file_id name size state error_code notices asked_scan_at created_at',
   intake_writes:
@@ -128,6 +138,10 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id key name connector host settings secret_names status version created_at updated_at created_by updated_by last_test_at last_test_ok last_test_code',
   integration_oauth:
     'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until refresh_retry_at refresh_tries refresh_refused_since refresh_refused_code refresh_away_since version updated_at',
+  invoicing_payments:
+    'tenant_id id document_id legal_entity_id paid_on amount currency method reference note voided_at voided_by void_reason created_by created_at',
+  invoicing_settings:
+    'tenant_id legal_entity_id payment_terms_days accounts ocr peppol_id print_page_id email_page_id sender_id footer version updated_at updated_by',
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
@@ -206,7 +220,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   schedule_calendly:
     'tenant_id connection_id subscription_uri synced_at error_code created_at updated_at',
   schedule_holds:
-    'tenant_id booking_id type_id starts_at ends_at state source external_id calendar_event_id command_id created_by created_at updated_at caller_kind caller_key calendar_error_code',
+    'tenant_id booking_id type_id starts_at ends_at state source external_id calendar_event_id command_id created_by created_at updated_at caller_kind caller_key calendar_error_code visitor_keys',
   schedule_offers: 'tenant_id caller_kind caller_key slot_id expires_at created_at',
   schedule_settings: 'tenant_id bindings rules version updated_at updated_by',
   scim_tokens: 'tenant_id id name created_at created_by last_used_at revoked_at',
@@ -218,6 +232,23 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id owner_id kind title note screen permissions_version lang time_zone state code recipients command_id created_at sent_at expires_at revoked_at',
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
+  site_approvals: 'tenant_id id site_id version_id sha256 decision purpose feedback user_id at',
+  site_consents:
+    'tenant_id id site_id visitor_id at basis statistics marketing wording language country',
+  site_days: 'tenant_id site_id day version_id page_key kind ref n',
+  site_flags: 'tenant_id id site_id version_id codes source at',
+  site_images: 'tenant_id id site_id sha256 width height sizes source source_url created_at',
+  site_outcomes:
+    'tenant_id id site_id version_id page_key section_id via source_id kind at visitor_id type_id record_id lead_type_id lead_record_id amount_minor currency landing consent state customer_at customer_minor customer_currency',
+  site_steps:
+    'tenant_id id kind source_id subject_id site_id visitor_id visit_id version_id at amount_minor currency',
+  site_versions: 'tenant_id id site_id number origin doc sha256 based_on created_at created_by',
+  site_visitors:
+    'tenant_id id site_id basis scripted marketing landing referrer_host landed_at country stage skipped created_at',
+  site_visits:
+    'tenant_id id site_id visitor_id started_at ended_at pages first_page version_id landing_page landing counted utm platform channel referrer_host outcome',
+  sites:
+    'tenant_id id name status live_approval_id previous_approval_id stopped_code rev created_at updated_at created_by updated_by',
   sso_connections:
     'tenant_id id protocol name status oidc_issuer oidc_client_id oidc_company_only saml_entity_id saml_sso_url saml_certificates claim_map jit default_role_ids version created_at updated_at',
   sso_domains: 'tenant_id domain token verified_at last_checked_at created_at',
@@ -284,6 +315,7 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'schedule_calendly', column: 'signing_box', reason: 'sealed signing key' },
   { table: 'scim_tokens', column: 'token_hash', reason: 'hash of a directory token' },
   { table: 'script_invocations', column: 'token_hash', reason: 'hash of the token of a run' },
+  { table: 'site_visitors', column: 'token_hash', reason: 'hash of the token of a visitor' },
   { table: 'sso_connections', column: 'oidc_client_secret', reason: 'sealed client secret' },
   { table: 'sso_link_codes', column: 'code_hash', reason: 'hash of a one-time code' },
   { table: 'webhook_endpoints', column: 'secret_box', reason: 'sealed signing secrets' },
@@ -361,6 +393,8 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log', ...v })),
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log_v2', ...v })),
   { table: 'command_log', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
+  { table: 'experiment_applies', column: 'staff_id', sql: staffWord('staff_id') },
+  { table: 'experiment_applies', column: 'undone_staff_id', sql: staffWord('undone_staff_id') },
   { table: 'experiment_events', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'waived_by', sql: staffWord('waived_by') },

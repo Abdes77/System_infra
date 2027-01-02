@@ -12,6 +12,7 @@ import {
   buildAll,
   byId,
   definition,
+  HORIZON_HOOK_MS,
   horizonPast,
   idOf,
   putRecords,
@@ -119,6 +120,6 @@ describe.each(STORAGES)('stored totals on a real hot standby, %s storage', (stor
       const fresh = await onCopy(count, { fresh: true });
       expect([countOf(fresh), fresh.computedAt]).toEqual([5, undefined]);
     },
-    2 * CATCH_UP_MS + 20_000,
+    2 * CATCH_UP_MS + HORIZON_HOOK_MS,
   );
 });

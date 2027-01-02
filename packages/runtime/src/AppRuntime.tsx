@@ -3,7 +3,7 @@
 // and the actions. Navigation and pages are drawn from the configuration alone, so a new block
 // type needs no change here, and the builder's preview passes another configuration to the same
 // component.
-import type { BlockRegistry } from '@erp/blocks';
+import type { BlockRegistry, RecordOpener } from '@erp/blocks';
 import type { ResolvedConfig } from '@erp/config';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,15 +25,22 @@ import { withoutUnpublished } from './data/unpublished.ts';
 import type { DeviceBoot } from './device/boot.ts';
 import { warmApp } from './nav/warm.ts';
 import type { OfflineRuntime } from './offline-app/runtime.ts';
-import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
+import { type PersonalLayer, personalOf, useDrawnLayer } from './personal/usePersonal.ts';
+import { PageCtx, RuntimeCtx, type RuntimeShared, useRuntime } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
-import { parseHref } from './render/location.ts';
+import { drawerHref, modalHref, pageHref, parseHref } from './render/location.ts';
 import { ModalHost } from './render/ModalHost.tsx';
 import { PageView } from './render/PageView.tsx';
 import { openablePages } from './render/reach.ts';
+import { type RecordPage, recordPageOf } from './render/record-page.ts';
 
 export interface AppRuntimeProps {
   config: ResolvedConfig;
+  /**
+   * What the user made of the app for themselves (`personalLayer`): laid over the menu and the pages
+   * as they are drawn, never over `config`. Without it the role's app is drawn.
+   */
+  personal?: PersonalLayer;
   registry: BlockRegistry;
   api: RuntimeApi;
   /**
@@ -43,7 +50,10 @@ export interface AppRuntimeProps {
   location?: string;
   /** Goes to a path with its query string; required together with `location`. */
   navigate?: (href: string) => void;
-  /** What is shown inside the runtime; by default the `PageView` of the address. */
+  /**
+   * What is shown inside the runtime: the app passes its own content. Without it the page of the
+   * address stands there as it is made, with its own title also over a record: the builder's preview.
+   */
   children?: ReactNode;
   /** Shown until the runtime knows the user (`me.get`). */
   fallback?: ReactNode;
@@ -51,6 +61,13 @@ export interface AppRuntimeProps {
   queryClient?: QueryClient;
   /** A start from the device copy (`bootDevice`); passed to `RuntimeDataProvider`. */
   device?: DeviceBoot;
+  /** The builder's preview as oneself (`BlockRuntime.building`); off everywhere else. */
+  building?: boolean;
+  /**
+   * Opens the app's page that says who can see a record. Given only for a user who may ask that;
+   * without it no block shows a way there.
+   */
+  onRecordAccess?: (typeId: string, recordId: string) => void;
   /** Offline use of this device (`startOffline`); passed to `RuntimeDataProvider`. */
   offline?: OfflineRuntime;
 }
@@ -71,6 +88,43 @@ function useBrowserLocation(): [string, (href: string) => void] {
     setHref(currentHref());
   }, []);
   return [href, navigate];
+}
+
+/**
+ * Opens records at their page, from a block on an open page or outside one (`/chat`). It opens in
+ * the drawer, over the page that stays; a block that stands in the drawer itself opens it in the
+ * modal window, because another page in the drawer would take the block away.
+ */
+function useRecordOpener(): RecordOpener {
+  const { config, openable, location, navigate } = useRuntime('useRecordOpener');
+  const inDrawer = useContext(PageCtx)?.drawer === true;
+  const pageOf = useMemo(() => {
+    const pages = config.pages.filter((p) => openable.has(p.id));
+    const found = new Map<string, RecordPage | null>();
+    return (typeId: string) => {
+      let page = found.get(typeId);
+      if (page === undefined) {
+        page = recordPageOf(pages, typeId);
+        found.set(typeId, page);
+      }
+      return page;
+    };
+  }, [config.pages, openable]);
+  return useMemo(
+    () => ({
+      hrefOf(typeId, id) {
+        const page = pageOf(typeId);
+        return page && pageHref(page.pageId, { [page.param]: id });
+      },
+      open(typeId, id) {
+        const page = pageOf(typeId);
+        if (!page) return;
+        const over = inDrawer ? modalHref : drawerHref;
+        navigate(over(location, page.pageId, { [page.param]: id }));
+      },
+    }),
+    [pageOf, inDrawer, location, navigate],
+  );
 }
 
 /**
@@ -100,6 +154,7 @@ const extension: RuntimeExtension = {
     // Outside a page (a block of the builder's tray, the runtime's own parts) there is no scope.
     return useContext(PageCtx)?.pageScope.scope ?? null;
   },
+  useRecordOpener,
 };
 
 /**
@@ -117,6 +172,7 @@ function Warm() {
 
 export function AppRuntime({
   config,
+  personal: layer,
   registry,
   api: given,
   location,
@@ -125,6 +181,8 @@ export function AppRuntime({
   fallback = null,
   queryClient,
   device,
+  building = false,
+  onRecordAccess,
   offline,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
@@ -137,9 +195,18 @@ export function AppRuntime({
   // A preview: no record call names a field only the draft has. Otherwise the client as given.
   const api = useMemo(() => withoutUnpublished(given, recordTypes), [given, recordTypes]);
   const dependentsOf = useMemo(() => dependentsFromTypes(recordTypes), [recordTypes]);
+  const { personal, waits } = useDrawnLayer(layer);
   const shared = useMemo<RuntimeShared>(
-    () => ({ config, registry, api, location: parsed, navigate: go, openable }),
-    [config, registry, api, parsed, go, openable],
+    () => ({
+      config,
+      registry,
+      api,
+      location: parsed,
+      navigate: go,
+      openable,
+      ...(personal ? { personal, rootOf: personalOf(personal).personalRoot } : {}),
+    }),
+    [config, registry, api, parsed, go, openable, personal],
   );
   return (
     <RuntimeCtx.Provider value={shared}>
@@ -148,16 +215,25 @@ export function AppRuntime({
         fallback={fallback}
         extension={extension}
         dependentsOf={dependentsOf}
+        building={building}
+        recordTypes={recordTypes}
         {...(config.views ? { views: config.views } : {})}
         {...(config.dataSources ? { dataSources: config.dataSources } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
+        {...(onRecordAccess ? { onRecordAccess } : {})}
         {...(offline ? { offline } : {})}
       >
-        {device ? <Warm /> : null}
-        {children ?? <PageView />}
-        <DrawerHost />
-        <ModalHost />
+        {waits ? (
+          fallback
+        ) : (
+          <>
+            {device ? <Warm /> : null}
+            {children ?? <PageView ownTitle />}
+            <DrawerHost />
+            <ModalHost />
+          </>
+        )}
       </RuntimeDataProvider>
     </RuntimeCtx.Provider>
   );

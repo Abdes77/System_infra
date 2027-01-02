@@ -137,6 +137,17 @@ describe('tabs block', () => {
     expect(q('[role="tabpanel"]')?.textContent).toBe('Panel two');
   });
 
+  it('sets the blocks of a tab 16 px apart, each directly in the panel', async () => {
+    const two = [<p key="a">Above</p>, null, <p key="b">Below</p>];
+    await show(node('tabs', settings), withVars({}).rt, { slots: { ...slots, one: two } });
+    const panel = q('[role="tabpanel"]');
+    expect([...(panel?.classList ?? [])]).toEqual(
+      expect.arrayContaining(['flex', 'flex-col', 'gap-4']),
+    );
+    // A block that draws nothing leaves no box behind, so it takes no room either.
+    expect([...(panel?.children ?? [])].map((e) => e.textContent)).toEqual(['Above', 'Below']);
+  });
+
   it('sets the variable and the address when a tab is chosen', async () => {
     const { rt, set } = withVars({ tab: 'one' });
     await show(node('tabs', settings), rt, { slots });

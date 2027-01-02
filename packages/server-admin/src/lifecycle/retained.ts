@@ -16,6 +16,7 @@
 // and only registers it (the writer's `finish` is not repeated after the object exists).
 import { AUDIT_LOG_SOURCE, authDb, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { LifecycleError } from './operations.ts';
 import { type OpsStore, PENDING_SUFFIX, retainedKey } from './ops-store.ts';
 import { hashBack, openWriter, type WriterCursor } from './writer.ts';
 
@@ -39,7 +40,10 @@ export interface RetainedTable {
   at: string;
   /** Its `uuid` column that orders rows of the same time. */
   id: string;
-  /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
+  /**
+   * Its `timestamptz` column that every change of a row sets, also one in place (`kept-tables.ts`); null
+   * while there was none. A new row needs no value in it: the number of rows tells of that.
+   */
   changed: string;
   /** Books: the years count as those of a posted document (`countedFrom` of `documents.ts`). */
   books?: true;
@@ -47,16 +51,28 @@ export interface RetainedTable {
 
 const ADS_BOOKS = { at: 'created_at', id: 'id', changed: 'updated_at', books: true } as const;
 /**
- * The plain tables a deletion keeps besides the audit log and the posted documents: our own books of the
- * advertising money customers paid in advance (track TADY), which no invoice at Stripe replaces: what of each
- * payment was media, fee and tax, what it was spent on, what went back and what was lost. The ledger names the
- * charge and the refund of a row, and only those tables name the invoice and the credit note at Stripe. Settling
- * comes before the line, so they are written as they end.
+ * The plain tables a deletion keeps besides the audit log and the posted documents.
+ *
+ * Our own books of the advertising money customers paid in advance (track TADY), which no invoice at Stripe
+ * replaces: what of each payment was media, fee and tax, what it was spent on, what went back and what was
+ * lost. The ledger names the charge and the refund of a row, and only those tables name the invoice and the
+ * credit note at Stripe. Settling comes before the line, so they are written as they end.
+ *
+ * The payments of the tenant's invoices (track T15I), voided ones too. A void is the one change migration 1520
+ * lets happen to a payment, once, and `created_at` would miss it.
  */
 export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
   { kind: 'adsfunds', table: 'ads_funds', ...ADS_BOOKS },
   { kind: 'adscharges', table: 'ads_charges', ...ADS_BOOKS },
   { kind: 'adsrefunds', table: 'ads_refunds', ...ADS_BOOKS },
+  {
+    kind: 'payments',
+    table: 'invoicing_payments',
+    at: 'created_at',
+    id: 'id',
+    changed: 'voided_at',
+    books: true,
+  },
 ];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */
@@ -119,7 +135,7 @@ export interface RetainedRow {
 
 /**
  * At most `limit` rows of the tenant from `source` after `after`, in (`at`, `id`) order, within
- * the window, in one read transaction as the admin role. Each line is `to_jsonb` of the row as
+ * the window, in one read transaction by the reach of the database. Each line is `to_jsonb` of the row as
  * text, with times in UTC and every value exactly as stored (no number goes through JavaScript).
  */
 export async function readRetainedRows(
@@ -137,7 +153,7 @@ export async function readRetainedRows(
   }
   const at = `a."${source.at}"`;
   const id = `a."${source.id}"`;
-  return getTenantDb(tenantId, 'admin').read(async (tx) => {
+  return getTenantDb(tenantId).read(async (tx) => {
     // `to_jsonb` writes times in the session's zone: UTC, as every time is stored.
     await tx.query(`select set_config('TimeZone', 'UTC', true)`);
     const rows = await tx.query<{ line: string; at_key: string; id_key: string }>(
@@ -203,6 +219,11 @@ export interface RetainedFileCursor {
   writer: WriterCursor | null;
   /** Every row and the tail are written, and saved: nothing but the finish is left. */
   ended?: true;
+  /**
+   * A finished object of an earlier copy stood under the key when this file was begun. It stays
+   * until the finish of this one takes its place, so an object under the key proves nothing.
+   */
+  over?: true;
 }
 
 /** A retained file once registered: what a certificate or a run report names. */
@@ -269,6 +290,15 @@ export interface WriteRetainedFileInput {
   save(file: RetainedFileCursor): Promise<void>;
   /** The platform connection of the registration; default `authDb('admin')`. */
   db?: SqlRunner;
+  /** The archive run the file is of, with its lease as it is: only its holder registers the file. */
+  holder?(): ArchiveHolder;
+}
+
+/** An archive run and the lease of the one who writes its files. */
+export interface ArchiveHolder {
+  databaseId: string;
+  part: string;
+  lease: string;
 }
 
 /**
@@ -281,14 +311,18 @@ export async function writeRetainedFile(
 ): Promise<{ more: RetainedFileCursor } | { done: RetainedFile }> {
   const { store } = input;
   let file = input.file;
+  const register = (finished: { bytes: number; sha256: string } | null) =>
+    registerRetainedFile(input.tenantId, file, finished, input.db, store, input.holder?.());
   // A finish that completed before its cursor said so: the object holds exactly the saved rows.
-  if (file.writer && (await store.stat(file.key))) {
+  if (file.writer && !file.over && (await store.stat(file.key))) {
     if (!file.ended) {
       // Still the holder: one that is not any more would register the rows of its own, older cursor.
       file = { ...file, ended: true };
       await input.save(file);
     }
-    return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
+    // The finish may have stopped between the object and its pieces.
+    await removePieces(store, file.key);
+    return { done: await register(null) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
   let whole = file.ended === true;
@@ -306,7 +340,7 @@ export async function writeRetainedFile(
         await input.save(file);
       }
       const finished = await writer.finish();
-      return { done: await registerRetainedFile(input.tenantId, file, finished, input.db, store) };
+      return { done: await register(finished) };
     }
     if (input.head && !file.writer) await writer.append(await input.head());
     if (last.pieces) {
@@ -356,9 +390,11 @@ export class RetainedMismatchError extends Error {
 /**
  * Registers a finished retained file in `platform.retained_archives` and answers the registered
  * row. A second call for a deletion's file finds the row and changes nothing (`RetainedMismatchError`
- * when it is of another content: the registry would vouch for a file that is not there); an archive's file has
- * the same key each time its month is copied (T11FS09), so its row takes the new copy's facts.
- * `finished` is the writer's answer; null reads the object back for its size and SHA-256.
+ * when it is of another content: the registry would vouch for a file that is not there); an archive's file may
+ * be registered twice by one copy (`archive.ts`), so its row takes the facts of the last time.
+ * `finished` is the writer's answer; null reads the object back for its size and SHA-256. With `holder`
+ * the row is written only while that lease holds the run, in the same statement: one that slept would
+ * bring back the row of a file a later copy took away (`lease_lost`).
  */
 export async function registerRetainedFile(
   tenantId: string,
@@ -366,6 +402,7 @@ export async function registerRetainedFile(
   finished: { bytes: number; sha256: string } | null,
   db: SqlRunner = authDb('admin'),
   store?: OpsStore,
+  holder?: ArchiveHolder,
 ): Promise<RetainedFile> {
   let sum = finished;
   if (!sum) {
@@ -375,11 +412,16 @@ export async function registerRetainedFile(
   const columns = `id::text as id, object_key, kind, source, ${ISO('period_from')},
             ${ISO('period_to')}, ${ISO('expires_at')}, ${ISO('counted_from')}, rows, bytes, sha256`;
   const [written] = await db.query<ArchiveRow>(
-    `insert into platform.retained_archives
+    `with held as (
+       select 1 from platform.archive_runs
+        where database_id = $13::text and part = $14::text and lease_until = $15::timestamptz
+          and state = 'running' for share)
+     insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at, counted_from)
-     values ($1, $2::uuid, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8, $9, $10,
-             $11::timestamptz, $12::timestamptz)
+     select $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::timestamptz, $7::timestamptz,
+            $8::bigint, $9::bigint, $10::text, $11::timestamptz, $12::timestamptz
+      where $13::text is null or exists (select 1 from held)
      on conflict (object_key) do update
        set period_from = excluded.period_from, period_to = excluded.period_to,
            rows = excluded.rows, bytes = excluded.bytes, sha256 = excluded.sha256,
@@ -400,8 +442,12 @@ export async function registerRetainedFile(
       sum.sha256,
       file.expiresAt,
       file.countedFrom ?? null,
+      holder?.databaseId ?? null,
+      holder?.part ?? null,
+      holder?.lease ?? null,
     ],
   );
+  if (!written && holder) throw new LifecycleError('lease_lost');
   // Nothing written: a deletion's file that is registered already.
   const [row] = written
     ? [written]
@@ -459,11 +505,36 @@ export async function correctExpiry(tenantId: string, file: RetainedFile): Promi
 }
 
 /**
+ * Lets go of a file nobody writes on: one that was finished before the stop is registered, so that it
+ * expires like the others, any other is aborted.
+ */
+export async function leaveRetainedFile(
+  store: OpsStore,
+  tenantId: string,
+  file: RetainedFileCursor,
+): Promise<void> {
+  if (file.writer && (await store.stat(file.key))) {
+    await correctExpiry(
+      tenantId,
+      await registerRetainedFile(tenantId, file, null, undefined, store),
+    );
+  } else {
+    await abortRetainedFile(store, file);
+  }
+}
+
+/**
  * Removes what an unfinished retained file left in the store: its pending object and (S3) every
- * unfinished upload of its key. A finished file is not touched. Safe to repeat.
+ * unfinished upload of its key. A finished file is not touched, nor is the earlier one it was to
+ * take the place of (`over`). Safe to repeat.
  */
 export async function abortRetainedFile(store: OpsStore, file: RetainedFileCursor): Promise<void> {
-  if (await store.stat(file.key)) return;
-  if (store.kind === 's3') await store.abortOtherUploads(file.key, null);
-  await store.remove(`${file.key}${PENDING_SUFFIX}`);
+  if (!file.over && (await store.stat(file.key))) return;
+  await removePieces(store, file.key);
+}
+
+/** Removes the pieces of a file, not the file: its pending object and (S3) its unfinished uploads. */
+export async function removePieces(store: OpsStore, key: string): Promise<void> {
+  if (store.kind === 's3') await store.abortOtherUploads(key, null);
+  await store.remove(`${key}${PENDING_SUFFIX}`);
 }

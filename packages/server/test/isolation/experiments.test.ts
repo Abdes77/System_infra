@@ -53,15 +53,19 @@ import {
   PLATFORM_TICK_STEPS,
   type PlatformTickStep,
 } from '../../../server-admin/src/experiments/tick.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { testInput, version } from '../../../server-admin/test/experiments/stories/input.ts';
-import { passGatesForTests } from '../../src/experiments/gates.ts';
+import {
+  adminTestApp,
+  clearTasks,
+  useOwnDatabase,
+} from '../../../server-admin/test/staff-tasks/beside.ts';
 import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { openSeamForTests } from '../../src/experiments/open.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { dbFaults } from '../experiments/faulty-db.ts';
 import {
+  asTenantOwner,
   daysAgo,
   deleteIndexRows,
   endedAt,
@@ -76,7 +80,7 @@ import {
   platformUnits,
   storedPlatformTest,
 } from '../experiments/platform-tests.ts';
-import { standIns } from '../experiments/stand-in-kinds.ts';
+import { standIns, standInUses } from '../experiments/stand-in-kinds.ts';
 import {
   attemptIn,
   DENIED,
@@ -106,6 +110,8 @@ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
 vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
+
+useOwnDatabase();
 
 type Json = Record<string, unknown>;
 const RUN = newId().replaceAll('-', '').slice(-12);
@@ -137,7 +143,6 @@ const SHARES = { a: 8000, b: 2000 };
 const KEPT = '23001';
 
 let w: World;
-let closeGates: (() => void)[] = [];
 /** The first running test of each; B's id is one of `w.b.ownIds`. */
 const open = { a: '', b: '' };
 /** Tenants made here, beside the world's. */
@@ -147,14 +152,20 @@ const extra: string[] = [];
 
 const where = (t: Tenant) => ({ tenantId: t.ids.tenantId, target: 'tenant' as const });
 
-/** A draft of `t` whose every free text holds `words`. */
-const inputWith = (words: string, over: Partial<TestInput> = {}): TestInput =>
-  testInput(KIND, {
+/**
+ * A draft of `t` whose every free text holds `words`. Its version `a` is what is in use for the
+ * subject: the start gate asks for it.
+ */
+function inputWith(words: string, over: Partial<TestInput> = {}): TestInput {
+  const input = testInput(KIND, {
     name: `${words} name`,
     subject: `${words} subject ${newId()}`,
     versions: [version(`${words} first`), version(`${words} second`)],
     ...over,
   });
+  standInUses(input.subject, input.versions[0] as TestInput['versions'][number]);
+  return input;
+}
 async function draftOf(db: TenantDb, words: string, over: Partial<TestInput> = {}) {
   return (await createTenantTest(db, STAFF, inputWith(words, over))).testId;
 }
@@ -245,7 +256,6 @@ beforeAll(async () => {
   resetJobs();
   registerServerJobs();
   for (const kind of Object.values(KINDS)) defineTestKind(kind);
-  closeGates = Object.values(KINDS).map(({ key }) => passGatesForTests(key));
   w = await createWorld(testApp());
   for (const [key, t] of [
     ['a', w.a],
@@ -262,7 +272,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 afterAll(async () => {
-  for (const close of closeGates) close();
   for (const { key } of Object.values(KINDS)) removeTestKindForTests(key);
   await closeJobsHarness();
   await deletePlatformTests();
@@ -856,12 +865,15 @@ describe('attack 6, a mark in A', () => {
     // Named, because the tick also reports the kinds of the tests of other files, which it does not know.
     expect(reports.join('\n'), 'the index row that failed was reported').toContain('index row');
 
+    // The staff tasks held what they were asked and what they answered until now.
+    await clearTasks();
     const { found, looked } = await placesOf(mark, w.b);
     expect(looked).toEqual(
       expect.arrayContaining([
         'platform.experiment_index',
         'platform.experiments',
         'platform.staff_audit',
+        'platform.staff_tenant_tasks',
         'jobs.failures',
       ]),
     );
@@ -923,7 +935,7 @@ describe('attack 7, the kept lists', () => {
       undo();
     }
     // Without a list of its own a failed read is an error, not the list of the one before.
-    const again = openSeamForTests();
+    const again = openSeamForTests({});
     try {
       await logged(async () => {
         await openTenantTests(b.db);
@@ -1048,15 +1060,23 @@ describe('attack 8, the tables', () => {
     }
   });
 
-  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the four tables', async () => {
+  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the five tables', async () => {
     const b = w.b.ids.tenantId;
     const tables = await tablesOf('tenant');
-    // `experiment_totals` came with TAB2 (migration 4311).
-    expect(tables).toHaveLength(4);
+    // `experiment_totals` came with TAB2 (migration 4311), `experiment_applies` with TAB3 (4322).
+    expect(tables).toHaveLength(5);
+    // Nothing applies and nothing is measured here, so each tenant gets a row of both.
     for (const [t, test] of [
       [w.a, open.a],
       [w.b, open.b],
     ] as const) {
+      await asTenantOwner(
+        where(t),
+        `insert into tenant.experiment_applies
+           (tenant_id, id, test_id, kind, subject, version, before, after, by, reason)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'subject', 'b', '{}', '{}', 'kind', 'won')`,
+        [t.ids.tenantId, newId(), test, KIND],
+      );
       await asTableOwner(
         t.ids.tenantId,
         `insert into tenant.experiment_totals
@@ -1078,6 +1098,7 @@ describe('attack 8, the tables', () => {
         `update tenant.experiments set name = 'forged' where id = $1::uuid returning 1`,
         `update tenant.experiment_units set version = 'b' where test_id = $1::uuid returning 1`,
         `delete from tenant.experiment_units where test_id = $1::uuid returning 1`,
+        `update tenant.experiment_applies set version = 'c' where test_id = $1::uuid returning 1`,
       ]) {
         expect(await attempt(role, 'tenant', text, [open.b]), `${role}: ${text}`).toBe(0);
       }
@@ -1091,6 +1112,9 @@ describe('attack 10, the callers of the functions', () => {
   const FUNCTIONS = [
     'experiment_index_put',
     'experiment_off',
+    'experiment_policy',
+    'experiment_touch',
+    'experiment_touch_counts',
     'experiment_unit_note',
     'experiments_open',
   ];
@@ -1195,6 +1219,9 @@ describe('attack 10, the callers of the functions', () => {
       `select platform_api.experiment_off('x', null)`,
       `select platform_api.experiment_index_put('${w.b.ids.tenantId}', '${open.b}', 'x', 'ended', null, ${TOP})`,
       `select * from platform_api.experiment_unit_note('${newId()}', 'x', null, 'a', 1, 1, null)`,
+      `select * from platform_api.experiment_policy('x')`,
+      `select platform_api.experiment_touch('x', '${open.b}', 'a', 'x', false, '${w.b.ids.tenantId}')`,
+      `select * from platform_api.experiment_touch_counts('${w.b.ids.tenantId}', '${open.b}', '2026-01-01')`,
     ]) {
       const { code } = await refusal(withConn('dispatch', 'tenant', (c) => c.query(text)));
       // 3F000: with the databases apart there is no such schema.

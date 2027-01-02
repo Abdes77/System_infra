@@ -1,8 +1,12 @@
 // The timeline block in a page: each state of autobuild/SPEC.md QU09.3, comments, replies, events
 // and changes as people read them, which feed "Load more" and "Try again" ask, hostile text, and a
 // history that comes and goes with the tenant's feature.
+import type { BlockNode } from '@erp/config';
 import { FIELD_TYPES } from '@erp/records/model';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import arXB from '../../../i18n/locales/ar-XB.json';
+import en from '../../../i18n/locales/en.json';
 import {
   BlockBoundary,
   type BlockRuntime,
@@ -11,6 +15,8 @@ import {
   loadBlock,
   registerStandardBlocks,
 } from '../../src';
+import { tabsBlock } from '../../src/blocks/tabs/definition.ts';
+import { textBlock } from '../../src/blocks/text/definition.ts';
 import { timelineBlock } from '../../src/blocks/timeline/definition.ts';
 import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
 import { click } from '../list/helpers.tsx';
@@ -28,6 +34,7 @@ import {
   fieldOf,
   GONE,
   HIDDEN,
+  NAMELESS,
   NOTES,
   OTHER,
   RECORD,
@@ -37,6 +44,7 @@ import {
   type TimelineRuntime,
   timelineRuntime,
   VALUE,
+  withRates,
 } from './helpers.tsx';
 
 const registry = createRegistry();
@@ -116,8 +124,9 @@ describe('its states', () => {
   });
 
   it('is empty, under its heading', async () => {
-    const h = await show(timelineRuntime());
+    const h = await show(timelineRuntime(), { compose: false });
     expect(h.textContent).toBe(`Latest activity${EMPTY}`);
+    expect(h.querySelector('[data-slot="timeline-empty"]')?.textContent).toBe(EMPTY);
     expect(h.querySelector('ol')).toBeNull();
     expect(more(h)).toBeNull();
     const heading = h.querySelector('h3');
@@ -244,6 +253,57 @@ describe('its states', () => {
     await m.render(block(rt.runtime(), {}, own));
     expect(component).toHaveBeenCalledTimes(1);
     expect(entryIds(m.host)).toEqual(['c1']);
+  });
+});
+
+describe('its room in a tab', () => {
+  // The blocks around it too: `render` does not wait for a component that still has to be loaded.
+  beforeAll(async () => {
+    await Promise.all([tabsBlock, textBlock].map(loadBlock));
+  });
+  const registered = (id: string, type: string, settings: BlockNode['settings']) => (
+    <BlockBoundary key={id} registry={registry} node={{ id, type, v: 1, settings }} />
+  );
+  const timeline = registered('timeline', 'timeline', {
+    typeId: DEAL,
+    recordId: { var: 'page.deal' },
+  });
+  const above = registered('above', 'text', { text: { en: 'Above' } });
+  /** The block in a tab as the page draws it, below `blocks`. */
+  const inTab = async (rt: TimelineRuntime, ...blocks: ReactNode[]) => {
+    const settings = { variable: 'tab', tabs: [{ id: 'one', label: { en: 'One' } }] };
+    m = mount();
+    await m.render(
+      <BlockRuntimeContext.Provider value={rt.runtime()}>
+        <BlockBoundary
+          registry={registry}
+          node={{ id: 'tabs', type: 'tabs', v: 1, settings }}
+          slots={{ one: [...blocks, timeline] }}
+        />
+      </BlockRuntimeContext.Provider>,
+    );
+    const found = root(m.host);
+    expect(found?.parentElement?.getAttribute('role')).toBe('tabpanel');
+    return found as Element;
+  };
+  /** The room is the panel's; a margin of the block's own would double it. */
+  const margins = (e: Element) => [...e.classList].filter((c) => /(^|:)-?m[tby]?-/.test(c));
+
+  const refused = timelineRuntime();
+  refused.comments.error = refusal('NOT_FOUND');
+  it.each([
+    ['the list', timelineRuntime({ comments: [comment('c1', 1)] }), 'Comment c1'],
+    ['a refused record', refused, 'This record does not exist or you may not see it.'],
+    ['no record', timelineRuntime({ page: {} }), 'No record is chosen.'],
+    ['no type', timelineRuntime({ types: [] }), 'This view is not available.'],
+  ])('%s stands in the 16 px of the tab and adds none of its own', async (_name, rt, text) => {
+    const below = await inTab(rt, above);
+    expect(below.textContent).toContain(text);
+    expect(below.matches(':first-child')).toBe(false);
+    expect([...(below.parentElement?.classList ?? [])]).toEqual(
+      expect.arrayContaining(['flex', 'flex-col', 'gap-4']),
+    );
+    expect(margins(below)).toEqual([]);
   });
 });
 
@@ -432,6 +492,27 @@ describe('comments and events', () => {
     for (const ids of rt.askedNames) expect([...ids].sort()).toEqual([SARA, BEN, GONE].sort());
   });
 
+  it('says that a member has no name, and never shows the id', async () => {
+    const rt = timelineRuntime({
+      comments: [
+        comment('c1', 1, {
+          author: { id: NAMELESS, name: '' },
+          body: `Ask @[${NAMELESS}]`,
+          mentions: [{ id: NAMELESS, name: '' }],
+        }),
+      ],
+      changes: [change(1, 3, { actor: { userId: NAMELESS, staff: false, system: false } })],
+    });
+    const h = await show(rt);
+    const c = entry(h, 'c1');
+    expect(c.querySelector('bdi')?.textContent).toBe('A member without a name');
+    expect(c.querySelector('[data-slot="timeline-mention"]')?.textContent).toBe(
+      '@A member without a name',
+    );
+    expect(entry(h, 'version-1').textContent).toMatch(/^A member without a name changed Status/);
+    expect(h.textContent).not.toContain(NAMELESS);
+  });
+
   it('never makes markup or a script of what people wrote', async () => {
     const hostile =
       '<img src=x onerror="window.hacked=1"> [x](javascript:alert(1)) javascript:alert(2)';
@@ -498,11 +579,69 @@ describe('changes', () => {
     expect(e.querySelector(`[data-field="${VALUE}"]`)?.textContent).toMatch(/^Value/);
   });
 
+  it("shows an old amount as it was stored, not converted at today's rate", async () => {
+    const rt = timelineRuntime({
+      changes: [
+        change(2, 1, {
+          changes: {
+            [VALUE]: [
+              { amount: 100000, currency: 'EUR' },
+              { amount: 1050, currency: 'EUR' },
+            ],
+          },
+        }),
+      ],
+    });
+    const { runtime, useMoney } = withRates(rt.runtime());
+    m ??= mount();
+    await m.render(block(runtime));
+    const e = entry(m.host, 'version-2');
+    expect(values(e)).toEqual([['€1,000.00', '€10.50']]);
+    expect(e.querySelector('[data-slot="money-converted"]')).toBeNull();
+    expect(useMoney).not.toHaveBeenCalled();
+  });
+
   it('names a long text and shows neither value', async () => {
     const e = await only({ changes: { [NOTES]: ['old secret plan', 'new plan'] } });
     expect(e.querySelector('p')?.textContent).toBe('Sara K. changed Notes');
     expect(e.querySelectorAll('[data-field]')).toHaveLength(0);
     expect(e.textContent).not.toContain('plan');
+  });
+
+  it.each(['en', 'ar-XB'] as const)('says that a value was erased, in %s', async (lang) => {
+    const { records } = { en, 'ar-XB': arXB }[lang];
+    // The catalogue has the line in each language, the test one of its own.
+    expect(records.timeline.erased).toMatch(lang === 'en' ? /^This value was erased\.$/ : /^⟦.+⟧$/);
+    i18n.addResourceBundle(lang, 'records', records, true, true);
+    await i18n.changeLanguage(lang);
+    const erased = (e: HTMLElement) =>
+      [...e.querySelectorAll<HTMLElement>('[data-field]')].map((f) => [
+        f.dataset.field,
+        f.querySelector('[data-slot="timeline-erased"]')?.textContent,
+      ]);
+    const none: [null, null] = [null, null];
+    // Nothing but the erased field; then beside a changed one, and a long text, which is never drawn.
+    const one = await only({ changes: { [STATUS]: none }, erased: [STATUS] });
+    expect(erased(one)).toEqual([[STATUS, records.timeline.erased]]);
+    expect(values(one)).toEqual([[undefined, undefined]]);
+    expect(one.querySelector('li')?.textContent).toBe(records.timeline.erased);
+    m?.unmount();
+    m = undefined;
+    const three = await only({
+      changes: { [STATUS]: ['new', 'won'], [VALUE]: none, [NOTES]: none },
+      erased: [VALUE, NOTES],
+    });
+    expect(erased(three)).toEqual([
+      [STATUS, undefined],
+      [VALUE, records.timeline.erased],
+      [NOTES, records.timeline.erased],
+    ]);
+  });
+
+  it('shows an erased value as an empty one where the answer does not say it was erased', async () => {
+    const e = await only({ changes: { [STATUS]: [null, null] } });
+    expect(values(e)).toEqual([['—', '—']]);
+    expect(e.querySelector('[data-slot="timeline-erased"]')).toBeNull();
   });
 
   it('leaves out a field the type does not have, and says only that the record changed', async () => {

@@ -140,6 +140,8 @@ describe('defineAlertRule', () => {
       TypeError,
     );
     expect(() => defineAlertRule({ ...base, params: { kind: [] } })).toThrow(TypeError);
+    // Only a rule about databases speaks for some of them.
+    expect(() => defineAlertRule({ ...base, speaksFor: () => [] })).toThrow(TypeError);
   });
 });
 
@@ -343,6 +345,46 @@ describe('reconcile', () => {
     expect(p.calls()).toBe(2);
     expect((await rowsOf(t.rule)).length).toBe(2);
     expect((await rowsOf(p.rule))[0]?.resolved_at).not.toBeNull();
+  });
+
+  it('of a rule that speaks for some databases touches only theirs, within the restriction', async () => {
+    const [one, two, three] = ['one', 'two', 'three'].map((name) => `t12h_${SUFFIX}_${name}`);
+    const all = [one, two, three] as string[];
+    let own: string[] | Error = all;
+    let found = all;
+    const asked: (readonly string[] | undefined)[] = [];
+    const rule = defineAlertRule({
+      code: `${CODE}_own`,
+      severity: 'info',
+      subjectKind: 'database',
+      everySeconds: 60,
+      params: {},
+      speaksFor: async () => {
+        if (own instanceof Error) throw own;
+        return own;
+      },
+      async evaluate({ databaseIds }) {
+        asked.push(databaseIds);
+        return found.map((id) => ({ key: `${CODE}_own:${id}`, subjectId: id, params: {} }));
+      },
+    });
+    const evaluate = (databaseIds?: string[]) =>
+      evaluateRules({ rules: [rule], now: new Date(), ...(databaseIds ? { databaseIds } : {}) });
+    expect(await evaluate()).toMatchObject({ opened: 3 });
+    // Nothing is true any more: only what it speaks for is closed.
+    found = [];
+    own = [one as string, two as string];
+    expect(await evaluate([two as string, three as string])).toMatchObject({ resolved: 1 });
+    expect(asked).toEqual([all, [two]]);
+    for (const none of [[], new Error('cannot say')]) {
+      own = none;
+      expect(await evaluate()).toMatchObject({ opened: 0, updated: 0, resolved: 0 });
+    }
+    expect(asked).toHaveLength(2);
+    const open = (await rowsOf(rule)).filter((row) => row.resolved_at === null);
+    expect(open.map((row) => row.key).sort()).toEqual(
+      [`${CODE}_own:${one}`, `${CODE}_own:${three}`].sort(),
+    );
   });
 });
 

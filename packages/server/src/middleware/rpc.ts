@@ -20,7 +20,7 @@
 // All of these checks, the gate included, are `authorizeProcedure`, which a signed-in route
 // outside `/api/rpc` calls too (`routes/audit-export.ts`). A connection failure of the database
 // answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
-import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
+import { contract, type ErrorCode, type ProcedureMeta, procedureMetas } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -39,7 +39,7 @@ import { hostingRefusal, hostingRefusalResponse, withRetryAfter } from './hostin
 import { procedureErrors } from './procedure-errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
-import type { RuntimeReader } from './tenant-state.ts';
+import type { FreshRuntimeReader } from './tenant-state.ts';
 
 /**
  * Whether a session's sign-in methods were switched off (T05S14a F1): on the platform address by
@@ -64,12 +64,7 @@ export { holdsAnyGrant } from './gate.ts';
 export { stageRefusal } from './stage.ts';
 
 /** The meta of every procedure of the contract by its path (`records/list`). */
-const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
-  contractToJson(contract).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as ProcedureMeta,
-  ]),
-);
+const METAS = procedureMetas<ProcedureMeta>(contract);
 
 /**
  * The only procedures that may set `meta.access: 'lazy'` (docs/design/part-06.md 2.3): a poll of
@@ -103,7 +98,7 @@ export function checkLazyAccess(metas: ReadonlyMap<string, ProcedureMeta>): void
 /** What the checks of a request need, the same for every procedure and signed-in route. */
 export interface AuthorizeDeps {
   auth?: ClientAuth | undefined;
-  runtime: RuntimeReader;
+  runtime: FreshRuntimeReader;
   /** Whether the user holds a grant; default: the grants of the user's roles. */
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
   /** The cache of role assignments; default the loader's shared one (30 s). */
@@ -124,6 +119,15 @@ export interface RpcDeps extends AuthorizeDeps {
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
   return pathname.slice(RPC_PREFIX.length).replace(/^\/+|\/+$/g, '');
+}
+
+/** The `commandId` in the JSON body of a request, of which the handler still reads its own copy. */
+async function sentCommandId(request: Request): Promise<unknown> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => null);
+  return (body as { json?: { commandId?: unknown } | null } | null)?.json?.commandId;
 }
 
 /**
@@ -271,9 +275,11 @@ async function authorizeInState(
   if (host.tenant) {
     // A switched-off session of an active tenant was refused above, before the limits.
     if (runtime?.status !== 'active') return refuse('NOT_FOUND');
+    const { id } = host.tenant;
     ctx = {
       ...ctx,
       runtime,
+      runtimeNow: (o) => (o?.fresh ? deps.runtime.fresh(id) : deps.runtime.get(id)),
       features: runtime.features,
       limits: runtime.limits,
       db: getTenantDb(host.tenant.id),
@@ -289,6 +295,15 @@ async function authorizeInState(
     withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
   const stopped = await gateProcedure(ctx, meta, {
     holdsGrant: deps.holdsGrant,
+    repeat:
+      procedurePath(c.req.raw) === 'records/create'
+        ? {
+            sent: () => sentCommandId(c.req.raw),
+            passed: (repeats) => {
+              ctx = { ...ctx, repeats };
+            },
+          }
+        : undefined,
     access: async (base) => {
       if (meta.access === 'lazy') {
         let built: Promise<RequestContext> | undefined;

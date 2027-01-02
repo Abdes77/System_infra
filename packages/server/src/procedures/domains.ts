@@ -5,6 +5,7 @@
 import { PlatformApiError } from '@erp/db';
 import { HostingConflictError, HostingUnavailableError } from '../adapters/hosting.ts';
 import { listDomains, removeCustomDomain, requestDomain, verifyDomain } from '../custom-domains.ts';
+import { DomainProofError } from '../domain-proof.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
@@ -30,7 +31,8 @@ const invalid = (raise: Raise, code: string): Error =>
  * The answer to a refused request of a custom name (`domains.request`, `portalDomains.request`):
  * `INVALID_HOSTNAME`, `RESERVED_HOSTNAME` and `TOO_MANY_DOMAINS` are `VALIDATION` on path
  * `hostname` with `invalid`, `reserved` and `too_many`; `HOSTNAME_TAKEN` and a hosting that holds
- * the name are `CONFLICT` `hostname_taken`; a hosting project that cannot be used is `NOT_FOUND`,
+ * the name are `CONFLICT` `hostname_taken`; a name another workspace held before is `CONFLICT`
+ * `hostname_proof` with the record that proves it; a hosting project that cannot be used is `NOT_FOUND`,
  * like a missing feature. Any other error is returned as it is, to be thrown.
  */
 export function domainRequestError(errors: unknown, error: unknown): unknown {
@@ -38,8 +40,13 @@ export function domainRequestError(errors: unknown, error: unknown): unknown {
   if (error instanceof HostingConflictError) {
     return raise.CONFLICT?.({ data: { reason: 'hostname_taken' } });
   }
+  if (error instanceof DomainProofError) {
+    return raise.CONFLICT?.({ data: { reason: 'hostname_proof', record: error.record } });
+  }
   if (error instanceof HostingUnavailableError) return raise.NOT_FOUND?.();
   if (error instanceof PlatformApiError) {
+    // The tenant removed the name while it was being requested.
+    if (error.code === 'DOMAIN_NOT_FOUND') return raise.NOT_FOUND?.();
     if (error.code === 'INVALID_HOSTNAME') return invalid(raise, 'invalid');
     if (error.code === 'RESERVED_HOSTNAME') return invalid(raise, 'reserved');
     if (error.code === 'TOO_MANY_DOMAINS') return invalid(raise, 'too_many');

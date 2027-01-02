@@ -6,9 +6,9 @@
 // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
-//                 of that name, ten records per record type; acme also has sales2@acme.test
-//                 (for tests that change roles), names for all of these but the administrator
-//                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
+//                 of that name, ten records per record type (none of a document table); acme
+//                 also has sales2@acme.test (for tests that change roles), names for all of these
+//                 but the administrator (`PEOPLE`), branding (logo and two colours) and a working
 //                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
 //                 generic records
 //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
@@ -17,7 +17,13 @@
 //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
 //                 `core` and `org.units`, not public) without an override: the browser tests that
 //                 need a workspace without a feature sign in here (e2e/README.md)
-//   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+//   flows         the same users and records as globex without an override: the workspace of the
+//                 browser tests of the workflows, which get their keys from tools/e2e/reset.mjs;
+//                 sales@ and viewer@ have a name (`PEOPLE`)
+//   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@ (the
+//                 member has a name of `PEOPLE`; no other user outside acme and flows has one)
+//   fjord         CRM, users as globex, for the browser tests of the AI chat: the keys of
+//                 FJORD_FEATURES by override and the button workflow "Close the task"
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
 //                 app, each with an enrolled authenticator whose known Base32 test secret is in
@@ -35,6 +41,7 @@ import {
   loadDbEnv as readDbEnv,
   targetFromArgs,
 } from '../../packages/db/src/env.ts';
+import { typedTable } from '../../packages/records/src/model/index.ts';
 import { LOCAL_ADMIN_AUTH_SECRET, LOCAL_TENANT_SECRETS_KEYS } from '../dev/lib.mjs';
 import { errorText, standbyCleaner } from '../standby/secrets.mjs';
 import { isOnThisMachine, requireLocalDatabase } from './local.mjs';
@@ -58,19 +65,25 @@ const LOGO_PNG = Buffer.from(
   'base64',
 );
 const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
-// The made-up names of acme's members. Every other user has none, as after a sign-up by email; nor
-// has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts` takes a name that no record
-// holds for a text that was not translated.
+// The made-up names of acme's members, of two of flows and of the member of gallery, whom the page
+// `Timeline` mentions (the people lookup finds nobody without a name). Every other user has none, as
+// after a sign-up by email; nor has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts`
+// takes a name that no record holds for a text that was not translated.
 const PEOPLE = {
   'sales@acme.test': 'Marcus Feld',
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
+  'member@gallery.test': 'Nora Lind',
+  // A workflow asks a person who is found by name.
+  'sales@flows.test': 'Tomas Berg',
+  'viewer@flows.test': 'Ines Falk',
 };
 
 /** The features `nordic` has by override; no plan is asked for them. */
 export const NORDIC_FEATURES = [
   'org.units',
   'access.rules',
+  'access.tags',
   'access.explain',
   'signin.network',
   'audit.log',
@@ -161,11 +174,25 @@ export function seedOrder(types) {
   return out;
 }
 
+/**
+ * The record types the seed makes records of: all but documents, their lines and their rows. A
+ * document takes a legal entity and is numbered and posted, and its rows are the system's: made
+ * up values would be no invoice, and no role of the template may create one.
+ */
+export function seededTypes(types) {
+  return types.filter((t) => {
+    const table = t.storage === 'table' && t.table !== undefined ? typedTable(t.table) : null;
+    return !table?.document && !table?.parent;
+  });
+}
+
 /** A value for a field of a seeded record; null where none is made. */
 export function valueFor(field, type, i, ctx) {
   const n = i + 1;
   switch (field.type) {
     case 'text':
+      // A country is its two-letter code: a type may have a rule that refuses anything else.
+      if (field.key.replace(/^x_/, '') === 'country') return 'SE';
       return field.id === ctx.labelFieldId
         ? `${cap(type.key.replace(/^x_/, ''))} ${n}`
         : `${field.key.replace(/^x_/, '')} ${n}`;
@@ -213,6 +240,55 @@ export function valueFor(field, type, i, ctx) {
     default:
       return null;
   }
+}
+
+/** The features `fjord` has by override: no plan has them, and no other workspace. */
+export const FJORD_FEATURES = ['ai.history', 'ai.actions', 'workflows.core'];
+
+/** Switches `FJORD_FEATURES` on for a tenant by override; false when they were on already. */
+export async function switchOnFjordFeatures(sql, tenantId) {
+  const features = JSON.stringify(Object.fromEntries(FJORD_FEATURES.map((key) => [key, true])));
+  const changed = await sql.unsafe(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values ($1::uuid, $2::jsonb)
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || $2::jsonb
+       where not platform.tenant_overrides.features @> $2::jsonb
+     returning tenant_id`,
+    [tenantId, features],
+  );
+  return changed.length > 0;
+}
+
+/**
+ * The draft operations that give `fjord` its button workflow on `task`: it sets `done` as the
+ * person who starts it, whatever their role. None when the workspace has an object of that key.
+ */
+export function fjordOps({ existing, template, newId }) {
+  const key = 'x_close_task';
+  if (existing.some((o) => o.kind === 'workflow' && o.key === key)) return [];
+  const type = template.find((o) => o.kind === 'record_type' && o.key === 'task');
+  const done = template.find(
+    (o) => o.kind === 'field' && o.key === 'done' && o.body.typeId === type?.id,
+  );
+  if (!type || !done) throw new Error('seed: the template has no field done on the type task');
+  const step = newId();
+  const body = {
+    name: { en: 'Close the task' },
+    enabled: true,
+    trigger: { kind: 'button', typeId: type.id },
+    runAs: { kind: 'trigger' },
+    start: step,
+    steps: [
+      {
+        id: step,
+        type: 'updateRecord',
+        target: { kind: 'trigger' },
+        values: { [done.id]: { formula: 'TRUE' } },
+      },
+    ],
+  };
+  return [{ op: 'add', object: { id: newId(), kind: 'workflow', key, body } }];
 }
 
 /**
@@ -416,7 +492,7 @@ async function main({ storage, target }) {
       policy: access.policy,
       actor: actorOf(adminId),
     });
-    return fillRecords(store, access.schema.types, { ownerId: adminId, ...options });
+    return fillRecords(store, seededTypes(access.schema.types), { ownerId: adminId, ...options });
   }
 
   // `first` makes records of its own, before the generic ones, and answers the keys of the record
@@ -473,6 +549,7 @@ async function main({ storage, target }) {
   const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']], { first: acmeInbox });
   const globex = await seedCrmTenant('globex', []);
   await seedCrmTenant('basic', [], { planKey: BASIC_PLAN.key });
+  await seedCrmTenant('flows', []);
 
   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
   const acmeRef = await platform.resolve_host(hostOf('acme'));
@@ -489,7 +566,8 @@ async function main({ storage, target }) {
   // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60), the
   // custom domain (R61) and search across record types by override, on top of plan `standard`, which
   // now holds them too (the override stays: the staff tests read it); connections (connectors.core,
-  // http, slack) by override only: no plan has them. So are the website
+  // http, slack), the timeline of a record (records.comments, records.history), print templates and the
+  // notifications of a mention (notifications.inbox) by override only: no plan has them. So are the website
   // chat and the knowledge base (TUI18S01), for the browser tests, beside the inbox that `acmeInbox`
   // gave; not `knowledge.crawl`: no test may read a real site.
   {
@@ -497,14 +575,14 @@ async function main({ storage, target }) {
     try {
       await sql.unsafe(
         `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "inbox.widget": true, "knowledge.core": true}'::jsonb)
+         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "records.comments": true, "records.history": true, "print.templates": true, "notifications.inbox": true, "inbox.widget": true, "knowledge.core": true}'::jsonb)
          on conflict (tenant_id) do update
            set features = platform.tenant_overrides.features
-             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "inbox.widget": true, "knowledge.core": true}'::jsonb`,
+             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "records.comments": true, "records.history": true, "print.templates": true, "notifications.inbox": true, "inbox.widget": true, "knowledge.core": true}'::jsonb`,
         [acme.tenantId],
       );
       console.log(
-        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http, connectors.slack, inbox.widget and knowledge.core',
+        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http, connectors.slack, records.comments, records.history, print.templates, notifications.inbox, inbox.widget and knowledge.core',
       );
     } finally {
       await sql.end({ timeout: 5 });
@@ -614,6 +692,33 @@ async function main({ storage, target }) {
     await ensureMember(tenantId, await user('member@gallery.test'), [memberId]);
     const made = await seedRecords(tenantId, ownerId, { perType: GALLERY_ITEMS, only: 'x_item' });
     console.log(`seed: gallery ready (${made} items made)`);
+  }
+
+  // ---- fjord: the AI chat's own workspace; what it has already is neither made nor named again ----
+  {
+    const { tenantId, ownerId } = await seedCrmTenant('fjord', []);
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      if (await switchOnFjordFeatures(sql, tenantId)) {
+        console.log(`seed: fjord has ${FJORD_FEATURES.join(', ')}`);
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    const tdb = db.getTenantDb(tenantId);
+    const actor = actorOf(ownerId);
+    const published = await cfg.getPublished(tdb);
+    const ops = fjordOps({ existing: published.doc.objects, template: crmObjects, newId });
+    if (ops.length > 0) {
+      const draft = await cfg.getDraft(tdb);
+      const view = await cfg.applyDraftOps(tdb, actor, { expectedRev: draft.rev, ops });
+      await cfg.publish(tdb, actor, {
+        baseVersion: view.baseVersion,
+        expectedRev: view.rev,
+        note: 'seed: fjord',
+      });
+      console.log('seed: fjord has the workflow "Close the task"');
+    }
   }
 }
 

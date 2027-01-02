@@ -382,6 +382,8 @@ describe('personal tables check: who a PersonalUser may be made by', () => {
       [`${FOLDER}/load.ts`]: "import { personalReader } from './makers.ts';\n",
       'packages/server/src/procedures/own.ts':
         "import { personalCaller } from '../personal/makers.ts';\n",
+      'packages/server/src/procedures/personal/admin.ts':
+        "import { personalCaller, resetUser } from '../../personal/makers.ts';\n",
       'packages/server/test/a.ts':
         "import { exportUser, resetUser } from '../src/personal/makers.ts';\n",
     });
@@ -390,6 +392,11 @@ describe('personal tables check: who a PersonalUser may be made by', () => {
       [`${FOLDER}/a.ts`]: "import { sweepUser } from './makers.ts';\n",
       [`${FOLDER}/b.ts`]: "import { sharedPageOwner as owner } from './makers.ts';\n",
       'packages/server/src/c.ts': "import { resetUser } from './personal/makers.ts';\n",
+      // The one importer is that file, not its folder nor another of its name.
+      'packages/server/src/procedures/personal/layout.ts':
+        "import { personalCaller, resetUser } from '../../personal/makers.ts';\n",
+      'packages/server/src/procedures/admin.ts':
+        "import { resetUser } from '../personal/makers.ts';\n",
       'packages/server/src/d.ts': "import { exportUser } from './personal/makers';\n",
       'packages/server/src/e.ts': "import * as makers from './personal/makers.ts';\n",
       'packages/server/src/f.ts': "export * from './personal/makers.ts';\n",
@@ -490,6 +497,8 @@ describe('personal tables check: webhooks and access code', () => {
       'activity',
       'middleware',
       'notifications',
+      // Since track T15I: posted invoices, their payments and what is computed for them.
+      'invoicing',
     ]) {
       cases[`packages/server/src/${folder}/a.ts`] = server;
     }
@@ -593,6 +602,7 @@ describe('personal tables check: its own lists', () => {
         'import-schedules',
         'imports',
         'intake',
+        'invoicing',
         'jobs',
         'knowledge',
         'middleware',

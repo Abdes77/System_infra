@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>?tab=&days=&run=`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`,
+// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review`, `/email` and `/passkeys`,
 // and the pages of `views/care/routes.tsx` (`/alerts`).
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
@@ -38,7 +38,7 @@ import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
 import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
-import { offersQuery, validateTrialsSearch } from './routes/trials/queries';
+import { offersFilter, offersQuery, validateTrialsSearch } from './routes/trials/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { careRoutes } from './views/care/routes';
@@ -180,6 +180,12 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const passkeysRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/passkeys',
+  component: lazyRouteComponent(() => import('./views/passkeys'), 'PasskeysPage'),
+});
+
 const emailRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/email',
@@ -259,7 +265,11 @@ const trialsRoute = createRoute({
     cause === 'stay'
       ? undefined
       : loadAll([
-          loadFresh(offersQuery(validateTrialsSearch(location.search as Record<string, unknown>))),
+          loadFresh(
+            offersQuery(
+              offersFilter(validateTrialsSearch(location.search as Record<string, unknown>)),
+            ),
+          ),
           loadFresh(plansListQuery()),
         ]),
   component: lazyRouteComponent(() => import('./routes/trials/page'), 'TrialsPage'),
@@ -386,6 +396,7 @@ export const router = createRouter({
       templateEditRoute,
       upgradesRoute,
       emailRoute,
+      passkeysRoute,
       upgradeReviewRoute,
       connectorsRoute,
       plansRoute,

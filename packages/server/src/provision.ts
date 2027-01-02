@@ -7,7 +7,7 @@
 //   id), its address on the hosting project of its region (`attachWorkspaceHost`; the control
 //   plane's region has the wildcard), the organization with its owner, the owner's `admin` role,
 //   the default legal entity (design part 14, D5), the first configuration version pinned to the
-//   newest CRM template, and the funnel event `payment_completed` (not for a card-less trial:
+//   newest CRM template, its report to the platform (`config-state.ts`), and the funnel event `payment_completed` (not for a card-less trial:
 //   `signup.verify` recorded its `trial_started`).
 // The first configuration version is the mark that the workspace is made: a later run changes no
 // member and no role, so a founder the workspace removed or demoted stays so (`provisionState`).
@@ -23,13 +23,19 @@
 // 2.18): this file alone reaches the database of another one, inside `withCrossRegion`, and a
 // regional deployment makes none.
 import { CONFIG_SCHEMA_VERSION, ConfigConflictError } from '@erp/config';
-import { commitVersion, getPublished, publishedVersionIn } from '@erp/config/server';
+import {
+  commitVersion,
+  getPublished,
+  publishedVersionIn,
+  type VersionInfo,
+} from '@erp/config/server';
 import {
   type Actor,
   appRegion,
   currentDbRole,
   getTenantDb,
   isRegionalDeployment,
+  offerInForce,
   platformApi,
   type Signup,
   type TenantDb,
@@ -46,6 +52,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { organizationExists } from './billing/store.ts';
+import { reportPublished } from './config-state.ts';
 import { isPlatformHost, tenantDomain } from './domain.ts';
 import { servedHere } from './regions/guard.ts';
 import { attachWorkspaceHost } from './regions/workspace-host.ts';
@@ -205,15 +212,23 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
     // Before the workspace: without its address nobody is told it is ready, and a later run asks
     // again.
     await attachWorkspaceHost(host, region);
-    await inRegion(region, () =>
+    const published = await inRegion(region, () =>
       makeWorkspace({ signup, ownerId, tenantId, host, template, db, actor, options }),
     );
+    // Before the answer, so that the staff pages show the new workspace at once. The workspace is
+    // made without it: the job of its first version and the health refresh report it too.
+    await reportPublished(platform, tenantId, published).catch((error: unknown) => {
+      console.error(`provision: reporting tenant ${tenantId} failed`, scrubError(error));
+    });
   }
 
-  // A run again over a provisioned card-less trial: only such a tenant has a `closeAt`.
-  const cardless =
-    trial ||
-    (signup.status === 'provisioned' && (await platform.billing_state(tenantId)).closeAt !== null);
+  // A run again over a workspace that was made without a payment: only a card-less trial has a
+  // `closeAt`, and only an offer without an end is in force while the state is `active`.
+  const unpaid = async () => {
+    const billing = await platform.billing_state(tenantId);
+    return billing.closeAt !== null || (billing.state === 'active' && offerInForce(billing));
+  };
+  const cardless = trial || (signup.status === 'provisioned' && (await unpaid()));
   if (!cardless) await platform.funnel_track(signupId, tenantId, 'payment_completed');
   return result();
 }
@@ -263,7 +278,8 @@ class AlreadyDone extends Error {}
 
 /**
  * The organization with the founder in it, their `admin` role, the default legal entity and, last,
- * the first configuration version, each skipped when an interrupted run made it already.
+ * the first configuration version, each skipped when an interrupted run made it already. Resolves
+ * to the published version.
  */
 async function makeWorkspace(run: {
   signup: Signup;
@@ -274,7 +290,7 @@ async function makeWorkspace(run: {
   db: TenantDb;
   actor: Actor;
   options: ProvisionOptions;
-}): Promise<void> {
+}): Promise<VersionInfo> {
   const { signup, ownerId, tenantId, host, template, db, actor, options } = run;
   if (!(await organizationExists(tenantId))) {
     try {
@@ -314,7 +330,7 @@ async function makeWorkspace(run: {
 
   // Last: this version is the mark that the workspace is made (`provisionState`).
   try {
-    await commitVersion(db, actor, {
+    return await commitVersion(db, actor, {
       source: 'provision',
       expectedVersion: null,
       pins: [{ templateId: template.templateId, version: template.version }],
@@ -323,6 +339,8 @@ async function makeWorkspace(run: {
     });
   } catch (error) {
     // A run at the same moment may have made the first version.
-    if (!(error instanceof ConfigConflictError) || !(await getPublished(db))) throw error;
+    const published = error instanceof ConfigConflictError ? await getPublished(db) : null;
+    if (!published) throw error;
+    return published;
   }
 }

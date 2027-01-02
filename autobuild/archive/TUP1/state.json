@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-30T17:05:40Z",
+  "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUP1S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T17:29:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T18:31:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T19:24:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:34:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:30:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T16:28:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T17:15:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T18:29:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T19:51:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T22:18:05Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T00:27:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "packages/runtime/test/personal/personal.test.tsx"
+      ]
+    },
+    "TUP1S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T01:15:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP1S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T03:26:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUP1S01",
+    "TUP1S02",
+    "TUP1S03",
+    "TUP1S04",
+    "TUP1S05",
+    "TUP1S06",
+    "TUP1S06a",
+    "TUP1S07",
+    "TUP1S08",
+    "TUP1S09",
+    "TUP1S10",
+    "TUP1S11",
+    "TUP1S12"
+  ],
+  "watchdog": null,
+  "runner_started_at": "2026-12-30T17:05:43Z",
+  "taken_over_at": "2026-12-31T13:20:22Z",
+  "finished_at": "2027-01-01T03:26:46Z"
+}

@@ -9,6 +9,8 @@
 // `../isolation/workflows.test.ts`. `workflows.escalate` (T08ES07) escalates the approval its
 // payload names, read in the job's own tenant: A's open approval is escalated in A, while the same
 // event naming B's approval id or C's tenant id finds no approval in A and changes nothing of B or C.
+// `workflows.leave` settles the approvals its payload names, read in the job's own tenant: A's own, while
+// B's approval and owner or C's ids find no approval in A and change nothing of B or C.
 // `workflows.arm` (T08ES09) takes `config.published { version, source }` of tenant A: here A's
 // version, and the same event naming B's versions and C's tenant id. It reads no id of the event:
 // it compares A's published configuration with A's schedule rows (`tenant.workflow_schedules` of A
@@ -23,6 +25,7 @@ import type { JobInputs } from './types.ts';
 
 const STEP_TOPIC = 'job.workflows.step';
 const ESCALATE_TOPIC = 'job.workflows.escalate';
+const LEAVE_TOPIC = 'job.workflows.leave';
 const FIRE_TOPIC = 'job.workflows.fire';
 const CLEANUP_TOPIC = 'job.workflows.cleanup';
 const AT = '2030-01-01T09:00:00.000Z';
@@ -57,6 +60,13 @@ export const jobs: JobInputs = {
       { topic: ESCALATE_TOPIC, payload: { approvalId: a.approvalId } },
       { topic: ESCALATE_TOPIC, payload: { approvalId: b.approvalId } },
       { topic: ESCALATE_TOPIC, payload: { approvalId: c.tenantId } },
+    ],
+  },
+  'workflows.leave': {
+    events: ({ a, b, c }) => [
+      { topic: LEAVE_TOPIC, payload: { userId: a.ownerId, approvalIds: [a.approvalId] } },
+      { topic: LEAVE_TOPIC, payload: { userId: b.ownerId, approvalIds: [b.approvalId] } },
+      { topic: LEAVE_TOPIC, payload: { userId: c.ownerId, approvalIds: [c.tenantId] } },
     ],
   },
   'workflows.arm': {

@@ -11,7 +11,7 @@
 // and changes nothing of the job's end. It may run twice for one event (a failed last attempt
 // and its dead job) or never (the tenant's database is away too), so it must be safe to repeat
 // and each such job also has a daily pass that closes what is left.
-import { type DbRole, getTenantDb, outboxRow } from '@erp/db';
+import { type DbRole, getTenantDb, outboxRow, withTickReach } from '@erp/db';
 import { type FailedContext, jobByName } from './registry.ts';
 
 /** The time a `failed` hook gets (milliseconds). */
@@ -28,8 +28,15 @@ export interface FailedJob {
   code: string;
 }
 
-/** Calls the `failed` hook of the job, if it has one. Never throws. */
-export async function runFailedHook(failed: FailedJob, role: DbRole): Promise<void> {
+/**
+ * Calls the `failed` hook of the job, if it has one. Never throws. The hook's tenant is opened as
+ * `role`, or with `tenantRole` `reach` (a job of the staff side) by the reach of its database.
+ */
+export async function runFailedHook(
+  failed: FailedJob,
+  role: DbRole,
+  tenantRole?: 'reach',
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const def = jobByName(failed.job);
@@ -42,8 +49,9 @@ export async function runFailedHook(failed: FailedJob, role: DbRole): Promise<vo
         reject(new Error('the failed hook ran past its time limit'));
       }, FAILED_HOOK_MS);
     });
-    const running = (async () => {
-      const db = getTenantDb(failed.tenantId, role);
+    const byReach = tenantRole === 'reach';
+    const run = async () => {
+      const db = byReach ? getTenantDb(failed.tenantId) : getTenantDb(failed.tenantId, role);
       let event: FailedContext['event'];
       const { ref } = failed;
       if (ref) {
@@ -61,7 +69,8 @@ export async function runFailedHook(failed: FailedJob, role: DbRole): Promise<vo
         code: failed.code,
         signal: controller.signal,
       });
-    })();
+    };
+    const running = byReach ? withTickReach(run) : run();
     running.catch(() => {});
     await Promise.race([running, limit]);
   } catch {

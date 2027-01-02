@@ -5,7 +5,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { platformApi } from '@erp/db';
-import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -136,6 +137,34 @@ describe('signup.start', () => {
     expect((taken.data as { data: { issues: unknown[] } }).data.issues).toEqual([
       { path: 'subdomain', code: 'taken' },
     ]);
+
+    // The name of a deleted workspace: the same answer, word for word.
+    const gone = unique('s');
+    const id = newId();
+    const certificate = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    await certificate(
+      `insert into platform.deletion_certificates
+         (tenant_id, operation_id, name, subdomain, deleted_at, rows, files_removed, retained)
+       values ($1::uuid, $1::uuid, 'Gone', $2, now(), '{}', 0, '[]')`,
+      [id, gone],
+    );
+    try {
+      const held = await start(other.session, { subdomain: gone });
+      expect({ status: held.status, data: held.data }).toEqual({
+        status: taken.status,
+        data: taken.data,
+      });
+      // Written otherwise it is the same name, as that of a living workspace is.
+      for (const name of [subdomain, gone]) {
+        const again = await start(other.session, { subdomain: ` ${name.toUpperCase()} ` });
+        expect(again.data).toEqual(taken.data);
+      }
+    } finally {
+      await certificate('delete from platform.deletion_certificates where tenant_id = $1::uuid', [
+        id,
+      ]);
+    }
 
     const anonymous = await app()
       .as(null, APP_HOST)

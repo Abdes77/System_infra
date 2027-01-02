@@ -11,7 +11,7 @@
 //      downloaded through `lifecycle.exportLink` and the local route, gone after 7 days;
 //   B  closed, with BULK audit rows: deleted by staff; the request answers `deleted: false` and
 //      several ticks (shortened to SHORT_TICK_MS meanwhile) finish it, with its certificate;
-//   C  closed 23 days ago: deleted by itself at day 30, after exactly one notice;
+//   C  closed 83 days ago: deleted by itself at day 90, after exactly one notice;
 // and the audit month that ended 13 months ago is copied by the ticks; the owner's
 // `finishArchiveRuns` waits while the deletion of C is open and drops the month after it.
 // Afterwards nothing is left that should be gone, and the retained files and certificates are there.
@@ -22,7 +22,7 @@
 // time, and no other file reads the scratch database. The owner run gets the moved time as well: in
 // the last days of a month the moved ticks copy the next month too, which the real time would refuse
 // (`too_recent`). The one seam in the staff API's way: the
-// deletion and the export get INLINE_MS in the request instead of 8 seconds.
+// deletion and the export get INLINE_MS in the pass of their request.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -33,6 +33,7 @@ import { readFakeInboxSince } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
+import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { finishArchiveRuns } from '../../../db/src/archive-drop.ts';
 import { maintainDatedPartsOn } from '../../../db/src/dated-parts.ts';
 import { idAt } from '../../../db/test/dated/parts-support.ts';
@@ -48,6 +49,7 @@ import {
   tenantTables,
 } from '../../../db/test/lifecycle/support.ts';
 import { type FleetTickSummary, runFleetTick, startFleetTicks } from '../../src/fleet/tick.ts';
+import { archiveLook } from '../../src/lifecycle/archive-look.ts';
 import { EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
 import { EXPORT_ENTRY_ROWS } from '../../src/lifecycle/export.ts';
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
@@ -56,7 +58,8 @@ import {
   type LifecycleTickSummary,
   runLifecycleTick,
 } from '../../src/lifecycle/tick.ts';
-import { ADMIN_TEST_HOST, type AdminTestApp, adminTestApp } from '../../src/testing.ts';
+import { ADMIN_TEST_HOST, type AdminTestApp } from '../../src/testing.ts';
+import { adminTestApp } from '../staff-tasks/beside.ts';
 import {
   auditLog,
   inTenant,
@@ -65,6 +68,8 @@ import {
   registered,
   retainedLines,
   setAutoDelete,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
   unique,
   useFakeInbox,
@@ -72,22 +77,26 @@ import {
 import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
 const { INLINE_MS } = vi.hoisted(() => ({ INLINE_MS: 2_100 }));
-// The seam of the request's budget: only `runOperationInline` gets less time, it stays the real one.
+// The seam of the pass a request starts: only `runAskedOperations` gets less time, it stays the real one.
 vi.mock('../../src/lifecycle/tick.ts', async (original) => {
   const real = await original<typeof import('../../src/lifecycle/tick.ts')>();
-  const runOperationInline: typeof real.runOperationInline = (id, budgetMs, options) =>
-    real.runOperationInline(id, Math.min(budgetMs, INLINE_MS), options);
-  return { ...real, runOperationInline };
+  const runAskedOperations: typeof real.runAskedOperations = (options) =>
+    real.runAskedOperations({ ...options, budgetMs: Math.min(options.budgetMs, INLINE_MS) });
+  return { ...real, runAskedOperations };
 });
 
 useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Audit rows of tenant B: many more pages than INLINE_MS leaves time for. */
-const BULK = 100_000;
-/** The most a tick gets while B is deleted, so its deletion takes several ticks. */
-const SHORT_TICK_MS = 3_200;
+/** Audit rows of tenant B: many more pages than one tick of SHORT_TICK_MS leaves time for. */
+const BULK = 250_000;
+/**
+ * The most a tick gets while B is deleted, so its deletion takes several ticks. Three quarters of it
+ * are the slice's, which settles advertising money only with 8 s (`FUNDS_FAIR_MS`). INLINE_MS is
+ * less than that, so the request itself never gets past the money.
+ */
+const SHORT_TICK_MS = 12_000;
 const SECRET = unique('t11f-stack-secret-');
 const PROJECT = 't11f-stack-project';
 /** The staff worker's timer here (the product's is LIFECYCLE_WORKER_EVERY_MS, 30 s). */
@@ -102,6 +111,15 @@ type LifecycleRun = { by: 'cron' | 'worker'; hour: string; summary: LifecycleTic
 const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
 
+/** What a finished export by staff writes into the tenant's own log and among its events (T12HS13). */
+const TOLD = { audit_log: 'action', outbox: 'topic' } as const;
+const toldIn = async (tenantId: string, table: keyof typeof TOLD): Promise<number> => {
+  const [row] = await inTenant(tenantId, (q) =>
+    q(`select count(*)::int as n from tenant.${table} where ${TOLD[table]} = 'tenant.exported'`),
+  );
+  return Number(row?.n);
+};
+
 const filesUnder = (dir: string): string[] =>
   existsSync(dir)
     ? readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -111,6 +129,14 @@ const filesUnder = (dir: string): string[] =>
     : [];
 
 const hourOf = (t: Date) => t.toISOString().slice(0, 13);
+
+// The product's admin host can ask Stripe, and a part of a tick that asks it may leave its turn to a host
+// that can. One stand-in for both ways: the process keeps the client it made first (`stripeClient`).
+let stripe: StripeMock;
+beforeAll(async () => {
+  stripe = await startStripeMock({ port: 0 });
+});
+afterAll(() => stripe?.close());
 
 describe.each([
   { way: 'without a worker: only the cron route', label: 'cron', worker: false },
@@ -136,6 +162,8 @@ describe.each([
   const staffId = newId();
   const runs: LifecycleRun[] = [];
   const fleetErrors: string[] = [];
+  /** True once the daily reading from Stripe ran on a cron call. */
+  let askedStripe = false;
   let offset = 0;
   /** The most a tick gets; the product's own budget unless a case shortens it. */
   let tickMs = Number.POSITIVE_INFINITY;
@@ -167,6 +195,7 @@ describe.each([
     const answer = (await res.json()) as { drain: { failed: number }; fleet: FleetTickSummary };
     expect(answer.drain.failed).toBe(0);
     fleetErrors.push(...answer.fleet.errors);
+    askedStripe ||= answer.fleet.parts.revenue?.ran === true;
   }
 
   /** Calls the cron route again and again (the worker's timer runs beside it) until `done`. */
@@ -258,6 +287,8 @@ describe.each([
     vi.stubEnv('NEON_API_KEY', 'neon-stand-in-key');
     vi.stubEnv('NEON_API_URL', mock.apiUrl);
     vi.stubEnv('NEON_PROJECT_ID', PROJECT);
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    vi.stubEnv('STRIPE_MOCK_URL', stripe.url);
 
     const mig = db.connect('migrator');
     const [row] = await mig.unsafe('select now() as now');
@@ -273,7 +304,7 @@ describe.each([
     a = await newTenant('sta', 'active');
     b = await newTenant('stb');
     c = await newTenant('stc');
-    cClosedAt = new Date(Date.now() - 23 * DAY);
+    cClosedAt = new Date(Date.now() - 83 * DAY);
     cEmail = `${unique('t11f-stack-')}@example.test`;
     const billingUser = await findOrCreateUser(cEmail);
     await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
@@ -295,6 +326,11 @@ describe.each([
       await plantEveryTable('tenant', t.tenantId);
       await plantObject(t.tenantId);
       await plantAuditAt(t.tenantId, inOldMonth, rows);
+    }
+    // An open refund would hold their deletions (refunds.test.ts shows that one waits).
+    for (const t of [b, c]) {
+      await settlePlantedCharge(t.tenantId);
+      await settlePlantedRefund(t.tenantId);
     }
     await plantAuditAt(b.tenantId, new Date(now.getTime() - 2 * HOUR), BULK);
     for (const t of [a, b, c]) {
@@ -347,6 +383,11 @@ describe.each([
     await until('the export of A', async () => (await stateOf(operationId)) === 'done');
     // Before the link, which adds its own row to the tenant's audit log.
     const held = await exportedCounts(a.tenantId);
+    // And without the row and the event that the export itself writes once its file is whole.
+    for (const table of ['audit_log', 'outbox'] as const) {
+      expect(await toldIn(a.tenantId, table), table).toBe(1);
+      held[table] = (held[table] ?? 0) - 1;
+    }
     const link = await call<{ url: string; bytes: number; fileName: string }>(
       'lifecycle.exportLink',
       { operationId },
@@ -428,15 +469,15 @@ describe.each([
     const [op] = await automatic();
     expect(op?.state).toBe('queued');
     const wait = (op?.not_before.getTime() ?? 0) - cClosedAt.getTime();
-    expect(wait).toBeGreaterThanOrEqual(30 * DAY);
-    expect(wait).toBeLessThan(30 * DAY + HOUR);
+    expect(wait).toBeGreaterThanOrEqual(90 * DAY);
+    expect(wait).toBeLessThan(90 * DAY + HOUR);
 
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual([
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
     for (const days of [1, 3, 6]) {
-      await moveTo(new Date(cClosedAt.getTime() + (23 + days) * DAY));
+      await moveTo(new Date(cClosedAt.getTime() + (83 + days) * DAY));
       const mails = await readFakeInboxSince(cEmail, since);
       expect(mails, `notices ${days} days later`).toHaveLength(1);
       expect(JSON.stringify(mails[0])).toContain(op?.not_before.toISOString().slice(0, 10));
@@ -498,7 +539,7 @@ describe.each([
       ).map((x) => x.part);
     await until(`the copy of ${due.join(', ')}`, async () => (await copied()).length >= due.length);
     expect(await copied()).toEqual(due);
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual(
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual(
       due.map((x) => ({
         databaseId: 'main',
         part: x,
@@ -530,6 +571,15 @@ describe.each([
     await moveTo(new Date(clock().getTime() + HOUR));
     await ticks?.stop();
     ticks = null;
+
+    // What staff asked for as a task is kept for a day by the database's own clock, which no case moves:
+    // the day goes by here, and the clean-up of the next pass takes the rows.
+    await sql(
+      `update platform.staff_tenant_tasks
+          set created_at = created_at - interval '25 hours',
+              finished_at = finished_at - interval '25 hours'`,
+    );
+    await sql('select * from platform_api.staff_tasks_clean()');
 
     // No row of B or C in any tenant table, nor in a platform table but the three that stay.
     const names = (await tenantTables('tenant')).map((t) => t.name);
@@ -597,6 +647,7 @@ describe.each([
     // No tick met an error, and each way was driven by what it says.
     expect(runs.flatMap((r) => Object.keys(r.summary.errors))).toEqual([]);
     expect(fleetErrors).toEqual([]);
+    expect(askedStripe).toBe(true);
     const worked = (by: LifecycleRun['by']) =>
       runs.filter((r) => r.by === by && r.summary.operation !== null).length;
     if (worker) expect(worked('worker')).toBeGreaterThan(0);

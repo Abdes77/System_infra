@@ -4,6 +4,7 @@
 // the answer, fails here. The tabs by address are drawn with the real router.
 import { readFileSync } from 'node:fs';
 import type { Overrides, Plan } from '@erp/api-contract-admin';
+import { WORKFLOW_LIMIT_KEYS } from '@erp/config';
 import { act, createElement, useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanTab } from '../src/views/tenants/plan';
@@ -316,6 +317,14 @@ describe('the limits', () => {
     });
   });
 
+  it('lists the number of websites the same way', async () => {
+    await draw();
+    expect(limit('sites.max')).toMatchObject({
+      name: tx('limitNames.sites_max'),
+      values: ['3', '–', '–', tx('limitZero.default', { value: '3' })],
+    });
+  });
+
   it('takes the sign for "no value" from the catalog', async () => {
     const dash = tx('pageParts.none');
     i18n.addResource('en', 'admin', 'pageParts.none', 'no value');
@@ -371,10 +380,60 @@ describe('the limits', () => {
     expect(help()).toBeNull();
   });
 
-  it('a workflow limit at 0 is 0; without a value the limit of the platform holds, without a figure', async () => {
-    server.limits = { 'workflows.runsPerMonth': 0, aiRequests: 0 };
+  it('shows the four workflow limits with their defaults where nothing sets them', async () => {
+    server.planKey = 'small';
     await draw();
-    expect(limit('workflows.runsPerMonth').values[3]).toBe('0');
+    const row = (key: string, value: string) =>
+      expect(limit(`workflows.${key}`)).toMatchObject({
+        name: tx(`limitNames.workflows_${key}`),
+        values: [value, '–', '–', tx('limitZero.default', { value })],
+      });
+    row('runsPerMonth', '2,000');
+    row('callsPerMonth', '5,000');
+    row('emailsPerDay', '200');
+    row('active', '50');
+    await page?.unmount();
+    // The plan's own value stands beside the default, and is the one in force.
+    server.planKey = 'pro';
+    await draw();
+    expect(limit('workflows.active').values).toEqual(['50', '9', '–', '9']);
+  });
+
+  it('sets each of the four workflow limits, sets it to 0 and removes it', async () => {
+    await draw();
+    const keys = Object.values(WORKFLOW_LIMIT_KEYS);
+    expect(keys).toHaveLength(4);
+    for (const key of keys) {
+      const before = limit(key).values;
+      await setLimit(key, '7');
+      expect(limit(key).values).toEqual([before[0], before[1], '7', '7']);
+      await setLimit(key, '0');
+      expect(limit(key).values).toEqual([before[0], before[1], '0', '0']);
+      await click(limit(key).remove);
+      expect(limit(key).values).toEqual(before);
+    }
+    expect(writes()).toEqual(
+      keys.flatMap((key) =>
+        [7, 0, null].map((value) => ['overrides.setLimit', { tenantId: 't1', key, value }]),
+      ),
+    );
+  });
+
+  it.each([-1, 2.5])(
+    'a stored %s of a workflow limit counts as unset, as the server reads it',
+    async (bad) => {
+      server.planKey = 'small';
+      server.limits = { 'workflows.runsPerMonth': bad };
+      await draw();
+      expect(limit('workflows.runsPerMonth').values[3]).toBe(
+        tx('limitZero.default', { value: '2,000' }),
+      );
+    },
+  );
+
+  it('the field says that 0 of a workflow limit allows none and that another limit holds without a value', async () => {
+    server.limits = { aiRequests: 0 };
+    await draw();
     expect(limit('aiRequests')).toMatchObject({
       name: tx('limitNames.aiRequests'),
       values: ['–', '–', '0', '0'],
@@ -460,7 +519,11 @@ describe('the limits', () => {
       'imports.schedules',
       'made.up_key',
       'roles.perUser',
+      'sites.max',
       'workflows.active',
+      'workflows.callsPerMonth',
+      'workflows.emailsPerDay',
+      'workflows.runsPerMonth',
       'z.last',
     ]);
     expect(text('tr[data-limit="roles.perUser"] th')).toContain('roles.perUser');
@@ -710,7 +773,7 @@ describe('a change of the plan', () => {
     }
   });
 
-  it('an unset workflow limit is the limit of the platform, and 0 is another one', async () => {
+  it('an unset workflow limit is its default, and 0 is another value', async () => {
     const [pro, small] = PLANS as [(typeof PLANS)[number], (typeof PLANS)[number]];
     const held = [pro.limits, small.limits];
     pro.limits = {
@@ -725,11 +788,11 @@ describe('a change of the plan', () => {
       await click(planButton());
       const line = (name: string, from: string, to: string) =>
         tx('planTab.ask.limit', { name: tx(`limitNames.workflows_${name}`), from, to });
-      const platform = tx('limitZero.platform');
+      const byDefault = (value: string) => tx('limitZero.default', { value });
       expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
         line('active', '9', '0'),
-        line('callsPerMonth', '9', platform),
-        line('emailsPerDay', '0', platform),
+        line('callsPerMonth', '9', byDefault('5,000')),
+        line('emailsPerDay', '0', byDefault('200')),
       ]);
     } finally {
       [pro.limits, small.limits] = held as [Plan['limits'], Plan['limits']];
@@ -817,22 +880,25 @@ describe('a change of the plan', () => {
     expect(select().value).toBe('small');
   });
 
-  it('keeps the question open with the reason when the server refuses', async () => {
+  const refusedFor = async (code: string) => {
     await draw();
     await choose('small');
     await click(planButton());
     link.answer = async (path, input) => {
       if (path === 'overrides.setPlan') {
-        throw refusal('VALIDATION', { issues: [{ path: 'planKey', code: 'unknown_plan' }] });
+        throw refusal('VALIDATION', { issues: [{ path: 'planKey', code }] });
       }
       return answer(path, input);
     };
     await click(button(dialog(), tx('planTab.save')));
-    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
-      tx('planTab.issue.unknown_plan'),
-    );
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(tx(`planTab.issue.${code}`));
     expect(said()).toBe('');
-  });
+  };
+
+  it('keeps the question open with the reason when the server refuses', () =>
+    refusedFor('unknown_plan'));
+
+  it('and says so when the plan was retired meanwhile', () => refusedFor('plan_retired'));
 
   it('does not offer a retired plan unless it is the present one', async () => {
     await draw();

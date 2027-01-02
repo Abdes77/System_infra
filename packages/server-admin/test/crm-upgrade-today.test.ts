@@ -5,7 +5,13 @@
 // first in the menu, both fields are indexed and the tenant's own work is kept. The template is the
 // test's own, made from the `templates/crm` folder, as in `crm-upgrade.test.ts`.
 import { join } from 'node:path';
-import { type ConfigDoc, type ConfigObject, parseConfigDoc, stackIssues } from '@erp/config';
+import {
+  type ConfigDoc,
+  type ConfigObject,
+  DRAFT_OPS_MAX,
+  parseConfigDoc,
+  stackIssues,
+} from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
@@ -19,6 +25,9 @@ import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opsBetween, readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { useOwnDatabase } from './staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const app = staffApp();
 const P = '0190f200-0000-7000-8000-';
@@ -62,6 +71,16 @@ async function ok<T>(name: string, input: unknown): Promise<T> {
   expect(r.status, `${name} ${JSON.stringify(r.data)}`).toBe(200);
   return r.data as T;
 }
+/** Applies the operations in calls of at most `DRAFT_OPS_MAX`; answers the draft's revision. */
+async function applyAll(rev: number, ops: ReturnType<typeof opsBetween>): Promise<number> {
+  let draftRev = rev;
+  for (let at = 0; at < ops.length; at += DRAFT_OPS_MAX) {
+    const some = ops.slice(at, at + DRAFT_OPS_MAX);
+    await ok('templates.draftApply', { templateId, draftRev, ops: some });
+    draftRev += 1;
+  }
+  return draftRev;
+}
 const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
 const bodyOf = (id: string) =>
   before.objects.find((o) => o.id === id)?.body as Record<string, unknown>;
@@ -71,7 +90,7 @@ beforeAll(async () => {
   const key = `crmtoday_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
   templateId = (await ok<{ id: string }>('templates.create', { key, name: key })).id;
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await ok('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) });
+  const rev = await applyAll(0, opsBetween(empty, before));
   await ok('templates.publish', { templateId });
 
   ({ tenantId } = await createTestTenant());
@@ -102,7 +121,7 @@ beforeAll(async () => {
   });
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
 
-  await ok('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) });
+  await applyAll(rev, opsBetween(before, after));
   await ok('templates.publish', { templateId });
 }, 60_000);
 

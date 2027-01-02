@@ -2,7 +2,7 @@
 // 4.1). After the drain and within the route's time, once per hour per id of `platform.databases`
 // (job cursor `lifecycle.parts:<id>`), it reads `datedPartsStatus` as `erp_admin`, logs one line
 // `lifecycle.parts` and reports each warning once; an error of one database is reported once and
-// its hour is kept anyway; an id without an admin connection is skipped with a log line; when the
+// its hour is kept anyway; an id that is not in service is skipped with a log line; when the
 // registry cannot be read, an id only it knows is skipped with that reason and stays due. The
 // database list, the configured ids, the status call and the clock are injected
 // (`cronPartsSeams`); the job cursors are the shared test platform database's, under ids unique
@@ -200,6 +200,7 @@ describe('the hourly look of the cron route', () => {
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       ...deps,
       cronPartsSeams: {
@@ -232,6 +233,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(id);
@@ -282,6 +284,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     // One report per warning: the overflow case has two default parts above 0.
     expect(reported).toHaveLength(5);
@@ -315,6 +318,9 @@ describe('the hourly look of the cron route', () => {
       reportError: (e) => void reported.push((e as Error).message),
       cronDrainSeams: { databaseIds: [] },
       fleetTick: false,
+      // As above: the real one would claim an operation of another test file.
+      lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => [own, sealed],
@@ -388,6 +394,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(read).toEqual([bad, good]);
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
@@ -399,7 +406,7 @@ describe('the hourly look of the cron route', () => {
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
   }, 30_000);
 
-  it('an id without a configured connection is skipped with a log line, not an error', async () => {
+  it('an id that is not in service and that no address names is skipped with a log line, not an error', async () => {
     const [missing, present] = [dbId('n1'), dbId('n2')];
     const clock = { t: Date.now() };
     const status = vi.fn(async () => freshRows(clock.t));
@@ -411,7 +418,7 @@ describe('the hourly look of the cron route', () => {
     expect(reported).toEqual([]);
     expect(errors).toEqual([]);
     const line = infos.find((l) => l.startsWith('lifecycle.parts ') && l.includes(missing));
-    expect(line).toContain('no admin connection is configured');
+    expect(line).toContain('not in service, and no address names it');
   }, 30_000);
 
   it('the list of platform.databases fails: reported, the drain answer stands', async () => {
@@ -427,6 +434,7 @@ describe('the hourly look of the cron route', () => {
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => {
@@ -439,6 +447,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
   });
@@ -505,6 +514,7 @@ describe('the hourly look of the cron route', () => {
         drain: { ran: true, jobs: 1, failed: 0 },
         fleet: FLEET,
         rollouts: null,
+        reach: expect.any(Object),
       });
       // The merge of main: the fleet tick (T11D) runs after the look at the parts.
       expect(order).toEqual(['drain', 'status', 'fleet']);

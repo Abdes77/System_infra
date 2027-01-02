@@ -1,0 +1,3256 @@
+diff --git a/apps/admin/server/hosted.ts b/apps/admin/server/hosted.ts
+index 1d0a1e2b11..2481986bc3 100644
+--- a/apps/admin/server/hosted.ts
++++ b/apps/admin/server/hosted.ts
+@@ -3,11 +3,15 @@
+ // `.vercel/output/functions/api/index.func/index.mjs`; the host's Node launcher calls the default
+ // export as a `(req, res)` listener (docs/DECISIONS.md, TDEPS01).
+ import { setDbRole } from '@erp/db';
++import { passByCall, startPassesBy } from '@erp/server-admin';
+ import { getRequestListener } from '@hono/node-server';
+ import { hostedFetch } from './index.ts';
+ 
+ // Calls that name no role (`provision` of a new tenant) connect as the admin role.
+ setDbRole('admin');
++// This function may be frozen once a request is answered: the pass of the staff tasks a request starts
++// runs in a call of the cron route instead.
++startPassesBy(passByCall);
+ 
+ // `hostedFetch` refuses every call while this project holds the tenant secrets key.
+ export default getRequestListener(hostedFetch);
+diff --git a/apps/admin/server/worker.ts b/apps/admin/server/worker.ts
+index 0bcf99e413..9a3a7fefab 100644
+--- a/apps/admin/server/worker.ts
++++ b/apps/admin/server/worker.ts
+@@ -8,7 +8,8 @@
+ // lifecycle tick (part 11, 2.9: deletions, exports, hourly parts) and after it the hourly look at the
+ // dated parts (part 11, 4.1) every 30 seconds, unless LIFECYCLE_TICKS=off. A fifth loop looks at every
+ // tenant database once a minute, whatever those two say, and logs as which role this host reaches each
+-// and why (T12HS04b). Start it with
++// and why (T12HS04b), and a sixth takes the staff tasks that requests wait for, about once a second,
++// whatever those two say (T12HS07a). Start it with
+ // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
+ // database role that could see across tenants or without the queue's connection URL.
+ import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
+@@ -25,6 +26,7 @@ import {
+   startDatabaseLooks,
+   startFleetTicks,
+   startPlaybookRunner,
++  startStaffTaskLoop,
+   withFleetTicks,
+ } from '@erp/server-admin';
+ 
+@@ -77,4 +79,11 @@ const lifecycleLoop =
+         budgetMs: LIFECYCLE_WORKER_BUDGET_MS,
+       });
+ // One combined handle: the worker stops claiming at once and every loop stops beside it.
+-stopOnSignal(withFleetTicks(worker, [...(ticks ?? []), lifecycleLoop, startDatabaseLooks()]));
++stopOnSignal(
++  withFleetTicks(worker, [
++    ...(ticks ?? []),
++    lifecycleLoop,
++    startDatabaseLooks(),
++    startStaffTaskLoop(),
++  ]),
++);
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 90f5844386..d1b37c32f8 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -4231,6 +4231,32 @@ behind `tenants.get` (`config: null` without a row or with version 0), `template
+ `upgrades.candidates` (active tenants with a row only). The client role can report for any tenant id
+ (`docs/THREAT_MODEL.md`, CF-8), so they take pins as unchecked text and leave out what is no pin.
+ 
++**Staff tasks** (T12HS07a; `packages/server-admin/src/staff-tasks/`). A staff request that needs a
++tenant's data does not open the database: it writes a row in `platform.staff_tenant_tasks` (migration
++`1207`) and waits up to 8 seconds, and a runner does the work through the reach of the database.
++
++- **The kinds are a closed list** (`kinds.ts`): name (the procedure path), permission, the access of the
++  tenant's log row, `read` or `write`, `tenantOf(input)`, how long it takes at most, `run`. A row holds a
++  name and an input, never SQL. A process takes only the kinds it knows.
++- **The request** (`runStaffTask` in `request.ts`) writes the task and its row `staff_task.queued` in
++  `platform.staff_audit` in one transaction, starts a pass itself and answers what the kind answered or
++  threw. The row of the request itself stays as for every procedure; the kind may say more for it
++  (`audit`). `CONFLICT` with `deletion_running`, `background_off` (no host reaches the database:
++  `backgroundRuns`), `task_pending` (`fields`: the task), `task_expired`, `task_interrupted`. The same
++  call with the header `x-staff-task` answers from that task only, for the same staff member and input.
++  Equal requests of one staff member join one open task.
++- **The runner** (`runner.ts`) claims by a lease of 60 seconds and only what this host reaches. Before the
++  work: the row against its audit row (staff member, kind, tenant, hash of the input), the tenant of the
++  input, the staff member's permission now, no running deletion, the tenant's log row
++  (`access-log.ts`). A `write` whose runner died is `failed`, `interrupted`, and never runs again; a
++  `read` may. A failure is reported by the runner, once; a hosting refusal by nobody.
++- **Who runs passes:** the staff worker about once a second, the cron route after its drain, and every
++  request for itself: in the process, or for the hosted function by a call of its own cron route with
++  `?only=staff-tasks` at the configured https address, else in the process too (`start.ts`).
++- **Rights and clearing.** `erp_admin` inserts, reads and updates state, lease, result, error and times.
++  `platform_api.staff_tasks_clean()` alone clears and deletes, in every pass: tasks that waited 10 minutes
++  are `expired`; the input goes when a task ends, the result 10 minutes later, the row after 24 hours.
++
+ ### The tenant's own audit log (track T12G)
+ 
+ - Migration `tenant/1220_audit_client_read` grants the client role `SELECT` on `tenant.audit_log`
+diff --git a/packages/db/migrations/platform/1207_staff_tenant_tasks.sql b/packages/db/migrations/platform/1207_staff_tenant_tasks.sql
+new file mode 100644
+index 0000000000..0dfe27e9f6
+--- /dev/null
++++ b/packages/db/migrations/platform/1207_staff_tenant_tasks.sql
+@@ -0,0 +1,95 @@
++-- Staff tasks (track T12H, docs/design/part-12.md 2.29): the work in a tenant's data that a staff
++-- request asks for and a runner does through the reach of the database, while the request waits.
++-- `kind` is one of the closed list in packages/server-admin/src/staff-tasks; never SQL.
++--
++-- `input` and `result` are `json`, not `jsonb`: the text stays as it was written, so the hash of the
++-- input can be taken again and the answer keeps its order. No foreign key: a task of a tenant that was
++-- deleted meanwhile ends like every other.
++--
++-- Narrow rights: `erp_admin` inserts and reads, and moves a task on; who asked for what is fixed with
++-- the row. Clearing and deleting happen in `platform_api.staff_tasks_clean()` alone.
++create table platform.staff_tenant_tasks (
++  id uuid primary key,                       -- newId()
++  kind text not null,                        -- the dotted path of the staff procedure
++  tenant_id uuid,                            -- null: work that is about no one tenant
++  staff_id uuid not null,
++  request_id text not null,
++  audit_id uuid not null,                    -- its row in platform.staff_audit
++  input json,                                -- cleared when the task ends
++  input_hash text not null,                  -- SHA-256 of the text of the input
++  state text not null default 'queued'
++    check (state in ('queued', 'running', 'done', 'failed', 'expired')),
++  lease_owner uuid,                          -- one per claim
++  lease_until timestamptz,
++  result json,                               -- cleared 10 minutes after the end
++  error jsonb,
++  created_at timestamptz not null default now(),
++  started_at timestamptz,
++  finished_at timestamptz,
++  constraint staff_tenant_tasks_lease_check
++    check ((state = 'running') = (lease_owner is not null and lease_until is not null)),
++  constraint staff_tenant_tasks_end_check
++    check ((state in ('done', 'failed', 'expired')) = (finished_at is not null))
++);
++-- One open task for equal requests of one staff member: the second joins it.
++create unique index staff_tenant_tasks_open_idx
++  on platform.staff_tenant_tasks (staff_id, kind, tenant_id, input_hash) nulls not distinct
++  where state in ('queued', 'running');
++
++revoke all on platform.staff_tenant_tasks from public, erp_client, erp_admin;
++grant select, insert on platform.staff_tenant_tasks to erp_admin;
++grant update (state, lease_owner, lease_until, result, error, started_at, finished_at)
++  on platform.staff_tenant_tasks to erp_admin;
++
++-- Ends what is overdue, whatever database it is about: a task that waited 10 minutes is `expired`
++-- and never run; one that began and whose lease is over is `failed`, `interrupted`. Then clears the
++-- input of ended tasks, 10 minutes after the end the result and what an error says beyond its code,
++-- and deletes the row after 24 hours. Answers the tasks it ended, for their audit rows. Rows another
++-- caller works on are passed by: the next pass finds them.
++create function platform_api.staff_tasks_clean()
++returns table (task_id pg_catalog.uuid, ended_as pg_catalog.text)
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++begin
++  return query
++  update platform.staff_tenant_tasks t
++     set state = case t.state when 'queued' then 'expired' else 'failed' end,
++         error = case t.state when 'running' then jsonb_build_object('type', 'interrupted') end,
++         finished_at = now(),
++         lease_owner = null,
++         lease_until = null
++   where t.id in (
++           select o.id from platform.staff_tenant_tasks o
++            where o.created_at < now() - '10 minutes'::pg_catalog.interval
++              and (o.state = 'queued' or (o.state = 'running' and o.lease_until < now()))
++              for update skip locked)
++  returning t.id, t.state;
++
++  update platform.staff_tenant_tasks t
++     set input = null
++   where t.id in (
++           select o.id from platform.staff_tenant_tasks o
++            where o.finished_at is not null and o.input is not null
++              for update skip locked);
++
++  update platform.staff_tenant_tasks t
++     set result = null,
++         error = t.error - 'data' - 'message'
++   where t.id in (
++           select o.id from platform.staff_tenant_tasks o
++            where o.finished_at < now() - '10 minutes'::pg_catalog.interval
++              and (o.result is not null or o.error ? 'data' or o.error ? 'message')
++              for update skip locked);
++
++  delete from platform.staff_tenant_tasks t
++   where t.id in (
++           select o.id from platform.staff_tenant_tasks o
++            where o.finished_at < now() - '24 hours'::pg_catalog.interval
++              for update skip locked);
++end
++$fn$;
++
++revoke all on function platform_api.staff_tasks_clean() from public, erp_client;
++grant execute on function platform_api.staff_tasks_clean() to erp_admin;
+diff --git a/packages/server-admin/src/app.ts b/packages/server-admin/src/app.ts
+index c2bd3c3097..1600cd743e 100644
+--- a/packages/server-admin/src/app.ts
++++ b/packages/server-admin/src/app.ts
+@@ -7,15 +7,17 @@
+ //   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
+ //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
+ //      drains queue `staff` while no staff worker is alive (design 2.7; the platform as `erp_admin`,
+-//      each tenant by the reach of its database, T12H, as the ticks after it do), then,
+-//      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
+-//      lifecycle/parts-tick.ts) and measures the tenant databases once per hour
+-//      (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS for the two), then runs the fleet tick (part 11, 2.9) with what is left of the
+-//      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
+-//      is left then, at most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
++//      each tenant by the reach of its database, T12H, as the ticks after it do), then takes the
++//      staff tasks that wait (staff-tasks/runner.ts, T12H), then, within the drain's time, looks at
++//      the dated parts once per hour per database (part 11 4.1, lifecycle/parts-tick.ts) and measures
++//      the tenant databases once per hour (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS
++//      for the two), then runs the fleet tick (part 11, 2.9) with what is left of the cron budget, at
++//      most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what is left then, at
++//      most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
+ //      lifecycle/tick.ts) with what is left of the cron budget. Beside all of it, from its start, it
+ //      looks at every tenant database (ops/look.ts, T12HS04b); the looks take none of the ticks' time
+-//      and are awaited last, within what is left
++//      and are awaited last, within what is left. `?only=staff-tasks` runs the staff tasks and the
++//      looks alone: the hosted staff API calls itself so for a request that waits (staff-tasks/start.ts)
+ //   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
+ //      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
+ //      production; the signed token is the whole permission, no session is read
+@@ -99,6 +101,14 @@ import type { AdminContext } from './procedures/base.ts';
+ import { storedPlatformPack } from './procedures/design.ts';
+ import { procedures } from './procedures/index.ts';
+ import { tableRolePermissions } from './staff-roles.ts';
++import {
++  ONLY_STAFF_TASKS,
++  reportedByRunner,
++  runStaffTasks,
++  STAFF_TASK_HEADER,
++  type StaffTasksSummary,
++  staffTasksDidWork,
++} from './staff-tasks/index.ts';
+ 
+ export interface AdminDeps {
+   /** The staff session of a request; default: `getStaffSession` of the staff instance. */
+@@ -161,6 +171,11 @@ export interface AdminDeps {
+    * null).
+    */
+   lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
++  /**
++   * The pass of the staff tasks (T12H) the cron route runs after its drain, with what is left of the
++   * cron budget; default `runStaffTasks`. `false` runs none.
++   */
++  staffTasks?: false | ((budgetMs: number) => Promise<StaffTasksSummary>);
+   /**
+    * The look at every tenant database that the cron route runs beside its ticks; default
+    * `lookAtDatabases` as the host `cron`. `false` runs none (no `reach` in the answer).
+@@ -294,6 +309,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
+       ? (budgetMs: number) => runLifecycleTick({ budgetMs })
+       : deps.lifecycleTick;
+   const reachLook = deps.reachLook ?? (() => lookAtDatabases({ host: 'cron' }));
++  const staffTasks = deps.staffTasks ?? ((budgetMs: number) => runStaffTasks({ budgetMs }));
+   const report: (error: unknown, info: { requestId: string }) => unknown =
+     deps.reportError ??
+     ((error, info) => {
+@@ -430,6 +446,38 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
+     }
+     // Begun first, so that the rules of the fleet tick have what this pass finds.
+     const looking = reachLook ? reachLook().catch((): DatabaseLook[] => []) : null;
++    /** What the looks found by the end of the route; null when none ran. */
++    const found = async (): Promise<DatabaseLook[] | null> => {
++      if (!looking) return null;
++      try {
++        return await answersWithin(lifecycleCronBudgetMs(startedAt), looking);
++      } catch {
++        // No time is left: what is known by now, the others `unknown`.
++        return looksSoFar();
++      }
++    };
++    /** One pass of the staff tasks; the default never throws, the catch is for an injected one. */
++    const takeTasks = async (): Promise<StaffTasksSummary | null> => {
++      if (!staffTasks) return null;
++      try {
++        return await staffTasks(lifecycleCronBudgetMs(startedAt));
++      } catch (error) {
++        console.error('admin cron: staff tasks failed', scrubError(error));
++        throttledReport(
++          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
++          'admin-cron:staff-tasks',
++          reportableError(error, 'admin cron: staff tasks failed'),
++          { requestId },
++        );
++        return null;
++      }
++    };
++    if (c.req.query('only') === ONLY_STAFF_TASKS) {
++      const tasks = await takeTasks();
++      const looks = await found();
++      await settleReports();
++      return c.json({ staffTasks: tasks, ...(looks ? { reach: reachAnswer(looks) } : {}) });
++    }
+     const clock = partsSeams.now ?? (() => new Date());
+     const deadline = clock().getTime() + DRAIN_BUDGET_MS;
+     let drain: CronDrainSummary & { unreached?: string[] } = { ran: false, jobs: 0, failed: 0 };
+@@ -461,6 +509,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
+         );
+       }
+     }
++    // Somebody may be waiting for these: before the ticks.
++    const tasks = await takeTasks();
+     // After the drain, within what is left of the drain's time; it never throws.
+     await partsTick({ seams: partsSeams, deadline, report, requestId });
+     if (capacityTick) await capacityTick({ deadline, now: clock, report, requestId });
+@@ -510,22 +560,15 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
+         );
+       }
+     }
+-    let looks: DatabaseLook[] | null = null;
+-    if (looking) {
+-      try {
+-        looks = await answersWithin(lifecycleCronBudgetMs(startedAt), looking);
+-      } catch {
+-        // No time is left: what is known by now, the others `unknown`.
+-        looks = looksSoFar();
+-      }
+-    }
++    const looks = await found();
+     await settleReports();
+-    // `lifecycle` is in the answer only when the tick did something: an idle tick, a tick turned
+-    // off and a failed one add no key (the answer of the earlier tracks stays as it was).
++    // `staffTasks` and `lifecycle` are in the answer only when they did something: an idle tick, a
++    // tick turned off and a failed one add no key (the answer of the earlier tracks stays as it was).
+     return c.json({
+       drain,
+       fleet,
+       rollouts,
++      ...(tasks && staffTasksDidWork(tasks) ? { staffTasks: tasks } : {}),
+       ...(lifecycle && lifecycleDidWork(lifecycle) ? { lifecycle } : {}),
+       ...(looks ? { reach: reachAnswer(looks) } : {}),
+     });
+@@ -559,7 +602,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
+           const busy = busySeconds(error);
+           if (busy !== null) throw tenantBusyError(busy);
+           logDatabaseMismatch(error);
+-          if (!(error instanceof ORPCError) || error.status >= 500) {
++          // What failed in a staff task was reported by its runner, where the error itself is.
++          if ((!(error instanceof ORPCError) || error.status >= 500) && !reportedByRunner(error)) {
+             try {
+               const { requestId } = options.context as AdminContext;
+               void Promise.resolve(report(error, { requestId })).catch(() => {});
+@@ -587,12 +631,14 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
+       const staff = c.get('staff');
+       const procedure = procedurePath(c.req.raw).replaceAll('/', '.');
+       const input = changesSomething(procedure) ? await inputOf(c.req.raw) : undefined;
++      const staffTask = c.req.header(STAFF_TASK_HEADER);
+       const audit = staffAuditScope({ staffId: staff.staffId, procedure, input, requestId }, write);
+       const context: AdminContext = {
+         requestId,
+         staff,
+         permissions: c.get('permissions'),
+         audit,
++        ...(staffTask === undefined ? {} : { staffTask }),
+       };
+       const { matched, response } = await handler.handle(c.req.raw, {
+         prefix: RPC_PREFIX,
+diff --git a/packages/server-admin/src/index.ts b/packages/server-admin/src/index.ts
+index b5de3cc751..07099f27e5 100644
+--- a/packages/server-admin/src/index.ts
++++ b/packages/server-admin/src/index.ts
+@@ -288,6 +288,13 @@ export {
+   type StaffChangeRefusal,
+   staffCovers,
+ } from './staff-rules.ts';
++export {
++  passByCall,
++  runStaffTasks,
++  type StaffTasksSummary,
++  startPassesBy,
++  startStaffTaskLoop,
++} from './staff-tasks/index.ts';
+ export {
+   STAFF_ACCESS_TOPIC,
+   STAFF_TENANT_ACCESS,
+diff --git a/packages/server-admin/src/procedures/base.ts b/packages/server-admin/src/procedures/base.ts
+index bd5c527484..180f07a663 100644
+--- a/packages/server-admin/src/procedures/base.ts
++++ b/packages/server-admin/src/procedures/base.ts
+@@ -16,6 +16,11 @@ export interface AdminContext {
+    * after a successful answer.
+    */
+   audit: StaffAuditScope;
++  /**
++   * The header `x-staff-task` of a repeated call: the id of the staff task whose answer it waits for
++   * (`../staff-tasks/request.ts`). Unchecked text of the caller.
++   */
++  staffTask?: string;
+ }
+ 
+ export const impl = implement(adminContract).$context<AdminContext>();
+diff --git a/packages/server-admin/src/restore/outside.ts b/packages/server-admin/src/restore/outside.ts
+index c059061808..54ddf2405a 100644
+--- a/packages/server-admin/src/restore/outside.ts
++++ b/packages/server-admin/src/restore/outside.ts
+@@ -67,6 +67,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
+   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
+   'platform.record_type_moves': { treatment: 'keep', reason: 'the mirror of type moves the tenant database reports, with staff requests; generated tables are not rewound by a restore' },
+   'platform.tenant_config_state': { treatment: 'keep', reason: 'a mirror of the published configuration that the tenant reports after each publish and the staff side corrects' },
++  'platform.staff_tenant_tasks': { treatment: 'keep', reason: 'work staff asked for and its answer, cleared within minutes and gone after a day; a task that ran did so, whatever moment the tenant data returns to' },
+   'meta.generated_migrations': { treatment: 'keep', reason: 'the ledger of the DDL run in this database; generated tables are not rewound by a restore, so neither is the record of their making' },
+   'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
+   'platform.script_versions': { treatment: 'keep', reason: 'versions and their approvals are staff decisions kept outside the tenant database; a restore must not rewind them' },
+diff --git a/packages/server-admin/src/staff-tasks/access-log.ts b/packages/server-admin/src/staff-tasks/access-log.ts
+new file mode 100644
+index 0000000000..5f5c9f718c
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/access-log.ts
+@@ -0,0 +1,138 @@
++// The row a staff touch leaves in the tenant's own audit log (autobuild/SPEC.md Q12.119), written
++// before anything of the tenant is read: actor the staff member (`userId` null), action
++// `staff_access.<access>`, object the tenant, detail `{ procedure, staffName }` (the dotted staff
++// procedure path and the staff member's display name, left out when there is none; never an email
++// address, never a record or input value), with the event `staff_access.logged` (no handler). The
++// tenant's admins see each staff touch of their data in their log; `platform.staff_audit` keeps the
++// staff side. When the row cannot be written the caller throws and nothing was read (fail closed).
++//
++// While a deletion of the tenant runs the touch is refused (`CONFLICT` `deletion_running`, T11F): a
++// row written after the deletion kept the log's tail would be purged without being kept. The caller
++// looks before the row and again after it committed (`refuseDeletion`), so work begins only on a row
++// that a deletion beginning later still finds. A deletion past its line has closed the tenant's
++// database for every write (`hosting.tenants`), also when it failed: the row cannot be written, so the
++// answer is the same `CONFLICT`, reason `deletion_begun`.
++//
++// Two callers: the runner of the staff tasks (`runner.ts`), and `staffTenantDb` (`../tenant-access.ts`)
++// for the requests that still open the tenant themselves.
++import { ADMIN_ERRORS } from '@erp/api-contract-admin';
++import { authDb, commitChange, type JsonObject, type TenantDb, TenantMovingError } from '@erp/db';
++import { ORPCError } from '@orpc/server';
++import { staffDisplayName } from '../auth/names.ts';
++import { deletionRunning, removalBegunSql } from '../lifecycle/operations.ts';
++
++/** Why the staff side opens a tenant database; the row's action is `staff_access.<access>`. */
++export const STAFF_TENANT_ACCESS = [
++  'export',
++  'audit_read',
++  'config_read',
++  'config_write',
++  'upgrade',
++  'job_retry',
++  'job_discard',
++  'storage_read',
++  'totals_read',
++  'totals_write',
++  'tests_read',
++  'tests_write',
++  'payments_read',
++  'payments_write',
++] as const;
++export type StaffTenantAccess = (typeof STAFF_TENANT_ACCESS)[number];
++
++export const isStaffTenantAccess = (value: unknown): value is StaffTenantAccess =>
++  (STAFF_TENANT_ACCESS as readonly unknown[]).includes(value);
++
++/**
++ * The role a request opens the tenant with, as it did before the log: `client` (the process role of
++ * the staff API) or `admin`.
++ */
++export type StaffTenantRole = 'client' | 'admin';
++
++/** The topic of the event each row writes; no outbox handler takes it. */
++export const STAFF_ACCESS_TOPIC = 'staff_access.logged';
++
++/** What one touch of a tenant is about, as the test seam sees it. */
++export interface StaffTenantAccessEntry {
++  tenantId: string;
++  access: StaffTenantAccess;
++  /** `reach`: a staff task, opened by the reach of the database. */
++  role: StaffTenantRole | 'reach';
++  procedure: string;
++  staffId: string;
++  requestId: string;
++}
++
++/** The test seam of the rows (`setStaffTenantAccessForTests`). */
++export interface StaffTenantAccessSeam {
++  /**
++   * Runs inside the transaction that writes the row, before it commits; a throw stands for a row
++   * that cannot be written (the transaction rolls back and the caller throws it).
++   */
++  write?(entry: StaffTenantAccessEntry): void | Promise<void>;
++  /** Called with each touch that may begin, after its row committed. */
++  opened?(entry: StaffTenantAccessEntry): void;
++}
++
++let seam: StaffTenantAccessSeam | null = null;
++
++/** Sets (or clears, with null) the test seam of the rows. Tests only. */
++export function setStaffTenantAccessForTests(next: StaffTenantAccessSeam | null): void {
++  seam = next ? { ...next } : null;
++}
++
++/** Tells the test seam that the work of `entry` may begin. */
++export const accessOpened = (entry: StaffTenantAccessEntry): void => seam?.opened?.(entry);
++
++/** The `CONFLICT` every staff procedure's contract has, as `tenants.export` answers it. */
++export function conflict(
++  reason: string,
++  fields?: string[],
++): ORPCError<'CONFLICT', { reason: string; fields?: string[] }> {
++  const { status, message } = ADMIN_ERRORS.CONFLICT;
++  const data = { reason, ...(fields ? { fields } : {}) };
++  return new ORPCError('CONFLICT', { defined: true, status, message, data });
++}
++
++/** Throws `CONFLICT` `deletion_running` while a deletion of the tenant is `running`. */
++export async function refuseDeletion(tenantId: string): Promise<void> {
++  if (await deletionRunning(tenantId)) throw conflict('deletion_running');
++}
++
++/** What the caller is told when the row cannot be written: a deletion closed the tenant, else the error itself. */
++async function refusalOf(error: unknown, tenantId: string): Promise<unknown> {
++  if (!(error instanceof TenantMovingError)) return error;
++  const [begun] = await authDb('admin').query(
++    `select 1 as one from platform.tenant_operations o
++      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
++    [tenantId],
++  );
++  return begun ? conflict('deletion_begun') : error;
++}
++
++/**
++ * Writes the row of `entry` in the tenant database `db`. Throws when it cannot be written: `CONFLICT`
++ * `deletion_begun` for a tenant whose deletion began to remove its data and failed, else the error.
++ */
++export async function writeAccessRow(db: TenantDb, entry: StaffTenantAccessEntry): Promise<void> {
++  const { tenantId, access, procedure, staffId, requestId } = entry;
++  const staffName = await staffDisplayName(authDb('admin'), staffId);
++  const detail: JsonObject = staffName === null ? { procedure } : { procedure, staffName };
++  try {
++    await commitChange(db, {
++      actor: { userId: null, staffId, requestId },
++      action: `staff_access.${access}`,
++      object: { kind: 'tenant', id: tenantId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async () => {
++        await seam?.write?.(entry);
++        return null;
++      },
++      audit: () => detail,
++      events: () => [{ topic: STAFF_ACCESS_TOPIC, payload: { access } }],
++    });
++  } catch (error) {
++    throw await refusalOf(error, tenantId);
++  }
++}
+diff --git a/packages/server-admin/src/staff-tasks/errors.ts b/packages/server-admin/src/staff-tasks/errors.ts
+new file mode 100644
+index 0000000000..7b8d572b89
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/errors.ts
+@@ -0,0 +1,93 @@
++// How the error of a staff task travels from the runner to the request (track T12H). It is stored as
++// one of three, and the request throws it again, so the caller is answered as if the handler had done
++// the work:
++//   contract   a code of the staff contract with its data and message;
++//   hosting    the tenant's database refuses the request (a move, a restore): its code and the seconds
++//              to wait. The interceptor of `app.ts` answers `TENANT_MOVING` with `Retry-After`;
++//   internal   anything else, without a word of it. The answer is a plain 500.
++// And `interrupted`, which `platform_api.staff_tasks_clean()` and the runner write for a task whose
++// runner died.
++//
++// What is a failure (every 5xx but a hosting refusal) is reported by the runner, once, and never by a
++// request: many may read the same row. What the request throws says so (`reportedByRunner`).
++import { ADMIN_ERRORS } from '@erp/api-contract-admin';
++import { isDbUnavailable, TenantMovingError } from '@erp/db';
++import { busySeconds, hostingRefusal, serviceUnavailableError, tenantBusyError } from '@erp/server';
++import { ORPCError } from '@orpc/server';
++import { fleetErrorCode } from '../fleet/budget.ts';
++import { conflict } from './access-log.ts';
++
++export type StoredError =
++  | { type: 'contract'; code: string; message?: string; data?: unknown }
++  | { type: 'hosting'; code: string; retryAfterSeconds: number }
++  | { type: 'internal' }
++  | { type: 'interrupted' };
++
++/** A task that failed for a reason the runner has reported. Answered as an internal error. */
++class StaffTaskFailedError extends Error {
++  constructor() {
++    super('the staff task failed; its runner reported why');
++    this.name = 'StaffTaskFailedError';
++  }
++}
++
++/** Whether the runner of a task has reported what lies behind `error`. */
++export const reportedByRunner = (error: unknown): boolean =>
++  error instanceof StaffTaskFailedError ||
++  // oRPC makes a new error of one it checked against the contract; the cause stays.
++  (error instanceof ORPCError && error.cause instanceof StaffTaskFailedError);
++
++const isContractCode = (code: string): code is keyof typeof ADMIN_ERRORS =>
++  Object.hasOwn(ADMIN_ERRORS, code);
++
++/** An error of the staff contract, to be thrown by a kind or the runner. */
++export function contractError(
++  code: keyof typeof ADMIN_ERRORS,
++  data?: unknown,
++): ORPCError<string, unknown> {
++  const { status, message } = ADMIN_ERRORS[code];
++  return new ORPCError(code, { defined: true, status, message, data });
++}
++
++/** What the row keeps of `error`, and whether it is a failure somebody must hear of. */
++export function storedError(error: unknown): { stored: StoredError; report: boolean } {
++  const refusal = hostingRefusal(error);
++  if (refusal) {
++    return { stored: { type: 'hosting', code: fleetErrorCode(error), ...refusal }, report: false };
++  }
++  const busy = busySeconds(error);
++  const unavailable = isDbUnavailable(error);
++  const known =
++    busy !== null ? tenantBusyError(busy) : unavailable ? serviceUnavailableError() : error;
++  if (known instanceof ORPCError && isContractCode(known.code)) {
++    const { code, message, data } = known;
++    return { stored: { type: 'contract', code, message, data }, report: known.status >= 500 };
++  }
++  return { stored: { type: 'internal' }, report: true };
++}
++
++/** What the request throws for a task that ended with `stored`. */
++export function thrownFor(stored: StoredError, tenantId: string | null): unknown {
++  switch (stored.type) {
++    case 'contract': {
++      // 10 minutes after the end only the code is left: an answer nobody keeps any more.
++      if (stored.message === undefined || !isContractCode(stored.code)) {
++        return contractError('NOT_FOUND');
++      }
++      const { status } = ADMIN_ERRORS[stored.code];
++      return new ORPCError(stored.code, {
++        defined: true,
++        status,
++        message: stored.message,
++        data: stored.data,
++        ...(status >= 500 ? { cause: new StaffTaskFailedError() } : {}),
++      });
++    }
++    case 'hosting':
++      return new TenantMovingError(tenantId ?? '', '');
++    case 'interrupted':
++      return conflict('task_interrupted');
++    default:
++      return new StaffTaskFailedError();
++  }
++}
+diff --git a/packages/server-admin/src/staff-tasks/index.ts b/packages/server-admin/src/staff-tasks/index.ts
+new file mode 100644
+index 0000000000..c67e8f6449
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/index.ts
+@@ -0,0 +1,19 @@
++// Staff tasks (track T12H): how a staff request has work done in a tenant's data without opening its
++// database. `runStaffTask` asks, `runStaffTasks` does, `kinds.ts` is the closed list of what can be done.
++export { contractError, reportedByRunner } from './errors.ts';
++export {
++  registerStaffTaskKind,
++  type StaffTaskAnswer,
++  type StaffTaskContext,
++  type StaffTaskKind,
++  staffTaskKinds,
++} from './kinds.ts';
++export { startStaffTaskLoop } from './loop.ts';
++export { backgroundRuns, runStaffTask, STAFF_TASK_HEADER } from './request.ts';
++export {
++  runStaffTasks,
++  type StaffTasksOptions,
++  type StaffTasksSummary,
++  staffTasksDidWork,
++} from './runner.ts';
++export { ONLY_STAFF_TASKS, passByCall, passesEnded, passHere, startPassesBy } from './start.ts';
+diff --git a/packages/server-admin/src/staff-tasks/kinds.ts b/packages/server-admin/src/staff-tasks/kinds.ts
+new file mode 100644
+index 0000000000..9aaab351f3
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/kinds.ts
+@@ -0,0 +1,72 @@
++// The closed list of the kinds of staff task (track T12H). A task row names a kind and gives its
++// input; what is done is the code here, never SQL or a command from the row. Each kind registers
++// itself when its module loads. A process takes tasks of the kinds it knows only, so a host on an
++// older build leaves a new kind to the others.
++import type { StaffPermission } from '@erp/api-contract-admin';
++import type { StaffTenantAccess } from './access-log.ts';
++
++/** What the work of a task is told beside its input. */
++export interface StaffTaskContext {
++  taskId: string;
++  tenantId: string | null;
++  staffId: string;
++  /** The id of the request that asked. */
++  requestId: string;
++  /** Milliseconds this run may still use: until its lease or the budget of its pass ends. */
++  left(): number;
++}
++
++export interface StaffTaskAnswer<O = unknown> {
++  /** What the procedure answers: JSON values only, since it travels through the task's row. */
++  output: O;
++  /** What the request's own audit row says, where the procedure says more than its input. */
++  audit?: { target?: string | null; detail?: Record<string, unknown> };
++}
++
++export interface StaffTaskKind<I = unknown, O = unknown> {
++  /** The dotted path of the procedure that asks. */
++  name: string;
++  /** What the staff member must still hold when the task runs: the permission of the procedure. */
++  permission: StaffPermission;
++  /** The row in the tenant's own log (`staff_access.<access>`); null: none is written. */
++  access: StaffTenantAccess | null;
++  /** A `write` runs at most once; a `read` whose runner died may run again. */
++  mode: 'read' | 'write';
++  /** How long it takes at most, in milliseconds; default `STAFF_TASK_TAKES_MS`. */
++  takesMs?: number;
++  /**
++   * The tenant the input is about, from the kind's own data and never from the task's row; null when
++   * there is none (any more). The runner refuses a task whose row says another.
++   */
++  tenantOf(input: I): string | null | Promise<string | null>;
++  /** The databases it opens; default the one of its tenant. A host takes it when it reaches all. */
++  databasesOf?(input: I): readonly string[] | Promise<readonly string[]>;
++  /**
++   * The work, inside `withTickReach`: it names no role. It answers, or throws what the handler would
++   * throw: an `ORPCError` of the contract, or any error.
++   */
++  run(input: I, context: StaffTaskContext): Promise<StaffTaskAnswer<O>>;
++}
++
++export const STAFF_TASK_TAKES_MS = 5_000;
++/** The longest a kind may take: far below the lease (`store.ts`) and within a cron call. */
++export const STAFF_TASK_TAKES_MAX_MS = 15_000;
++
++const registered = new Map<string, StaffTaskKind>();
++
++/** Adds a kind; one name has one kind. */
++export function registerStaffTaskKind<I, O>(kind: StaffTaskKind<I, O>): void {
++  const known = registered.get(kind.name);
++  if (known && known !== (kind as unknown)) {
++    throw new Error(`staff task kind ${kind.name} is registered twice`);
++  }
++  if (takesOf(kind) > STAFF_TASK_TAKES_MAX_MS) {
++    throw new Error(`staff task kind ${kind.name} may take ${STAFF_TASK_TAKES_MAX_MS} ms at most`);
++  }
++  registered.set(kind.name, kind as unknown as StaffTaskKind);
++}
++
++export const staffTaskKinds = (): StaffTaskKind[] => [...registered.values()];
++export const staffTaskKind = (name: string): StaffTaskKind | undefined => registered.get(name);
++export const takesOf = (kind: Pick<StaffTaskKind, 'takesMs'>): number =>
++  kind.takesMs ?? STAFF_TASK_TAKES_MS;
+diff --git a/packages/server-admin/src/staff-tasks/loop.ts b/packages/server-admin/src/staff-tasks/loop.ts
+new file mode 100644
+index 0000000000..52de28e06c
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/loop.ts
+@@ -0,0 +1,13 @@
++// The loop of the staff worker over the staff tasks (track T12H). It hangs on no other loop, as that of
++// the looks: requests wait for it, whatever FLEET_TICKS and LIFECYCLE_TICKS say.
++import { startFleetTicks, type TickLoop } from '../fleet/tick.ts';
++import { runStaffTasks, STAFF_TASKS_BUDGET_MS, STAFF_TASKS_EVERY_MS } from './runner.ts';
++
++/** Takes the tasks that wait about once a second; `stop()` waits for a running pass. */
++export const startStaffTaskLoop = (options: { everyMs?: number } = {}): TickLoop =>
++  startFleetTicks({
++    // The worker looks at its databases in a loop of its own (`startDatabaseLooks`).
++    tick: ({ budgetMs }) => runStaffTasks({ budgetMs }),
++    everyMs: options.everyMs ?? STAFF_TASKS_EVERY_MS,
++    budgetMs: STAFF_TASKS_BUDGET_MS,
++  });
+diff --git a/packages/server-admin/src/staff-tasks/request.ts b/packages/server-admin/src/staff-tasks/request.ts
+new file mode 100644
+index 0000000000..d973fe22a0
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/request.ts
+@@ -0,0 +1,126 @@
++// What a staff procedure does instead of opening a tenant database (track T12H): it writes a task,
++// starts a pass of the runner and waits for the answer.
++//
++//   runStaffTask(context, 'jobs.retry', tenantId, input)
++//
++// It answers what the kind answered, or throws what the kind threw (`errors.ts`), so the caller is
++// answered as if the handler had done the work. Its own answers, all `CONFLICT`:
++//   deletion_running   a deletion of the tenant runs; no task is made;
++//   background_off     no host reaches the database; no task is made;
++//   task_pending       not done in 8 seconds; `fields` holds the id of the task. The same call with the
++//                      header `x-staff-task: <id>` goes on waiting for that task and never makes another;
++//   task_expired       no host ran it within 10 minutes;
++//   task_interrupted   its runner died; for a change a person looks what was done.
++// `NOT_FOUND` for a header that names no task of this staff member, kind, tenant and input, and for one
++// whose answer is no longer kept (10 minutes).
++import { authDb, TenantNotFoundError } from '@erp/db';
++import { unreachedOf } from '../fleet/unreached.ts';
++import { databaseSleeps, evidenceFresh } from '../ops/look.ts';
++import type { AdminContext } from '../procedures/base.ts';
++import { conflict, refuseDeletion } from './access-log.ts';
++import { contractError, thrownFor } from './errors.ts';
++import { type StaffTaskAnswer, type StaffTaskKind, staffTaskKind } from './kinds.ts';
++import { outsideRequest, startPass } from './start.ts';
++import { type EndedTask, queueTask, type TaskQuestion, taskOf } from './store.ts';
++
++/** The header by which a repeated call names the task it waits for. */
++export const STAFF_TASK_HEADER = 'x-staff-task';
++/** How long a request waits for its task. */
++export const STAFF_TASK_WAIT_MS = 8_000;
++const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
++
++/**
++ * Whether some host does background work in the tenant database: this process reaches it, or another
++ * said within the last minutes that it does, as `erp_ops`. A database that gives no answer counts as
++ * reached: its work waits and fails as work of a database that is away does. Asked outside the scope of
++ * the request; of the tenant database it reads the state alone.
++ */
++export function backgroundRuns(databaseId: string): Promise<boolean> {
++  const id = databaseId.toLowerCase();
++  return outsideRequest(async () => {
++    if ((await unreachedOf([id])).length === 0) return true;
++    const [seen] = await authDb('admin').query<{ at: Date | string; now: Date | string }>(
++      `select last_at as at, now() as now from platform.staff_reach_use
++        where database_id = $1 and role = 'erp_ops'`,
++      [id],
++    );
++    if (!seen) return false;
++    const now = new Date(seen.now);
++    if (evidenceFresh(seen.at, false, now)) return true;
++    return evidenceFresh(seen.at, true, now) && (await databaseSleeps(id));
++  });
++}
++
++async function databasesOf(
++  kind: StaffTaskKind,
++  tenantId: string | null,
++  input: unknown,
++): Promise<readonly string[]> {
++  if (kind.databasesOf) return kind.databasesOf(input);
++  if (tenantId === null) return [];
++  const [tenant] = await authDb('admin').query<{ id: string }>(
++    'select database_id as id from platform.tenants where id = $1::uuid',
++    [tenantId],
++  );
++  if (!tenant) throw new TenantNotFoundError(tenantId);
++  return [tenant.id];
++}
++
++const isOpen = (task: EndedTask): boolean => task.state === 'queued' || task.state === 'running';
++
++/** The task once it ended, or as it is after `STAFF_TASK_WAIT_MS`; null when it is gone. */
++async function ended(id: string, question: TaskQuestion): Promise<EndedTask | null> {
++  const from = performance.now();
++  for (;;) {
++    const task = await taskOf(id, question);
++    const waited = performance.now() - from;
++    if (!task || !isOpen(task) || waited >= STAFF_TASK_WAIT_MS) return task;
++    // Quick at first: most tasks take a few hundred milliseconds.
++    const pause = waited < 1_000 ? 50 : 250;
++    await new Promise((done) => setTimeout(done, Math.min(pause, STAFF_TASK_WAIT_MS - waited)));
++  }
++}
++
++/**
++ * Has the kind `name` do its work for `input` in the tenant `tenantId` (null: no one tenant) and
++ * answers what it answered; see the top of this file. A call that carries the header goes to its task
++ * at once, so a procedure whose own checks a repeat may no longer pass calls this before them when
++ * `context.staffTask` is set.
++ */
++export async function runStaffTask<O>(
++  context: AdminContext,
++  name: string,
++  tenantId: string | null,
++  input: unknown,
++): Promise<O> {
++  const kind = staffTaskKind(name);
++  if (!kind) throw new TypeError(`runStaffTask: unknown kind ${name}`);
++  const question: TaskQuestion = {
++    kind: name,
++    tenantId: tenantId?.toLowerCase() ?? null,
++    staffId: context.staff.staffId,
++    input: JSON.stringify(input ?? null),
++  };
++  let id = context.staffTask;
++  if (id === undefined) {
++    if (tenantId !== null && kind.access !== null) await refuseDeletion(tenantId);
++    const databases = await databasesOf(kind, tenantId, input);
++    const run = await Promise.all(databases.map(backgroundRuns));
++    if (run.includes(false)) throw conflict('background_off');
++    id = await queueTask(question, context.requestId);
++    startPass();
++  } else {
++    const task = UUID.test(id) ? await taskOf(id, question) : null;
++    if (!task) throw contractError('NOT_FOUND');
++    if (isOpen(task)) startPass();
++  }
++  const task = await ended(id, question);
++  if (!task) throw contractError('NOT_FOUND');
++  if (isOpen(task)) throw conflict('task_pending', [id]);
++  if (task.state === 'expired') throw conflict('task_expired');
++  if (task.state === 'failed') throw thrownFor(task.error ?? { type: 'internal' }, tenantId);
++  if (task.result === null) throw contractError('NOT_FOUND');
++  const { output, audit } = JSON.parse(task.result) as StaffTaskAnswer<O>;
++  if (audit) await context.audit.record(undefined, audit);
++  return output;
++}
+diff --git a/packages/server-admin/src/staff-tasks/runner.ts b/packages/server-admin/src/staff-tasks/runner.ts
+new file mode 100644
+index 0000000000..4a725a304f
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/runner.ts
+@@ -0,0 +1,281 @@
++// The runner of the staff tasks (track T12H). A pass ends what is overdue, then takes the tasks of
++// this process's kinds one after the other, the oldest first, until none is left that it may take. The
++// passes: the worker's loop (about once a second), the cron route, and the one each request starts
++// (`start.ts`). They share the work by the lease of a claim (`store.ts`).
++//
++// A task whose database this host does not reach is not claimed: it keeps its time and waits for a host
++// that does. No task is begun that the budget has no time for (`takesMs` of its kind).
++//
++// Before the work, in this order, and any of them ends the task without a tenant database opened:
++//   1 the row against its row in `platform.staff_audit`, which nobody can change: staff member, kind,
++//     tenant, the hash of the very input;
++//   2 the tenant the kind finds for the input itself, against the row's;
++//   3 the staff member, still active and still holding the permission;
++//   4 no deletion of the tenant runs; then the tenant's own log row; and none runs since.
++// Then the lease begins anew and the work runs, by the reach of the database (`withTickReach`). A
++// `write` whose lease ends without a word is `interrupted` and never run again.
++//
++// Nothing of a tenant leaves in a log line, an audit row or a report: ids, kinds and codes only.
++import { authDb, getTenantDb, TenantReachOffError, withTickReach } from '@erp/db';
++import { type JobErrorReporter, reportableError, throttledReport } from '@erp/jobs';
++import { logDatabaseMismatch, reportError } from '@erp/server';
++import { editorRights } from '../auth/managers.ts';
++import { fleetErrorCode } from '../fleet/budget.ts';
++import { type ReachOf, unreachedIn, unreachedOf } from '../fleet/unreached.ts';
++import { accessOpened, refuseDeletion, writeAccessRow } from './access-log.ts';
++import { contractError, storedError } from './errors.ts';
++import { type StaffTaskKind, staffTaskKind, staffTaskKinds, takesOf } from './kinds.ts';
++import {
++  type ClaimedTask,
++  claimTask,
++  type DueTask,
++  dueTasks,
++  endTask,
++  holdTask,
++  inputHash,
++  releaseTask,
++  STAFF_TASK_LEASE_SECONDS,
++  taskTarget,
++  tidyTasks,
++} from './store.ts';
++
++/** The budget of a pass that runs in the process of a request, and of one of the worker's. */
++export const STAFF_TASKS_BUDGET_MS = 20_000;
++/** The pause between two passes of the worker. */
++export const STAFF_TASKS_EVERY_MS = 1_000;
++/** What a pass keeps free beside what a task may take: its checks and its end. */
++const MARGIN_MS = 1_000;
++
++export interface StaffTasksOptions {
++  budgetMs: number;
++  /** Milliseconds for the budget; default `performance.now`. */
++  clock?: () => number;
++  /** Told each failure once; default `reportError` of `@erp/server`. */
++  report?: JobErrorReporter;
++  /** As which role this process opens a tenant database; default `tenantReach`. */
++  reachOf?: ReachOf;
++}
++
++/**
++ * How a task of this pass ended: `interrupted` and `expired` are those it only ended; `lost`: the lease
++ * was over before the end was written; `unreached`: the database stopped being reached after the claim.
++ */
++export type StaffTaskOutcome = 'done' | 'failed' | 'expired' | 'interrupted' | 'lost' | 'unreached';
++
++export interface StaffTasksSummary {
++  tasks: Partial<Record<StaffTaskOutcome, number>>;
++  /** Errors of the pass itself, counted by code. */
++  errors: Record<string, number>;
++  /** The databases of tasks that were left to another host. Absent: none. */
++  unreached?: string[];
++}
++
++/** Whether a pass did, left or failed at anything. */
++export const staffTasksDidWork = (summary: StaffTasksSummary): boolean =>
++  Object.keys(summary.tasks).length > 0 ||
++  Object.keys(summary.errors).length > 0 ||
++  summary.unreached !== undefined;
++
++interface Pass {
++  left(): number;
++  report: JobErrorReporter;
++  reachOf: ReachOf | undefined;
++  unreached: Set<string>;
++  summary: StaffTasksSummary;
++}
++
++const defaultReport: JobErrorReporter = (error, info) =>
++  Promise.resolve(reportError(error, info)).then(() => undefined);
++
++/** One line and one report of a failure, neither with a word of the error itself. */
++function tell(pass: Pass, key: string, what: string, error: unknown, requestId: string): void {
++  console.error(`staff task: ${what}: ${fleetErrorCode(error)}`);
++  throttledReport(pass.report, `staff-task:${key}`, reportableError(error, `staff task: ${what}`), {
++    requestId,
++  });
++}
++
++function failed(pass: Pass, where: string, error: unknown): void {
++  const code = `${where}:${fleetErrorCode(error)}`;
++  pass.summary.errors[code] = (pass.summary.errors[code] ?? 0) + 1;
++  tell(pass, where, `${where} failed`, error, 'staff-tasks');
++}
++
++const count = (pass: Pass, outcome: StaffTaskOutcome): void => {
++  pass.summary.tasks[outcome] = (pass.summary.tasks[outcome] ?? 0) + 1;
++};
++
++/** What a task opens; an input its kind cannot read names nothing, and fails once it is claimed. */
++async function databasesOf(task: DueTask): Promise<string[]> {
++  const kind = staffTaskKind(task.kind);
++  if (kind?.databasesOf) {
++    try {
++      return [...(await kind.databasesOf(JSON.parse(task.input ?? 'null')))].map((id) =>
++        id.toLowerCase(),
++      );
++    } catch {
++      return [];
++    }
++  }
++  return task.databaseId === null ? [] : [task.databaseId];
++}
++
++/** Claims the oldest due task that this host reaches and has time for, of those not yet `seen`. */
++async function claimNext(pass: Pass, seen: Set<string>): Promise<ClaimedTask | null> {
++  const kinds = staffTaskKinds().filter((kind) => pass.left() >= takesOf(kind) + MARGIN_MS);
++  if (kinds.length === 0) return null;
++  const again = kinds.filter((kind) => kind.mode === 'read').map((kind) => kind.name);
++  const due = (
++    await dueTasks(
++      kinds.map((kind) => kind.name),
++      again,
++    )
++  ).filter((task) => !seen.has(task.id));
++  if (due.length === 0) return null;
++  const opens = await Promise.all(due.map(databasesOf));
++  const off = new Set(await unreachedOf(opens.flat(), pass.reachOf));
++  for (const databaseId of off) pass.unreached.add(databaseId);
++  for (const [i, task] of due.entries()) {
++    if (opens[i]?.some((databaseId) => off.has(databaseId))) continue;
++    seen.add(task.id);
++    const claimed = await claimTask(task.id, again);
++    if (claimed) return claimed;
++  }
++  return null;
++}
++
++/** Whether the row says what the append-only row of its request says. */
++async function asAudited(task: ClaimedTask): Promise<boolean> {
++  const [row] = await authDb('admin').query<{
++    staffId: string | null;
++    action: string;
++    target: string | null;
++    detail: Record<string, unknown> | null;
++  }>(
++    `select staff_id::text as "staffId", action, target, detail from platform.staff_audit
++      where id = $1::uuid`,
++    [task.auditId],
++  );
++  return (
++    row !== undefined &&
++    row.action === 'staff_task.queued' &&
++    row.target === taskTarget(task.id) &&
++    row.staffId === task.staffId &&
++    row.detail?.kind === task.kind &&
++    row.detail.tenantId === task.tenantId &&
++    row.detail.requestId === task.requestId &&
++    row.detail.inputHash === inputHash(task.input)
++  );
++}
++
++/** Runs a claimed task and writes how it ended. */
++async function work(pass: Pass, kind: StaffTaskKind, task: ClaimedTask): Promise<StaffTaskOutcome> {
++  const { tenantId, staffId, requestId } = task;
++  let proven = false;
++  let begun = false;
++  let end: Parameters<typeof endTask>[1];
++  try {
++    if (!(await asAudited(task))) {
++      // Nobody's request: made or changed past the staff API.
++      tell(pass, task.id, `${kind.name} without its audit row, refused`, null, requestId);
++      throw contractError('FORBIDDEN');
++    }
++    proven = true;
++    const input: unknown = JSON.parse(task.input);
++    const own = await kind.tenantOf(input);
++    if ((own?.toLowerCase() ?? null) !== tenantId) throw contractError('NOT_FOUND');
++    if (!(await editorRights(authDb('admin'), staffId))?.includes(kind.permission)) {
++      throw contractError('FORBIDDEN');
++    }
++    if (tenantId !== null && kind.access !== null) {
++      const entry = {
++        tenantId,
++        access: kind.access,
++        role: 'reach',
++        procedure: kind.name,
++        staffId,
++        requestId,
++      } as const;
++      await refuseDeletion(tenantId);
++      await writeAccessRow(getTenantDb(tenantId), entry);
++      // A deletion claimed since the look above may have kept the log's tail before the row was there.
++      await refuseDeletion(tenantId);
++      accessOpened(entry);
++    }
++    // Whoever lost the lease by now must not begin, and the work has the whole of it.
++    if (!(await holdTask(task))) return 'lost';
++    const until = performance.now() + STAFF_TASK_LEASE_SECONDS * 1000;
++    begun = true;
++    const { output, audit } = await kind.run(input, {
++      taskId: task.id,
++      tenantId,
++      staffId,
++      requestId,
++      left: () => Math.max(0, Math.min(pass.left(), until - performance.now())),
++    });
++    end = { result: JSON.stringify({ output, audit }) };
++  } catch (error) {
++    if (error instanceof TenantReachOffError) {
++      pass.unreached.add(error.databaseId);
++      if (!begun || kind.mode === 'read') {
++        return (await releaseTask(task)) ? 'unreached' : 'lost';
++      }
++      // How far a write came nobody knows: a person decides.
++      end = { error: { type: 'interrupted' } };
++    } else {
++      const { stored, report } = storedError(error);
++      if (report) {
++        logDatabaseMismatch(error);
++        tell(pass, task.id, `${kind.name} failed`, error, requestId);
++      }
++      end = { error: stored };
++    }
++  }
++  if (!(await endTask(task, end, proven))) return 'lost';
++  if ('result' in end) return 'done';
++  return end.error.type === 'interrupted' ? 'interrupted' : 'failed';
++}
++
++async function runPass(options: StaffTasksOptions): Promise<StaffTasksSummary> {
++  const clock = options.clock ?? (() => performance.now());
++  const startedAt = clock();
++  const summary: StaffTasksSummary = { tasks: {}, errors: {} };
++  const pass: Pass = {
++    left: () => options.budgetMs - (clock() - startedAt),
++    report: options.report ?? defaultReport,
++    reachOf: options.reachOf,
++    unreached: new Set(),
++    summary,
++  };
++  try {
++    const once = staffTaskKinds().filter((kind) => kind.mode === 'write');
++    for (const state of await tidyTasks(once.map((kind) => kind.name))) {
++      // What the clean-up ends `failed` had begun and was left.
++      count(pass, state === 'expired' ? 'expired' : 'interrupted');
++    }
++  } catch (error) {
++    failed(pass, 'tidy', error);
++  }
++  const seen = new Set<string>();
++  for (;;) {
++    try {
++      const task = await claimNext(pass, seen);
++      const kind = task && staffTaskKind(task.kind);
++      if (!task || !kind) break;
++      count(pass, await work(pass, kind, task));
++    } catch (error) {
++      // The platform database: a claimed task keeps its lease, and the next pass sees to it.
++      failed(pass, 'pass', error);
++      break;
++    }
++  }
++  return { ...summary, ...unreachedIn(pass.unreached) };
++}
++
++/**
++ * One pass; see the top of this file. It never throws. Whoever runs one also looks at the tenant
++ * databases (`ops/look.ts`), so that the evidence of this host is fresh: beside it, in its own way.
++ */
++export function runStaffTasks(options: StaffTasksOptions): Promise<StaffTasksSummary> {
++  return withTickReach(() => runPass(options));
++}
+diff --git a/packages/server-admin/src/staff-tasks/start.ts b/packages/server-admin/src/staff-tasks/start.ts
+new file mode 100644
+index 0000000000..53f3e0497a
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/start.ts
+@@ -0,0 +1,86 @@
++// The pass a staff request starts for its own task (track T12H), so that it is answered where no worker
++// runs and no cron call comes. Two ways, by how the process runs:
++//   - in the process (`passHere`), the default of every one: `createAdminApp` needs nothing for it;
++//   - by a call of the own cron route (`passByCall`), which only the hosted function sets when it loads
++//     (`apps/admin/server/hosted.ts`): it may be frozen once its request is answered, and the call runs in
++//     an invocation of its own. Whenever that is not possible, or fails, the pass runs in the process.
++//
++// Either way it is no part of the request: it runs in the async scope this module was loaded in, so no
++// scope or guard of the request reaches it.
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { staffFallbackBaseUrl, staffPasskeyOrigin } from '../auth/instance.ts';
++import { fleetErrorCode } from '../fleet/budget.ts';
++import { lookAtDatabases } from '../ops/look.ts';
++import { runStaffTasks, STAFF_TASKS_BUDGET_MS } from './runner.ts';
++
++/** Runs `fn` as if no request were there. */
++export const outsideRequest: <T>(fn: () => T) => T = AsyncLocalStorage.snapshot();
++
++/** The query of the cron route that runs a pass of the staff tasks and nothing else. */
++export const ONLY_STAFF_TASKS = 'staff-tasks';
++/** Longer than the route may take: a call given up early would run the pass twice. */
++const CALL_MS = 25_000;
++
++const running = new Set<Promise<unknown>>();
++
++function begin(work: () => Promise<unknown>): void {
++  const one = outsideRequest(work)
++    .catch((error: unknown) => console.error(`staff tasks: ${fleetErrorCode(error)}`))
++    .finally(() => running.delete(one));
++  running.add(one);
++}
++
++/** A pass, and beside it the look that keeps the evidence of this host fresh (once a minute at most). */
++const pass = () =>
++  Promise.all([runStaffTasks({ budgetMs: STAFF_TASKS_BUDGET_MS }), lookAtDatabases()]);
++
++/** Starts a pass in this process. */
++export const passHere = (): void => begin(pass);
++
++/**
++ * Asks the cron route of this deployment for a pass. The secret goes to the configured address of the
++ * staff host only, over https, never to one the request named, and no redirect is followed.
++ */
++async function called(): Promise<boolean> {
++  const secret = process.env.CRON_SECRET ?? '';
++  try {
++    const base = staffFallbackBaseUrl();
++    // The two differ by the port `APP_DOMAIN` names: a local stack, where nothing listens at `base`.
++    if (secret === '' || !base.startsWith('https://') || staffPasskeyOrigin() !== base) {
++      return false;
++    }
++    const res = await fetch(`${base}/api/internal/cron?only=${ONLY_STAFF_TASKS}`, {
++      method: 'POST',
++      headers: { 'x-cron-secret': secret },
++      redirect: 'manual',
++      signal: AbortSignal.timeout(CALL_MS),
++    });
++    await res.body?.cancel();
++    if (res.status === 200) return true;
++    console.error(`staff tasks: the call for a pass answered ${res.status}`);
++  } catch (error) {
++    console.error(`staff tasks: the call for a pass failed: ${fleetErrorCode(error)}`);
++  }
++  return false;
++}
++
++/** Starts a pass by a call of the own cron route, else in this process. */
++export const passByCall = (): void =>
++  begin(async () => {
++    if (!(await called())) await pass();
++  });
++
++let start = passHere;
++
++/** Sets how the requests of this process start a pass; once, when the entry of the process loads. */
++export function startPassesBy(way: () => void): void {
++  start = way;
++}
++
++/** Starts the pass of a request; it is not waited for. */
++export const startPass = (): void => start();
++
++/** Resolves once every pass this process began has ended (tests). */
++export async function passesEnded(): Promise<void> {
++  while (running.size > 0) await Promise.allSettled([...running]);
++}
+diff --git a/packages/server-admin/src/staff-tasks/store.ts b/packages/server-admin/src/staff-tasks/store.ts
+new file mode 100644
+index 0000000000..f3feb168fa
+--- /dev/null
++++ b/packages/server-admin/src/staff-tasks/store.ts
+@@ -0,0 +1,265 @@
++// The rows of `platform.staff_tenant_tasks` (migration 1207; track T12H): the statements of the
++// request (`request.ts`) and of the runner (`runner.ts`). Every time is the platform database's, so the
++// clocks of the hosts do not matter.
++//
++// A claim is a lease under a name of its own. Every later write of its holder names it and asks that
++// it still runs, so a holder whose lease ran out changes nothing, taken over or not.
++import { createHash } from 'node:crypto';
++import { authDb, type SqlRunner } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { staffAudit, storableJson } from '../audit.ts';
++import type { StoredError } from './errors.ts';
++
++/** How long a claim lasts: far longer than any kind may take (`STAFF_TASK_TAKES_MAX_MS`). */
++export const STAFF_TASK_LEASE_SECONDS = 60;
++
++export type StaffTaskState = 'queued' | 'running' | 'done' | 'failed' | 'expired';
++
++/** Who asks for what: two requests that agree in all of it are the same question. */
++export interface TaskQuestion {
++  kind: string;
++  tenantId: string | null;
++  staffId: string;
++  /** The JSON text of the input. */
++  input: string;
++}
++
++export interface ClaimedTask {
++  id: string;
++  kind: string;
++  tenantId: string | null;
++  staffId: string;
++  requestId: string;
++  auditId: string;
++  input: string;
++  /** The name of this claim. */
++  lease: string;
++}
++
++export interface EndedTask {
++  state: StaffTaskState;
++  /** The JSON text `{ output, audit }`; null when there is none (any more). */
++  result: string | null;
++  error: StoredError | null;
++}
++
++const admin = () => authDb('admin');
++export const taskTarget = (id: string): string => `task:${id}`;
++/** The hash by which a task is bound to its audit row: over the very text the row keeps. */
++export const inputHash = (input: string): string =>
++  createHash('sha256').update(input, 'utf8').digest('hex');
++
++/** Leaves the row `staff_task.ended` of a task; `staffId` only of one that proved who asked. */
++const endedAudit = (
++  tx: SqlRunner,
++  task: { id: string; state: string; staffId?: string | null; requestId?: string },
++) =>
++  staffAudit(
++    {
++      id: newId(),
++      staffId: task.staffId ?? null,
++      procedure: 'staff_task.ended',
++      target: taskTarget(task.id),
++      input: null,
++      requestId: task.requestId ?? 'staff-tasks',
++      detail: { state: task.state },
++    },
++    tx,
++  );
++
++/** Expires, interrupts, clears and deletes what is due; the tasks it ended. In the caller's transaction. */
++async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> {
++  const ended = await tx.query<{ id: string; state: string }>(
++    'select task_id::text as id, ended_as as state from platform_api.staff_tasks_clean()',
++  );
++  for (const task of ended) await endedAudit(tx, task);
++  return ended;
++}
++
++/**
++ * Ends what is overdue, whatever database it is about, and clears what ended. `once`: the kinds that
++ * run at most once; one of them that began and whose lease is over is `interrupted`, for a person to
++ * decide. Answers the states of the tasks it ended.
++ */
++export function tidyTasks(once: readonly string[]): Promise<string[]> {
++  return admin().transaction(async (tx) => {
++    const interrupted = await tx.query<{ id: string }>(
++      `update platform.staff_tenant_tasks
++          set state = 'failed', error = '{"type": "interrupted"}', finished_at = now(),
++              lease_owner = null, lease_until = null
++        where id in (select id from platform.staff_tenant_tasks
++                      where state = 'running' and lease_until < now() and kind = any($1::text[])
++                        for update skip locked)
++        returning id::text as id`,
++      [once],
++    );
++    for (const { id } of interrupted) await endedAudit(tx, { id, state: 'failed' });
++    const cleaned = await cleanOn(tx);
++    return [...interrupted.map(() => 'interrupted'), ...cleaned.map((task) => task.state)];
++  });
++}
++
++const SAME = `kind = $1 and tenant_id is not distinct from $2::uuid and staff_id = $3::uuid
++              and input_hash = $4`;
++const sameParams = (q: TaskQuestion) => [q.kind, q.tenantId, q.staffId, inputHash(q.input)];
++
++/**
++ * Makes the task of a question with its row in `platform.staff_audit`, in one transaction, or joins
++ * the open one of the same question. Answers its id.
++ */
++export async function queueTask(question: TaskQuestion, requestId: string): Promise<string> {
++  const { kind, tenantId, staffId, input } = question;
++  for (let i = 0; i < 5; i += 1) {
++    const id = newId();
++    const auditId = newId();
++    const made = await admin().transaction(async (tx) => {
++      const rows = await tx.query(
++        `insert into platform.staff_tenant_tasks
++           (kind, tenant_id, staff_id, input_hash, id, request_id, audit_id, input)
++         values ($1, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::uuid, $8::text::json)
++         on conflict do nothing returning id`,
++        [...sameParams(question), id, requestId, auditId, input],
++      );
++      if (rows.length === 0) return false;
++      await staffAudit(
++        {
++          id: auditId,
++          staffId,
++          procedure: 'staff_task.queued',
++          target: taskTarget(id),
++          input: null,
++          requestId,
++          detail: { kind, tenantId, inputHash: inputHash(input) },
++        },
++        tx,
++      );
++      return true;
++    });
++    if (made) return id;
++    // One that is overdue is no task to join: it ends here, and the next turn makes a new one.
++    await tidyTasks([]);
++    const [open] = await admin().query<{ id: string }>(
++      `select id::text as id from platform.staff_tenant_tasks
++        where ${SAME} and state in ('queued', 'running')`,
++      sameParams(question),
++    );
++    if (open) return open.id;
++  }
++  throw new Error('a staff task could be neither made nor joined');
++}
++
++/** The task `id` when it is that of the same question; null otherwise. */
++export async function taskOf(id: string, question: TaskQuestion): Promise<EndedTask | null> {
++  const [row] = await admin().query<{
++    state: StaffTaskState;
++    result: string | null;
++    error: unknown;
++  }>(
++    `select state, result::text as result, error from platform.staff_tenant_tasks
++      where ${SAME} and id = $5::uuid`,
++    [...sameParams(question), id],
++  );
++  return row
++    ? { state: row.state, result: row.result, error: row.error as StoredError | null }
++    : null;
++}
++
++/** What a runner may take now: a task that waits, or a read whose runner died. */
++const DUE = `(t.created_at >= now() - interval '10 minutes'
++              and (t.state = 'queued'
++                   or (t.state = 'running' and t.lease_until < now() and t.kind = any($1::text[]))))`;
++
++export interface DueTask {
++  id: string;
++  kind: string;
++  input: string | null;
++  /** The database of its tenant; null without a tenant, or when that is gone. */
++  databaseId: string | null;
++}
++
++/** The tasks of `kinds` that are due, the oldest first. `again`: the kinds that may run again. */
++export async function dueTasks(
++  kinds: readonly string[],
++  again: readonly string[],
++): Promise<DueTask[]> {
++  return admin().query<DueTask & Record<string, unknown>>(
++    `select t.id::text as id, t.kind, t.input::text as input, lower(p.database_id) as "databaseId"
++       from platform.staff_tenant_tasks t left join platform.tenants p on p.id = t.tenant_id
++      where ${DUE} and t.kind = any($2::text[])
++      order by t.created_at, t.id`,
++    [again, kinds],
++  );
++}
++
++/** Claims the task `id` when it is still due; null when another was faster. */
++export async function claimTask(id: string, again: readonly string[]): Promise<ClaimedTask | null> {
++  const lease = newId();
++  const [row] = await admin().query<Omit<ClaimedTask, 'lease'> & Record<string, unknown>>(
++    `update platform.staff_tenant_tasks t
++        set state = 'running', lease_owner = $3::uuid, started_at = now(),
++            lease_until = now() + make_interval(secs => ${STAFF_TASK_LEASE_SECONDS})
++      where t.id = $2::uuid and ${DUE}
++      returning t.id::text as id, t.kind, t.tenant_id::text as "tenantId",
++                t.staff_id::text as "staffId", t.request_id as "requestId",
++                t.audit_id::text as "auditId", coalesce(t.input::text, '') as input`,
++    [again, id, lease],
++  );
++  return row ? { ...row, lease } : null;
++}
++
++const HELD = `id = $1::uuid and lease_owner = $2::uuid and state = 'running' and lease_until >= now()`;
++
++async function held(
++  db: SqlRunner,
++  task: ClaimedTask,
++  set: string,
++  params: unknown[] = [],
++): Promise<boolean> {
++  const rows = await db.query(
++    `update platform.staff_tenant_tasks set ${set} where ${HELD} returning id`,
++    [task.id, task.lease, ...params],
++  );
++  return rows.length === 1;
++}
++
++/** Begins the lease anew; false when it is lost. */
++export const holdTask = (task: ClaimedTask): Promise<boolean> =>
++  held(admin(), task, `lease_until = now() + make_interval(secs => ${STAFF_TASK_LEASE_SECONDS})`);
++
++/** Leaves the task to a host that reaches its database; its time goes on. */
++export const releaseTask = (task: ClaimedTask): Promise<boolean> =>
++  held(
++    admin(),
++    task,
++    `state = 'queued', lease_owner = null, lease_until = null, started_at = null`,
++  );
++
++/**
++ * Ends the task: its state, its audit row and the clearing of its input commit together. `proven`:
++ * the staff member of its row is the one who asked. False when the lease is lost: nothing is written.
++ */
++export function endTask(
++  task: ClaimedTask,
++  end: { result: string } | { error: StoredError },
++  proven: boolean,
++): Promise<boolean> {
++  const state = 'result' in end ? 'done' : 'failed';
++  return admin().transaction(async (tx) => {
++    const ok = await held(
++      tx,
++      task,
++      `state = $3, result = $4::text::json, error = $5::text::jsonb, finished_at = now(),
++       lease_owner = null, lease_until = null`,
++      [
++        state,
++        'result' in end ? end.result : null,
++        'error' in end ? storableJson(JSON.stringify(end.error)) : null,
++      ],
++    );
++    if (!ok) return false;
++    const { id, requestId, staffId } = task;
++    await endedAudit(tx, { id, requestId, state, staffId: proven ? staffId : null });
++    await cleanOn(tx);
++    return true;
++  });
++}
+diff --git a/packages/server-admin/src/tenant-access.ts b/packages/server-admin/src/tenant-access.ts
+index 8055c3caa9..fcec8c9433 100644
+--- a/packages/server-admin/src/tenant-access.ts
++++ b/packages/server-admin/src/tenant-access.ts
+@@ -1,57 +1,32 @@
+ // staffTenantDb (autobuild/SPEC.md Q12.119): the one way a staff request opens a tenant database.
+-// Before it hands the database out, it writes one row in that tenant's own audit log through
+-// `commitChange`: actor the staff member (`userId` null), action `staff_access.<access>`, object
+-// the tenant, detail `{ procedure, staffName }` (the dotted staff procedure path and the staff
+-// member's display name, left out when there is none; never an email address, never a record or
+-// input value), with the event `staff_access.logged` (no handler). The tenant's admins see each
+-// staff touch of their data in their log; `platform.staff_audit` keeps the staff side. When the
++// Before it hands the database out, it writes one row in that tenant's own audit log
++// (`staff-tasks/access-log.ts`, which has what the row says and why a deletion refuses it). When the
+ // row cannot be written the call throws and the procedure has read nothing (fail closed). One row
+ // per request and tenant: a second open of the same tenant in the same request writes none.
+-// While a deletion of the tenant runs it refuses (`CONFLICT` `deletion_running`, T11F): a row
+-// written after the deletion kept the log's tail would be purged without being kept. It looks
+-// before the row and again after it committed, so a database is handed out only for a row that a
+-// deletion beginning later still finds. A deletion past its line has closed the tenant's database for
+-// every write (`hosting.tenants`), also when it failed: the row cannot be written, so the answer is the
+-// same `CONFLICT`, reason `deletion_begun`. The deletion itself opens the tenant with `getTenantDb`.
+-import { ADMIN_ERRORS } from '@erp/api-contract-admin';
+-import {
+-  authDb,
+-  commitChange,
+-  currentDbRole,
+-  getTenantDb,
+-  type JsonObject,
+-  type TenantDb,
+-  TenantMovingError,
+-} from '@erp/db';
+-import { ORPCError } from '@orpc/server';
+-import { staffDisplayName } from './auth/names.ts';
+-import { deletionRunning, removalBegunSql } from './lifecycle/operations.ts';
++// The deletion itself opens the tenant with `getTenantDb`.
++//
++// Track T12H moves these requests to staff tasks one by one; this file goes with the last of them.
++import { currentDbRole, getTenantDb, type TenantDb } from '@erp/db';
+ import type { AdminContext } from './procedures/base.ts';
++import {
++  accessOpened,
++  isStaffTenantAccess,
++  refuseDeletion,
++  type StaffTenantAccess,
++  type StaffTenantAccessEntry,
++  type StaffTenantRole,
++  writeAccessRow,
++} from './staff-tasks/access-log.ts';
+ 
+-/** Why a staff request opens a tenant database; the row's action is `staff_access.<access>`. */
+-export const STAFF_TENANT_ACCESS = [
+-  'export',
+-  'audit_read',
+-  'config_read',
+-  'config_write',
+-  'upgrade',
+-  'job_retry',
+-  'job_discard',
+-  'storage_read',
+-  'totals_read',
+-  'totals_write',
+-  'tests_read',
+-  'tests_write',
+-  'payments_read',
+-  'payments_write',
+-] as const;
+-export type StaffTenantAccess = (typeof STAFF_TENANT_ACCESS)[number];
+-
+-/**
+- * The role a site opens the tenant with, as it did before the log: `client` (the process role of
+- * the staff API) or `admin`.
+- */
+-export type StaffTenantRole = 'client' | 'admin';
++export {
++  STAFF_ACCESS_TOPIC,
++  STAFF_TENANT_ACCESS,
++  type StaffTenantAccess,
++  type StaffTenantAccessEntry,
++  type StaffTenantAccessSeam,
++  type StaffTenantRole,
++  setStaffTenantAccessForTests,
++} from './staff-tasks/access-log.ts';
+ 
+ /**
+  * The role of the staff process (`setDbRole`): the role of the sites that opened the tenant with a
+@@ -67,61 +42,9 @@ export function staffProcessRole(): StaffTenantRole {
+   return role;
+ }
+ 
+-/** The topic of the event each row writes; no outbox handler takes it. */
+-export const STAFF_ACCESS_TOPIC = 'staff_access.logged';
+-
+-/** What one call of `staffTenantDb` is about, as the test seam sees it. */
+-export interface StaffTenantAccessEntry {
+-  tenantId: string;
+-  access: StaffTenantAccess;
+-  role: StaffTenantRole;
+-  procedure: string;
+-  staffId: string;
+-  requestId: string;
+-}
+-
+-/** The test seam of `staffTenantDb` (`setStaffTenantAccessForTests`). */
+-export interface StaffTenantAccessSeam {
+-  /**
+-   * Runs inside the transaction that writes the row, before it commits; a throw stands for a row
+-   * that cannot be written (the transaction rolls back and `staffTenantDb` throws it).
+-   */
+-  write?(entry: StaffTenantAccessEntry): void | Promise<void>;
+-  /** Called with each database `staffTenantDb` hands out, after its row committed. */
+-  opened?(entry: StaffTenantAccessEntry): void;
+-}
+-
+-let seam: StaffTenantAccessSeam | null = null;
+-
+-/** Sets (or clears, with null) the test seam of `staffTenantDb`. Tests only. */
+-export function setStaffTenantAccessForTests(next: StaffTenantAccessSeam | null): void {
+-  seam = next ? { ...next } : null;
+-}
+-
+ /** The tenants each request already logged (one row per request and tenant). */
+ const logged = new WeakMap<AdminContext, Set<string>>();
+ 
+-const isAccess = (value: unknown): value is StaffTenantAccess =>
+-  (STAFF_TENANT_ACCESS as readonly unknown[]).includes(value);
+-
+-/** The `CONFLICT` every staff procedure's contract has, as `tenants.export` answers it. */
+-function deletionError(reason = 'deletion_running'): ORPCError<'CONFLICT', { reason: string }> {
+-  const { status, message } = ADMIN_ERRORS.CONFLICT;
+-  const data = { reason };
+-  return new ORPCError('CONFLICT', { defined: true, status, message, data });
+-}
+-
+-/** What the caller is told when the row cannot be written: a deletion closed the tenant, else the error itself. */
+-async function refusalOf(error: unknown, tenantId: string): Promise<unknown> {
+-  if (!(error instanceof TenantMovingError)) return error;
+-  const [begun] = await authDb('admin').query(
+-    `select 1 as one from platform.tenant_operations o
+-      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+-    [tenantId],
+-  );
+-  return begun ? deletionError('deletion_begun') : error;
+-}
+-
+ /**
+  * Writes the tenant's `staff_access.<access>` row for this request (once per request and tenant),
+  * then returns `getTenantDb(tenantId, role)`. Throws, having handed out nothing, when the row
+@@ -135,7 +58,9 @@ export async function staffTenantDb(
+   access: StaffTenantAccess,
+   role: StaffTenantRole,
+ ): Promise<TenantDb> {
+-  if (!isAccess(access)) throw new TypeError(`staffTenantDb: unknown access ${String(access)}`);
++  if (!isStaffTenantAccess(access)) {
++    throw new TypeError(`staffTenantDb: unknown access ${String(access)}`);
++  }
+   if (role !== 'client' && role !== 'admin') {
+     throw new TypeError(`staffTenantDb: the role must be client or admin, not ${String(role)}`);
+   }
+@@ -151,34 +76,18 @@ export async function staffTenantDb(
+     staffId: context.staff.staffId,
+     requestId: context.requestId,
+   };
+-  if (await deletionRunning(tenantId)) throw deletionError();
++  await refuseDeletion(tenantId);
+   const key = tenantId.toLowerCase();
+   if (!logged.get(context)?.has(key)) {
+-    const staffName = await staffDisplayName(authDb('admin'), context.staff.staffId);
+-    const detail: JsonObject = staffName === null ? { procedure } : { procedure, staffName };
+-    await commitChange(getTenantDb(tenantId, role), {
+-      actor: { userId: null, staffId: context.staff.staffId, requestId: context.requestId },
+-      action: `staff_access.${access}`,
+-      object: { kind: 'tenant', id: tenantId },
+-      authorize: async () => {},
+-      validate: async () => {},
+-      apply: async () => {
+-        await seam?.write?.(entry);
+-        return null;
+-      },
+-      audit: () => detail,
+-      events: () => [{ topic: STAFF_ACCESS_TOPIC, payload: { access } }],
+-    }).catch(async (error: unknown) => {
+-      throw await refusalOf(error, tenantId);
+-    });
++    await writeAccessRow(getTenantDb(tenantId, role), entry);
+     const done = logged.get(context) ?? new Set<string>();
+     done.add(key);
+     logged.set(context, done);
+     // Looked at again now that the row is there: a deletion claimed since the look above may
+     // have kept the log's tail before the row committed. One claimed after this finds the row.
+-    if (await deletionRunning(tenantId)) throw deletionError();
++    await refuseDeletion(tenantId);
+   }
+   const db = getTenantDb(tenantId, role);
+-  seam?.opened?.(entry);
++  accessOpened(entry);
+   return db;
+ }
+diff --git a/packages/server-admin/test/staff-tasks/fixtures/kinds.ts b/packages/server-admin/test/staff-tasks/fixtures/kinds.ts
+new file mode 100644
+index 0000000000..7db208184e
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/fixtures/kinds.ts
+@@ -0,0 +1,86 @@
++// The two kinds of staff task that only tests know (T12HS07a), `test.read` and `test.write`. Their input
++// is `{ tenantId, word?, hold? }`. The work says as which role and in which process it ran; the write
++// leaves an entry `test.staff_write` in the tenant's log. A test may put itself in its place (`act`).
++import { commitChange, getTenantDb } from '@erp/db';
++import {
++  registerStaffTaskKind,
++  type StaffTaskAnswer,
++  type StaffTaskContext,
++} from '../../../src/staff-tasks/kinds.ts';
++
++export interface TestInput {
++  tenantId: string;
++  word?: string;
++}
++export interface TestOutput {
++  role: string;
++  pid: number;
++  word?: string;
++}
++type Run = (input: TestInput, context: StaffTaskContext) => Promise<StaffTaskAnswer<unknown>>;
++
++/** Whose tenant an input is; default what it says. */
++export const act: { read?: Run; write?: Run; tenantOf?: (input: TestInput) => string | null } = {};
++/** Every run in this process, in order. */
++export const runs: { kind: 'read' | 'write'; taskId: string; role: string }[] = [];
++
++export const roleIn = async (tenantId: string): Promise<string> => {
++  const [row] = await getTenantDb(tenantId).read((tx) =>
++    tx.query<{ role: string }>('select current_user::text as role'),
++  );
++  return String(row?.role);
++};
++
++/** The change of `test.write` in the tenant. */
++export const change = (input: TestInput, context: StaffTaskContext): Promise<unknown> =>
++  commitChange(getTenantDb(input.tenantId), {
++    actor: { userId: null, staffId: context.staffId, requestId: context.requestId },
++    action: 'test.staff_write',
++    object: { kind: 'tenant', id: input.tenantId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async () => null,
++    audit: () => ({}),
++    events: () => [{ topic: 'test.staff_write', payload: {} }],
++  });
++
++const answer = async (input: TestInput): Promise<StaffTaskAnswer<TestOutput>> => ({
++  output: {
++    role: await roleIn(input.tenantId),
++    pid: process.pid,
++    ...(input.word ? { word: input.word } : {}),
++  },
++});
++
++const tenantOf = (input: TestInput) => (act.tenantOf ? act.tenantOf(input) : input.tenantId);
++
++/** Both kinds; call it once in each process. */
++export function registerTestKinds(): void {
++  registerStaffTaskKind<TestInput, unknown>({
++    name: 'test.read',
++    permission: 'tenants.read',
++    access: 'storage_read',
++    mode: 'read',
++    tenantOf,
++    async run(input, context) {
++      runs.push({ kind: 'read', taskId: context.taskId, role: await roleIn(input.tenantId) });
++      return act.read ? act.read(input, context) : answer(input);
++    },
++  });
++  registerStaffTaskKind<TestInput, unknown>({
++    name: 'test.write',
++    permission: 'tenants.write',
++    access: 'totals_write',
++    mode: 'write',
++    tenantOf,
++    async run(input, context) {
++      runs.push({ kind: 'write', taskId: context.taskId, role: await roleIn(input.tenantId) });
++      if (act.write) return act.write(input, context);
++      await change(input, context);
++      return {
++        ...(await answer(input)),
++        audit: { target: `tenant:${input.tenantId}`, detail: { note: 'by the kind' } },
++      };
++    },
++  });
++}
+diff --git a/packages/server-admin/test/staff-tasks/fixtures/worker-child.ts b/packages/server-admin/test/staff-tasks/fixtures/worker-child.ts
+new file mode 100644
+index 0000000000..b547734799
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/fixtures/worker-child.ts
+@@ -0,0 +1,6 @@
++// Child process of ../request.test.ts: the staff worker as it is (apps/admin/server/worker.ts), which
++// also knows the test kinds. Run with `node --import tsx`.
++import { registerTestKinds } from './kinds.ts';
++
++registerTestKinds();
++await import('../../../../../apps/admin/server/worker.ts');
+diff --git a/packages/server-admin/test/staff-tasks/forged.test.ts b/packages/server-admin/test/staff-tasks/forged.test.ts
+new file mode 100644
+index 0000000000..de15e37312
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/forged.test.ts
+@@ -0,0 +1,182 @@
++// What the login of the staff API can do to the rows of the staff tasks past the API (T12HS07a): it can
++// insert one and move one on, but not change who asked for what; and a row that its append-only audit
++// row does not prove is refused before anything of a tenant is opened.
++import { authDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { staffAudit } from '../../src/audit.ts';
++import { inputHash, taskTarget } from '../../src/staff-tasks/store.ts';
++import { act, runs } from './fixtures/kinds.ts';
++import { lines, makeTasks, type Tasks, type Told, WORLD_MS } from './tasks.ts';
++
++let t: Tasks;
++let owner = '';
++let other = '';
++let tenantId = '';
++let foreign = '';
++
++beforeAll(async () => {
++  t = await makeTasks('B');
++  owner = await t.staff();
++  other = await t.staff('support');
++  tenantId = await t.tenant();
++  foreign = await t.tenant();
++}, WORLD_MS);
++beforeEach(async () => {
++  lines();
++  await t.clear();
++  t.be(true);
++});
++afterAll(async () => {
++  await t?.drop();
++}, WORLD_MS);
++
++const codeOf = async (statement: string, params: unknown[] = []): Promise<string> => {
++  try {
++    await authDb('admin').query(statement, params);
++    return 'allowed';
++  } catch (error) {
++    return String((error as { code?: string }).code);
++  }
++};
++
++describe('as erp_admin', () => {
++  it('who asked for what cannot be changed, and no row deleted', async () => {
++    const id = await t.queue('write', owner, { tenantId });
++    for (const set of [
++      `staff_id = '${other}'`,
++      `kind = 'test.read'`,
++      `tenant_id = '${foreign}'`,
++      `input = '{}'`,
++      `input_hash = 'x'`,
++      `request_id = 'x'`,
++      `audit_id = '${newId()}'`,
++      `created_at = now()`,
++      `id = '${newId()}'`,
++    ]) {
++      const statement = `update platform.staff_tenant_tasks set ${set} where id = $1::uuid`;
++      expect(await codeOf(statement, [id]), set).toBe('42501');
++    }
++    expect(await codeOf('delete from platform.staff_tenant_tasks')).toBe('42501');
++    expect(await codeOf('truncate platform.staff_tenant_tasks')).toBe('42501');
++    expect(await codeOf(`update platform.staff_audit set staff_id = null`)).toBe('42501');
++  });
++
++  it('no other login holds anything on the table or its clean-up', async () => {
++    const rows = await t.sql(
++      `select r.rolname from pg_roles r
++        where r.rolname like 'erp\\_%' and r.rolname not in ('erp_admin', 'erp_migrator')
++          and not r.rolsuper
++          and (has_any_column_privilege(r.rolname, 'platform.staff_tenant_tasks',
++                                        'SELECT, INSERT, UPDATE, REFERENCES')
++               or has_table_privilege(r.rolname, 'platform.staff_tenant_tasks', 'DELETE, TRUNCATE')
++               or has_function_privilege(r.rolname, 'platform_api.staff_tasks_clean()', 'EXECUTE'))`,
++    );
++    expect(rows).toEqual([]);
++  });
++
++  it('a task that ended cannot be run again: its input is gone', async () => {
++    const id = await t.queue('write', owner, { tenantId });
++    await t.pass();
++    expect(runs).toHaveLength(1);
++    const back = `update platform.staff_tenant_tasks set state = 'queued', finished_at = null
++                   where id = $1::uuid`;
++    expect(await codeOf(back, [id])).toBe('allowed');
++    expect((await t.pass()).tasks).toEqual({ failed: 1 });
++    expect(runs).toHaveLength(1);
++  });
++});
++
++/** A task and its audit row, written as `erp_admin`; `audited` changes what the audit row says. */
++async function plant(
++  audited: Partial<
++    Record<'staffId' | 'kind' | 'tenantId' | 'input' | 'target' | 'action', string>
++  > | null,
++  task: { tenantId?: string; input?: string } = {},
++): Promise<string> {
++  const id = newId();
++  const auditId = newId();
++  const requestId = `req-${id}`;
++  const about = task.tenantId ?? tenantId;
++  const input = task.input ?? JSON.stringify({ tenantId: about });
++  await authDb('admin').query(
++    `insert into platform.staff_tenant_tasks
++       (id, kind, tenant_id, staff_id, request_id, audit_id, input, input_hash)
++     values ($1::uuid, 'test.write', $2::uuid, $3::uuid, $4, $5::uuid, $6::text::json, $7)`,
++    [id, about, owner, requestId, auditId, input, inputHash(audited?.input ?? input)],
++  );
++  if (audited) {
++    await staffAudit({
++      id: auditId,
++      staffId: audited.staffId ?? owner,
++      procedure: audited.action ?? 'staff_task.queued',
++      target: audited.target ?? taskTarget(id),
++      input: null,
++      requestId,
++      detail: {
++        kind: audited.kind ?? 'test.write',
++        tenantId: audited.tenantId ?? about,
++        inputHash: inputHash(audited.input ?? input),
++      },
++    });
++  }
++  return id;
++}
++
++describe('a planted task', () => {
++  const nothingOpened = async (id: string, code: string) => {
++    expect(await t.row(id)).toMatchObject({
++      state: 'failed',
++      input: null,
++      error: { type: 'contract', code },
++    });
++    expect(runs).toEqual([]);
++    for (const tenant of [tenantId, foreign]) {
++      expect(await t.log(tenant)).toEqual(before.get(tenant));
++    }
++  };
++  const before = new Map<string, unknown[]>();
++  beforeEach(async () => {
++    for (const tenant of [tenantId, foreign]) before.set(tenant, await t.log(tenant));
++  });
++
++  it('with a true audit row runs: the plant itself is right', async () => {
++    const id = await plant({});
++    expect((await t.pass()).tasks).toEqual({ done: 1 });
++    expect(await t.row(id)).toMatchObject({ state: 'done' });
++  });
++
++  it.each([
++    ['none', null],
++    ['of another staff member', { staffId: newId() }],
++    ['of another kind', { kind: 'test.read' }],
++    ['of another tenant', { tenantId: newId() }],
++    ['of another input', { input: '{"tenantId":"x"}' }],
++    ['of another task', { target: 'task:x' }],
++    ['of another action', { action: 'tenants.close' }],
++  ] as const)('with an audit row %s is refused and reported', async (_, audited) => {
++    const id = await plant(audited);
++    const told: Told[] = [];
++    expect((await t.pass({}, told)).tasks).toEqual({ failed: 1 });
++    await nothingOpened(id, 'FORBIDDEN');
++    expect(told.map((r) => String(r.error))).toEqual([
++      'Error: staff task: test.write without its audit row, refused',
++    ]);
++    // The staff member it names has not asked: the row of its end names nobody.
++    expect((await t.audits(`task:${id}`)).at(-1)).toMatchObject({
++      action: 'staff_task.ended',
++      staff: null,
++    });
++  });
++
++  it('whose input is of another tenant is refused, also with a true audit row', async () => {
++    const id = await plant({}, { input: JSON.stringify({ tenantId: foreign }) });
++    expect((await t.pass()).tasks).toEqual({ failed: 1 });
++    await nothingOpened(id, 'NOT_FOUND');
++    // And so is one whose object is gone.
++    act.tenantOf = () => null;
++    const gone = await plant({});
++    await t.pass();
++    await nothingOpened(gone, 'NOT_FOUND');
++  });
++});
+diff --git a/packages/server-admin/test/staff-tasks/no-worker.test.ts b/packages/server-admin/test/staff-tasks/no-worker.test.ts
+new file mode 100644
+index 0000000000..8e93d9a7aa
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/no-worker.test.ts
+@@ -0,0 +1,169 @@
++// No worker runs and no scheduled call comes (T12HS07a): a staff request is answered through the pass
++// it started itself. In the process, the way of every process; or by a call of the own cron route, which
++// apps/admin/server/hosted.ts sets when it loads, and which only the configured https address of the
++// staff host ever gets, with the secret.
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { passesEnded, passHere, startPassesBy } from '../../src/staff-tasks/start.ts';
++import { ADMIN_TEST_HOST, adminTestApp } from '../../src/testing.ts';
++import { runs } from './fixtures/kinds.ts';
++import { lines, makeTasks, READ, type Tasks, WORLD_MS, WRITE } from './tasks.ts';
++
++const SECRET = 'no-worker-cron-secret';
++const CRON = 'https://admin.erp.test/api/internal/cron?only=staff-tasks';
++
++let t: Tasks;
++let owner = '';
++let tenantId = '';
++let call: ReturnType<Tasks['app']>;
++let said: () => string;
++/** Every call that left the process, and what answers it. */
++let calls: { url: string; init: RequestInit }[] = [];
++let answers: (url: string, init: RequestInit) => Promise<Response>;
++
++/** The cron route of the staff API, as another invocation of the hosted function has it. */
++const route = (url: string, init: RequestInit) => {
++  const app = adminTestApp({ session: null, reachLook: false });
++  const { method, headers } = init;
++  return app.fetch(new Request(url, { method, headers }));
++};
++
++beforeAll(async () => {
++  t = await makeTasks('B');
++  owner = await t.staff();
++  tenantId = await t.tenant();
++  call = t.app();
++}, WORLD_MS);
++
++beforeEach(async () => {
++  said = lines();
++  await t.clear();
++  t.be(true);
++  calls = [];
++  answers = route;
++  vi.stubGlobal('fetch', (url: unknown, init: RequestInit = {}) => {
++    calls.push({ url: String(url), init });
++    return answers(String(url), init);
++  });
++  vi.stubEnv('CRON_SECRET', SECRET);
++  vi.stubEnv('APP_DOMAIN', 'erp.test');
++  vi.stubEnv('DEPLOY_MODE', undefined);
++});
++
++afterAll(async () => {
++  startPassesBy(passHere);
++  vi.unstubAllGlobals();
++  await t?.drop();
++}, WORLD_MS);
++
++const answered = async (procedure = WRITE, headers = {}) => {
++  expect(await call(owner, procedure, { tenantId }, headers)).toMatchObject({
++    status: 200,
++    data: { role: 'erp_ops' },
++  });
++  await passesEnded();
++  expect(runs).toHaveLength(1);
++};
++
++describe('in the process, what nobody has to set', () => {
++  it('the request is answered, and no call leaves, whatever CRON_SECRET says', async () => {
++    await answered();
++    expect(calls).toEqual([]);
++  });
++
++  it('a look at every tenant database belongs to the pass', async () => {
++    passHere();
++    await passesEnded();
++    expect(
++      await t.sql('select database_id from platform.staff_reach_use order by database_id'),
++    ).toEqual([{ database_id: 'b' }, { database_id: 'main' }]);
++  });
++});
++
++describe('the hosted function', () => {
++  beforeAll(async () => {
++    vi.stubEnv('TENANT_SECRETS_KEYS', '');
++    await import('../../../../apps/admin/server/hosted.ts');
++  });
++
++  it('asks its own cron route, which runs the staff tasks and nothing else', async () => {
++    let body: unknown;
++    answers = async (url, init) => {
++      const res = await route(url, init);
++      body = await res.clone().json();
++      return res;
++    };
++    await answered();
++    expect(calls).toMatchObject([
++      {
++        url: CRON,
++        init: { method: 'POST', redirect: 'manual', headers: { 'x-cron-secret': SECRET } },
++      },
++    ]);
++    expect(body).toEqual({ staffTasks: { tasks: { done: 1 }, errors: {} } });
++  });
++
++  it('a port in APP_DOMAIN, a plain http host or no secret: in the process, no call made', async () => {
++    for (const env of [
++      { APP_DOMAIN: 'localhost:3100' },
++      { APP_DOMAIN: 'erp.test:8443' },
++      { APP_DOMAIN: 'localhost' },
++      { CRON_SECRET: '' },
++    ]) {
++      await t.clear();
++      vi.stubEnv('APP_DOMAIN', 'erp.test');
++      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
++      await answered(READ);
++      expect(calls, JSON.stringify(env)).toEqual([]);
++    }
++  });
++
++  it.each([
++    ['fails', () => Promise.reject(new TypeError(`fetch failed ${SECRET}`))],
++    ['is refused', async () => new Response(null, { status: 401 })],
++    [
++      'is sent elsewhere',
++      async () => new Response(null, { status: 307, headers: { location: 'https://evil.test' } }),
++    ],
++  ] as const)('a call that %s: in the process as well', async (_, answer) => {
++    answers = answer;
++    await answered();
++    expect(calls.map((c) => c.url)).toEqual([CRON]);
++    expect(said()).toContain('staff tasks: the call for a pass');
++    expect(said()).not.toContain(SECRET);
++  });
++
++  it('a forged Host header never gets the secret', async () => {
++    await answered(READ, { host: 'evil.test', 'x-forwarded-host': 'evil.test' });
++    expect(calls.map((c) => c.url)).toEqual([CRON]);
++  });
++});
++
++describe('the cron route', () => {
++  it('opens to the secret alone, also for the staff tasks', async () => {
++    const app = adminTestApp({ session: null });
++    expect((await app.get('/api/internal/cron?only=staff-tasks')).status).toBe(401);
++  });
++
++  it('takes the tasks that wait in its scheduled call too', async () => {
++    await t.queue('write', owner, { tenantId });
++    const app = adminTestApp({
++      session: null,
++      fleetTick: false,
++      rolloutTick: false,
++      lifecycleTick: false,
++      capacityTick: false,
++      cronPartsSeams: { databaseIds: async () => [] },
++    });
++    const ask = async () => {
++      const res = await app.fetch(
++        new Request(`https://${ADMIN_TEST_HOST}/api/internal/cron`, {
++          headers: { 'x-cron-secret': SECRET },
++        }),
++      );
++      return (await res.json()) as Record<string, unknown>;
++    };
++    expect((await ask()).staffTasks).toEqual({ tasks: { done: 1 }, errors: {} });
++    expect(runs).toHaveLength(1);
++    expect(await ask()).not.toHaveProperty('staffTasks');
++  });
++});
+diff --git a/packages/server-admin/test/staff-tasks/request.test.ts b/packages/server-admin/test/staff-tasks/request.test.ts
+new file mode 100644
+index 0000000000..b872254f01
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/request.test.ts
+@@ -0,0 +1,377 @@
++// What a staff request that has a staff task done answers (T12HS07a): the kind's own answer or error, a
++// lost answer asked for again, the host that does the work, and when no task is made.
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { type ChildProcess, spawn } from 'node:child_process';
++import { once } from 'node:events';
++import { resolve } from 'node:path';
++import { TenantMovingError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { writeSleepNote } from '@erp/jobs';
++import { ORPCError } from '@orpc/server';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { contractError } from '../../src/staff-tasks/errors.ts';
++import { backgroundRuns } from '../../src/staff-tasks/request.ts';
++import { passesEnded } from '../../src/staff-tasks/start.ts';
++import { act, runs } from './fixtures/kinds.ts';
++import { lines, makeTasks, READ, type Tasks, WORLD_MS, WRITE } from './tasks.ts';
++
++const root = resolve(__dirname, '../../../..');
++const START_MS = 60_000;
++
++let t: Tasks;
++let owner = '';
++let other = '';
++let tenantId = '';
++let call: ReturnType<Tasks['app']>;
++/** What the app reported, and what went to the reporter of the platform (the runner's). */
++const told = { app: [] as unknown[], sent: [] as string[] };
++const children: ChildProcess[] = [];
++
++beforeAll(async () => {
++  t = await makeTasks('B');
++  owner = await t.staff();
++  other = await t.staff();
++  tenantId = await t.tenant();
++  call = t.app({ reportError: (error) => void told.app.push(error) });
++}, WORLD_MS);
++
++beforeEach(async () => {
++  lines();
++  await t.clear();
++  told.app.length = 0;
++  told.sent.length = 0;
++  vi.stubEnv('SENTRY_DSN', 'https://key@sentry.test/1');
++  vi.stubGlobal('fetch', async (url: unknown, init?: { body?: unknown }) => {
++    told.sent.push(`${String(url)} ${String(init?.body)}`);
++    return new Response(null, { status: 200 });
++  });
++  await t.world.bInState('B');
++  t.be(true);
++});
++
++afterAll(async () => {
++  for (const child of children) child.kill('SIGKILL');
++  vi.unstubAllGlobals();
++  await t?.drop();
++}, WORLD_MS);
++
++const task = (id: string) => ({ 'x-staff-task': id });
++/** Another host says that it works in `b` as `role`, so many minutes ago. */
++const evidence = (minutes: number, role = 'erp_ops') =>
++  t.sql(
++    `insert into platform.staff_reach_use (database_id, role, last_at)
++     values ('b', $1, now() - make_interval(mins => $2))
++     on conflict (database_id, role) do update set last_at = excluded.last_at`,
++    [role, minutes],
++  );
++const accessRows = async () =>
++  (await t.log(tenantId)).filter((r) => String(r.action).startsWith('staff_access.'));
++
++describe('the answer', () => {
++  it('is that of the kind, and the request leaves its one audit row with what the kind says', async () => {
++    const res = await call(owner, WRITE, { tenantId });
++    expect(res).toMatchObject({ status: 200, data: { role: 'erp_ops', pid: process.pid } });
++    const [id] = await t.taskIds();
++    const rows = await t.audits(`tenant:${tenantId}`);
++    expect(rows).toMatchObject([
++      { action: 'tenants.close', staff: owner, detail: { note: 'by the kind' } },
++    ]);
++    expect((await t.audits(`task:${id}`)).map((r) => r.action)).toEqual([
++      'staff_task.queued',
++      'staff_task.ended',
++    ]);
++
++    // A refused one leaves none.
++    act.write = () => Promise.reject(contractError('CONFLICT', { reason: 'no_such_job' }));
++    const refused = await call(owner, WRITE, { tenantId });
++    expect(refused).toMatchObject({
++      status: 409,
++      data: {
++        code: 'CONFLICT',
++        data: { reason: 'no_such_job' },
++        message: 'Changed by someone else',
++      },
++    });
++    expect(await t.audits(`tenant:${tenantId}`)).toHaveLength(1);
++    expect(told).toEqual({ app: [], sent: [] });
++  });
++
++  it('a hosting refusal is 503 TENANT_MOVING with Retry-After, and is reported nowhere', async () => {
++    act.read = () => Promise.reject(new TenantMovingError(tenantId, 'b'));
++    const res = await call(owner, READ, { tenantId });
++    expect(res).toMatchObject({
++      status: 503,
++      data: { code: 'TENANT_MOVING', data: { retryAfterSeconds: 30 } },
++    });
++    expect(res.headers.get('retry-after')).toBe('30');
++    await passesEnded();
++    expect(told).toEqual({ app: [], sent: [] });
++  });
++
++  it.each([
++    ['an unknown error', () => new Error('kestrel'), 500, 'INTERNAL_SERVER_ERROR'],
++    [
++      'a failure the contract knows',
++      () => new ORPCError('SERVICE_UNAVAILABLE', { status: 503, data: { retryAfterSeconds: 5 } }),
++      503,
++      'SERVICE_UNAVAILABLE',
++    ],
++  ] as const)('%s is reported once, by the runner', async (_, error, status, code) => {
++    act.read = () => Promise.reject(error());
++    const res = await call(owner, READ, { tenantId });
++    expect(res).toMatchObject({ status, data: { code } });
++    const [id = ''] = await t.taskIds();
++    // Asked again, it is answered again and reported no second time.
++    expect((await call(owner, READ, { tenantId }, task(id))).status).toBe(status);
++    await passesEnded();
++    expect(told.app).toEqual([]);
++    expect(told.sent).toHaveLength(1);
++    expect(told.sent[0]).toContain('staff task: test.read failed');
++    expect(told.sent[0]).not.toContain('kestrel');
++  });
++
++  it('the pass it starts is no part of the request', async () => {
++    const scope = new AsyncLocalStorage<string>();
++    const seen: unknown[] = [];
++    act.read = async () => {
++      seen.push(scope.getStore());
++      return { output: { seen: true } };
++    };
++    const res = await scope.run('request', () => call(owner, READ, { tenantId }));
++    expect(res).toMatchObject({ status: 200, data: { seen: true } });
++    expect(seen).toEqual([undefined]);
++  });
++});
++
++describe('asked again', () => {
++  it('a lost answer repeated with the header is the same answer, and nothing runs twice', async () => {
++    act.write = async () => ({ output: { n: runs.length } });
++    const first = await call(owner, WRITE, { tenantId });
++    const [id = ''] = await t.taskIds();
++    const again = await call(owner, WRITE, { tenantId }, task(id));
++    expect(again).toMatchObject({ status: 200, data: first.data });
++    expect(runs).toHaveLength(1);
++    expect(await t.taskIds()).toEqual([id]);
++
++    // From that task only: another person, kind, tenant or input, and no id at all.
++    const elsewhere = await t.tenant();
++    t.be(true);
++    for (const [staffId, procedure, input, header] of [
++      [other, WRITE, { tenantId }, id],
++      [owner, READ, { tenantId }, id],
++      [owner, WRITE, { tenantId: elsewhere }, id],
++      [owner, WRITE, { tenantId, word: 'x' }, id],
++      [owner, WRITE, { tenantId }, newId()],
++      [owner, WRITE, { tenantId }, 'x'],
++    ] as const) {
++      const res = await call(staffId, procedure, input, task(header));
++      expect(res).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++    }
++    expect(await t.taskIds()).toEqual([id]);
++
++    // 10 minutes later the answer is gone, and nothing is done again for it.
++    await t.age(id, 11);
++    await t.pass();
++    expect((await call(owner, WRITE, { tenantId }, task(id))).status).toBe(404);
++    expect(runs).toHaveLength(1);
++  });
++
++  it('not done in 8 seconds: task_pending with the task, which the repeat goes on waiting for', async () => {
++    t.be(false);
++    await evidence(1);
++    const from = performance.now();
++    const res = await call(owner, WRITE, { tenantId });
++    expect(performance.now() - from).toBeGreaterThan(7_900);
++    const [id = ''] = await t.taskIds();
++    expect(res).toMatchObject({
++      status: 409,
++      data: { code: 'CONFLICT', data: { reason: 'task_pending', fields: [id] } },
++    });
++    // The pass of this process left it.
++    await passesEnded();
++    expect(runs).toEqual([]);
++    expect(await t.row(id)).toMatchObject({ state: 'queued' });
++    t.be(true);
++    expect(await call(owner, WRITE, { tenantId }, task(id))).toMatchObject({
++      status: 200,
++      data: { role: 'erp_ops' },
++    });
++    expect(await t.taskIds()).toEqual([id]);
++  }, 30_000);
++
++  it('says so when the task expired or was interrupted', async () => {
++    for (const [state, reason] of [
++      ['queued', 'task_expired'],
++      ['running', 'task_interrupted'],
++    ] as const) {
++      const id = await t.queue('write', owner, { tenantId });
++      await t.sql(
++        `update platform.staff_tenant_tasks
++            set state = $2, lease_owner = case when $2 = 'running' then id end,
++                lease_until = case when $2 = 'running' then now() end where id = $1::uuid`,
++        [id, state],
++      );
++      await t.age(id, 11);
++      await t.pass();
++      expect(await call(owner, WRITE, { tenantId }, task(id))).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason } },
++      });
++    }
++    expect(runs).toEqual([]);
++  });
++});
++
++describe('equal requests', () => {
++  it('of one staff member join one task; of two each have their own, with a row of their own', async () => {
++    act.write = async () => {
++      await new Promise((done) => setTimeout(done, 300));
++      return { output: { n: runs.length } };
++    };
++    const before = (await accessRows()).length;
++    const all = await Promise.all(
++      [owner, owner, other, owner].map((staffId) => call(staffId, WRITE, { tenantId })),
++    );
++    expect(all.map((res) => res.status)).toEqual([200, 200, 200, 200]);
++    expect(await t.taskIds()).toHaveLength(2);
++    expect(runs).toHaveLength(2);
++    expect(
++      (await accessRows())
++        .slice(before)
++        .map((r) => r.staff)
++        .sort(),
++    ).toEqual([owner, other].sort());
++  });
++
++  it('one that is overdue is not joined', async () => {
++    const id = await t.queue('read', owner, { tenantId });
++    await t.age(id, 11);
++    expect((await call(owner, READ, { tenantId })).status).toBe(200);
++    expect(await t.row(id)).toMatchObject({ state: 'expired' });
++    expect(await t.taskIds()).toHaveLength(2);
++  });
++});
++
++describe('no task is made', () => {
++  it('while a deletion of the tenant runs', async () => {
++    const id = newId();
++    await t.sql(
++      `insert into platform.tenant_operations (id, tenant_id, kind, state, lease_until)
++       values ($1::uuid, $2::uuid, 'delete', 'running', now() + interval '1 day')`,
++      [id, tenantId],
++    );
++    try {
++      expect(await call(owner, READ, { tenantId })).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason: 'deletion_running' } },
++      });
++    } finally {
++      await t.sql('delete from platform.tenant_operations where id = $1::uuid', [id]);
++    }
++    expect(await t.taskIds()).toEqual([]);
++  });
++
++  it('background_off, only when no host reaches the database', async () => {
++    t.be(false);
++    const off = async () => {
++      expect(await call(owner, READ, { tenantId })).toMatchObject({
++        status: 409,
++        data: { code: 'CONFLICT', data: { reason: 'background_off' } },
++      });
++      expect(await t.taskIds()).toEqual([]);
++    };
++    await off();
++    // Not by a trace of erp_admin, nor by an old one of erp_ops.
++    await evidence(0, 'erp_admin');
++    await off();
++    await evidence(11);
++    await off();
++    expect(await backgroundRuns('b')).toBe(false);
++    await evidence(9);
++    expect(await backgroundRuns('B')).toBe(true);
++  });
++
++  it('a database that sleeps is looked at by nobody: its trace counts for longer', async () => {
++    await evidence(70);
++    t.be(false);
++    expect(await backgroundRuns('b')).toBe(false);
++    await t.sql(`update platform.databases set kind = 'dedicated' where id = 'b'`);
++    await t.sql(
++      `insert into platform.job_cursors (name, cursor) values ('jobs.sleep', '{"all":"on","off":[]}')`,
++    );
++    try {
++      t.be(false);
++      const since = Date.now() - 10 * 60_000;
++      const until = since + 60 * 60_000;
++      const note = {
++        worker: 'w',
++        since,
++        until,
++        touchedAt: null,
++        idleSince: since,
++        openFailures: 0,
++      };
++      for (const kind of ['staff', 'worker'] as const) {
++        await writeSleepNote(kind, 'b', { ...note, reason: 'check' }, 'admin');
++      }
++      expect(await backgroundRuns('b')).toBe(true);
++      await evidence(76);
++      expect(await backgroundRuns('b')).toBe(false);
++    } finally {
++      await t.sql(`delete from platform.job_cursors where name like 'jobs.%'`);
++      await t.sql(`update platform.databases set kind = 'shared' where id = 'b'`);
++    }
++  });
++
++  it('state A without OPS_*: this process does the work, whatever the evidence says', async () => {
++    await t.world.bInState('A');
++    t.be(false);
++    expect(await call(owner, READ, { tenantId })).toMatchObject({
++      status: 200,
++      data: { role: 'erp_admin' },
++    });
++  });
++});
++
++it(
++  'state B, this process without OPS_*, a worker with them: the worker does the work',
++  async () => {
++    t.be(true);
++    let said = '';
++    const child = spawn(
++      process.execPath,
++      ['--import', 'tsx', resolve(__dirname, 'fixtures/worker-child.ts')],
++      {
++        cwd: root,
++        env: {
++          ...process.env,
++          TENANT_SECRETS_KEYS: '',
++          SENTRY_DSN: '',
++          FLEET_TICKS: 'off',
++          LIFECYCLE_TICKS: 'off',
++        },
++        stdio: ['ignore', 'pipe', 'pipe'],
++      },
++    );
++    children.push(child);
++    for (const stream of [child.stdout, child.stderr]) {
++      stream.on('data', (d) => {
++        said += String(d);
++      });
++    }
++    t.be(false);
++    await vi.waitFor(async () => expect(await backgroundRuns('b'), said).toBe(true), {
++      timeout: START_MS,
++      interval: 200,
++    });
++    expect(await call(owner, WRITE, { tenantId })).toMatchObject({
++      status: 200,
++      data: { role: 'erp_ops', pid: child.pid },
++    });
++    await passesEnded();
++    expect(runs).toEqual([]);
++    child.kill('SIGTERM');
++    await once(child, 'exit');
++  },
++  2 * START_MS,
++);
+diff --git a/packages/server-admin/test/staff-tasks/runner.test.ts b/packages/server-admin/test/staff-tasks/runner.test.ts
+new file mode 100644
+index 0000000000..aa9d49619c
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/runner.test.ts
+@@ -0,0 +1,376 @@
++// The runner of the staff tasks (T12HS07a): one execution whatever the number of runners, what comes
++// before the work, what a runner that died leaves behind, and what is cleared when.
++import { TenantMovedError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { registerStaffTaskKind } from '../../src/staff-tasks/kinds.ts';
++import {
++  type StaffTenantAccessEntry,
++  setStaffTenantAccessForTests,
++} from '../../src/tenant-access.ts';
++import { act, change, runs } from './fixtures/kinds.ts';
++import { gate, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
++
++let t: Tasks;
++let owner = '';
++let tenantId = '';
++let said: () => string;
++/** The touches of a tenant that began. */
++let opened: StaffTenantAccessEntry[] = [];
++
++beforeAll(async () => {
++  t = await makeTasks('B');
++  owner = await t.staff();
++  tenantId = await t.tenant();
++}, WORLD_MS);
++
++beforeEach(async () => {
++  said = lines();
++  await t.clear();
++  opened = [];
++  setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
++  await t.world.bInState('B');
++  t.be(true);
++});
++
++afterEach(() => setStaffTenantAccessForTests(null));
++afterAll(async () => {
++  await t?.drop();
++}, WORLD_MS);
++
++const actions = async (of = tenantId) => (await t.log(of)).map((r) => r.action);
++/** The entries in the tenant's log since `before`. */
++const since = async (before: unknown[]) => (await actions()).slice(before.length);
++const setHosting = (state: string) =>
++  t.world.owner('b', 'select hosting.set_state($1::uuid, $2, null)', [tenantId, state]);
++const plantDeletion = async (state: 'running' | 'failed'): Promise<() => Promise<unknown>> => {
++  const id = newId();
++  await t.sql(
++    `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor, lease_until)
++     values ($1::uuid, $2::uuid, 'delete', $3, '{"phase": "purge"}',
++             case when $3 = 'running' then now() + interval '1 day' end)`,
++    [id, tenantId, state],
++  );
++  return () => t.sql('delete from platform.tenant_operations where id = $1::uuid', [id]);
++};
++const CONFLICT = (reason: string) => ({ type: 'contract', code: 'CONFLICT', data: { reason } });
++
++describe('one execution', () => {
++  it('two runners at once: the work is done once, as erp_ops, after one row in the tenant’s log', async () => {
++    const before = await actions();
++    const id = await t.queue('write', owner, { tenantId });
++    const passes = await Promise.all([t.pass(), t.pass(), t.pass()]);
++    expect(runs).toEqual([{ kind: 'write', taskId: id, role: 'erp_ops' }]);
++    expect(passes.map((p) => p.tasks.done ?? 0).sort()).toEqual([0, 0, 1]);
++    expect(await since(before)).toEqual(['staff_access.totals_write', 'test.staff_write']);
++    const row = (await t.log(tenantId)).at(-2);
++    expect(row).toMatchObject({ staff: owner, detail: { procedure: 'test.write' } });
++    expect(await t.row(id)).toMatchObject({ state: 'done', input: null, error: null });
++    expect(await t.audits(`task:${id}`)).toMatchObject([
++      {
++        action: 'staff_task.queued',
++        staff: owner,
++        detail: {
++          kind: 'test.write',
++          tenantId,
++          inputHash: expect.stringMatching(/^[0-9a-f]{64}$/),
++        },
++      },
++      { action: 'staff_task.ended', staff: owner, detail: { state: 'done' } },
++    ]);
++  });
++
++  it('a runner that died after its write: interrupted, never run again, and its late end changes nothing', async () => {
++    const wrote = gate();
++    const late = gate();
++    act.write = async (input, context) => {
++      await change(input, context);
++      wrote.open();
++      await late.passed;
++      return { output: 'late' };
++    };
++    const before = await actions();
++    const id = await t.queue('write', owner, { tenantId });
++    const dead = t.pass();
++    await wrote.passed;
++    // Its lease holds: nobody touches the task.
++    expect((await t.pass()).tasks).toEqual({});
++    await t.age(id, 2);
++    expect((await t.pass()).tasks).toEqual({ interrupted: 1 });
++    expect((await t.pass()).tasks).toEqual({});
++    const ended = await t.row(id);
++    expect(ended).toMatchObject({ state: 'failed', error: { type: 'interrupted' }, input: null });
++    late.open();
++    expect((await dead).tasks).toEqual({ lost: 1 });
++    expect(await t.row(id)).toEqual(ended);
++    expect(runs).toHaveLength(1);
++    expect(await since(before)).toEqual(['staff_access.totals_write', 'test.staff_write']);
++    expect((await t.audits(`task:${id}`)).map((r) => r.action)).toEqual([
++      'staff_task.queued',
++      'staff_task.ended',
++    ]);
++  });
++
++  it('a lease that ran out ends nothing, also when nobody took the task over', async () => {
++    const begun = gate();
++    const late = gate();
++    act.write = async () => {
++      begun.open();
++      await late.passed;
++      return { output: 'late' };
++    };
++    const id = await t.queue('write', owner, { tenantId });
++    const slow = t.pass();
++    await begun.passed;
++    await t.age(id, 2);
++    late.open();
++    expect((await slow).tasks).toEqual({ lost: 1 });
++    expect(await t.row(id)).toMatchObject({ state: 'running', result: null });
++  });
++
++  it('a read whose runner died runs again', async () => {
++    const begun = gate();
++    const late = gate();
++    act.read = async () => {
++      begun.open();
++      await late.passed;
++      return { output: 'late' };
++    };
++    const id = await t.queue('read', owner, { tenantId });
++    const dead = t.pass();
++    await begun.passed;
++    delete act.read;
++    await t.age(id, 2);
++    expect((await t.pass()).tasks).toEqual({ done: 1 });
++    late.open();
++    expect((await dead).tasks).toEqual({ lost: 1 });
++    expect(JSON.parse(String((await t.row(id))?.result)).output).toMatchObject({ role: 'erp_ops' });
++  });
++
++  it('begins nothing its budget has no time for', async () => {
++    const id = await t.queue('read', owner, { tenantId });
++    expect((await t.pass({ budgetMs: 5_500 })).tasks).toEqual({});
++    expect(await t.row(id)).toMatchObject({ state: 'queued' });
++    expect((await t.pass({ budgetMs: 6_500 })).tasks).toEqual({ done: 1 });
++    const slow = {
++      name: 'test.slow',
++      permission: 'tenants.read',
++      access: null,
++      mode: 'read',
++      takesMs: 60_000,
++      tenantOf: () => null,
++      run: async () => ({ output: null }),
++    } as const;
++    expect(() => registerStaffTaskKind(slow)).toThrow(/at most/);
++  });
++});
++
++describe('before the work', () => {
++  it('the permission was taken away while the task waited: refused, nothing opened', async () => {
++    const before = await actions();
++    for (const lose of [
++      `update staff."user" set role_key = 'support' where id = $1::uuid`,
++      `update staff."user" set banned = true where id = $1::uuid`,
++    ]) {
++      const staffId = await t.staff();
++      t.be(true);
++      const id = await t.queue('write', staffId, { tenantId });
++      await t.sql(lose, [staffId]);
++      const told: unknown[] = [];
++      expect((await t.pass({ report: (e) => void told.push(e) })).tasks).toEqual({ failed: 1 });
++      expect(await t.row(id)).toMatchObject({
++        state: 'failed',
++        error: { type: 'contract', code: 'FORBIDDEN' },
++      });
++      expect(told).toEqual([]);
++    }
++    expect(runs).toEqual([]);
++    expect(opened).toEqual([]);
++    expect(await since(before)).toEqual([]);
++  });
++
++  it('the log row cannot be written: nothing is read, and the failure is reported once', async () => {
++    const before = await actions();
++    setStaffTenantAccessForTests({
++      write: () => Promise.reject(new Error('no row')),
++      opened: (entry) => void opened.push(entry),
++    });
++    const id = await t.queue('read', owner, { tenantId });
++    const told: { error: unknown; requestId: string }[] = [];
++    expect((await t.pass({}, told)).tasks).toEqual({ failed: 1 });
++    expect(await t.row(id)).toMatchObject({ state: 'failed', error: { type: 'internal' } });
++    expect(told).toHaveLength(1);
++    expect(String(told[0]?.error)).not.toContain('no row');
++    expect(runs).toEqual([]);
++    expect(opened).toEqual([]);
++    expect(await since(before)).toEqual([]);
++  });
++
++  it('a tenant that takes no writes: deletion_begun after a failed deletion, else a hosting refusal', async () => {
++    const before = await actions();
++    await setHosting('read_only');
++    try {
++      const moving = await t.queue('read', owner, { tenantId });
++      const told: unknown[] = [];
++      await t.pass({ report: (e) => void told.push(e) });
++      expect((await t.row(moving))?.error).toEqual({
++        type: 'hosting',
++        code: 'TENANT_MOVING',
++        retryAfterSeconds: 30,
++      });
++      const undo = await plantDeletion('failed');
++      try {
++        const begun = await t.queue('read', owner, { tenantId });
++        await t.pass({ report: (e) => void told.push(e) });
++        expect((await t.row(begun))?.error).toMatchObject(CONFLICT('deletion_begun'));
++      } finally {
++        await undo();
++      }
++      expect(told).toEqual([]);
++    } finally {
++      await setHosting('active');
++    }
++    expect(runs).toEqual([]);
++    expect(await since(before)).toEqual([]);
++  });
++
++  it('a hosting refusal of the work itself is stored as one, and reported nowhere', async () => {
++    act.read = async () => {
++      throw new Error('wrapped', { cause: new TenantMovedError(tenantId, 'b', 'main') });
++    };
++    const id = await t.queue('read', owner, { tenantId });
++    const told: unknown[] = [];
++    await t.pass({ report: (e) => void told.push(e) });
++    expect((await t.row(id))?.error).toMatchObject({ type: 'hosting', retryAfterSeconds: 30 });
++    expect(told).toEqual([]);
++  });
++
++  it('a deletion that runs: refused before the log row, and again when it began meanwhile', async () => {
++    const before = await actions();
++    const first = await t.queue('read', owner, { tenantId });
++    let undo = await plantDeletion('running');
++    await t.pass();
++    await undo();
++    expect((await t.row(first))?.error).toMatchObject(CONFLICT('deletion_running'));
++    expect(await since(before)).toEqual([]);
++
++    setStaffTenantAccessForTests({
++      write: async () => {
++        undo = await plantDeletion('running');
++      },
++      opened: (entry) => void opened.push(entry),
++    });
++    const second = await t.queue('read', owner, { tenantId });
++    await t.pass();
++    await undo();
++    expect((await t.row(second))?.error).toMatchObject(CONFLICT('deletion_running'));
++    expect(await since(before)).toEqual(['staff_access.storage_read']);
++    expect(runs).toEqual([]);
++    expect(opened).toEqual([]);
++  });
++});
++
++describe('the reach', () => {
++  it('state A without OPS_*: the work is done as erp_admin', async () => {
++    await t.world.bInState('A');
++    t.be(false);
++    const id = await t.queue('write', owner, { tenantId });
++    expect((await t.pass()).tasks).toEqual({ done: 1 });
++    expect(runs).toEqual([{ kind: 'write', taskId: id, role: 'erp_admin' }]);
++  });
++
++  it('a task of a database no host reaches waits, keeps its time and is expired and empty after 10 minutes', async () => {
++    t.be(false);
++    const waiting = await t.queue('write', owner, { tenantId, word: 'kestrel' });
++    // Another one behind it, in a database this host reaches, is not held up.
++    const own = await t.tenant('main');
++    t.be(false);
++    const other = await t.queue('read', owner, { tenantId: own });
++    expect(await t.pass()).toMatchObject({ tasks: { done: 1 }, unreached: ['b'] });
++    expect(await t.row(other)).toMatchObject({ state: 'done' });
++    expect(await t.row(waiting)).toMatchObject({ state: 'queued', started_at: null });
++    await t.age(waiting, 9);
++    expect((await t.pass()).tasks).toEqual({});
++    await t.age(waiting, 1);
++    // Any host's pass, also one with no task to take.
++    expect((await t.pass()).tasks).toEqual({ expired: 1 });
++    expect(await t.row(waiting)).toMatchObject({ state: 'expired', input: null, result: null });
++    t.be(true);
++    expect((await t.pass()).tasks).toEqual({});
++    expect(runs.map((r) => r.kind)).toEqual(['read']);
++    expect((await t.audits(`task:${waiting}`)).at(-1)).toMatchObject({
++      action: 'staff_task.ended',
++      staff: null,
++      detail: { state: 'expired' },
++    });
++  });
++
++  it('a database that stops being reached after the claim: the task waits for another host', async () => {
++    t.be(false);
++    const before = await actions();
++    const id = await t.queue('write', owner, { tenantId });
++    const summary = await t.pass({ reachOf: async () => ({ role: 'ops' }) });
++    expect(summary).toMatchObject({ tasks: { unreached: 1 }, unreached: ['b'] });
++    expect(await t.row(id)).toMatchObject({ state: 'queued', lease_owner: null, started_at: null });
++    expect(await since(before)).toEqual([]);
++    t.be(true);
++    expect((await t.pass()).tasks).toEqual({ done: 1 });
++  });
++});
++
++describe('what stays behind', () => {
++  const kept = (word: string) => async (id: string) => {
++    const row = await t.row(id);
++    return { input: String(row?.input).includes(word), row };
++  };
++
++  it('the input goes with the end, the result 10 minutes later, the row after 24 hours', async () => {
++    const look = kept('kestrel');
++    const id = await t.queue('read', owner, { tenantId, word: 'kestrel' });
++    expect((await look(id)).input).toBe(true);
++    await t.pass();
++    expect((await look(id)).row).toMatchObject({ state: 'done', input: null });
++    expect(String((await t.row(id))?.result)).toContain('kestrel');
++    await t.age(id, 9);
++    await t.pass();
++    expect(String((await t.row(id))?.result)).toContain('kestrel');
++    await t.age(id, 2);
++    await t.pass();
++    expect(await t.row(id)).toMatchObject({ state: 'done', result: null });
++    await t.age(id, 23 * 60);
++    await t.pass();
++    expect(await t.row(id)).toBeDefined();
++    await t.age(id, 60);
++    await t.pass();
++    expect(await t.row(id)).toBeUndefined();
++  });
++
++  it('a running task that no host’s kinds know ends after 10 minutes as well', async () => {
++    const id = await t.queue('write', owner, { tenantId });
++    await t.sql(
++      `update platform.staff_tenant_tasks set kind = 'test.gone', state = 'running',
++         lease_owner = $2::uuid, lease_until = now() - interval '1 second' where id = $1::uuid`,
++      [id, newId()],
++    );
++    expect((await t.pass()).tasks).toEqual({});
++    await t.age(id, 11);
++    expect((await t.pass()).tasks).toEqual({ interrupted: 1 });
++    expect(await t.row(id)).toMatchObject({ state: 'failed', input: null });
++  });
++
++  it('no word of a tenant in a log line, an audit row, a report or an error', async () => {
++    act.write = async () => {
++      throw new Error('the record says kestrel');
++    };
++    const id = await t.queue('write', owner, { tenantId, word: 'kestrel' });
++    const told: { error: unknown }[] = [];
++    await t.pass({}, told as never);
++    expect(told).toHaveLength(1);
++    const { error } = told[0] as { error: Error };
++    expect(`${error.message} ${error.stack}`).not.toContain('kestrel');
++    expect(said()).toContain('staff task: test.write failed: Error');
++    expect(said()).not.toContain('kestrel');
++    expect(JSON.stringify(await t.row(id))).not.toContain('kestrel');
++    expect(JSON.stringify(await t.audits(`task:${id}`))).not.toContain('kestrel');
++  });
++});
+diff --git a/packages/server-admin/test/staff-tasks/tasks.ts b/packages/server-admin/test/staff-tasks/tasks.ts
+new file mode 100644
+index 0000000000..72f8d401dd
+--- /dev/null
++++ b/packages/server-admin/test/staff-tasks/tasks.ts
+@@ -0,0 +1,196 @@
++// What the tests of the staff tasks share (T12HS07a): the two scratch databases of
++// `packages/db/test/ops-role/world.ts` (`main` with the platform, always in state A; `b` in the state a
++// case needs), the test kinds, staff members, a staff API whose two procedures ask for them, and what
++// a case reads afterwards.
++import { AUDIT_LOG_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant } from '@erp/db/testing';
++import { os } from '@orpc/server';
++import { vi } from 'vitest';
++import { forgetReach } from '../../../db/src/reach.ts';
++import { resetRegistryCaches } from '../../../db/src/registry.ts';
++import { makeWorld, type World } from '../../../db/test/ops-role/world.ts';
++import type { AdminDeps } from '../../src/app.ts';
++import { forgetLooks } from '../../src/ops/look.ts';
++import type { AdminContext } from '../../src/procedures/base.ts';
++import { runStaffTask } from '../../src/staff-tasks/request.ts';
++import {
++  runStaffTasks,
++  type StaffTasksOptions,
++  type StaffTasksSummary,
++} from '../../src/staff-tasks/runner.ts';
++import { passesEnded } from '../../src/staff-tasks/start.ts';
++import { queueTask } from '../../src/staff-tasks/store.ts';
++import { ADMIN_TEST_HOST, adminTestApp, createStaffUser } from '../../src/testing.ts';
++import { act, registerTestKinds, runs, type TestInput } from './fixtures/kinds.ts';
++
++export { WORLD_MS } from '../../../db/test/ops-role/world.ts';
++
++/** The procedures of the test's app: they pass the gate under a path of the contract. */
++export const READ = 'overrides.get';
++export const WRITE = 'tenants.close';
++const asks = (kind: string) =>
++  os.$context<AdminContext>().handler(({ input, context }) => {
++    const { tenantId } = input as TestInput;
++    return runStaffTask(context, kind, tenantId, input);
++  });
++
++const ROUTER = {
++  overrides: { get: asks('test.read') },
++  tenants: { close: asks('test.write') },
++} as unknown as NonNullable<AdminDeps['router']>;
++
++export interface Answer {
++  status: number;
++  data: Record<string, unknown> & { code?: string; data?: Record<string, unknown> };
++  headers: Headers;
++}
++export interface Told {
++  error: unknown;
++  requestId: string;
++}
++
++export async function makeTasks(stateOfB: 'A' | 'B') {
++  const world: World = await makeWorld(stateOfB);
++  registerTestKinds();
++  const sql = (text: string, params: unknown[] = []) => world.owner('main', text, params);
++  const row = async (id: string) =>
++    (
++      await sql(
++        `select state, input::text as input, result::text as result, error, lease_owner, audit_id::text,
++                started_at, finished_at from platform.staff_tenant_tasks where id = $1::uuid`,
++        [id],
++      )
++    )[0];
++  const t = {
++    world,
++    sql,
++    row,
++    /** The process as a host of the staff side that begins; see `World.host`. */
++    be(reaches: Parameters<World['host']>[0]): void {
++      world.host(reaches);
++      forgetLooks();
++      resetRegistryCaches();
++      for (const id of ['main', 'b']) forgetReach(id);
++    },
++    async tenant(database: 'main' | 'b' = 'b'): Promise<string> {
++      world.prepare();
++      return (await createTestTenant({ database })).tenantId;
++    },
++    async staff(roleKey = 'owner'): Promise<string> {
++      world.host(true);
++      return (await createStaffUser(roleKey)).staffId;
++    },
++    /** A task as a request makes it, without its pass. */
++    queue: (kind: 'read' | 'write', staffId: string, input: TestInput, tenantId = input.tenantId) =>
++      queueTask(
++        { kind: `test.${kind}`, tenantId, staffId, input: JSON.stringify(input) },
++        `req-${newId()}`,
++      ),
++    /** One pass; the failures it reported are in `told`. */
++    async pass(
++      options: Partial<StaffTasksOptions> = {},
++      told: Told[] = [],
++    ): Promise<StaffTasksSummary> {
++      return runStaffTasks({
++        budgetMs: 20_000,
++        report: (error, { requestId }) => void told.push({ error, requestId }),
++        ...options,
++      });
++    },
++    /** Moves the times of a task into the past. */
++    age: (id: string, minutes: number) =>
++      sql(
++        `update platform.staff_tenant_tasks
++            set created_at = created_at - make_interval(mins => $2),
++                lease_until = lease_until - make_interval(mins => $2),
++                finished_at = finished_at - make_interval(mins => $2)
++          where id = $1::uuid`,
++        [id, minutes],
++      ),
++    /** The actions in the tenant's own log, the oldest first, with who and what they say. */
++    async log(tenantId: string, database: 'main' | 'b' = 'b') {
++      return world.owner(
++        database,
++        `select l.action, l.actor_staff_id::text as staff, l.detail from ${AUDIT_LOG_SOURCE} l
++          where l.tenant_id = $1::uuid order by l.id`,
++        [tenantId],
++        tenantId,
++      );
++    },
++    /** The rows of `platform.staff_audit` about a target. */
++    audits: (target: string) =>
++      sql(
++        `select action, staff_id::text as staff, detail from platform.staff_audit
++          where target = $1 order by at, id`,
++        [target],
++      ),
++    async taskIds(): Promise<string[]> {
++      const rows = await sql(
++        'select id::text as id from platform.staff_tenant_tasks order by created_at, id',
++      );
++      return rows.map((r) => String(r.id));
++    },
++    /** A staff API; every request comes from `staffId`. */
++    app(deps: Omit<AdminDeps, 'getStaffSession'> = {}) {
++      const call = async (
++        staffId: string,
++        procedure: string,
++        input: TestInput,
++        headers: Record<string, string> = {},
++      ): Promise<Answer> => {
++        const app = adminTestApp({
++          session: { staffId, roleKey: 'owner', secondFactor: true },
++          router: ROUTER,
++          ...deps,
++        });
++        const res = await app.fetch(
++          new Request(`https://${ADMIN_TEST_HOST}/api/rpc/${procedure.replace('.', '/')}`, {
++            method: 'POST',
++            headers: { 'content-type': 'application/json', ...headers },
++            body: JSON.stringify({ json: input }),
++          }),
++        );
++        const { json } = (await res.json()) as { json: Answer['data'] };
++        return { status: res.status, data: json, headers: res.headers };
++      };
++      return call;
++    },
++    /** Nothing of the case before: no task, no evidence, nothing in the kinds' place. */
++    async clear(): Promise<void> {
++      await passesEnded();
++      runs.length = 0;
++      for (const key of Object.keys(act)) delete act[key as keyof typeof act];
++      await sql('delete from platform.staff_tenant_tasks');
++      await sql('delete from platform.staff_reach_use');
++      forgetLooks();
++    },
++    async drop(): Promise<void> {
++      await passesEnded();
++      vi.restoreAllMocks();
++      await world.drop();
++    },
++  };
++  return t;
++}
++export type Tasks = Awaited<ReturnType<typeof makeTasks>>;
++
++/** A promise and what settles it. */
++export function gate(): { open: () => void; passed: Promise<void> } {
++  let open = () => {};
++  const passed = new Promise<void>((done) => {
++    open = done;
++  });
++  return { open, passed };
++}
++
++/** Catches every console line of the process; the text so far. */
++export function lines(): () => string {
++  const said: string[] = [];
++  for (const level of ['log', 'info', 'warn', 'error'] as const) {
++    vi.spyOn(console, level).mockImplementation((...args) => {
++      said.push(args.map(String).join(' '));
++    });
++  }
++  return () => said.join('\n');
++}
+diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
+index 581df7de5c..24e74dec16 100644
+--- a/packages/server-admin/test/tenant-access/logged.test.ts
++++ b/packages/server-admin/test/tenant-access/logged.test.ts
+@@ -1,5 +1,6 @@
+ // T12GS02 (autobuild/SPEC.md Q12.119): every staff request that opens a tenant database leaves one
+-// row in that tenant's own audit log first, through `staffTenantDb` (`src/tenant-access.ts`).
++// row in that tenant's own audit log first, through `staffTenantDb` (`src/tenant-access.ts`; the row
++// itself is written by `src/staff-tasks/access-log.ts`, which the staff tasks share).
+ // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
+ //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
+ //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
+@@ -411,6 +412,13 @@ const ENTRIES: readonly Entry[] = [
+     reason:
+       'noteStaffRead of experiments.list, get, events, report and forecast (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
+   },
++  {
++    file: 'staff-tasks/runner.ts',
++    expression: 'await writeAccessRow(getTenantDb(tenantId), entry);',
++    kind: 'logged',
++    reason:
++      'the runner of the staff tasks (T12HS07a): it writes the log row of a task itself, before the work begins (test/staff-tasks/runner.test.ts)',
++  },
+   {
+     file: 'experiments/close.ts',
+     expression: 'await stopTenantTest(getTenantDb(tenantId), SYSTEM, testId, why, { now });',
+diff --git a/packages/server/test/isolation-inputs/definer-functions.ts b/packages/server/test/isolation-inputs/definer-functions.ts
+index 8c7e8a11ad..3627fe3877 100644
+--- a/packages/server/test/isolation-inputs/definer-functions.ts
++++ b/packages/server/test/isolation-inputs/definer-functions.ts
+@@ -56,6 +56,9 @@ export const definers: DefinerInputs = {
+   // Which role worked on which database (T12HS01b, migration 1202), erp_admin only: it writes the
+   // caller's own row in the case's rolled-back transaction.
+   'platform_api.staff_reach_seen': { args: [{ type: 'text', value: () => 'isolation' }] },
++  // The clean-up of the staff tasks (T12HS07a, migration 1207), erp_admin only: no argument; what it
++  // ends and deletes comes back with the case's rolled-back transaction.
++  'platform_api.staff_tasks_clean': { args: [] },
+   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
+   // row anywhere and a run of nothing. The page is of that tenant, so the put stores it; the swap
+   // names no table, so it changes nothing; every session of the case is rolled back.
+diff --git a/packages/server/test/isolation/client-functions.test.ts b/packages/server/test/isolation/client-functions.test.ts
+index 3f06006e2b..e70235b969 100644
+--- a/packages/server/test/isolation/client-functions.test.ts
++++ b/packages/server/test/isolation/client-functions.test.ts
+@@ -579,7 +579,8 @@ describe('the client role’s function surface (CF-1)', () => {
+     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
+     // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
+     // what companies paid (migration 4312), the function the triggers of 0670 run, which nobody
+-    // may call, and the note of which role worked on which database (track T12H, migration 1202).
++    // may call, the note of which role worked on which database and the clean-up of the staff tasks
++    // (track T12H, migrations 1202 and 1207).
+     const notClient = catalog
+       .filter((f) => f.schema === 'platform_api' && !f.client)
+       .map((f) => f.name);
+@@ -596,6 +597,7 @@ describe('the client role’s function surface (CF-1)', () => {
+       'revenue_workspaces_of',
+       'signup_create_staff',
+       'staff_reach_seen',
++      'staff_tasks_clean',
+     ]);
+   });
+ 
+diff --git a/packages/server/test/isolation/whole.ts b/packages/server/test/isolation/whole.ts
+index ee96f85cfa..0bb62c8220 100644
+--- a/packages/server/test/isolation/whole.ts
++++ b/packages/server/test/isolation/whole.ts
+@@ -37,6 +37,7 @@ export const NOT_COMPARED: Readonly<Record<string, string>> = {
+   'platform.retained_archives': STAFF_ONLY,
+   'platform.rollout_targets': STAFF_ONLY,
+   'platform.service_credits': STAFF_ONLY,
++  'platform.staff_tenant_tasks': STAFF_ONLY,
+   'platform.tenant_health': STAFF_ONLY,
+   'platform.tenant_restore_runs': STAFF_ONLY,
+   'platform.tenant_retention': STAFF_ONLY,

@@ -49,6 +49,11 @@ export type MeShell = z.infer<typeof shellSchema>;
 
 export const meSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), name: z.string() }),
+  /**
+   * The member has no name and is to be asked for it (`me.setName`, `me.nameLater`); absent
+   * otherwise, for a preview and for a support session.
+   */
+  askName: z.boolean().optional(),
   tenant: z.object({ id: z.string(), name: z.string(), subdomain: z.string() }),
   /** The roles the user holds in this tenant. */
   roles: z.array(resolvedRoleSchema),
@@ -59,6 +64,11 @@ export const meSchema = z.object({
   permissionsVersion: z.number().int(),
   /** The published configuration version. */
   configVersion: z.number().int(),
+  /**
+   * The same text as long as the workspace may add to and change the same kinds of record, because its
+   * offer names them; absent: all kinds. The client reads the configuration again when it changes.
+   */
+  kindsKey: z.string().optional(),
   /**
    * Only for the tenant's billing user, while a payment is overdue. `lockAt` is the day the
    * workspace stops accepting changes (`readOnlyAt`).
@@ -71,7 +81,7 @@ export const meSchema = z.object({
       daysLeft: z.number().int(),
     })
     .nullable(),
-  /** The workspace is shut for non-payment (`stage === 'shut'`). */
+  /** The workspace is shut (`stage === 'shut'`): for non-payment or, with `ended`, because it was cancelled. */
   locked: z.boolean(),
   /** The non-payment stage: in `restricted` the workspace reads but changes nothing. */
   stage: billingStageSchema.optional(),
@@ -83,6 +93,16 @@ export const meSchema = z.object({
   state: billingStateNameSchema.optional(),
   /** When the trial ends (ISO date); `null` outside a trial. */
   trialEndsAt: z.string().nullable().optional(),
+  /**
+   * The last day (ISO date) of a cancelled workspace that is still open (`endsAt` of `billing.status`): given
+   * to the billing user from the cancellation on, to everybody in the last 7 days. Else absent.
+   */
+  subscriptionEndsAt: z.string().optional(),
+  /**
+   * Access ended because the workspace was cancelled, not for a debt; its data is kept until `keptUntil`
+   * (ISO date). Else absent.
+   */
+  ended: z.object({ keptUntil: z.string() }).optional(),
   /** Set when the session is a support sign-in by staff. */
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
   /**
@@ -121,4 +141,19 @@ export const me = {
   get: procedure({ feature: 'core', scope: 'tenant', lockExempt: true, effect: 'read' }).output(
     meSchema,
   ),
+  /**
+   * The signed-in member gives their account its first name, which then stands in every workspace of
+   * theirs. `VALIDATION` on `name` with `required`, `too_long` (80 characters), `characters`
+   * (control characters, marks that turn the direction) or `address` (an e-mail or web address);
+   * `CONFLICT` with the reason `named` when the account has a name; `FORBIDDEN` for a preview, a
+   * support session, and when `userId`, the person the screen asked, is not who is signed in now
+   * (somebody else signed in in another tab). It names nobody else: it is only compared.
+   */
+  setName: procedure({ feature: 'core', scope: 'tenant', effect: 'change' })
+    .input(z.object({ userId: z.uuid(), name: z.string().max(1000) }))
+    .output(z.object({ ok: z.literal(true) })),
+  /** "Later": the member is not asked for their name again in this workspace; `userId` as above. */
+  nameLater: procedure({ feature: 'core', scope: 'tenant', effect: 'change' })
+    .input(z.object({ userId: z.uuid() }))
+    .output(z.object({ ok: z.literal(true) })),
 };

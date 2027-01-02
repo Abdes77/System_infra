@@ -1,22 +1,28 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
-// per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first
-// (design part-30 2.3); the URL of a database comes from the environment or the registry's
-// sealed credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
+// per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first (design
+// part-30 2.3); the URL of a database comes from the environment or the registry's sealed
+// credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
 // through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
 // deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
-// Every transaction reads the tenant's storage state in its prologue; a write of an app role
-// first takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app
-// role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
-// statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
-// of the role `client` first takes a place of its tenant's cap on database work (tenant-work.ts,
-// design part-06 2.9), one for all its attempts. A pool of the role `client` is opened only to a
-// database this deployment's region serves (design part-31 2.18; `assertServedRegion`), its
-// reporting copy included.
+// Every transaction reads the tenant's storage state in its prologue; a write of an app role first
+// takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app role is
+// checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a statement it
+// sends anyway; a tenant that moved is looked up and tried once more. A transaction of the role
+// `client` first takes a place of its tenant's cap on database work (tenant-work.ts, design part-06
+// 2.9), one for all its attempts. A pool of the role `client` is opened only to a database this
+// deployment's region serves (design part-31 2.18; `assertServedRegion`), its reporting copy
+// included; the roles of the staff side, `admin` and `ops`, reach the databases of every region.
 // A handle made with `{ copy: 'reporting' }` reads, as role `client`, on the reporting copy of the
 // tenant's database when one is configured and usable (design part-32 2.13), with the same place of
 // the cap and the same prologue, `hosting.enter` included; it never writes. Such a read that the
 // copy refuses, that is cancelled by a recovery conflict on the copy, or that loses its connection
-// to it, runs once more on the database itself, under the place it already holds.
+// to it, runs once more on the database itself, under the place it already holds. Inside
+// `withTickReach` (reach.ts, track T12H) a handle made without a role opens the tenant's database by
+// the reach of that database, `erp_ops` or `erp_admin`, asked for each attempt; the tenant is looked
+// up as the role of the process.
+// In a process that called `setDbLimits` with `tenantConnections` the pools of all databases share
+// that many connections (db-limits.ts): a pool is then a stand-in that takes a place among them for
+// each transaction and each statement (`sharingPool`).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import { markHeldUp, markInTransaction } from './connection-failure.ts';
@@ -41,6 +47,8 @@ import {
   UnknownDatabaseError,
   WrongRegionError,
 } from './contract.ts';
+import { forgetDatabaseId, knownDatabaseId } from './database-ids.ts';
+import { connectionPlaces, dbLimits, dbLimitsOfNewPool } from './db-limits.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import {
   commandEnv,
@@ -50,7 +58,9 @@ import {
   positiveIntegerOr,
 } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
-import { platformApi } from './platform-api.ts';
+import { NoAnswerError } from './no-answer.ts';
+import { ONLY_ITS_CONNECTIONS, onOneConnection, platformApi } from './platform-api.ts';
+import { forgetReach, inTickReach, isPermissionDenied, reachRole } from './reach.ts';
 import { insideCrossRegion } from './region-scope.ts';
 import { appRegion, servingRegion } from './regions.ts';
 import {
@@ -69,6 +79,7 @@ import {
   reportingRoute,
   reportingStatementTimeoutMs,
 } from './reporting.ts';
+import { isAnswer, isNoAnswer } from './silence.ts';
 import { type TenantWorkPlace, takeTenantWorkPlace } from './tenant-work.ts';
 import { noteWrite, touchesEnded } from './touch.ts';
 import { scrubUrlError } from './url-scrub.ts';
@@ -79,8 +90,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Connections of one pool by the kind of its database; one known only from the environment is shared. */
 const POOL_SIZES: Readonly<Record<DatabaseKind, number>> = { shared: 10, dedicated: 3, restore: 2 };
 const DEFAULT_POOL_MAX = 50;
-const DATABASE_CACHE_MS = 60_000;
 const DEFAULT_STATEMENT_TIMEOUT_MS = 10_000;
+/**
+ * How much longer than its limit `sharingPool` waits for an answer: the limit of the driver or of the
+ * server ends what still can be ended.
+ */
+const ANSWER_MARGIN_MS = 100;
 const DEFAULT_TRANSACTION_LIMIT_MS = 5_000;
 /** `idle_in_transaction_session_timeout` is the limit plus this: the server's own backstop. */
 const IDLE_BACKSTOP_MARGIN_MS = 2_000;
@@ -90,9 +105,15 @@ const IDLE_BACKSTOP_MARGIN_MS = 2_000;
  */
 const MAX_TRANSACTION_LIMIT_MS = 2_147_483_647 - IDLE_BACKSTOP_MARGIN_MS;
 
-/** `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 10 s (F-10). */
+/**
+ * `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else the `statementMs` of
+ * `setDbLimits`, else 10 s (F-10).
+ */
 function statementTimeoutMs(): number {
-  return positiveIntegerOr(process.env.TENANT_STATEMENT_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS);
+  return positiveIntegerOr(
+    process.env.TENANT_STATEMENT_TIMEOUT_MS,
+    dbLimits()?.statementMs ?? DEFAULT_STATEMENT_TIMEOUT_MS,
+  );
 }
 
 let processTransactionLimitMs = DEFAULT_TRANSACTION_LIMIT_MS;
@@ -212,16 +233,262 @@ function databaseKeyOf(url: string): string {
   }
 }
 
-/** A new pool of one connection URL with the size of its kind; idle connections close themselves. */
-function newPool(url: string, kind: DatabaseKind): Sql {
-  const sql = postgres(url, {
-    max: POOL_SIZES[kind],
+/** A pool of the driver of at most `max` connections; idle ones close themselves. */
+function driverPool(
+  url: string,
+  max: number,
+  extra: { eager_types?: true; connect_timeout?: number; cancel_timeout?: number } = {},
+): Sql {
+  return postgres(url, {
+    max,
     idle_timeout: 20,
     onnotice: () => {},
+    ...extra,
     types: JSON_TYPES,
   });
+}
+
+/** Told of what a transaction sends and gets, so that one nobody answers any more ends. */
+interface Answers {
+  /** Something was sent that the server itself ends within `ms`. */
+  sent(ms: number): void;
+  /** One of them was answered. */
+  came(): void;
+}
+
+/** The transactions of a `sharingPool` with `statementMs`; no other transaction is in here. */
+const answersOf = new WeakMap<object, Answers>();
+
+/**
+ * `Answers` that call `lost` once nothing came for the longest limit of what was sent. The server
+ * does one after the other, so each answer gives the next its whole time. `ends` tells that the
+ * transaction's own end is sent, which has the same limit and none when nothing before had one.
+ */
+function answersUntil(
+  watch: (ms: number, silent: () => void) => () => void,
+  lost: () => void,
+): Answers & { ends(): void; stop(): void } {
+  let open = 0;
+  let longest = 0;
+  let over = false;
+  let unwatch = (): void => {};
+  const again = (): void => {
+    unwatch();
+    if (open > 0 && !over) unwatch = watch(longest + ANSWER_MARGIN_MS, lost);
+  };
+  const answers = {
+    sent(ms: number) {
+      longest = Math.max(longest, ms);
+      open += 1;
+      if (open === 1) again();
+    },
+    came() {
+      open -= 1;
+      again();
+    },
+    ends() {
+      if (longest > 0) answers.sent(longest);
+    },
+    stop() {
+      over = true;
+      unwatch();
+    },
+  };
+  return answers;
+}
+
+/**
+ * The pool of one URL in a process with `tenantConnections`: a stand-in with the members of the
+ * driver's pool this package uses. It holds no connection itself; each transaction, reservation and
+ * statement takes one of the connections all databases share (`connectionPlaces`) and gives it
+ * back. What a transaction's function starts is known as opened inside it.
+ *
+ * With `statementMs` a connection has that long to open, not the driver's 30 s, a cancel a quarter of
+ * it to be answered, not 5 s, and what a transaction sends has its own limit (`answersOf`): whoever
+ * waits for a database that does not answer holds a connection all the other databases need.
+ */
+function sharingPool(url: string, size: number): Sql {
+  const statementMs = dbLimits()?.statementMs;
+  const own =
+    statementMs === undefined
+      ? ONLY_ITS_CONNECTIONS
+      : {
+          ...ONLY_ITS_CONNECTIONS,
+          connect_timeout: statementMs / 1000,
+          cancel_timeout: statementMs / 4000,
+        };
+  const places = connectionPlaces(size, () => driverPool(url, 1, own));
+  type InTransaction = (tx: postgres.TransactionSql) => unknown;
+  type Place = Awaited<ReturnType<typeof places.take>['taken']>;
+  /** Runs `silent` after `ms` unless stopped before; never in a process without `statementMs`. */
+  const watch = (ms: number, silent: () => void): (() => void) => {
+    if (statementMs === undefined) return () => {};
+    let stopped = false;
+    // What came while this process itself was busy is read first (`setImmediate`).
+    const timer = setTimeout(() => setImmediate(() => stopped || silent()), ms);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  };
+  /** Notes what a statement's end says of the database. */
+  const judge = (place: Place, error: unknown): void => {
+    if (isAnswer(error)) place.heard();
+    else if (statementMs !== undefined && isNoAnswer(error)) {
+      // Those who are refused for it are told that nobody answered, not how this connection ended.
+      const opening = (error as { code?: unknown }).code === 'CONNECT_TIMEOUT';
+      place.silent(opening ? (error as Error) : new NoAnswerError(statementMs));
+    }
+  };
+  const reserve = () => {
+    const { taken, withdraw } = places.take();
+    let givenUp = false;
+    let waiting: ReturnType<Sql['reserve']> | undefined;
+    let noteGivenUp = (): void => {};
+    const lease = taken.then(async (place) => {
+      const since = performance.now();
+      noteGivenUp = () => {
+        // The time in the line counted for the caller, so the limit alone says nothing.
+        if (statementMs === undefined || performance.now() - since < statementMs / 2) return;
+        place.silent(new NoAnswerError(statementMs));
+      };
+      try {
+        if (givenUp) throw new Error('the wait for a connection was given up');
+        waiting = place.connection.reserve();
+        const own = await waiting;
+        noteGivenUp = () => {};
+        const release = () => {
+          own.release();
+          place.release();
+        };
+        const unsafe = (...args: Parameters<typeof own.unsafe>) => {
+          const query = own.unsafe(...args);
+          query.then(
+            () => place.heard(),
+            (error) => judge(place, error),
+          );
+          const cancel = query.cancel.bind(query);
+          // The driver gives up on a server that does not answer a cancel, but not while it waits for
+          // the types of the parameters: then the statement never ends, and its slot is lost.
+          query.cancel = () => {
+            const stop = watch((statementMs ?? 0) / 4 + ANSWER_MARGIN_MS, () =>
+              place.silent(new NoAnswerError(statementMs ?? 0)),
+            );
+            query.then(stop, stop);
+            return cancel();
+          };
+          return query;
+        };
+        return { unsafe, release } as unknown as postgres.ReservedSql;
+      } catch (error) {
+        judge(place, error);
+        place.release();
+        throw error;
+      }
+    });
+    // Given up wherever it waits: in the line, or for a server that does not take the connection.
+    const cancel = async () => {
+      givenUp = true;
+      withdraw();
+      noteGivenUp();
+      await waiting?.cancel();
+    };
+    return Object.assign(lease, { cancel });
+  };
+  const pool = {
+    options: { max: places.size },
+    async begin(mode: string | InTransaction, fn?: InTransaction) {
+      const place = await places.take().taken;
+      const inside = (typeof mode === 'string' ? fn : mode) as InTransaction;
+      /**
+       * The transaction, or null when nothing answered its `begin` for `ms`: `close` then closes the
+       * connection, and nothing of it ran. The server's own limits begin only with a transaction.
+       */
+      const attempt = async (ms: number, close: () => void) => {
+        let begun = false;
+        let closed = false;
+        /** Whether the connection was closed because nothing answered the begun transaction. */
+        let lost = false;
+        const stop = watch(ms, () => {
+          closed = true;
+          close();
+        });
+        const answers = answersUntil(watch, () => {
+          lost = true;
+          place.silent(gone);
+        });
+        try {
+          const result = await place.connection.begin(
+            typeof mode === 'string' ? mode : '',
+            (tx) => {
+              // Given up this moment, and tried again on a new connection: `inside` runs once.
+              if (closed) throw gone;
+              begun = true;
+              stop();
+              place.heard();
+              if (statementMs === undefined) return place.run(() => inside(tx));
+              answersOf.set(tx, answers);
+              // The driver sends the commit or the rollback right after.
+              return Promise.resolve(place.run(() => inside(tx))).finally(answers.ends);
+            },
+          );
+          place.heard();
+          return { result };
+        } catch (error) {
+          if (closed) return null;
+          if (lost) throw gone;
+          // Once begun the error may be of another database, or of the caller.
+          if (!begun) judge(place, error);
+          throw error;
+        } finally {
+          stop();
+          answers.stop();
+        }
+      };
+      const limit = statementMs ?? 0;
+      const gone = new NoAnswerError(limit);
+      try {
+        // A connection that was open before may be dead alone: then a new one is asked.
+        const first =
+          statementMs === undefined || place.fresh ? null : await attempt(limit / 4, place.renew);
+        const done = first ?? (await attempt(limit + ANSWER_MARGIN_MS, () => place.silent(gone)));
+        if (!done) throw gone;
+        return done.result;
+      } finally {
+        place.release();
+      }
+    },
+    reserve,
+    unsafe: (text: string, params?: readonly unknown[]) =>
+      onOneConnection(pool as unknown as Sql, undefined, (run) => run(text, params)),
+    end: ({ timeout = 5 }: { timeout?: number } = {}) => places.end(timeout),
+  };
+  return pool as unknown as Sql;
+}
+
+/** A new pool of one connection URL with the size of its kind; idle connections close themselves. */
+function newPool(url: string, kind: DatabaseKind): Sql {
+  const sql =
+    dbLimitsOfNewPool()?.tenantConnections === undefined
+      ? driverPool(url, POOL_SIZES[kind])
+      : sharingPool(url, POOL_SIZES[kind]);
   poolKeys.set(sql, databaseKeyOf(url));
   return sql;
+}
+
+/**
+ * One statement on `sql` outside any transaction, with the limit of a process that called
+ * `setDbLimits` with `statementMs` (none for the migrator): it is cancelled when that has passed.
+ */
+function oneStatement(
+  sql: Sql,
+  role: DbRole,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<postgres.Row[]> {
+  return dbLimits()?.statementMs === undefined || role === 'migrator'
+    ? sql.unsafe(text, params as never[])
+    : onOneConnection(sql, statementTimeoutMs(), (run) => run(text, params));
 }
 
 /** The pool of one URL, opened on first use with the size of `kind`. */
@@ -281,11 +548,11 @@ function logRefetch(databaseId: string, role: DbRole): void {
  * `tenantPool` opened for the URL, else a new one. On a failure the pool is dropped and ended,
  * and the error carries neither the URL nor its password.
  */
-async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
+async function provenPool(url: string, kind: DatabaseKind, role: DbRole): Promise<Sql> {
   const existing = pools.get(url)?.sql;
   const sql = existing ?? newPool(url, kind);
   try {
-    await sql.unsafe('select 1');
+    await oneStatement(sql, role, 'select 1');
   } catch (error) {
     if (pools.get(url)?.sql === sql) pools.delete(url);
     sql.end({ timeout: existing ? 5 : 0 }).catch(() => {});
@@ -300,6 +567,30 @@ async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
   }
   // The pool `tenantPool` opened was evicted meanwhile, and so ended: a new one is opened.
   return keepPool(url, { sql: existing ? newPool(url, kind) : sql, sealed: true, proven: true });
+}
+
+/**
+ * `provenPool` in a process with `tenantConnections`. The pool is known from the start, so all who
+ * open it at once share its connections, and each proves it on a connection taken in its own name:
+ * one shared proof would let a transaction opened inside another one wait in the line of the outer
+ * ones. Only a refused password drops the pool: a place that did not come free says nothing of it.
+ */
+async function provenSharingPool(url: string, kind: DatabaseKind, role: DbRole): Promise<Sql> {
+  const sql = poolOfUrl(url, kind, true);
+  try {
+    await oneStatement(sql, role, 'select 1');
+  } catch (error) {
+    if (isAuthFailure(error) && pools.get(url)?.sql === sql) {
+      pools.delete(url);
+      endPool(sql);
+    }
+    throw scrubUrlError(error, url);
+  }
+  const open = pools.get(url);
+  // Dropped meanwhile to make room (`TENANT_POOL_MAX`): the URL authenticates all the same.
+  if (!open) return keepPool(url, { sql: newPool(url, kind), sealed: true, proven: true });
+  open.proven = true;
+  return usePool(url) as Sql;
 }
 
 /** The kind of a registry database for its pool's size: known, else read from the list. */
@@ -322,9 +613,12 @@ async function sealedPool(
   // Asked again after the wait: provisioning may have ended meanwhile, and its scope with it.
   await guardRegion(databaseId, role, env);
   if (pools.get(url)?.proven) return usePool(url) as Sql;
-  let opening = openings.get(url);
+  const shares = dbLimits()?.tenantConnections !== undefined;
+  let opening = shares
+    ? kindOf(databaseId, role, env).then((kind) => provenSharingPool(url, kind, role))
+    : openings.get(url);
   if (!opening) {
-    const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind));
+    const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind, role));
     opening = started;
     openings.set(url, started);
     const done = (): void => {
@@ -346,6 +640,22 @@ async function sealedPool(
   }
 }
 
+/** When this process last asked for the pool of a database, by role and id. */
+const usedAt = new Map<string, number>();
+
+/**
+ * When this process last used the tenant database `databaseId` as `role`, by the wall clock; for a
+ * database nobody writes to, which the registry does not say is in use (`touched_at`). Internal to
+ * this package (role-safety.ts).
+ */
+export const databaseUsedAt = (databaseId: string, role: DbRole): number | undefined =>
+  usedAt.get(`${role}:${databaseId}`);
+
+/** Notes a use now. */
+function noteDatabaseUse(databaseId: string, role: DbRole): void {
+  usedAt.set(`${role}:${databaseId}`, Date.now());
+}
+
 /**
  * The pool for one tenant database id and role. For the role `client` the region of the database
  * is judged first (`databaseRegion`: a platform call only for an id no list of this process has
@@ -358,6 +668,7 @@ async function sealedPool(
  */
 export async function openTenantPool(databaseId: string, role: DbRole, env?: Env): Promise<Sql> {
   await guardRegion(databaseId, role, env);
+  noteDatabaseUse(databaseId, role);
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
   return sealedPool(databaseId, role, env, true);
@@ -409,12 +720,12 @@ export async function tenantStatement(
 ): Promise<postgres.Row[]> {
   let again: Sql | undefined;
   try {
-    return await sql.unsafe(text, params as never[]);
+    return await oneStatement(sql, role, text, params);
   } catch (failure) {
     again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
     if (!again) throw failure;
   }
-  return again.unsafe(text, params as never[]);
+  return oneStatement(again, role, text, params);
 }
 
 /** The URLs whose pools serve a reporting copy, for `endReportingPools`. */
@@ -457,7 +768,7 @@ export async function endReportingPools(): Promise<void> {
 /**
  * One fixed statement of reporting.ts, outside any transaction and with no tenant set: on the
  * `erp_client` pool of the database `databaseId` itself, or with `copyUrl` on the pool of that
- * reporting copy. Internal to this package.
+ * reporting copy, or on `own`, a connection to it that the caller closes. Internal to this package.
  */
 export async function reportingStatement(
   databaseId: string,
@@ -465,6 +776,7 @@ export async function reportingStatement(
   copyUrl: string | null,
   text: string,
   params: readonly unknown[] = [],
+  own?: Sql,
 ): Promise<Row[]> {
   // `openTenantPool` asks the region guard; the pool of a copy is opened by its URL alone.
   if (copyUrl !== null) await guardRegion(databaseId, 'client', env);
@@ -478,8 +790,34 @@ export async function reportingStatement(
           text,
           params,
         )
-      : await reportingPoolOfUrl(copyUrl, databaseId, env).unsafe(text, params as never[]);
+      : await oneStatement(
+          own ?? reportingPoolOfUrl(copyUrl, databaseId, env),
+          'client',
+          text,
+          params,
+        );
   return rows.map((row) => ({ ...row }));
+}
+
+/**
+ * Runs `work` with a connection of its own to the reporting copy at `url`, for `reportingStatement`,
+ * and closes it at once when `work` ends, also while the copy still owes an answer. The connection
+ * is in no pool and nothing writes on it; in a process with `tenantConnections` it is one of those
+ * that all databases share. Internal to this package (reporting.ts).
+ */
+export async function withReportingConnection<T>(
+  url: string,
+  work: (own: Sql) => Promise<T>,
+): Promise<T> {
+  const own =
+    dbLimits()?.tenantConnections === undefined
+      ? postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES })
+      : sharingPool(url, 1);
+  try {
+    return await work(own);
+  } finally {
+    own.end({ timeout: 0 }).catch(() => {});
+  }
 }
 
 /**
@@ -493,39 +831,95 @@ export async function endTenantPools(): Promise<void> {
   await touchesEnded();
 }
 
-const databaseIds = new Map<string, { databaseId: string; at: number }>();
-
 /**
- * The `database_id` of a tenant, read from the live platform database and cached for a short
- * time. Internal to this package (also used by snapshot.ts).
+ * The `database_id` of a tenant, read from the live platform database; each answer of
+ * `tenant_runtime` is kept for a short time (database-ids.ts). Internal to this package (also used
+ * by snapshot.ts).
  */
 export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
-  const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
-  const key = `${platformUrl}|${tenantId}`;
-  const cached = databaseIds.get(key);
-  if (cached && Date.now() - cached.at < DATABASE_CACHE_MS) return cached.databaseId;
+  const known = knownDatabaseId(platformUrlOf(role, commandEnv(undefined, env)), tenantId);
+  if (known !== undefined) return known;
   const runtime = await platformApi(role, env).tenant_runtime(tenantId);
   if (!runtime) throw new TenantNotFoundError(tenantId);
-  databaseIds.set(key, { databaseId: runtime.databaseId, at: Date.now() });
   return runtime.databaseId;
 }
 
-/** Drops the cached `database_id` of a tenant while it still names `databaseId` (a refusal). */
-function forgetDatabaseId(tenantId: string, databaseId: string, role: DbRole, env?: Env): void {
-  const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
-  const key = `${platformUrl}|${tenantId}`;
-  if (databaseIds.get(key)?.databaseId === databaseId) databaseIds.delete(key);
+/**
+ * One statement outside any transaction on the tenant database `databaseId`, as the role of its
+ * reach (reach.ts). A kept answer that is wrong by now meets a 42501, which undoes the statement
+ * whole: the reach is asked again and the statement runs once more. `TenantReachOffError` where
+ * this process does not reach the database: nothing was sent. Internal to this package.
+ */
+export async function reachStatement(
+  databaseId: string,
+  env: Env | undefined,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<postgres.Row[]> {
+  const run = async (): Promise<postgres.Row[]> => {
+    const role = await reachRole(databaseId, env);
+    const sql = await openTenantPool(databaseId, role, env);
+    return tenantStatement(sql, databaseId, role, env, text, params);
+  };
+  try {
+    return await run();
+  } catch (failure) {
+    if (!isPermissionDenied(failure)) throw failure;
+    forgetReach(databaseId, env);
+    return run();
+  }
 }
 
 /**
- * The admin role's pool of one tenant's database, found by the tenant's `database_id`. Internal
- * to this package (restore.ts): the database id and URL never leave it.
+ * `reachStatement` for one transaction: `fn` makes every statement of it on the `tx` it is given. A
+ * kept answer that is wrong by now, or a rotated password, undoes the transaction whole, and `fn`
+ * runs once more from its start, but never once `ran()` is true: a refusal met after that is the
+ * caller's own. Internal to this package.
  */
-export async function tenantAdminPool(tenantId: string): Promise<Sql> {
-  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
-    throw new TypeError('tenantAdminPool: the tenant id must be a UUID');
+export async function reachTransaction(
+  databaseId: string,
+  env: Env | undefined,
+  fn: (tx: postgres.TransactionSql) => Promise<void>,
+  ran: () => boolean = () => false,
+): Promise<void> {
+  const run = async (): Promise<void> => {
+    const role = await reachRole(databaseId, env);
+    const sql = await openTenantPool(databaseId, role, env);
+    try {
+      await sql.begin(fn);
+    } catch (failure) {
+      const again = ran()
+        ? undefined
+        : await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+      if (!again) throw failure;
+      await again.begin(fn);
+    }
+  };
+  try {
+    await run();
+  } catch (failure) {
+    if (ran() || !isPermissionDenied(failure)) throw failure;
+    forgetReach(databaseId, env);
+    await run();
   }
-  return openTenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
+}
+
+/** Single statements on one tenant's database, each by its reach (`reachStatement`). */
+export interface TenantReachPool {
+  unsafe(text: string, params?: readonly unknown[]): Promise<postgres.Row[]>;
+}
+
+/**
+ * The way to one tenant's database for the owner functions the staff side calls (restore.ts), found
+ * by the tenant's `database_id`, which is looked up as `erp_admin`. Internal to this package: the
+ * database id and URL never leave it.
+ */
+export async function tenantReachPool(tenantId: string): Promise<TenantReachPool> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('tenantReachPool: the tenant id must be a UUID');
+  }
+  const databaseId = await databaseIdOf(tenantId, 'admin', undefined);
+  return { unsafe: (text, params) => reachStatement(databaseId, undefined, text, params) };
 }
 
 const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
@@ -644,7 +1038,18 @@ interface TenantContext {
   env: Env | undefined;
   /** Set for a handle made with `{ copy: 'reporting' }`: it reads only, never writes. */
   copy?: 'reporting';
+  /** Set for a handle made without a role: `role` is then that of the process. */
+  bare?: true;
+  /**
+   * Set for a transaction that opens by the reach of the database (a bare handle inside
+   * `withTickReach`): the role that looks the tenant up on the platform, and notes a write there.
+   */
+  platformRole?: DbRole;
 }
+
+/** The context a transaction of `context` runs with, decided where it begins. */
+const scoped = (context: TenantContext): TenantContext =>
+  context.bare && inTickReach() ? { ...context, platformRole: context.role } : context;
 
 /** Where one attempt of a transaction runs, chosen before it begins. */
 interface TxRoute {
@@ -694,9 +1099,9 @@ function mainRoute(databaseId: string, sql: Sql, { copy }: TenantContext): TxRou
  */
 async function copyRouteOf(
   tenantId: string,
-  { role, env, copy }: TenantContext,
+  { role, env, copy, platformRole }: TenantContext,
 ): Promise<TxRoute | null> {
-  if (copy !== 'reporting' || role !== 'client') return null;
+  if (copy !== 'reporting' || role !== 'client' || platformRole) return null;
   const databaseId = await databaseIdOf(tenantId, role, env);
   await guardRegion(databaseId, role, env);
   const { state, url } = await reportingRoute(databaseId, env);
@@ -787,10 +1192,11 @@ type PlaceHolder = 'self' | StorageScope | null;
  */
 async function inTenantTransaction<T>(
   tenantId: string,
-  context: TenantContext,
+  given: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
 ): Promise<T> {
+  const context = scoped(given);
   const copyRoute = context.copy ? await copyRouteOf(tenantId, context) : null;
   const outer = storageScopes().getStore();
   let place: TenantWorkPlace | null = null;
@@ -802,7 +1208,7 @@ async function inTenantTransaction<T>(
     const holder = outer?.placeHolder;
     inherited =
       outer?.tenantId === tenantId && !outer.ended && holder && !holder.ended ? holder : null;
-    if (inherited === null && context.role === 'client') {
+    if (inherited === null && context.role === 'client' && !context.platformRole) {
       place = await takeTenantWorkPlace(tenantId);
     }
     return place ? 'self' : inherited;
@@ -811,7 +1217,7 @@ async function inTenantTransaction<T>(
   try {
     if (copyRoute) {
       const entered: Entered = {};
-      const attempt = { started: false };
+      const attempt: Attempt = { started: false, ran: false };
       try {
         return await transactionOn(
           copyRoute,
@@ -870,7 +1276,7 @@ async function routedTransaction<T>(
     ) {
       throw failure;
     }
-    forgetDatabaseId(tenantId, databaseId, role, env);
+    forgetDatabaseId(platformUrlOf(role, commandEnv(undefined, env)), tenantId, databaseId);
     const now = await databaseIdOf(tenantId, role, env);
     if (now === databaseId) throw failure;
     return onDatabase(now, tenantId, context, mode, fn, placeHolder, {});
@@ -882,12 +1288,17 @@ interface Entered {
   refusal?: Error;
 }
 
+/** How far an attempt came: `started` once it holds its connection, `ran` once `fn` was called. */
+interface Attempt {
+  started: boolean;
+  ran: boolean;
+}
+
 /**
- * `routedTransaction` on the database `databaseId`. With a limit, its deadline starts once it
- * holds its connection (after `begin`, so not while it waits for the pool). When the deadline passes, the statements it is running are cancelled, every
- * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
- * transaction is rolled back; the settings end with it, so the connection goes back to the pool
- * without a tenant and with the server's settings.
+ * `routedTransaction` on the database `databaseId`: as the role of the context, or in the scope of
+ * `withTickReach` as that of the database's reach. A kept reach that is wrong by now (the database
+ * changed its state) meets a 42501 before `fn` ran: the reach is asked again and the transaction
+ * runs once more. One raised by `fn` is the caller's and never runs anything again.
  */
 async function onDatabase<T>(
   databaseId: string,
@@ -898,9 +1309,42 @@ async function onDatabase<T>(
   placeHolder: PlaceHolder,
   entered: Entered,
 ): Promise<T> {
+  const attempt: Attempt = { started: false, ran: false };
+  const as = (own: TenantContext): Promise<T> =>
+    asRole(databaseId, tenantId, own, mode, fn, placeHolder, entered, attempt);
+  if (!context.platformRole) return as(context);
+  const byReach = async (): Promise<T> =>
+    as({ ...context, role: await reachRole(databaseId, context.env) });
+  try {
+    return await byReach();
+  } catch (failure) {
+    if (attempt.ran || !isPermissionDenied(failure)) throw failure;
+  }
+  forgetReach(databaseId, context.env);
+  attempt.started = false;
+  return byReach();
+}
+
+/**
+ * One transaction on the database `databaseId` as the role of `context`. With a limit, its deadline
+ * starts once it holds its connection (after `begin`, so not while it waits for the pool). When the
+ * deadline passes, the statements it is running are cancelled, every later `tx.query` rejects with
+ * `TransactionTimeoutError`, and so does the call once the transaction is rolled back; the settings
+ * end with it, so the connection goes back to the pool without a tenant and with the server's
+ * settings.
+ */
+async function asRole<T>(
+  databaseId: string,
+  tenantId: string,
+  context: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+  placeHolder: PlaceHolder,
+  entered: Entered,
+  attempt: Attempt,
+): Promise<T> {
   const { role, env } = context;
   const sql = await openTenantPool(databaseId, role, env);
-  const attempt = { started: false };
   let again: Sql | undefined;
   try {
     return await transactionOn(
@@ -922,7 +1366,7 @@ async function onDatabase<T>(
   }
   return transactionOn(
     mainRoute(databaseId, again, context),
-    { started: false },
+    attempt,
     tenantId,
     context,
     mode,
@@ -934,13 +1378,13 @@ async function onDatabase<T>(
 
 /**
  * One attempt of `inTenantTransaction` on the pool of `route` (the database itself, or its
- * reporting copy); `attempt.started` once the transaction holds its connection.
+ * reporting copy).
  */
 async function transactionOn<T>(
   route: TxRoute,
-  attempt: { started: boolean },
+  attempt: Attempt,
   tenantId: string,
-  { role, env }: TenantContext,
+  { role, env, platformRole }: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
   placeHolder: PlaceHolder,
@@ -948,6 +1392,8 @@ async function transactionOn<T>(
 ): Promise<T> {
   const { databaseId, sql, databaseKey } = route;
   const limitMs = transactionLimitMs(role);
+  /** The `statement_timeout` of the transaction, unless it is the migrator's. */
+  const statementLimitMs = limitMs > 0 ? Math.min(route.statementMs, limitMs) : route.statementMs;
   // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
   const ended: { startedAt: number | null; timedOut: TransactionTimeoutError | null } = {
     startedAt: null,
@@ -1035,12 +1481,16 @@ async function transactionOn<T>(
           // `commit; ...` would leave the transaction and its tenant.
           const pending = tx.unsafe(text, params as never[], { simple: false });
           running.add(pending);
+          const answers = role === 'migrator' ? undefined : answersOf.get(tx);
+          answers?.sent(statementLimitMs);
           let rows: Awaited<typeof pending>;
           try {
             rows = await pending;
           } catch (failure) {
             running.delete(pending);
             throw isEnded() ? expire() : failure;
+          } finally {
+            answers?.came();
           }
           running.delete(pending);
           // A result that arrives after the deadline is not handed over: it is rolled back.
@@ -1055,8 +1505,7 @@ async function transactionOn<T>(
           const settings: string[] = [];
           const params: string[] = [];
           if (role !== 'migrator') {
-            const statementMs = route.statementMs;
-            params.push(`${limitMs > 0 ? Math.min(statementMs, limitMs) : statementMs}ms`);
+            params.push(`${statementLimitMs}ms`);
             settings.push(`set_config('statement_timeout', $${params.length}, true)`);
             if (limitMs > 0) {
               params.push(`${limitMs + IDLE_BACKSTOP_MARGIN_MS}ms`);
@@ -1135,6 +1584,7 @@ async function transactionOn<T>(
               }
             : { tenantId, storage, query };
           transactionKeys.set(handle, databaseKey);
+          attempt.ran = true;
           return storageScopes().run(scope, () => fn(handle));
         };
         if (limitMs > 0) timer = setTimeout(expire, limitMs);
@@ -1166,7 +1616,7 @@ async function transactionOn<T>(
   scope.ended = true;
   log('tx.slow');
   // Committed, on this database: a dedicated one is noted as in use, beside the caller's way.
-  if (mode === 'read write') noteWrite(databaseId, role, env);
+  if (mode === 'read write') noteWrite(databaseId, platformRole ?? role, env);
   return result;
 }
 
@@ -1183,21 +1633,24 @@ function copyOf(opts: TenantDbOptions | undefined): 'reporting' | undefined {
 
 /**
  * Tenant data of one tenant. `env` is for the online-step runner, which names its own target;
- * application code uses `getTenantDb`. `opts.copy = 'reporting'` gives a handle that reads on
- * the reporting copy (role `client`, when usable) and never writes.
+ * application code uses `getTenantDb`. `opts.copy = 'reporting'` gives a handle that reads on the
+ * reporting copy (role `client`, when usable) and never writes. `bare`: the caller named no role,
+ * so `role` is that of the process, and a transaction inside `withTickReach` opens by the reach.
  */
 export function tenantDbFor(
   tenantId: string,
   role: DbRole,
   env?: Env,
   opts?: TenantDbOptions,
+  bare = false,
 ): TenantDb {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('getTenantDb: the tenant id must be a UUID');
   }
   assertNotDispatch(role, 'getTenantDb');
   const copy = copyOf(opts);
-  const context: TenantContext = copy ? { role, env, copy } : { role, env };
+  const context: TenantContext = { role, env, ...(copy ? { copy } : {}) };
+  if (bare) context.bare = true;
   const db: TenantDb = {
     tenantId,
     ...(copy ? { copy } : {}),
@@ -1227,24 +1680,9 @@ export async function runWriteTransaction<T>(
 /**
  * The only way to tenant data: routes by `tenants.database_id`, cached. With
  * `{ copy: 'reporting' }` the reads of role `client` may run on the database's reporting copy.
+ * Without a role a transaction runs as the role of the process, and inside `withTickReach` as the
+ * one its database is reached by.
  */
 export function getTenantDb(tenantId: string, role?: DbRole, opts?: TenantDbOptions): TenantDb {
-  return tenantDbFor(tenantId, role ?? currentDbRole(), undefined, opts);
-}
-
-/**
- * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` on the admin role,
- * which only the staff API's tenant deletion calls. Nothing is written to the audit log or the
- * outbox, since those rows go too. `env` names the connection variables (default the process
- * environment), as `tenantDbFor` takes them (TS6AS09: a test target's registry database).
- */
-export async function purgeTenantData(tenantId: string, env?: Env): Promise<void> {
-  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
-    throw new TypeError('purgeTenantData: the tenant id must be a UUID');
-  }
-  const databaseId = await databaseIdOf(tenantId, 'admin', env);
-  const sql = await openTenantPool(databaseId, 'admin', env);
-  await tenantStatement(sql, databaseId, 'admin', env, 'select tenant_fn.purge_tenant($1::uuid)', [
-    tenantId,
-  ]);
+  return tenantDbFor(tenantId, role ?? currentDbRole(), undefined, opts, role === undefined);
 }

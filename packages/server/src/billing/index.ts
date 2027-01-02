@@ -1,8 +1,17 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
 // subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
-import type { TenantRuntime } from '@erp/db';
-import { subscriptionSeats } from './store.ts';
+import {
+  type BillingState,
+  platformApi,
+  platformApiIn,
+  type SqlRunner,
+  type TenantRuntime,
+  type WorkspaceEnd,
+} from '@erp/db';
+import { workspaceEndOf } from './end.ts';
+import { allowanceIn } from './state.ts';
+import { seatsAndEnd, subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
 export {
@@ -11,7 +20,17 @@ export {
   StripeCurrencyError,
   toStripe,
 } from '../adapters/stripe-decimals.ts';
+export { runsAtStripe } from './ask-end.ts';
 export { type BeyondInput, billedBeyondOf } from './beyond.ts';
+export {
+  type Cancelled,
+  cancelWorkspace,
+  type EndChanged,
+  EndRefused,
+  type RecordEnd,
+  resumeWorkspace,
+} from './cancel.ts';
+export { END_ASKED, END_TAKEN_BACK, type EndAction, endRecorder } from './cancel-record.ts';
 export {
   type AppliedChange,
   applyPlanChange,
@@ -44,6 +63,16 @@ export {
   type TenantCheckoutRefusal,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
+export {
+  CLOSING_MARK,
+  ClosingRefused,
+  type EndedForClosing,
+  endForClosing,
+  expireOpenCheckout,
+  type GoesOn,
+  goOnAfterOpening,
+} from './closing.ts';
+export { endFacts, workspaceEndOf } from './end.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
   billingChanges,
@@ -74,7 +103,21 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
-export { finishSignupPayment, signupPayment } from './open-checkout.ts';
+export {
+  mayGoOn,
+  nextOfferOf,
+  offerAfterEndOf,
+  presentOfferOf,
+  type ShownNextOffer,
+} from './next-offer.ts';
+export {
+  type EndedCheckout,
+  endStoredCheckout,
+  finishSignupPayment,
+  signupPayment,
+  WorkspaceClosedError,
+} from './open-checkout.ts';
+export { type PlaceTaken, takePlace } from './places.ts';
 export {
   billingPlugin,
   PLAN_KEY,
@@ -82,6 +125,23 @@ export {
   type PluginPlan,
   pluginPlans,
 } from './plugin.ts';
+export { noteBilledBefore } from './price-grant.ts';
+export {
+  type BillingMode,
+  billingMode,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
+  type LineCheck,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  type ShownPrice,
+  salePrice,
+  shownOrNone,
+  shownPrice,
+  storedPrice,
+} from './prices.ts';
 export {
   EVENT_STRIPE_MS,
   idOf,
@@ -95,7 +155,25 @@ export {
   revenueOfEvent,
   subscriptionOfInvoice,
 } from './revenue.ts';
-export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
+export {
+  assertSignupSale,
+  judgeSale,
+  openedAsOwn,
+  openOwnPlan,
+  SaleError,
+  type SaleRefusal,
+} from './sale.ts';
+export {
+  isPriceAway,
+  priceOfLine,
+  priceView,
+  type Sale,
+  type SalePrice,
+  type SaleTax,
+  saleOf,
+  salePriceOf,
+  saleUnasked,
+} from './sale-price.ts';
 export {
   allowanceIn,
   applyReadOnly,
@@ -105,7 +183,7 @@ export {
   lockExemptFeaturesOf,
   tenantAllowance,
 } from './state.ts';
-export { customerOfTenant, subscriptionEndsAt, subscriptionSeats } from './store.ts';
+export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
   type CancelOutcome,
   type ChangePreview,
@@ -134,6 +212,7 @@ export {
   updateSubscription,
   usesStripeMock,
 } from './stripe.ts';
+export { recordOffer, TakeOfferError, takeNextOffer, wentOnWith } from './take-offer.ts';
 export type { BillingDeps } from './types.ts';
 export {
   receiveWebhook,
@@ -163,4 +242,43 @@ export async function tenantLimits(
   deps: Pick<BillingDeps, 'db'> = {},
 ): Promise<Record<string, number>> {
   return limitsWithSeats(runtime.limits, await subscriptionSeats(tenantId, deps.db));
+}
+
+/**
+ * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
+ * trial's own where its offer names one, with a card never above the bought seats, else the one of the
+ * plan, the overrides and the bought seats. Put together as the request path does (`runtimeReader`),
+ * but read now, not from its copy. Null: no number, or no such tenant. `on`: the open transaction of the
+ * platform to read it in, on its one connection; whoever holds the lock of the seats (../auth/seats.ts)
+ * gives it, and sees what the transaction wrote.
+ */
+export async function seatsInForce(tenantId: string, on?: SqlRunner): Promise<number | null> {
+  const api = on ? platformApiIn(on) : platformApi();
+  const runtime = await api.tenant_runtime(tenantId);
+  if (!runtime) return null;
+  const [bought, billing] = await Promise.all([
+    subscriptionSeats(tenantId, on),
+    api.billing_state(tenantId),
+  ]);
+  const limits = limitsWithSeats(runtime.limits, bought);
+  const current = { features: [...runtime.features], limits };
+  return allowanceIn(current, billing, bought).limits.seats ?? null;
+}
+
+/**
+ * `tenantLimits` for the member's request path, and what a workspace that is cancelled or shut is
+ * (`WorkspaceEnd`; null for every other one). Who pays and stays costs no question more: the seats come with
+ * the answer whether a cancellation is stored.
+ */
+export async function tenantLimitsAndEnd(
+  tenantId: string,
+  runtime: Pick<TenantRuntime, 'limits'>,
+  billing: Promise<Pick<BillingState, 'stage'>>,
+): Promise<{ limits: Record<string, number>; bought: number | null; end: WorkspaceEnd | null }> {
+  const [{ seats, cancelled }, { stage }] = await Promise.all([seatsAndEnd(tenantId), billing]);
+  return {
+    limits: limitsWithSeats(runtime.limits, seats),
+    bought: seats,
+    end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
+  };
 }

@@ -16,7 +16,8 @@ import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { type Env, loadDbEnv } from '../../packages/db/src/env.ts';
+import { commandEnv, type Env, loadDbEnv, opsConfigured } from '../../packages/db/src/env.ts';
+import { isRegionalDeployment } from '../../packages/db/src/regions.ts';
 
 /** The only database this may work on. */
 export const DATABASE = 'erp_e2e';
@@ -32,18 +33,47 @@ export function refusal(rolloutId: string | undefined, env: Env): string | null 
   return databaseRefusal(env);
 }
 
-/** The part of `refusal` that is known before the id is. */
+/** Every address the tick would connect to with this environment. */
+function addressesOf(env: Env): string[] {
+  // The tick reads the fleet as the staff role and upgrades a customer as the app's (`getTenantDb`
+  // without a role). The check after a wave also asks the queue, when it has an address.
+  const queue = Object.keys(env).some(
+    (name) => name.startsWith('DISPATCH_TENANT_DATABASE_URL') && env[name],
+  );
+  // The tick opens a tenant database as `erp_ops` where the environment names its addresses.
+  const ops = opsConfigured(env).ok;
+  const roles = [
+    'admin',
+    'client',
+    ...(ops ? (['ops'] as const) : []),
+    ...(queue ? (['dispatch'] as const) : []),
+  ] as const;
+  return roles.flatMap((role) => {
+    const { platformUrl, tenantUrls } = loadDbEnv(role, env);
+    return [...(platformUrl ? [platformUrl] : []), ...Object.values(tenantUrls)];
+  });
+}
+
+/** Whether `address` is the browser tests' database: on this machine, and no parameter says another. */
+function isTestDatabase(address: string): boolean {
+  const { hostname, pathname, search } = new URL(address);
+  return (
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
+    pathname === `/${DATABASE}` &&
+    search === ''
+  );
+}
+
+/**
+ * The part of `refusal` that is known before the id is. What is named has to be right, and so has
+ * what the product makes of it: it reads `commandEnv`, which takes the `dev` databases instead where
+ * only some of the addresses are named.
+ */
 function databaseRefusal(env: Env): string | null {
   try {
-    const admin = loadDbEnv('admin', env);
-    // The check after a wave also asks the queue, when its URL is set.
-    const queue = env.DISPATCH_TENANT_DATABASE_URL ? loadDbEnv('dispatch', env) : null;
-    const urls = [
-      admin.platformUrl,
-      ...Object.values(admin.tenantUrls),
-      ...Object.values(queue?.tenantUrls ?? {}),
-    ];
-    return urls.every((url) => new URL(url).pathname === `/${DATABASE}`)
+    const urls = [...addressesOf(env), ...addressesOf(commandEnv(undefined, env))];
+    // A regional deployment finds its databases in a registry too, which nobody here has read.
+    return !isRegionalDeployment(env) && urls.every(isTestDatabase)
       ? null
       : `this works on the database ${DATABASE} only`;
   } catch {

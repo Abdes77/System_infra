@@ -13,7 +13,7 @@
 import { join } from 'node:path';
 import { scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 import { ensureRegionsTarget, regionsTargetEnv } from '../db/regions-target.mjs';
-import { LOCAL_TENANT_SECRETS_KEYS, listeners, PORTS, root } from './lib.mjs';
+import { LOCAL_TENANT_SECRETS_KEYS, listeners, PORTS, root, splitOpsUrls } from './lib.mjs';
 import { processGroup } from './processes.mjs';
 
 /** The fake inbox and the folder of the connector calls, relative to the repository root. */
@@ -51,7 +51,8 @@ export function regionsStackEnv(ports = PORTS) {
   const api = (region, port) => ({
     ...shell,
     ...domains,
-    ...given(regionsTargetEnv(region)),
+    // Client processes: without the addresses of erp_ops, which only the staff side holds.
+    ...splitOpsUrls(given(regionsTargetEnv(region))).shared,
     ...LOCAL_REGIONS_SECRETS,
     PORT: String(port),
     FAKE_INBOX_DIR: REGIONS_INBOX_DIR,

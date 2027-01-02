@@ -3,7 +3,14 @@
 // and stored output into its dead-letter copy; the queue client hands them out as `failed`. The
 // output is the `{ code, message }` the runner passed to `fail` (already scrubbed), or nothing
 // of ours when pg-boss expired the job itself: then the code is `expired`.
-import { currentDbRole, type DbRole, failEvent, getTenantDb } from '@erp/db';
+import {
+  currentDbRole,
+  type DbRole,
+  failEvent,
+  getTenantDb,
+  tenantReach,
+  withTickReach,
+} from '@erp/db';
 import {
   DEAD_QUEUE,
   type FailureInput,
@@ -27,6 +34,11 @@ const UNKNOWN_JOB = '@unknown';
 export interface ConsumeDeadOptions {
   /** The process's database role, for `failEvent` (default `currentDbRole()`). */
   role?: DbRole;
+  /**
+   * `reach`: the tenant is opened by the reach of the queue's database (`withTickReach`). While
+   * this process does not reach it nothing is taken: `failEvent` could not mark the event.
+   */
+  tenantRole?: 'reach';
   /** The most dead jobs one call takes (default 200). */
   max?: number;
   /** Take only the dead jobs whose data names one of these tenants (tests share one queue). */
@@ -86,9 +98,15 @@ function failureRow(dead: QueueJob): { row: FailureInput; expired: boolean; ok: 
  */
 export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}): Promise<number> {
   const role = options.role ?? currentDbRole();
+  const byReach = options.tenantRole === 'reach';
+  const mark = (tenantId: string, outboxId: string): Promise<unknown> =>
+    byReach
+      ? withTickReach(() => failEvent(getTenantDb(tenantId), outboxId))
+      : failEvent(getTenantDb(tenantId, role), outboxId);
   const max = options.max ?? DEFAULT_MAX;
   let taken = 0;
   while (taken < max) {
+    if (byReach && (await tenantReach(queue.databaseId)).role === 'off') break;
     const jobs = await queue.fetch(DEAD_QUEUE, {
       batchSize: Math.min(BATCH, max - taken),
       ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
@@ -102,7 +120,7 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
         // gone meanwhile has no event left to mark.
         const { tenantId, outboxId } = row;
         await Promise.resolve()
-          .then(() => failEvent(getTenantDb(tenantId, role), outboxId))
+          .then(() => mark(tenantId, outboxId))
           .catch(() => {});
       }
       if (expired && ok && row.tenantId && row.job && row.job !== SETTLE_JOB) {
@@ -116,6 +134,7 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
             code: row.code,
           },
           role,
+          options.tenantRole,
         );
       }
       await queue.complete(DEAD_QUEUE, dead.id);

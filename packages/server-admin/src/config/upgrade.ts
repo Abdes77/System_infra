@@ -8,8 +8,13 @@
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
 // So is it by `reusedFieldIssues` (review G of chain F, G9): a template field that comes back under
 // a removed field's id with another type is refused while the tenant's records hold old values.
+// Beside the outcome, never among its issues, stand the `notices` (`roleConditionNotices`, TUI04S01e):
+// a role whose own condition the write makes pick records by a value the role cannot see, and which
+// workflow, API key or outgoing webhook acts as it (TUI04S01f).
 // `rollbackUpgrade` undoes the newest upgrade of one tenant (shared by `upgrades.rollback` and the
 // rollback of a rollout, T11ES02b).
+// Both report the version they wrote to `platform.tenant_config_state` before they answer (T12HS06),
+// so the staff pages show it without a worker.
 import {
   ConfigConflictError,
   type ConfigConflictReason,
@@ -33,22 +38,50 @@ import {
   rollback,
   type VersionInfo,
 } from '@erp/config/server';
-import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
-import { reusedFieldIssues, workflowsActiveOf } from '@erp/server';
-import { workflowUpgradeIssues } from './upgrade-check.ts';
+import {
+  type Actor,
+  authDb,
+  configStateMoment,
+  configStateOf,
+  getTenantDb,
+  platformApi,
+  reportConfigStates,
+  type TenantDb,
+  ValidationError,
+} from '@erp/db';
+import {
+  type ActingAsRole,
+  actingAsRoles,
+  reusedFieldIssues,
+  workflowsActiveOf,
+} from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
+import {
+  changedRoleConditions,
+  type RoleConditionNotice,
+  roleConditionNotices,
+  type WorkflowUpgradeInput,
+  workflowUpgradeIssues,
+} from './upgrade-check.ts';
 
-/** The result for one tenant; a failed tenant wrote nothing. */
+/** The result for one tenant; a failed tenant wrote nothing. `notices` only when there are some. */
 export type UpgradeOutcome =
-  | { tenantId: string; ok: true; version: number; plan: UpgradePlan }
+  | {
+      tenantId: string;
+      ok: true;
+      version: number;
+      plan: UpgradePlan;
+      notices?: RoleConditionNotice[];
+    }
   | { tenantId: string; ok: false; code: string; message: string; issues?: ConfigIssue[] };
 
-/** Opens one tenant's database for `planTenantUpgrade`, `applyUpgrade` and `rollbackUpgrade`. */
+/** Opens one tenant's database for `planTenantUpgrade`, `applyUpgrade` and `rollbackUpgrade`; a seam. */
 export type TenantOpener = (tenantId: string) => TenantDb | Promise<TenantDb>;
 
 /**
- * The default opener, the tenant's database on the process role: for `tools/seed` and the rollout
- * tick, where no staff request runs. Every staff procedure passes `staffTenantDb` instead, so the
- * tenant's own log names the staff member before anything of the tenant is read.
+ * The default opener: for `tools/seed`, on the role of the process, and for the rollout tick and the staff tasks,
+ * whose scope (`withTickReach`) opens by the reach of the database. No staff request calls any of the three: it
+ * leaves the tenant to a one-off rollout or a staff task, which write the row in the tenant's own log first.
  */
 const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);
 
@@ -56,7 +89,12 @@ const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);
 export const UPGRADE_TENANTS_MAX = 100;
 
 /** The error codes an outcome names as they are; anything else is `ERROR` (§10.7). */
-const KNOWN_CODES = new Set(['VALIDATION', 'CONFLICT', 'CONFIG_FORMAT', 'TENANT_NOT_FOUND']);
+export const KNOWN_CODES: ReadonlySet<string> = new Set([
+  'VALIDATION',
+  'CONFLICT',
+  'CONFIG_FORMAT',
+  'TENANT_NOT_FOUND',
+]);
 
 const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
   new ValidationError([{ path, code }]);
@@ -65,7 +103,7 @@ const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
 const layerCache = new Map<string, ConfigLayer>();
 
 /** The published template version a pin names, or null. */
-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
+export async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
   if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
   if (!Number.isInteger(pin.version) || pin.version < 1) return null;
   const key = `${pin.templateId}:${pin.version}`;
@@ -78,20 +116,44 @@ async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
   return layer;
 }
 
+/** What is said of an error without a known code, where a row of the platform or its reader sees it. */
+export const UNFORESEEN =
+  'The upgrade failed for a reason nobody foresaw; the error reports have it.';
+
+/** The same of a workspace whose database takes no change for now: nothing is wrong, and nobody is told. */
+export const BEING_MOVED = 'The workspace is being moved or restored; try again in a few minutes.';
+
+/** A failed outcome. */
+export type UpgradeFailure = Extract<UpgradeOutcome, { ok: false }>;
+
+/** The error behind a failed outcome, for whoever reports it: the outcome goes to staff without it. */
+const causes = new WeakMap<object, unknown>();
+export const causeOf = (outcome: object): unknown => causes.get(outcome);
+
+/**
+ * A failure as a row of the platform may hold it: the words of an error nobody foresaw can be a
+ * customer's, so one fixed sentence stands for them.
+ */
+export const foreseen = ({ code, message, issues }: Omit<UpgradeFailure, 'tenantId' | 'ok'>) =>
+  KNOWN_CODES.has(code)
+    ? { code, message, ...(issues ? { issues } : {}) }
+    : { code: 'ERROR', message: UNFORESEEN };
+
 /** The outcome of an error: its code when it is one §10.7 names, its message and its issues. */
-function failed(tenantId: string, error: unknown): UpgradeOutcome {
+export function failed(tenantId: string, error: unknown): UpgradeFailure {
   const { code, message, issues } = (error ?? {}) as {
     code?: unknown;
     message?: unknown;
     issues?: unknown;
   };
-  const outcome: UpgradeOutcome = {
+  const outcome: UpgradeFailure = {
     tenantId,
     ok: false,
     code: typeof code === 'string' && KNOWN_CODES.has(code) ? code : 'ERROR',
     message: typeof message === 'string' && message !== '' ? message : String(error),
   };
   if (Array.isArray(issues)) outcome.issues = issues as ConfigIssue[];
+  causes.set(outcome, error);
   return outcome;
 }
 
@@ -128,12 +190,30 @@ export async function upgradeCurrentOf(
 }
 
 /**
- * The limit `workflows.active` of a tenant, read as `tenantConfig.*` reads its limits
+ * The limit `workflows.active` of a tenant, as its requests read it
  * (`tenant_runtime(...).limits`; none when no row is found).
  */
 export async function workflowsActiveOfTenant(tenantId: string): Promise<number> {
   const runtime = await platformApi('admin').tenant_runtime(tenantId);
   return workflowsActiveOf(runtime?.limits ?? {});
+}
+
+/**
+ * Runs `write`, which publishes a version of the tenant in its own transaction, and reports that
+ * version to the platform; one a tenant published and reported meanwhile stays. The version is
+ * written whether or not the platform takes the report: a failure is logged, and the tenant's own
+ * job and the next health refresh report it again.
+ */
+async function reported(tenantId: string, write: () => Promise<VersionInfo>): Promise<VersionInfo> {
+  const platform = authDb('admin');
+  const before = await configStateMoment(platform);
+  const info = await write();
+  try {
+    await reportConfigStates(platform, [configStateOf(tenantId, info)], before);
+  } catch (error) {
+    console.error(`upgrade: reporting tenant ${tenantId} failed`, scrubError(error));
+  }
+  return info;
 }
 
 /** What `planTenantUpgrade` found for one tenant; nothing of it is written. */
@@ -150,11 +230,35 @@ export interface TenantUpgradePlan {
    */
   workflowIssues: ConfigIssue[];
   /**
+   * `roleConditionNotices` of the same stacks (TUI04S01e): said, never a reason to refuse; empty
+   * when the upgrade is refused.
+   */
+  notices: RoleConditionNotice[];
+  /**
    * `reusedFieldIssues` of the same two stacks (`type_changed`), checked and empty as
    * `workflowIssues`. The published version cannot move before the write (`expectedVersion`), so
    * what is judged here is what is written.
    */
   fieldIssues: ConfigIssue[];
+}
+
+/** The member `notices` of a result: only when there are some, so any other stays as it was. */
+export const withNotices = (notices: RoleConditionNotice[]): { notices?: RoleConditionNotice[] } =>
+  notices.length > 0 ? { notices } : {};
+
+/**
+ * `roleConditionNotices` of a write nothing refuses. `read` gives the live API keys and webhooks
+ * that act as the roles it is asked for (`actingAsRoles`, on the tenant's own database): asked
+ * once, only for the roles whose condition changed its meaning, and not at all without one.
+ */
+async function noticesOf(
+  input: WorkflowUpgradeInput,
+  issues: readonly ConfigIssue[],
+  read: (roleIds: string[]) => Promise<ActingAsRole[]>,
+): Promise<RoleConditionNotice[]> {
+  const changed = changedRoleConditions(input);
+  if (changed.size === 0) return [];
+  return roleConditionNotices(input, issues, await read([...changed.keys()]), changed);
 }
 
 /** What `planTenantUpgrade` may be given beside the tenant and the target. */
@@ -163,7 +267,7 @@ export interface PlanTenantUpgradeOptions {
   choices?: UpgradeChoices;
   /** How a pin becomes its template layer; default the process cache of published versions. */
   layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
-  /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+  /** Opens the tenant's database; default `openTenant`. */
   open?: TenantOpener;
 }
 
@@ -183,21 +287,25 @@ export async function planTenantUpgrade(
   const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
   const plan = planUpgrade(current, target, options.choices);
   if (plan.issues.length > 0) {
-    return { current, version, hasDraft, plan, workflowIssues: [], fieldIssues: [] };
+    return { current, version, hasDraft, plan, workflowIssues: [], fieldIssues: [], notices: [] };
   }
   const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
   const layers = current.layers.map((l, n) => (n === pinned ? target : l));
-  const before = { layers: current.layers, doc: current.doc };
-  const after = { layers, doc: plan.doc };
-  const workflowIssues = workflowUpgradeIssues({
-    before,
-    after,
+  const input: WorkflowUpgradeInput = {
+    before: { layers: current.layers, doc: current.doc },
+    after: { layers, doc: plan.doc },
     activeLimit: await workflowsActiveOfTenant(tenantId),
-  });
+  };
+  const workflowIssues = workflowUpgradeIssues(input);
   const fieldIssues = await db.read((tx) =>
-    reusedFieldIssues(tx, effectiveConfig(before), effectiveConfig(after)),
+    reusedFieldIssues(tx, effectiveConfig(input.before), effectiveConfig(input.after)),
   );
-  return { current, version, hasDraft, plan, workflowIssues, fieldIssues };
+  // An upgrade the checks refuse is not made, so there is nothing to say of it.
+  const notices =
+    workflowIssues.length > 0 || fieldIssues.length > 0
+      ? []
+      : await noticesOf(input, workflowIssues, (ids) => db.read((tx) => actingAsRoles(tx, ids)));
+  return { current, version, hasDraft, plan, workflowIssues, fieldIssues, notices };
 }
 
 /**
@@ -211,12 +319,16 @@ async function upgradeOne(
   choices: UpgradeChoices | undefined,
   open: TenantOpener,
 ): Promise<UpgradeOutcome> {
-  // One database for the reads and the write: the staff API's opener wrote its row before this.
+  // One database for the reads and the write.
   const db = await open(tenantId);
-  const { version, plan, workflowIssues, fieldIssues } = await planTenantUpgrade(tenantId, target, {
-    choices,
-    open: () => db,
-  });
+  const { version, plan, workflowIssues, fieldIssues, notices } = await planTenantUpgrade(
+    tenantId,
+    target,
+    {
+      choices,
+      open: () => db,
+    },
+  );
   if (plan.issues.length > 0) {
     throw new ValidationError(plan.issues, 'the upgraded configuration has issues');
   }
@@ -226,13 +338,15 @@ async function upgradeOne(
   if (fieldIssues.length > 0) {
     throw new ValidationError(fieldIssues, 'fields of the upgrade have old values of another type');
   }
-  const info = await commitVersion(db, actor, {
-    source: 'upgrade',
-    expectedVersion: version,
-    pins: plan.pins,
-    doc: plan.doc,
-  });
-  return { tenantId, ok: true, version: info.version, plan };
+  const info = await reported(tenantId, () =>
+    commitVersion(db, actor, {
+      source: 'upgrade',
+      expectedVersion: version,
+      pins: plan.pins,
+      doc: plan.doc,
+    }),
+  );
+  return { tenantId, ok: true, version: info.version, plan, ...withNotices(notices) };
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -245,9 +359,9 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  * that is no published template version. Each tenant is planned with its own entry of `choices`
  * only; a choice `planUpgrade` refuses (an object that is no merged item of that tenant's plan, a
  * unit choice its status does not allow) fails that tenant alone, with nothing written for it.
- * `open` opens each tenant's database: the staff API passes `staffTenantDb` (the tenant's own log
- * row first; a tenant whose row cannot be written fails alone, unread); the default (`openTenant`)
- * is for `tools/seed` and the rollout tick.
+ * `open` opens each tenant's database; the callers are `tools/seed` and the rollout tick, for a wave and for a
+ * one-off upgrade (`upgrades.apply`), both with the default (`openTenant`). For a one-off the tick writes the
+ * row in the tenant's own log before it calls; a tenant whose row cannot be written fails alone, unread.
  */
 export async function applyUpgrade(
   tenantIds: readonly string[],
@@ -296,12 +410,17 @@ export class UpgradeRollbackIssuesError extends ValidationError {}
 /**
  * The check `rollbackUpgrade` gives the store (§7.15, T08ES18b): `workflowUpgradeIssues` on the
  * published stack and the target version's, read under the store's lock; any issue refuses the
- * rollback, and nothing is written.
+ * rollback, and nothing is written. `tell` gets the notices of a rollback nothing refuses.
  */
-function upgradeRollbackCheck(activeLimit: number): PublishCheck {
-  return async ({ before, after }) => {
-    const issues = workflowUpgradeIssues({ before, after, activeLimit });
+function upgradeRollbackCheck(
+  activeLimit: number,
+  tell: (notices: RoleConditionNotice[]) => void,
+): PublishCheck {
+  return async ({ before, after, inTransaction }) => {
+    const input: WorkflowUpgradeInput = { before, after, activeLimit };
+    const issues = workflowUpgradeIssues(input);
     if (issues.length > 0) throw new UpgradeRollbackIssuesError(issues);
+    tell(await noticesOf(input, issues, (ids) => inTransaction((tx) => actingAsRoles(tx, ids))));
   };
 }
 
@@ -309,7 +428,7 @@ function upgradeRollbackCheck(activeLimit: number): PublishCheck {
 export interface RollbackUpgradeOptions {
   /** The version the upgrade wrote; a newest version that is another one is `not_upgraded`. */
   expectVersion?: number;
-  /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+  /** Opens the tenant's database; default `openTenant`. */
   open?: TenantOpener;
 }
 
@@ -318,13 +437,15 @@ export interface RollbackUpgradeOptions {
  * version before it (§7.15), checked under the store's lock by `workflowUpgradeIssues`. Only while
  * nothing was written after it: a newest version that is no upgrade, or not `expectVersion` when
  * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
- * without configuration is `not_provisioned`. Shared by `upgrades.rollback` and `rollbackRollout`.
+ * without configuration is `not_provisioned`. The answer has `notices` when the way back makes a
+ * role's own condition reach what is hidden from it and something acts as that role
+ * (`roleConditionNotices`). Shared by the staff tasks `upgrades.rollback` and `rollouts.rollback`.
  */
 export async function rollbackUpgrade(
   tenantId: string,
   actor: Actor,
   opts: RollbackUpgradeOptions = {},
-): Promise<VersionInfo> {
+): Promise<VersionInfo & { notices?: RoleConditionNotice[] }> {
   const db = await (opts.open ?? openTenant)(tenantId);
   const versions = await listVersions(db);
   const newest = versions[0];
@@ -337,19 +458,25 @@ export async function rollbackUpgrade(
   ) {
     throw notUpgraded();
   }
-  const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
+  let notices: RoleConditionNotice[] = [];
+  const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId), (found) => {
+    notices = found;
+  });
   try {
-    return await rollback(
-      db,
-      actor,
-      {
-        toVersion: newest.version - 1,
-        // Read before the lock: under it the store refuses when anything was written since.
-        expectedVersion: newest.version,
-        note: UPGRADE_ROLLBACK_NOTE,
-      },
-      check,
+    const info = await reported(tenantId, () =>
+      rollback(
+        db,
+        actor,
+        {
+          toVersion: newest.version - 1,
+          // Read before the lock: under it the store refuses when anything was written since.
+          expectedVersion: newest.version,
+          note: UPGRADE_ROLLBACK_NOTE,
+        },
+        check,
+      ),
     );
+    return { ...info, ...withNotices(notices) };
   } catch (error) {
     if (error instanceof ConfigConflictError && error.reason === 'stale_base') throw notUpgraded();
     throw error;

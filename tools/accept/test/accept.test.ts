@@ -192,11 +192,11 @@ describe('check', () => {
     }
   });
 
-  it('has extras entries for S093 to S099 and fails --extras without a core or extras entry', async () => {
+  it('has extras entries for S093 to S099 and TUI23S18 and fails --extras without a core or extras entry', async () => {
     const list = loadList(repoRoot);
     const extra = list.suites.filter((s: Suite) => s.extras);
     expect(new Set(extra.map((s: Suite) => s.step))).toEqual(
-      new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
+      new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099', 'TUI23S18']),
     );
     expect(totalSeconds(list, true)).toBeLessThanOrEqual(16200);
     state({ S1: 'done' });

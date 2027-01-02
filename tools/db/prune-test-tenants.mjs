@@ -195,9 +195,7 @@ function countClosed(platform, closedMinutes, createdMinutes, among) {
 }
 
 /**
- * Removes the pointers and failures of the tenants from `jobs.due` and `jobs.failures`, and their
- * `active` and `read_only` rows of `hosting.tenants` (design part 30, 2.4), which `purge_tenant` leaves
- * (`read_only`: a deletion past its line, chain F repairs 22): a `moved` row (or any other state) stays, since it is what refuses a stale route to the old copy.
+ * Removes the pointers and failures of the tenants from `jobs.due` and `jobs.failures`.
  */
 function deleteJobRows(database, ids) {
   const list = `array[${ids.map(literal).join(', ')}]::uuid[]`;
@@ -209,12 +207,37 @@ function deleteJobRows(database, ids) {
        if to_regclass('jobs.failures') is not null then
          delete from jobs.failures where tenant_id = any(${list});
        end if;
-       if to_regclass('hosting.tenants') is not null then
-         delete from hosting.tenants where tenant_id = any(${list}) and state in ('active', 'read_only');
-       end if;
      end $$`,
     { db: database },
   );
+}
+
+/**
+ * Takes the rows of `hosting.tenants` (design part 30, 2.4) of the tenants out of one database, for
+ * `deleteTenant` closes a tenant itself and cannot where another state stands. Answers those that are neither
+ * `active` nor `read_only`, such as `moved`: they refuse a stale route to the old copy, so `putHostingRows` puts them back.
+ */
+function takeHostingRows(database, ids) {
+  const among = `tenant_id = any(array[${ids.map(literal).join(', ')}]::uuid[])`;
+  if (psql(`select to_regclass('hosting.tenants') is not null`, { db: database }) !== 't')
+    return [];
+  const kept = psql(
+    `select coalesce(json_agg(json_build_object('id', tenant_id, 'state', state, 'to', moved_to)), '[]')
+       from hosting.tenants where ${among} and state not in ('active', 'read_only')`,
+    { db: database },
+  );
+  psql(`delete from hosting.tenants where ${among}`, { db: database });
+  return JSON.parse(kept);
+}
+
+/** Puts the rows of `takeHostingRows` back. */
+function putHostingRows(database, rows) {
+  for (const { id, state, to } of rows) {
+    psql(
+      `select hosting.set_state(${literal(id)}, ${literal(state)}, ${to === null ? 'null' : literal(to)})`,
+      { db: database },
+    );
+  }
 }
 
 /** Points the tenants whose database id is not one of `configured` at `main`. */
@@ -255,9 +278,10 @@ function deleteStrayPlatformRows(platform, ids) {
  * (default none) stops the run between tenants, `onProgress(deleted)` is called every
  * `progressEvery` (default 1000) tenants; `clock` (default `Date.now`) is read for the time limit,
  * `groupSize` (default 25) tenants share one statement for their job rows. For each tenant, in this order: `tenant_fn.purge_tenant`
- * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures` and its
- * `active` or `read_only` row of `hosting.tenants` (never a `moved` one) in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
- * its prefix of the local object store). A tenant that fails is skipped and counted; a second run
+ * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures`
+ * in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
+ * its prefix of the local object store), and its `active` or `read_only` row of `hosting.tenants` (a
+ * `moved` one stays) in every tenant database. A tenant that fails is skipped and counted; a second run
  * deletes what the first left. A tenant with an open restore run (`hasOpenRestoreRun`, the check
  * of `tenants.delete`) is kept untouched, its run and staged rows included: `onKept(id, reason)`
  * is called with the reason `restore_open`, and it counts in `left`. Refuses (throws, nothing
@@ -445,7 +469,9 @@ async function deleteLocked(o) {
       await Promise.all(
         lanes.map(async (lane) => {
           try {
-            await withConn('admin', database.target, async (conn) => {
+            // The owner: the role the staff side reaches the database by may empty only a tenant that a
+            // deletion closed.
+            await withConn('migrator', database.target, async (conn) => {
               for (const id of lane) {
                 try {
                   await conn.query('select tenant_fn.purge_tenant($1::uuid)', [id]);
@@ -466,8 +492,7 @@ async function deleteLocked(o) {
     }
     if (purged.size === 0) continue;
 
-    // 2. its job pointers and failures and its `active` hosting row: `tenant_id` columns that
-    // purge_tenant does not reach
+    // 2. its job pointers and failures: `tenant_id` columns that purge_tenant does not reach
     let ready = [...purged];
     try {
       for (const database of databases) deleteJobRows(database, ready);
@@ -486,6 +511,14 @@ async function deleteLocked(o) {
       for (const id of ready) fail(id, error);
       continue;
     }
+    const kept = new Map();
+    try {
+      for (const database of databases) kept.set(database, takeHostingRows(database, ready));
+    } catch (error) {
+      for (const [database, rows] of kept) putHostingRows(database, rows);
+      for (const id of ready) fail(id, error);
+      continue;
+    }
     const done = new Set();
     await inParallel(ready, parallel, async (id) => {
       try {
@@ -496,6 +529,11 @@ async function deleteLocked(o) {
         fail(id, error);
       }
     });
+    // The `read_only` row that `deleteTenant` left goes, and what stood there before comes back.
+    for (const database of databases) {
+      takeHostingRows(database, ready);
+      putHostingRows(database, kept.get(database));
+    }
     const gone = ready.filter((id) => done.has(id));
     if (gone.length === 0) continue;
     try {

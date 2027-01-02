@@ -181,6 +181,8 @@ deployment need. The owner moves the role with an order. The keeper:
 - owns the time of `pnpm verify` and the tests that fail now and then: the open lines of
   `autobuild/FINDINGS.md` about them are its tracks, by cause, never by a raised limit or a
   loosened test. TVSP2 is the first (chain A has not joined, so the owner orders it or marks chain A away);
+- looks at the nightly run of the slow tests (workflow `slow-tests`, docs/HOWTO.md) in the hourly
+  round: a red or cancelled one is the keeper's to repair, by its cause;
 - sets the hosting variables a held track needs (T15P, draft pull request 90, is the first), then
   lets it into the lane;
 - once a day writes one line for the owner in its log: what works in `main`, what does not.

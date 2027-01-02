@@ -6,7 +6,8 @@
 // reason `plan_in_use`). An unknown plan is `VALIDATION` (`unknown_plan`), as `overrides.setPlan`
 // answers it. `save` with `expectedVersion` (../row-version.ts) is compared under the plan row's
 // lock: `CONFLICT` with reason `plan_exists` (`new`, but the key is taken) or `stale` (somebody
-// changed the plan since it was read); without it the save overwrites. The client server reads plans
+// changed the plan since it was read); without it the save overwrites. `nextFamily` names the offer a company can go
+// on with once the plan has ended (TOF3S10, Q42.306). The client server reads plans
 // with its own short caches, so a change reaches it within their time.
 import type { Plan } from '@erp/api-contract-admin';
 import { FEATURES, type FeatureInfo } from '@erp/config';
@@ -26,8 +27,10 @@ const STAFF_FEATURE = 'admin.core';
  * given to a plan (its description in FEATURES, docs/DECISIONS.md "OWNER: `staff` entitlement").
  */
 const OVERRIDE_ONLY_FEATURE = 'staff';
+/** The export of a company's records, which an offer without an end never lacks (./trials.ts). */
+const EXPORT_FEATURE = 'records.csv';
 /** A language tag of a description: `en`, `nl`, `pt-BR`. */
-const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
+export const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 const NAME_MAX = 200;
 const DESCRIPTION_MAX = 2000;
 /** The range of a PostgreSQL `int`. */
@@ -45,9 +48,9 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 export function refuse(errors: unknown, issues: Issue[]): void {
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
 }
-/** Throws `CONFLICT` with `reason`. */
-export function conflict(errors: unknown, reason: string): never {
-  throw (errors as Raise).CONFLICT?.({ data: { reason } });
+/** Throws `CONFLICT` with `reason`, and what it is about (`fields`). */
+export function conflict(errors: unknown, reason: string, fields?: string[]): never {
+  throw (errors as Raise).CONFLICT?.({ data: { reason, ...(fields ? { fields } : {}) } });
 }
 
 /** A name as a `text` column holds it: NUL characters out, trimmed. */
@@ -70,6 +73,7 @@ type PlanFormRow = {
   seat_min: number;
   seat_max: number | null;
   billing_policy: string | null;
+  next_family: string | null;
 };
 type PlanRow = PlanFormRow & {
   limits: unknown;
@@ -79,7 +83,7 @@ type PlanRow = PlanFormRow & {
 
 const PLAN_SELECT = `
   select p.key, p.name, p.description, p.status, p.public, p.sort, p.seat_min, p.seat_max,
-         p.billing_policy, p.limits,
+         p.billing_policy, p.next_family::text as next_family, p.limits,
          coalesce((select array_agg(f.feature_key order by f.feature_key)
                      from platform.plan_features f where f.plan_key = p.key), '{}') as features,
          (select count(*)::int from platform.tenants t where t.plan_key = p.key) as tenant_count
@@ -94,6 +98,7 @@ const toPlanForm = (row: PlanFormRow): PlanForm => ({
   seatMin: row.seat_min,
   seatMax: row.seat_max,
   billingPolicy: row.billing_policy,
+  nextFamily: row.next_family,
 });
 
 const toPlan = (row: PlanRow): Plan => {
@@ -124,7 +129,7 @@ export async function readPlan(
 }
 
 /** The plan of `key`, or `VALIDATION` (`invalid_key` for a malformed key, else `unknown_plan`). */
-async function existing(errors: unknown, key: string): Promise<Plan> {
+export async function existing(errors: unknown, key: string): Promise<Plan> {
   refuse(errors, PLAN_KEY.test(key) ? [] : [{ path: 'key', code: 'invalid_key' }]);
   const plan = await readPlan(key);
   if (!plan) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
@@ -184,6 +189,39 @@ export function planSaveIssues(input: {
   return issues;
 }
 
+const FAMILY = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * Why a plan cannot name this family as what follows its end: it has to have an offered version that can still be
+ * taken, on a plan that is not retired, has no end and needs no card. Places that are all taken refuse nothing: staff
+ * can add some. Read without a lock: an offer can be ended at any later moment too, and then nobody is given it
+ * (`tenant_take_offer`), whatever the plan names.
+ */
+async function nextFamilyIssues(tx: SqlRunner, family: string): Promise<Issue[]> {
+  const versions = FAMILY.test(family)
+    ? await tx.query<{ given: boolean; days: number | null; card_required: boolean }>(
+        `select o.offered and o.status = 'active' and coalesce(o.valid_until > now(), true)
+                  and p.status = 'active' as given,
+                o.days, o.card_required
+           from platform.trial_offers o join platform.plans p on p.key = o.plan_key
+          where o.family = $1::uuid
+          order by given desc`,
+        [family],
+      )
+    : [];
+  const [offer] = versions;
+  const code = !offer
+    ? 'unknown_offer'
+    : !offer.given
+      ? 'offer_not_offered'
+      : offer.card_required
+        ? 'offer_needs_card'
+        : offer.days !== null
+          ? 'offer_has_end'
+          : null;
+  return code ? [{ path: 'nextFamily', code }] : [];
+}
+
 export const plansList = impl.plans.list.handler(async () => ({ plans: await listPlans() }));
 
 export const plansGet = impl.plans.get.handler(async ({ input, errors }) =>
@@ -207,7 +245,8 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
     // so the count below sees it. It also waits for another save of the plan and then reads what
     // that save wrote, so of two saves with one `expectedVersion` the second is stale.
     const [current] = await tx.query<PlanFormRow>(
-      `select key, name, description, status, public, sort, seat_min, seat_max, billing_policy
+      `select key, name, description, status, public, sort, seat_min, seat_max, billing_policy,
+              next_family::text as next_family
          from platform.plans where key = $1 for update`,
       [input.key],
     );
@@ -220,6 +259,14 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
         conflict(errors, 'stale');
       }
     }
+    // Left out: as it is stored. What is stored already is not judged again, so a plan can still be edited after
+    // staff ended the offer it names.
+    const stored = current?.next_family ?? null;
+    const nextFamily =
+      input.nextFamily === undefined ? stored : (input.nextFamily?.toLowerCase() ?? null);
+    if (nextFamily !== null && nextFamily !== stored) {
+      refuse(errors, await nextFamilyIssues(tx, nextFamily));
+    }
     if (input.status === 'retired') {
       const [inUse] = await tx.query('select 1 from platform.tenants where plan_key = $1 limit 1', [
         input.key,
@@ -228,8 +275,9 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
     }
     const [written] = await tx.query(
       `insert into platform.plans
-              (key, name, description, public, sort, seat_min, seat_max, billing_policy, status)
-       values ($1, $2, $3::text::jsonb, $4, $5, $6, $7, $8, $9)
+              (key, name, description, public, sort, seat_min, seat_max, billing_policy, status,
+               next_family)
+       values ($1, $2, $3::text::jsonb, $4, $5, $6, $7, $8, $9, $10::uuid)
        on conflict (key) ${
          creating
            ? 'do nothing'
@@ -237,7 +285,11 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
           set name = excluded.name, description = excluded.description,
               public = excluded.public, sort = excluded.sort, seat_min = excluded.seat_min,
               seat_max = excluded.seat_max, billing_policy = excluded.billing_policy,
-              status = excluded.status`
+              status = excluded.status
+              ${
+                // (Left out, it stays, also when somebody else made the plan since it was read above.)
+                input.nextFamily === undefined ? '' : ', next_family = excluded.next_family'
+              }`
        }
        returning key`,
       [
@@ -250,6 +302,7 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
         input.seatMax,
         input.billingPolicy,
         input.status,
+        nextFamily,
       ],
     );
     // Somebody else made the plan after the read above found none.
@@ -284,6 +337,28 @@ export async function setPlanFeature(
   );
 }
 
+/**
+ * Whether an offer without an end stands on this plan: one that is given to new visitors, or that a company
+ * on the plan is on. Such a company may stay for good, so it always has the export (part 42, 4.5). The
+ * plan's row is locked, which a save of an offer waits for.
+ */
+async function needsExport(tx: SqlRunner, planKey: string): Promise<boolean> {
+  const [found] = await tx.query(
+    `select 1 from platform.trial_offers o
+      where o.plan_key = $1 and o.days is null
+        and (o.status = 'active'
+             or exists (select 1 from platform.tenant_billing b
+                          join platform.tenants t on t.id = b.tenant_id
+                         cross join lateral platform_api.billing_state(t.id) s
+                         where b.trial_offer_id = o.id and t.plan_key = $1 and t.status = 'active'
+                           -- The offer is in force: over with the first subscription (5998).
+                           and s.trial_limits is not null))
+      limit 1`,
+    [planKey],
+  );
+  return found !== undefined;
+}
+
 export const plansSetFeature = impl.plans.setFeature.handler(async ({ input, context, errors }) => {
   const feature = FEATURES.find((f) => f.key === input.feature && f.key !== STAFF_FEATURE);
   refuse(errors, [
@@ -294,9 +369,12 @@ export const plansSetFeature = impl.plans.setFeature.handler(async ({ input, con
       : []),
   ]);
   const info = feature as FeatureInfo;
-  return changingPlan(context, errors, input.key, (tx) =>
-    setPlanFeature(tx, input.key, info, input.on),
-  );
+  return changingPlan(context, errors, input.key, async (tx) => {
+    if (!input.on && input.feature === EXPORT_FEATURE && (await needsExport(tx, input.key))) {
+      conflict(errors, 'offer_needs_export');
+    }
+    await setPlanFeature(tx, input.key, info, input.on);
+  });
 });
 
 export const plansSetLimit = impl.plans.setLimit.handler(async ({ input, context, errors }) => {

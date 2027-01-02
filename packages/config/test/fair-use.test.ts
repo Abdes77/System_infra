@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the twenty-two keys of the design with their defaults', () => {
+  it('names the twenty-five keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -19,6 +19,8 @@ describe('fairUseOf', () => {
       ['webhooks.deliveries_month', 50_000],
       ['import.rows', 5000],
       ['ai.conversationDays', 90],
+      ['assistant.user_day', 200],
+      ['assistant.tenant_day', 5000],
       ['datasources.calls_month', 20000],
       ['imports.schedules', 10],
       ['api.calls_month', 100_000],
@@ -26,6 +28,7 @@ describe('fairUseOf', () => {
       ['portal.users', 1000],
       ['portal.links', 1000],
       ['limits.enforce', null],
+      ['limits.enforce_quotas', null],
     ]);
   });
 
@@ -46,6 +49,8 @@ describe('fairUseOf', () => {
       webhooksDeliveriesMonth: 50_000,
       importRows: 5000,
       aiConversationDays: 90,
+      assistantUserDay: 200,
+      assistantTenantDay: 5000,
       dataSourceCallsMonth: 20000,
       importSchedules: 10,
       apiCallsMonth: 100_000,
@@ -53,6 +58,7 @@ describe('fairUseOf', () => {
       portalUsers: 1000,
       portalLinks: 1000,
       limitsEnforce: null,
+      limitsEnforceQuotas: 0,
     });
   });
 
@@ -69,6 +75,8 @@ describe('fairUseOf', () => {
       'ai.tokens_month': 2_000_000,
       'import.rows': 20000,
       'ai.conversationDays': 30,
+      'assistant.user_day': 201,
+      'assistant.tenant_day': 0,
       'datasources.calls_month': 7,
       'imports.schedules': 25,
       'api.calls_month': 250_000,
@@ -90,6 +98,8 @@ describe('fairUseOf', () => {
       aiTokensMonth: 2_000_000,
       importRows: 20000,
       aiConversationDays: 30,
+      assistantUserDay: 201,
+      assistantTenantDay: 0,
       dataSourceCallsMonth: 7,
       importSchedules: 25,
       apiCallsMonth: 250_000,
@@ -114,6 +124,8 @@ describe('fairUseOf', () => {
         'db.concurrent': bad,
         'import.rows': bad,
         'ai.conversationDays': bad,
+        'assistant.user_day': bad,
+        'assistant.tenant_day': bad,
         'datasources.calls_month': bad,
         'imports.schedules': bad,
         'api.calls_month': bad,
@@ -139,6 +151,14 @@ describe('fairUseOf', () => {
     expect(fairUseOf({ 'limits.enforce': 1 }).limitsEnforce).toBe(1);
     for (const v of [2, -1, 0.5, Number.NaN])
       expect(fairUseOf({ 'limits.enforce': v }).limitsEnforce).toBeNull();
+  });
+
+  it('limits.enforce_quotas is 1 only for the number 1, and leaves limits.enforce as it is', () => {
+    const on = fairUseOf({ 'limits.enforce_quotas': 1 });
+    expect([on.limitsEnforceQuotas, on.limitsEnforce]).toEqual([1, null]);
+    for (const v of [0, 2, -1, 0.5, Number.NaN])
+      expect(fairUseOf({ 'limits.enforce_quotas': v }).limitsEnforceQuotas).toBe(0);
+    expect(fairUseOf({ 'limits.enforce': 1 }).limitsEnforceQuotas).toBe(0);
   });
 
   it('ai.overage is 1 only for the number 1', () => {

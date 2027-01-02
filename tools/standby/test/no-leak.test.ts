@@ -77,6 +77,7 @@ function env(
     SWITCH_CLIENT_PLATFORM_DATABASE_URL: url('erp_client', 3, 'sp'),
     SWITCH_ADMIN_SECRET: `sw-${MARKER}`,
     VERCEL_TOKEN: `vt-${MARKER}`,
+    DATABASE_DISPATCH_SECRET_KEYS: `k2:${MARKER}`,
     ...overrides,
   };
 }
@@ -484,7 +485,7 @@ describe('no secret in the output or the state file of standby:switch (KSB5)', (
     }),
     detach: async () => ({ result: 'detached', slotLeft: 'erp_standby_x' }),
     sequences: async () => ({ owned: 0, unowned: 0, margin: 1000 }),
-    open: async () => ({ result: 'opened', checked: ['erp_client', 'erp_admin'] }),
+    open: async () => ({ result: 'opened', checked: ['erp_client', 'erp_admin', 'erp_ops'] }),
   };
 
   for (const [label, argv, overrides, exit] of [
@@ -614,6 +615,7 @@ describe('no secret in the output or the state file of the hosting stages of sta
         ['TENANT_DATABASE_URL_B', 'sb'],
       ]) {
         values[`SWITCH_${target}_${name}`] = url(`erp_${target.toLowerCase()}`, 3, db);
+        values[`SWITCH_ADMIN_OPS_${name}`] = url('erp_ops', 3, db);
       }
     }
     return env({

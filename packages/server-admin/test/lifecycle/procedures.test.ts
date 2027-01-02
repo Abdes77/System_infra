@@ -14,7 +14,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { localOpsStore, OPS_LOCAL_PATH } from '../../src/lifecycle/ops-store.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   giveBillingUser,
   setAutoDelete,
@@ -28,6 +28,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -86,7 +87,7 @@ async function tenant(daysAgo: number | null): Promise<{ id: string; closedAt: D
 }
 
 /**
- * The automatic deletion of a tenant closed 23 or more days ago, made by the hourly part: the tenant
+ * The automatic deletion of a tenant closed 83 or more days ago, made by the hourly part: the tenant
  * has the key and a person who can be told.
  */
 async function automaticDeletion(tenantId: string): Promise<string> {
@@ -132,7 +133,7 @@ describe('lifecycle.retention', () => {
     const res = await owner.call('lifecycle.retention', { tenantId: t.id });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual({
-      closedKeepDays: 30,
+      closedKeepDays: 90,
       auditKeepYears: 7,
       deleteAt: null,
       pending: null,
@@ -140,11 +141,11 @@ describe('lifecycle.retention', () => {
   });
 
   it('answers the day of a closed tenant and its waiting deletion; 404 and 422 otherwise', async () => {
-    const t = await tenant(25);
+    const t = await tenant(85);
     const opId = await automaticDeletion(t.id);
     const res = await owner.call('lifecycle.retention', { tenantId: t.id });
     const answer = res.data as Retention;
-    expect(answer.deleteAt).toBe(plus(t.closedAt as Date, 30));
+    expect(answer.deleteAt).toBe(plus(t.closedAt as Date, 90));
     expect(answer.pending).toMatchObject({ id: opId, state: 'queued' });
     expect((await owner.call('lifecycle.retention', { tenantId: newId() })).status).toBe(404);
     expect((await owner.call('lifecycle.retention', { tenantId: 'x' })).status).toBe(422);
@@ -183,18 +184,18 @@ describe('lifecycle.setRetention', () => {
   });
 
   it('cancels a waiting automatic deletion with extended when its new day is more than 7 days away, audited', async () => {
-    const t = await tenant(25);
+    const t = await tenant(85);
     const opId = await automaticDeletion(t.id);
     const res = await owner.call('lifecycle.setRetention', {
       tenantId: t.id,
-      closedKeepDays: 60,
+      closedKeepDays: 120,
       reason: 'the tenant asked for more time',
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual({
-      closedKeepDays: 60,
+      closedKeepDays: 120,
       auditKeepYears: 7,
-      deleteAt: plus(t.closedAt as Date, 60),
+      deleteAt: plus(t.closedAt as Date, 120),
       pending: null,
     });
     expect(await opRow(opId)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
@@ -209,13 +210,13 @@ describe('lifecycle.setRetention', () => {
     );
     expect(audit.map((a) => a.action)).toEqual(['lifecycle.setRetention']);
     expect(audit[0]?.detail).toMatchObject({
-      previous: { closedKeepDays: 30, auditKeepYears: 7 },
+      previous: { closedKeepDays: 90, auditKeepYears: 7 },
       extendedOperationId: opId,
     });
   });
 
   it('moves a waiting deletion whose new day is within 7 days, never sooner than 7 days after its notice', async () => {
-    const t = await tenant(25);
+    const t = await tenant(85);
     const opId = await automaticDeletion(t.id);
     // Told 3 days ago (planted).
     await sql(
@@ -224,15 +225,15 @@ describe('lifecycle.setRetention', () => {
     );
     const res = await owner.call('lifecycle.setRetention', {
       tenantId: t.id,
-      closedKeepDays: 31,
+      closedKeepDays: 91,
       reason: 'one more day',
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const answer = res.data as Retention;
-    expect(answer.deleteAt).toBe(plus(t.closedAt as Date, 31));
+    expect(answer.deleteAt).toBe(plus(t.closedAt as Date, 91));
     expect(answer.pending?.id).toBe(opId);
     // The new day (6 days from now) is later than 7 days after the notice (4 days from now).
-    expect((await opRow(opId))?.not_before).toBe(plus(t.closedAt as Date, 31));
+    expect((await opRow(opId))?.not_before).toBe(plus(t.closedAt as Date, 91));
     expect((await opRow(opId))?.state).toBe('queued');
 
     // A notice sent just now: 7 days after it wins over the day.
@@ -247,6 +248,124 @@ describe('lifecycle.setRetention', () => {
     );
     await owner.call('lifecycle.setRetention', { tenantId: t.id, reason: 'same days, again' });
     expect((await opRow(opId))?.not_before).toBe(plus(new Date(notice?.at as string), 7));
+  });
+
+  /** Everything a refused call may not have touched. */
+  const standing = async (tenantId: string) => ({
+    row: await sql('select * from platform.tenant_retention where tenant_id = $1::uuid', [
+      tenantId,
+    ]),
+    operations: await sql(
+      'select * from platform.tenant_operations where tenant_id = $1::uuid order by id',
+      [tenantId],
+    ),
+    audit: await sql('select id::text as id from platform.staff_audit where target = $1', [
+      `tenant:${tenantId}`,
+    ]),
+  });
+  const setDays = (tenantId: string, closedKeepDays: number) =>
+    owner.call('lifecycle.setRetention', { tenantId, closedKeepDays, reason: 'asked' });
+  const storedDays = async (tenantId: string) =>
+    (
+      await sql<{ closed_keep_days: number }>(
+        'select closed_keep_days from platform.tenant_retention where tenant_id = $1::uuid',
+        [tenantId],
+      )
+    )[0]?.closed_keep_days;
+
+  it('refuses a former customer less than 90 days and changes nothing by it; 90 and 400 are taken', async () => {
+    const t = await tenant(85);
+    const opId = await automaticDeletion(t.id);
+    for (const first of [true, false]) {
+      const before = await standing(t.id);
+      expect(before.row).toHaveLength(first ? 0 : 1);
+      for (const days of [60, 89]) {
+        const res = await setDays(t.id, days);
+        expect(res.status, JSON.stringify(res.data)).toBe(422);
+        expect((res.data as { data: unknown }).data).toEqual({
+          issues: [{ path: 'closedKeepDays', code: 'too_small' }],
+        });
+      }
+      expect(await standing(t.id)).toEqual(before);
+      // The day it has: the deletion that waits stays, no sooner than 7 days after its notice.
+      expect((await setDays(t.id, 90)).data).toMatchObject({
+        closedKeepDays: 90,
+        deleteAt: plus(t.closedAt as Date, 90),
+        pending: { id: opId, state: 'queued' },
+      });
+    }
+    expect((await setDays(t.id, 400)).data).toMatchObject({
+      closedKeepDays: 400,
+      deleteAt: plus(t.closedAt as Date, 400),
+      pending: null,
+    });
+    expect(await opRow(opId)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
+  });
+
+  it('takes 30 days for a trial that never paid', async () => {
+    const t = await tenant(3);
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, trial_ends_at)
+       values ($1::uuid, now() - interval '40 days')`,
+      [t.id],
+    );
+    expect((await setDays(t.id, 29)).status).toBe(422);
+    const res = await setDays(t.id, 30);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({ closedKeepDays: 30, deleteAt: plus(t.closedAt as Date, 30) });
+    expect((await setDays(t.id, 45)).data).toMatchObject({ closedKeepDays: 45 });
+  });
+
+  it('leaves the days alone when only the years change', async () => {
+    const [chosen, none] = [await tenant(3), await tenant(3)];
+    expect((await setDays(chosen.id, 400)).status).toBe(200);
+    for (const [t, days] of [
+      [chosen, 400],
+      [none, 90],
+    ] as const) {
+      const res = await owner.call('lifecycle.setRetention', {
+        tenantId: t.id,
+        auditKeepYears: 9,
+        reason: 'years only',
+      });
+      expect(res.data).toMatchObject({
+        closedKeepDays: days,
+        auditKeepYears: 9,
+        deleteAt: plus(t.closedAt as Date, days),
+      });
+    }
+    expect(await storedDays(chosen.id)).toBe(400);
+    // And the years when only the days do.
+    expect((await setDays(chosen.id, 120)).data).toMatchObject({
+      closedKeepDays: 120,
+      auditKeepYears: 9,
+    });
+  });
+
+  it('moves or ends the waiting deletion of a workspace that is shut because its subscription ended', async () => {
+    const t = await tenant(null);
+    const end = new Date(Math.floor(Date.now() / 1000) * 1000 - 88 * DAY);
+    await sql(
+      `insert into auth.organization (id, name, slug, created_at) values ($1::uuid, 'E', $1::text, now())`,
+      [t.id],
+    );
+    await sql(
+      `insert into auth.subscription (id, plan, reference_id, status, period_end, ended_at)
+       values ($1::uuid, 'standard', $2::uuid, 'canceled', $3, $3)`,
+      [newId(), t.id, end.toISOString()],
+    );
+    await giveBillingUser(t.id);
+    const opId = await operation(t.id, 'delete', 'queued');
+    await sql(
+      `update platform.tenant_operations set reason = 'automatic', notice_sent_at = now() - interval '6 days'
+        where id = $1::uuid`,
+      [opId],
+    );
+    const moved = await setDays(t.id, 92);
+    expect(moved.data).toMatchObject({ closedKeepDays: 92, deleteAt: plus(end, 92) });
+    expect(await opRow(opId)).toMatchObject({ state: 'queued', not_before: plus(end, 92) });
+    expect((await setDays(t.id, 120)).data).toMatchObject({ pending: null });
+    expect(await opRow(opId)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
   });
 
   it('moves expires_at of the retained files not yet removed when the years change', async () => {
@@ -283,7 +402,7 @@ describe('lifecycle.setRetention', () => {
       reason: 'kept longer on request',
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
-    expect(res.data).toMatchObject({ closedKeepDays: 30, auditKeepYears: 10 });
+    expect(res.data).toMatchObject({ closedKeepDays: 90, auditKeepYears: 10 });
     const rows = await sql<{ id: string; expires_at: string }>(
       `select id::text as id,
               to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at
@@ -334,18 +453,19 @@ async function operation(
 }
 
 /** A retained file's row; month 1 to 12 of 2025. */
-async function retainedRow(tenantId: string, month: number, removed = false) {
+async function retainedRow(tenantId: string, month: number, removed = false, kind = 'audit') {
   const id = newId();
   const mm = String(month).padStart(2, '0');
-  const key = `retained/${tenantId}/audit/2025-${mm}-${id}.jsonl.gz`;
+  const end = kind === 'documentfiles' ? 'tar.gz' : 'jsonl.gz';
+  const key = `retained/${tenantId}/${kind}/2025-${mm}-${id}.${end}`;
   await sql(
     `insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at, removed_at)
-     values ($1::uuid, $2::uuid, 'audit', 'archive', $3, $4::timestamptz,
+     values ($1::uuid, $2::uuid, $6, 'archive', $3, $4::timestamptz,
              $4::timestamptz + interval '1 month', 12, 345, 'x', '2033-01-01T00:00:00Z',
              case when $5 then now() end)`,
-    [id, tenantId, key, `2025-${mm}-01T00:00:00Z`, removed],
+    [id, tenantId, key, `2025-${mm}-01T00:00:00Z`, removed, kind],
   );
   return { id, key };
 }
@@ -661,6 +781,55 @@ describe('lifecycle.archives and lifecycle.archiveLink', () => {
       expect((await owner.call('lifecycle.archiveLink', { archiveId: newId() })).status).toBe(404);
       expect((await owner.call('lifecycle.archiveLink', { archiveId: 'x' })).status).toBe(422);
       expect(await auditOf(OWNER_ID, t.id)).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(stores.opsDir, { recursive: true, force: true });
+      rmSync(stores.objectsDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the kept documents of a tenant and their files', () => {
+  it('are listed and linked as the audit log is, with an audit row each, and only with the permission', async () => {
+    const stores = stubStores();
+    // `support` reads the list and gets no link; a role without `audit.read` gets neither.
+    const without = adminTestApp({
+      session: { staffId: SUPPORT_ID, roleKey: 'support', secondFactor: true },
+      rolePermissions: async () => ['tenants.read', 'billing.override'],
+    });
+    try {
+      const t = await tenant(3);
+      for (const kind of ['documents', 'documentfiles']) {
+        const file = await retainedRow(t.id, 6, false, kind);
+        const bytes = gzipSync(`the ${kind}`);
+        const path = join(stores.opsDir, file.key);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, bytes);
+
+        const list = await owner.call('lifecycle.archives', { tenantId: t.id });
+        expect((list.data as Page<Item>).items).toContainEqual(
+          expect.objectContaining({ id: file.id, kind, rows: 12 }),
+        );
+        for (const app of [support, without]) {
+          const refused = await app.call('lifecycle.archiveLink', { archiveId: file.id });
+          expect(refused.status).toBe(403);
+          expect(JSON.stringify(refused.data)).not.toContain(OPS_LOCAL_PATH);
+        }
+        expect((await without.call('lifecycle.archives', { tenantId: t.id })).status).toBe(403);
+        const link = await owner.call('lifecycle.archiveLink', { archiveId: file.id });
+        expect(link.status, JSON.stringify(link.data)).toBe(200);
+        const got = await owner.get((link.data as { url: string }).url);
+        expect(got.status).toBe(200);
+        expect(got.headers.get('content-disposition')).toContain(
+          `${kind}-${file.key.split('/').at(-1)}`,
+        );
+        expect(Buffer.from(await got.arrayBuffer())).toEqual(bytes);
+        expect((await auditOf(OWNER_ID, t.id)).at(-1)).toMatchObject({
+          action: 'lifecycle.archiveLink',
+          detail: { archiveId: file.id },
+        });
+      }
+      expect(await auditOf(OWNER_ID, t.id)).toHaveLength(2);
     } finally {
       vi.unstubAllEnvs();
       rmSync(stores.opsDir, { recursive: true, force: true });

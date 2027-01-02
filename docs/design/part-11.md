@@ -32,8 +32,9 @@ copied by a resumable online step. Old outbox days are dropped after 14 days; de
 markers are swept. Audit months older than 13 are archived to object storage and dropped from
 the database, kept 7 years. Deleting a tenant runs in small batches in the background, keeps its
 audit log as retained data and ends with a deletion certificate. A closed account is deleted by
-itself 30 days after closing (staff can extend), with an email to the person responsible for
-payment 7 days before; since chain-f-lifecycle-1 only where staff have switched it on (2.12). A tenant export is read from a temporary copy of the database (a Neon
+itself 30 days after closing (since track TUI26: a customer's 90 days after the closing or the last
+paid day, whichever is later; a trial that never paid still after 30; staff can extend), with an email
+to the person responsible for payment 7 days before; since chain-f-lifecycle-1 only where staff have switched it on (2.12). A tenant export is read from a temporary copy of the database (a Neon
 branch) and written as a file to download.
 
 **S8.** A staff tenant list built for thousands (keyset paging, search, filters). Two more usage
@@ -185,8 +186,9 @@ account closes; today's `tenants.delete` deletes it. A deletion therefore writes
 still in the database (both tables) to retained storage, one file per month
 (`retained/<tenant id>/audit/<YYYY-MM>-deletion-<operation id>.jsonl.gz`), registers each file in
 `platform.retained_archives` with `expires_at = end of month + audit_keep_years`, and only then
-purges. Later parts that must keep other data after deletion (posted financial documents, part
-15) add their table to `RETAINED_ON_DELETION` in `packages/server-admin/src/lifecycle/retained.ts`.
+purges. Later parts that must keep other data after deletion add their table to
+`RETAINED_ON_DELETION` in `packages/server-admin/src/lifecycle/retained.ts`; posted financial
+documents are kept by the registry of the typed tables, without an entry (T15D, step S5a).
 Record history leaves with the records (it is kept for the life of the record).
 
 **2.12 Automatic deletion.** A closed tenant is deleted `closed_keep_days` (default 30, at least
@@ -848,7 +850,8 @@ it is changed under its own record line in that step.
   next invoice.
 - **T11F:** the person responsible for payment of a closed workspace gets an email 7 days before
   its data is deleted, and the workspace is deleted 30 days after closing unless staff extended
-  it. Since chain-f-lifecycle-1 both happen only for a workspace staff switched it on for; for now that is none (2.12). Staff exports and deletions run in the background: an export becomes a download link after
+  it (since track TUI26 a customer's 90 days after the closing or the last paid day, whichever is later).
+  Since chain-f-lifecycle-1 both happen only for a workspace staff switched it on for; for now that is none (2.12). Staff exports and deletions run in the background: an export becomes a download link after
   minutes. Kept small: deletion and archiving work in batches of 1,000 rows, so other workspaces
   do not slow down (KL3).
 

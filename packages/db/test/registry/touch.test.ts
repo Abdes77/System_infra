@@ -14,7 +14,12 @@ import type { Change, DbRole } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { platformApi } from '../../src/platform-api.ts';
-import { listDatabases, resetRegistryCaches, setRegistryClock } from '../../src/registry.ts';
+import {
+  listDatabases,
+  REGISTRY_LIST_TTL_MS,
+  resetRegistryCaches,
+  setRegistryClock,
+} from '../../src/registry.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { LOCAL_SUPERUSER } from '../../src/testing.ts';
 import {
@@ -119,7 +124,7 @@ const never = (): Promise<void> => new Promise(() => {});
 beforeAll(async () => {
   scratch = await createScratch('erp_ts6a_touch_');
   env = envFor(scratch);
-  for (const role of ['client', 'admin', 'migrator'] as const) {
+  for (const role of ['client', 'admin', 'ops', 'migrator'] as const) {
     for (const id of [SH, D1, D2, D3]) {
       env[`${role.toUpperCase()}_TENANT_DATABASE_URL_${id.toUpperCase()}`] = platformUrlFor(
         role,
@@ -197,30 +202,45 @@ describe('which writes touch', () => {
     expect(failures()).toEqual([]);
   });
 
-  // The region guard (track TS7B) reads a database's region from the list, once: here it is known.
+  // The region guard (track TS7B) reads a database's region from the list, once: after this it is known.
   const knowRegions = async (): Promise<void> => {
     await listDatabases({ role: 'client', env });
     seam.lists = 0;
   };
 
   it('touch-read: a read of a dedicated database calls nothing', async () => {
+    // The region guard reads the list once, for a database this process does not know yet.
+    await dbOf(D1).read((tx) => tx.query('select 1'));
+    await dbOf(D1).read((tx) => tx.query('select 1'));
+    await touchesEnded();
+    expect([seam.lists, seam.touches]).toEqual([1, []]);
+    // Of one whose region a list has told, nothing is read.
     await knowRegions();
     await dbOf(D1).read((tx) => tx.query('select 1'));
+    await touchesEnded();
+    expect([seam.lists, seam.touches]).toEqual([0, []]);
+    // Staff reads have no region guard.
+    resetRegistryCaches();
+    seam.lists = 0;
+    await dbOf(D1, 'admin').read((tx) => tx.query('select 1'));
     await touchesEnded();
     expect([seam.lists, seam.touches]).toEqual([0, []]);
   });
 
   it('touch-rollback: a write that rolled back calls nothing', async () => {
-    await knowRegions();
     const refused = change(async () => {
       throw new Error('nobody there');
     });
-    await expect(commitChange(dbOf(D1), refused)).rejects.toThrow('nobody there');
+    await expect(commitChange(dbOf(D1, 'admin'), refused)).rejects.toThrow('nobody there');
     await touchesEnded();
     expect([seam.lists, seam.touches]).toEqual([0, []]);
+    // As the client the list is read once, by the region guard, and nothing is touched either.
+    await expect(commitChange(dbOf(D1), refused)).rejects.toThrow('nobody there');
+    await touchesEnded();
+    expect([seam.lists, seam.touches]).toEqual([1, []]);
   });
 
-  it.each(['client', 'admin', 'migrator'] as const)(
+  it.each(['client', 'admin', 'ops', 'migrator'] as const)(
     'touch-once: two writes of %s within 60 s call once, and only the time changes',
     async (role) => {
       const before = await rowOf(D1);
@@ -326,8 +346,8 @@ describe('a touch never costs the write', () => {
   });
 
   it('touch-failed: a list that cannot be read counts as a failed touch', async () => {
-    // D1 is written while the platform's list is refused; the role has not been told its kind.
-    // The admin role: a client's write is refused by the region guard until a list was read.
+    // D1 is written while the platform's list is refused; the role has not been told its kind. As
+    // staff: the client's region guard refuses a database no list has named, before any write.
     await write(D1, 'admin');
     await touchesEnded();
     resetRegistryCaches();
@@ -350,6 +370,35 @@ describe('a touch never costs the write', () => {
     await write(D1, 'admin');
     await touchesEnded();
     expect(seam.touches).toEqual([D1]);
+  });
+
+  it('touch-failed: a client that knows its database writes and touches while the expired list cannot be read', async () => {
+    // As every request: the region and the kind are remembered past the 60 seconds of the list, so
+    // neither the region guard nor the touch asks for one.
+    let registryNow = 0;
+    setRegistryClock(() => registryNow);
+    expect(await write(D1)).toBe('written');
+    await touchesEnded();
+    expect(seam.touches).toEqual([D1]);
+    registryNow += REGISTRY_LIST_TTL_MS;
+    now += 60_000;
+    await migrator.unsafe(
+      'revoke execute on function platform_api.databases_list() from erp_client',
+    );
+    try {
+      // It has expired, and no new one can be read.
+      await expect(listDatabases({ role: 'client', env })).rejects.toMatchObject({ code: '42501' });
+      const lists = seam.lists;
+      expect(await write(D1)).toBe('written');
+      await touchesEnded();
+      expect(seam.lists).toBe(lists);
+    } finally {
+      await migrator.unsafe(
+        'grant execute on function platform_api.databases_list() to erp_client',
+      );
+    }
+    expect(seam.touches).toEqual([D1, D1]);
+    expect(failures()).toEqual([]);
   });
 
   it('touch-not-waited: the write resolves while the call hangs, before the call is even made', async () => {
@@ -515,7 +564,9 @@ describe('a touch is really sent', () => {
       },
     );
     expect(child.stderr).toBe('');
-    expect(child.stdout).toContain('(client): 1 tenant(s), 2 pointer(s)');
+    expect(child.stdout).toContain(
+      `jobs:rebuild ok tenant=${tenants[D2]} (client): 1 tenant(s), 2 pointer(s)`,
+    );
     expect(child.status).toBe(0);
     expect((await rowOf(D2)).touched_at).not.toBeNull();
   });

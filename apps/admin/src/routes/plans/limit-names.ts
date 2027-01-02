@@ -9,6 +9,7 @@ import {
   INTAKE_LIMITS,
   PORTAL_ROLES_PER_USER_DEFAULT,
   PORTAL_ROLES_PER_USER_KEY,
+  SITE_LIMIT_DEFAULTS,
   VOICE_USER_DAY_SECONDS,
 } from '@erp/config';
 import type { useTranslation } from '@erp/i18n';
@@ -44,6 +45,7 @@ export const KNOWN_LIMIT_KEYS: readonly string[] = [
     ...Object.values(INTAKE_LIMITS).map((limit) => limit.key),
     PORTAL_ROLES_PER_USER_KEY,
     VOICE_USER_DAY_SECONDS.key,
+    ...Object.keys(SITE_LIMIT_DEFAULTS),
     ...OTHER_KEYS,
   ]),
 ].sort();
@@ -63,6 +65,7 @@ const DEFAULTS = new Map<string, number | null>([
   ...Object.values(INTAKE_LIMITS).map((limit) => [limit.key, limit.default] as const),
   [PORTAL_ROLES_PER_USER_KEY, PORTAL_ROLES_PER_USER_DEFAULT],
   [VOICE_USER_DAY_SECONDS.key, VOICE_USER_DAY_SECONDS.default],
+  ...Object.entries(SITE_LIMIT_DEFAULTS),
   ['roles.perUser', ROLES_PER_USER],
 ]);
 
@@ -81,7 +84,11 @@ const SERVER_DEFAULT = new Set([
 const QUOTAS = new Set<string>(QUOTA_KEYS);
 
 /** 0 and 1 are the two states of these, not an amount. */
-const SWITCHES = new Set<string>([FAIR_USE.aiOverage.key, FAIR_USE.limitsEnforce.key]);
+const SWITCHES = new Set<string>([
+  FAIR_USE.aiOverage.key,
+  FAIR_USE.limitsEnforce.key,
+  FAIR_USE.limitsEnforceQuotas.key,
+]);
 
 /** What holds without a value. `platform`: a default whose figure is not known here. */
 export type Unset = { kind: 'noLimit' } | { kind: 'default'; value: number } | { kind: 'platform' };

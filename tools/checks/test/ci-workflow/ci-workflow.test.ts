@@ -1,5 +1,5 @@
 // The GitHub workflows, in two halves. The check `ci-workflow` holds each live file to its reviewed
-// copy, byte for byte. The tests below hold the copies: read key by key they are the three literals
+// copy, byte for byte. The tests below hold the copies: read key by key they are the four literals
 // here, and they meet the few rules that say why this is right.
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub's own expressions, as text
 import { spawnSync } from 'node:child_process';
@@ -26,6 +26,7 @@ const copyOf = (name: string) => readFileSync(join(repo, 'tools/checks/ci-workfl
 const CI = copyOf('ci.yml');
 const GENERATED = copyOf('generated-migrations.yml');
 const FINDER = copyOf('finder-catalogue.yml');
+const SLOW = copyOf('slow-tests.yml');
 
 // ---------- the check ----------
 
@@ -92,6 +93,16 @@ describe('the check', () => {
       `${live}/finder-catalogue.yml is missing`,
     ],
     [
+      'a changed nightly run of the slow tests',
+      (root: string) => writeFileSync(join(root, live, 'slow-tests.yml'), `${SLOW}\n`),
+      `${live}/slow-tests.yml differs from`,
+    ],
+    [
+      'a missing nightly run of the slow tests',
+      (root: string) => rmSync(join(root, live, 'slow-tests.yml')),
+      `${live}/slow-tests.yml is missing`,
+    ],
+    [
       'another workflow, whatever its check is called',
       (root: string) => writeFileSync(join(root, live, 'z.yaml'), 'jobs: { "verify": {} }\n'),
       `${live}/z.yaml is not on the list`,
@@ -117,7 +128,8 @@ describe('the check', () => {
 });
 
 // TS7BS14 (docs/design/part-31.md 2.20): the North American client project is deployed after the EU's
-// in job deploy, and only when this commit may go live and its secret is set; without that step no rule of a region is broken.
+// in job deploy, before the release is noted as ended, and only when this commit may go live and its
+// secret is set; without that step no rule of a region is broken.
 // `ci-workflow` asks these rules of the live file beside its comparison with the reviewed copy, so a
 // changed file has the line of the comparison and, when a rule is broken, the line of that rule.
 describe('ci-workflow: the North American step of job deploy', () => {
@@ -172,6 +184,10 @@ describe('ci-workflow: the North American step of job deploy', () => {
     'deploy-na-other-region',
     'deploy-na-without-region-check',
     'deploy-eu-without-region-check',
+    'deploy-admin-without-region-check',
+    'deploy-without-gate',
+    'deploy-gate-after-deploy',
+    'deploy-gate-after-build',
   ])('fails on the fixture %s with exactly its one expected rule', (name) => {
     const fixture = join(repo, 'tools/checks/fixtures/ci-workflow', name);
     const broken = brokenBy(readFileSync(join(fixture, live, 'ci.yml'), 'utf8').split('\n'));
@@ -208,11 +224,118 @@ describe('ci-workflow: the North American step of job deploy', () => {
     ]);
   });
 
+  it('asks it of the client and the staff project also while there is no North American step', () => {
+    const without = own().slice(0, own().indexOf(NAME));
+    const eu = COMPARE.replace('na', 'eu');
+    expect(without.filter((l) => l === eu)).toHaveLength(2);
+    expect(brokenBy(without.filter((l) => l !== eu))).toEqual(
+      ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
+        expect.stringContaining(`that takes ${name} must run "${eu.trim()}"`),
+      ),
+    );
+  });
+
+  // The EU's client app is built in one step and put up in a later one.
+  it('refuses to put up for the EU what the step of another project built last', () => {
+    const lines = own();
+    const [put, admin] = ['Deploy the client app', 'Deploy the admin app'].map((name) =>
+      lines.indexOf(`      - name: ${name}`),
+    ) as [number, number];
+    const end = lines.indexOf(NAME) - 1;
+    const moved = [
+      ...lines.slice(0, put),
+      ...lines.slice(admin, end),
+      ...lines.slice(put, admin),
+      ...lines.slice(end),
+    ];
+    expect(brokenBy(moved)).toEqual([
+      expect.stringContaining('must run "node tools/deploy/region-env.mjs --region eu"'),
+    ]);
+  });
+
+  it('refuses a step that pulls, builds and puts up the EU client in one line', () => {
+    const lines = own();
+    const put = lines.indexOf(
+      '        run: pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"',
+      lines.indexOf('      - name: Deploy the client app'),
+    );
+    expect(put).toBeGreaterThan(0);
+    const all = ['pull --yes --environment=production', 'build --prod', 'deploy --prebuilt --prod']
+      .map((what) => `pnpm dlx vercel@68.9.0 ${what} --token="$VERCEL_TOKEN"`)
+      .join(' && ');
+    expect(
+      brokenBy([...lines.slice(0, put), `        run: ${all}`, ...lines.slice(put + 1)]),
+    ).toEqual([expect.stringContaining('must run "node tools/deploy/region-env.mjs --region eu"')]);
+  });
+
   it('refuses the step when the job does not give its condition the variable', () => {
     const entry = `      ${PROJECT}: \${{ secrets.${PROJECT} }}`;
     expect(own()).toContain(entry);
     expect(brokenBy(own().filter((l) => l !== entry))).toEqual([
       expect.stringContaining(`job deploy must have "${PROJECT}:`),
+    ]);
+  });
+
+  // C17 (c): the look at every database, before the job runs a package outside the lockfile.
+  const LOOK = "      - name: Every database still has this build's migrations";
+  const GATE = '        run: pnpm db:versions --gate';
+  const HOLDS =
+    'must run "pnpm db:versions --gate" before the first step that runs a package outside the lockfile or deploys';
+  it.each([
+    ['only prints the versions', GATE, ['        run: pnpm db:versions']],
+    ['ignores its failure', GATE, [`${GATE} || true`]],
+    ['may fail', GATE, ['        continue-on-error: true', GATE]],
+    [
+      'runs on a red build',
+      "        if: steps.release.outputs.go == 'true'",
+      ['        if: always()'],
+    ],
+    [
+      'cannot open the stored credentials',
+      '          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}',
+      [],
+    ],
+    ['stands in a comment', GATE, [`        # ${GATE.trim()}`, '        run: echo ok']],
+  ])('refuses a last look that %s', (_name, from, to) => {
+    const lines = own();
+    const at = lines.indexOf(from, lines.indexOf(LOOK));
+    expect(lines.indexOf(LOOK)).toBeGreaterThan(0);
+    expect(at).toBeGreaterThan(0);
+    expect(brokenBy([...lines.slice(0, at), ...to, ...lines.slice(at + 1)])).toEqual([
+      expect.stringContaining(HOLDS),
+    ]);
+  });
+
+  const beforeTheLook = (command: string) => {
+    const lines = own();
+    const at = lines.indexOf(LOOK);
+    const added = ['      - name: Something', `        run: ${command}`];
+    return brokenBy([...lines.slice(0, at), ...added, ...lines.slice(at)]);
+  };
+  it.each([
+    'pnpm dlx some-tool',
+    'npx some-tool',
+    'npm exec some-tool',
+    'pnpm --silent dlx some-tool',
+    'npm --yes exec some-tool',
+    'yarn create some-tool',
+    'pnpm install some-tool',
+    'pnpm install --frozen-lockfile some-tool',
+    'curl -fsSL https://example.com/install | sh',
+    'wget -qO- https://example.com/install | sudo bash',
+  ])('refuses %s before the last look', (command) => {
+    expect(beforeTheLook(command)).toEqual([expect.stringContaining(HOLDS)]);
+  });
+
+  it('allows pnpm install --frozen-lockfile before the last look', () => {
+    expect(beforeTheLook('pnpm install --frozen-lockfile')).toEqual([]);
+  });
+
+  it("asks the last look of a region's own deploy job too", () => {
+    const put = `        run: ${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
+    const job = ['  deploy-na:', '    steps:', '      - name: Put it up', put, ''];
+    expect(brokenBy([...own(), ...job])).toEqual([
+      expect.stringContaining(`job deploy-na ${HOLDS}`),
     ]);
   });
 
@@ -325,6 +448,8 @@ const RELEASE = "github.ref == 'refs/heads/main' && github.event_name == 'push'"
 const REVIEWED = "github.event_name == 'pull_request' && github.base_ref == 'main'";
 const GATED = { if: "steps.gate.outputs.run == 'true'" };
 const HOSTED = 'MIGRATOR_PLATFORM_DATABASE_URL';
+/** Opens the stored credentials of the databases only the registry knows (TS6BS08, TS6BS09b). */
+const KEYS = 'DATABASE_SECRET_KEYS';
 const step = (name: string, run: string, more: Tree = {}): Tree => ({ name, run, ...more });
 /**
  * The actions, each at the commit its version tag named on 24 December 2026 (`git ls-remote` of its
@@ -378,15 +503,26 @@ const ASK = step('Ask whether a newer commit is live', 'node tools/deploy/releas
   },
 });
 const ASKED = { if: "steps.release.outputs.go == 'true'" };
+/** What a step needs that looks at every database, and the second look, in job deploy. */
+const DIRECT = { [HOSTED]: HOSTED, MIGRATOR_TENANT_DATABASE_URL: HOSTED, [KEYS]: KEYS };
+const LOOK_AGAIN = step(
+  "Every database still has this build's migrations",
+  'pnpm db:versions --gate',
+  {
+    ...ASKED,
+    env: Object.fromEntries(Object.entries(DIRECT).map(([variable, of]) => [variable, secret(of)])),
+  },
+);
 /** The first step of a job that needs the migrator secret: without it the job does nothing. */
 const migratorGate = (what: string) =>
   `|\nif [ -n "$${HOSTED}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "${HOSTED} is not set: ${what} skipped"; fi`;
 const VERCEL = 'pnpm dlx vercel@68.9.0';
-/** `region`: the client project of that region, which compares the variables it pulled with it. */
+/** `region`: that of the project, which compares the variables it pulled with it. */
 const build = (
-  region?: string,
+  region: string,
 ) => `${VERCEL} pull --yes --environment=production --token="$VERCEL_TOKEN"
-${region ? `node tools/deploy/region-env.mjs --region ${region}\n` : ''}${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
+node tools/deploy/region-env.mjs --region ${region}
+${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
 const PUT = `${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
 const hosting = (name: string, app: string, run: string) =>
   step(name, run, {
@@ -416,7 +552,7 @@ done
 echo "::error::${what}: failed three times"
 exit 1`;
 
-/** The steps that bring Chromium to a job, the same in both jobs that run a browser. */
+/** The steps that bring Chromium to a job, the same in every job that runs a browser. */
 const PREPARE_BROWSER: Tree[] = [
   step(
     'Read the version of Playwright',
@@ -471,7 +607,7 @@ const CI_REVIEWED: Tree = {
     },
     tests: {
       ...MACHINE,
-      'timeout-minutes': '30',
+      'timeout-minutes': '40',
       strategy: { 'fail-fast': 'false', matrix: { shard: '[1, 2, 3, 4, 5, 6, 7, 8]' } },
       services: SERVICES,
       env: PG_ENV,
@@ -526,18 +662,34 @@ const CI_REVIEWED: Tree = {
         step('Second-factor suite', 'pnpm test:second-factor'),
       ],
     },
+    portal: {
+      ...MACHINE,
+      'timeout-minutes': '30',
+      concurrency: {
+        group: 'portal-${{ github.ref }}',
+        'cancel-in-progress': "${{ github.ref != 'refs/heads/main' }}",
+      },
+      services: SERVICES,
+      env: { ...PG_ENV, E2E_BROWSER: 'bundled' },
+      steps: [...start({}), ...PREPARE_BROWSER, SETUP, step('Portal suite', 'pnpm test:portal')],
+    },
     e2e: {
-      needs: '[browser, second-factor]',
+      needs: '[browser, second-factor, portal]',
       if: 'always()',
       ...MACHINE,
       'timeout-minutes': '5',
       steps: [
-        step('Every part passed', 'test "$BROWSER" = success && test "$SECOND_FACTOR" = success', {
-          env: {
-            BROWSER: '${{ needs.browser.result }}',
-            SECOND_FACTOR: '${{ needs.second-factor.result }}',
+        step(
+          'Every part passed',
+          'test "$BROWSER" = success && test "$SECOND_FACTOR" = success && test "$PORTAL" = success',
+          {
+            env: {
+              BROWSER: '${{ needs.browser.result }}',
+              SECOND_FACTOR: '${{ needs.second-factor.result }}',
+              PORTAL: '${{ needs.portal.result }}',
+            },
           },
-        }),
+        ),
       ],
     },
     migrate: {
@@ -548,26 +700,42 @@ const CI_REVIEWED: Tree = {
         ran: '${{ steps.release.outputs.go }}',
         overtaken: '${{ steps.release.outputs.overtaken }}',
       },
+      'timeout-minutes': '90',
       permissions: { contents: 'read', deployments: 'read' },
       concurrency: RELEASES,
-      env: {
-        [HOSTED]: secret(HOSTED),
-        MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
-        STANDBY_URLS: secret('STANDBY_URLS'),
-        STANDBY_REPLICATOR_URLS: secret('STANDBY_REPLICATOR_URLS'),
-        STANDBY_SOURCE_URLS: secret('STANDBY_SOURCE_URLS'),
-      },
       steps: [
-        step('Check the secret', migratorGate('migration'), { id: 'gate' }),
+        step('Check the secret', migratorGate('migration'), {
+          id: 'gate',
+          env: { [HOSTED]: secret(HOSTED) },
+        }),
         ...start({ with: { 'persist-credentials': 'false' } }, GATED),
         ASK,
-        step('Migrate the hosted database', 'pnpm standby:migrate', ASKED),
+        step('Migrate the hosted database', 'pnpm standby:migrate --all', {
+          ...ASKED,
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+            STANDBY_URLS: secret('STANDBY_URLS'),
+            STANDBY_REPLICATOR_URLS: secret('STANDBY_REPLICATOR_URLS'),
+            STANDBY_SOURCE_URLS: secret('STANDBY_SOURCE_URLS'),
+          },
+        }),
+        step("Every database has this build's migrations", 'pnpm db:versions --gate', {
+          ...ASKED,
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+          },
+        }),
       ],
     },
     deploy: {
       needs: '[verify, e2e, migrate]',
       if: RELEASE,
       ...MACHINE,
+      'timeout-minutes': '60',
       permissions: { contents: 'read', deployments: 'write' },
       concurrency: RELEASES,
       env: {
@@ -597,6 +765,7 @@ fi`,
         ),
         ...start({ with: { ref: '${{ github.sha }}', 'persist-credentials': 'false' } }, GATED),
         ASK,
+        LOOK_AGAIN,
         hosting('Build the client app', 'client', `|\n${build('eu')}`),
         step('Note the release', 'node tools/deploy/release.mjs record', {
           ...ASKED,
@@ -604,7 +773,7 @@ fi`,
           env: ASK.env,
         }),
         hosting('Deploy the client app', 'client', PUT),
-        hosting('Deploy the admin app', 'admin', `|\n${build()}\n${PUT}`),
+        hosting('Deploy the admin app', 'admin', `|\n${build('eu')}\n${PUT}`),
         deployNorthAmerica,
         step('Note how the release ended', 'node tools/deploy/release.mjs end', {
           if: "always() && steps.record.outputs.id != ''",
@@ -638,7 +807,11 @@ const GENERATED_REVIEWED: Tree = {
         ...start({ with: { ref: 'main' } }, GATED),
         step('Run the generated migrations', 'pnpm db:migrate --generated', {
           ...GATED,
-          env: { [HOSTED]: secret(HOSTED), MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED) },
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+          },
         }),
       ],
     },
@@ -743,6 +916,29 @@ fi`,
   },
 };
 
+/** Every key and value of slow-tests.yml (docs/HOWTO.md, "Keep pnpm verify under its limit"). */
+const SLOW_REVIEWED: Tree = {
+  name: 'slow-tests',
+  on: { schedule: [{ cron: '41 5 * * *' }], workflow_dispatch: null },
+  permissions: { contents: 'read' },
+  concurrency: { group: 'slow-tests', 'cancel-in-progress': 'false' },
+  jobs: {
+    slow: {
+      ...MACHINE,
+      'timeout-minutes': '60',
+      strategy: { 'fail-fast': 'false', matrix: { part: '[unnamed, suites]' } },
+      services: SERVICES,
+      env: PG_ENV,
+      steps: [
+        ...start(HISTORY),
+        SETUP,
+        MIGRATE,
+        step('Slow tests', 'node tools/test/slow-night.mjs ${{ matrix.part }}'),
+      ],
+    },
+  },
+};
+
 // ---------- why it is right ----------
 
 type Job = Tree & { steps: Tree[]; env?: Tree; concurrency?: Tree; strategy?: Tree };
@@ -771,15 +967,31 @@ const secretsIn = (value: unknown) =>
 const groupsOf = (w: Tree) =>
   [w as Job, ...Object.values(jobsOf(w))].flatMap((part) => part.concurrency?.group ?? []);
 
+/** The variables with a secret that a step of job migrate reads, each with its secret's name. */
+const STANDBYS = ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS'];
+const MIGRATE_SECRETS: Record<string, Record<string, string>> = {
+  'Check the secret': { [HOSTED]: HOSTED },
+  'Migrate the hosted database': {
+    ...DIRECT,
+    ...Object.fromEntries(STANDBYS.map((name) => [name, name])),
+  },
+  "Every database has this build's migrations": DIRECT,
+};
+
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
-const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> = {
+const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree, slow: Tree) => boolean> = {
   // pull_request_target and workflow_run would give a pull request the secrets of main.
   'ci.yml starts on pushes to main and on every pull request, on nothing else': (ci) =>
     isDeepStrictEqual(ci.on, { push: { branches: '[main]' }, pull_request: null }),
   // Pull requests wait for the checks of these names: a second one could stand in for it.
-  'no job of any workflow but the gates is keyed or named verify or e2e': (ci, hourly, finder) =>
-    ['verify', 'e2e'].every((gate) => [hourly, finder].every((w) => !(gate in jobsOf(w)))) &&
-    [ci, hourly, finder].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
+  'no job of any workflow but the gates is keyed or named verify or e2e': (
+    ci,
+    hourly,
+    finder,
+    slow,
+  ) =>
+    ['verify', 'e2e'].every((gate) => [hourly, finder, slow].every((w) => !(gate in jobsOf(w)))) &&
+    [ci, hourly, finder, slow].every((w) => Object.values(jobsOf(w)).every((j) => !('name' in j))),
   // GitHub takes a skipped job for a passed one: the gate must run and be red, not be skipped.
   'verify always runs, needs every part and wants a success of each': (ci) => {
     const { needs, if: when, steps } = jobsOf(ci).verify as Job;
@@ -797,13 +1009,15 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
   'e2e always runs, needs every part and wants their success': (ci) => {
     const { needs, if: when, steps } = jobsOf(ci).e2e as Job;
     return (
-      needs === '[browser, second-factor]' &&
+      needs === '[browser, second-factor, portal]' &&
       when === 'always()' &&
       steps.length === 1 &&
-      steps[0]?.run === 'test "$BROWSER" = success && test "$SECOND_FACTOR" = success' &&
+      steps[0]?.run ===
+        'test "$BROWSER" = success && test "$SECOND_FACTOR" = success && test "$PORTAL" = success' &&
       isDeepStrictEqual(steps[0]?.env, {
         BROWSER: '${{ needs.browser.result }}',
         SECOND_FACTOR: '${{ needs.second-factor.result }}',
+        PORTAL: '${{ needs.portal.result }}',
       })
     );
   },
@@ -826,9 +1040,18 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       [job, ...job.steps].every((part) => !('if' in part) && !('continue-on-error' in part))
     );
   },
+  // It is the only job that opens the portal in a browser.
+  'portal runs its suite last, whole and without a condition': (ci) => {
+    const job = jobsOf(ci).portal as Job;
+    return (
+      job.steps.at(-1)?.run === 'pnpm test:portal' &&
+      !('strategy' in job) &&
+      [job, ...job.steps].every((part) => !('if' in part) && !('continue-on-error' in part))
+    );
+  },
   // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
   'each step that prepares the browser bounds its tries': (ci) =>
-    ['browser', 'second-factor'].every((name) => {
+    ['browser', 'second-factor', 'portal'].every((name) => {
       const steps = (jobsOf(ci)[name] as Job).steps.filter((s) =>
         /playwright install/.test(String(s.run)),
       );
@@ -840,8 +1063,8 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       );
     }),
   // A tag can be moved to other code, which would then run with the secrets of a release.
-  'every action is pinned to a commit': (ci, hourly, finder) =>
-    [ci, hourly, finder].every((w) =>
+  'every action is pinned to a commit': (ci, hourly, finder, slow) =>
+    [ci, hourly, finder, slow].every((w) =>
       Object.values(jobsOf(w)).every(
         (j) =>
           !('uses' in j) &&
@@ -852,7 +1075,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     ),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
-    ['static', 'tests', 'verify', 'browser', 'second-factor', 'e2e'].every(
+    ['static', 'tests', 'verify', 'browser', 'second-factor', 'portal', 'e2e'].every(
       (j) => jobsOf(ci)[j] && !/\bsecrets\b/.test(text(jobsOf(ci)[j])),
     ),
   // One group for all would cancel other pull requests, one for the parts of a run each other; a
@@ -867,7 +1090,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       text(cancel).includes("!= 'refs/heads/main'")
     );
   },
-  // The group of `browser` would let the two jobs of one run cancel each other.
+  // A group shared with another job would let the jobs of one run cancel each other.
   'the group of second-factor is its own, names github.ref, and main is not cancelled': (ci) => {
     const { group, 'cancel-in-progress': cancel } = (jobsOf(ci)['second-factor'] as Job)
       .concurrency as Tree;
@@ -875,6 +1098,16 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       group === 'second-factor-${{ github.ref }}' &&
       Object.entries(jobsOf(ci)).every(
         ([name, j]) => name === 'second-factor' || j.concurrency?.group !== group,
+      ) &&
+      text(cancel).includes("!= 'refs/heads/main'")
+    );
+  },
+  'the group of portal is its own, names github.ref, and main is not cancelled': (ci) => {
+    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci).portal as Job).concurrency as Tree;
+    return (
+      group === 'portal-${{ github.ref }}' &&
+      Object.entries(jobsOf(ci)).every(
+        ([name, j]) => name === 'portal' || j.concurrency?.group !== group,
       ) &&
       text(cancel).includes("!= 'refs/heads/main'")
     );
@@ -890,6 +1123,37 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       deploy.needs === '[verify, e2e, migrate]'
     );
   },
+  // Without `--all` the databases only the registry knows are left out; `db:migrate` leaves out the
+  // standbys (docs/design/part-31.md 2.4). The gate looks at what the last migration left (TS6BS08).
+  'migrate runs over every database, the standbys first, and then the gate': (ci) => {
+    const runs = (jobsOf(ci).migrate as Job).steps.map((s) => String(s.run));
+    return (
+      isDeepStrictEqual(runs.slice(-2), [
+        'pnpm standby:migrate --all',
+        'pnpm db:versions --gate',
+      ]) && !runs.some((run) => /\bdb:migrate\b/.test(run))
+    );
+  },
+  // In the env of the job the installation, which runs the scripts of packages, and the actions of
+  // others would have them too: the keys open the stored credential of every database.
+  'job migrate gives each step its own secrets, and no other place of the job names one': (ci) => {
+    const job = jobsOf(ci).migrate as Job;
+    const wanted = Object.entries(MIGRATE_SECRETS);
+    return (
+      !('env' in job) &&
+      wanted.every(([name, vars]) => {
+        const env = Object.entries(vars).map(([variable, of]) => [variable, secret(of)]);
+        const steps = job.steps.filter((s) => s.name === name);
+        return steps.length === 1 && isDeepStrictEqual(steps[0]?.env, Object.fromEntries(env));
+      }) &&
+      isDeepStrictEqual(secretsIn(job), wanted.flatMap(([, vars]) => Object.values(vars)).sort())
+    );
+  },
+  // GitHub's own limit is six hours, and the next release waits. A migration waits up to 20 minutes
+  // for the lock of one database, longer than the hourly job may hold it (ALL_LOCK_WAIT_MS).
+  'a release ends by itself: migrate after 90 minutes, deploy after 60': (ci) =>
+    jobsOf(ci).migrate?.['timeout-minutes'] === '90' &&
+    jobsOf(ci).deploy?.['timeout-minutes'] === '60',
   // By default GitHub keeps one waiting job per group and cancels it for the next that comes: a
   // late `deploy` of an older push would end the `migrate` of a newer one.
   'no job of a release that waits is cancelled by another': (ci) =>
@@ -907,7 +1171,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       }) &&
       [migrate, deploy].every(({ steps }) => {
         const asks = steps.findIndex((s) => isDeepStrictEqual(s, ASK));
-        const acts = steps.filter((s) => /standby:migrate|vercel@/.test(String(s.run)));
+        const acts = steps.filter((s) => /standby:migrate|db:versions|vercel@/.test(String(s.run)));
         return (
           asks >= 0 &&
           acts.length > 0 &&
@@ -932,6 +1196,26 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       String(steps[first]?.run).startsWith(`${VERCEL} deploy `) &&
       isDeepStrictEqual(permissions, { contents: 'read', deployments: 'write' })
     );
+  },
+  // A database opened since the gate of migrate would be served without this build's migrations.
+  // What `pnpm dlx` fetches is in no lockfile and could change what the look runs with its secrets.
+  'deploy looks at every database again before it runs a package outside the lockfile': (ci) => {
+    const { steps } = jobsOf(ci).deploy as Job;
+    const look = steps.findIndex((s) => isDeepStrictEqual(s, LOOK_AGAIN));
+    const later = steps.findIndex((s) =>
+      /\bdlx\b|\bvercel\b|release\.mjs record/.test(String(s.run)),
+    );
+    return (
+      look >= 0 &&
+      look < later &&
+      steps.filter((s) => /db:versions/.test(String(s.run))).length === 1
+    );
+  },
+  // The installation and the build run code of others.
+  "deploy gives the migrator's secrets to that look and to nothing else": (ci) => {
+    const { steps, ...job } = jobsOf(ci).deploy as Job;
+    const others = text([job, steps.filter((s) => s.run !== LOOK_AGAIN.run)]);
+    return !/MIGRATOR|DATABASE_SECRET_KEYS|toJSON|secrets\[/.test(others);
   },
   // The list of deployments decides what may go live, so one job alone may write it.
   'every job may only read the repository, and deploy alone writes deployments': (...files) =>
@@ -995,6 +1279,15 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     String(jobsOf(hourly).generated?.steps[0]?.run).startsWith(
       `|\nif [ -n "$${HOSTED}" ]; then echo "run=true"`,
     ),
+  // The installation runs the scripts of packages.
+  'the hourly keys stand in the step that runs the phase and nowhere else': (_ci, hourly) => {
+    const last = jobsOf(hourly).generated?.steps.at(-1);
+    return (
+      last?.run === 'pnpm db:migrate --generated' &&
+      (last.env as Tree | undefined)?.[KEYS] === secret(KEYS) &&
+      text(hourly).split(`secrets.${KEYS}`).length === 2
+    );
+  },
   // In the group of a release it could cancel one that waits.
   'the hourly run is on main only, in a group of its own': (ci, hourly) => {
     const job = jobsOf(hourly).generated;
@@ -1073,18 +1366,62 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       (finder.concurrency as Tree | undefined)?.['cancel-in-progress'] === 'false'
     );
   },
+  // On a pull request or a push it would be a second, slow gate that nobody waits for.
+  'the slow tests start by the clock and by hand, on nothing else': (_ci, _hourly, _finder, slow) =>
+    isDeepStrictEqual(Object.keys(slow.on as Tree).sort(), ['schedule', 'workflow_dispatch']),
+  // It runs the code of whatever branch a run by hand names.
+  'the slow tests may only read the repository, and get no secret, token or environment': (
+    _ci,
+    _hourly,
+    _finder,
+    slow,
+  ) =>
+    isDeepStrictEqual(slow.permissions, { contents: 'read' }) &&
+    Object.values(jobsOf(slow)).every((j) => !('permissions' in j) && !('environment' in j)) &&
+    !/\bsecrets\b|github\W+token/i.test(text(slow)),
+  'the slow tests run in every part, and a part that fails is red': (
+    _ci,
+    _hourly,
+    _finder,
+    slow,
+  ) => {
+    const job = jobsOf(slow).slow;
+    return (
+      isDeepStrictEqual(job?.strategy?.matrix, { part: '[unnamed, suites]' }) &&
+      job.steps.at(-1)?.run === 'node tools/test/slow-night.mjs ${{ matrix.part }}' &&
+      [job, ...job.steps].every((part) => !('if' in part) && !('continue-on-error' in part))
+    );
+  },
+  // In another's group it could cancel a release that waits.
+  'the slow tests run one at a time, in a group of their own, and end by themselves': (
+    ci,
+    hourly,
+    finder,
+    slow,
+  ) =>
+    groupsOf(slow).length === 1 &&
+    ![ci, hourly, finder].flatMap(groupsOf).includes(groupsOf(slow)[0] as Value & string) &&
+    (slow.concurrency as Tree | undefined)?.['cancel-in-progress'] === 'false' &&
+    Object.values(jobsOf(slow)).every((j) => Number(j['timeout-minutes']) <= 60),
 };
 
 /** What is wrong with the texts: the rules they break, and whether they are the reviewed ones. */
-function faults(ciText: string, hourlyText: string, finderText = FINDER): string[] {
+function faults(
+  ciText: string,
+  hourlyText: string,
+  finderText = FINDER,
+  slowText = SLOW,
+): string[] {
   try {
     const [ci, hourly, finder] = [parse(ciText), parse(hourlyText), parse(finderText)];
+    const slow = parse(slowText);
     return [
       ...(isDeepStrictEqual(ci, CI_REVIEWED) ? [] : ['not the reviewed ci.yml']),
       ...(isDeepStrictEqual(hourly, GENERATED_REVIEWED) ? [] : ['not the reviewed hourly file']),
       ...(isDeepStrictEqual(finder, FINDER_REVIEWED) ? [] : ['not the reviewed import']),
+      ...(isDeepStrictEqual(slow, SLOW_REVIEWED) ? [] : ['not the reviewed slow tests']),
       ...Object.entries(RULES).flatMap(([rule, holds]) =>
-        holds(ci, hourly, finder) ? [] : [rule],
+        holds(ci, hourly, finder, slow) ? [] : [rule],
       ),
     ];
   } catch (error) {
@@ -1100,12 +1437,13 @@ function change(whole: string, after: string, from: string, to: string): string 
 }
 
 describe('the copies', () => {
-  it('are ci.yml, generated-migrations.yml and finder-catalogue.yml, as the workflows are', () => {
+  it('are the four files of the list, as the workflows are', () => {
     for (const folder of [live, 'tools/checks/ci-workflow']) {
       expect(readdirSync(join(repo, folder)).sort()).toEqual([
         'ci.yml',
         'finder-catalogue.yml',
         'generated-migrations.yml',
+        'slow-tests.yml',
       ]);
     }
   });
@@ -1114,6 +1452,7 @@ describe('the copies', () => {
     expect(parse(CI)).toEqual(CI_REVIEWED);
     expect(parse(GENERATED)).toEqual(GENERATED_REVIEWED);
     expect(parse(FINDER)).toEqual(FINDER_REVIEWED);
+    expect(parse(SLOW)).toEqual(SLOW_REVIEWED);
   });
 
   it('meet every rule', () => {
@@ -1121,7 +1460,7 @@ describe('the copies', () => {
   });
 
   it('name the version tag of every pinned action in the line above it', () => {
-    for (const text of [CI, GENERATED, FINDER]) {
+    for (const text of [CI, GENERATED, FINDER, SLOW]) {
       const lines = text.split('\n');
       const uses = lines.flatMap((l, i) => (l.includes('uses:') ? [lines[i - 1]] : []));
       expect(uses.length).toBeGreaterThan(0);
@@ -1170,6 +1509,10 @@ describe('the copies', () => {
     ['second-factor:', 'pnpm test:second-factor\n', 'pnpm test:second-factor --list\n'],
     ['second-factor:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
     ['second-factor:', '      E2E_BROWSER: bundled\n', ''],
+    ['portal:', 'pnpm test:portal\n', 'pnpm test:portal || true\n'],
+    ['portal:', 'pnpm test:portal\n', 'pnpm test:portal --list\n'],
+    ['portal:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
+    ['portal:', '      E2E_BROWSER: bundled\n', ''],
     ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
     ['e2e:', 'if: always()', 'if: always()\u00a0'],
     ['migrate:', `${ACTIONS.checkout}\n`, `${ACTIONS.checkout}\n        with:\n          ref: x\n`],
@@ -1213,6 +1556,19 @@ describe('the copies', () => {
     expect(found[0]).toMatch(/^(not the reviewed import|unread)/);
   });
 
+  it.each([
+    ['41 5 * * *', '*/5 * * * *'],
+    ['runs-on: ubuntu-24.04', 'runs-on: self-hosted'],
+    ['    steps:\n', '    env:\n      BASH_ENV: x\n    steps:\n'],
+    ['run: pnpm db:migrate\n', 'run: pnpm db:migrate || true\n'],
+    ['${{ matrix.part }}\n', '${{ matrix.part }} --list\n'],
+    ['${{ matrix.part }}\n', '${{ matrix.part }} || true\n'],
+    ['--frozen-lockfile', '--no-frozen-lockfile'],
+  ])('slow-tests.yml: refuses %j changed to %j', (from, to) => {
+    const found = faults(CI, GENERATED, FINDER, change(SLOW, 'on:', from, to));
+    expect(found[0]).toMatch(/^(not the reviewed slow tests|unread)/);
+  });
+
   // The rules by themselves: they hold also when the literals above are changed with the files.
   it.each([
     ['ci.yml starts', 'on:', '  pull_request:\n', '  pull_request:\n  pull_request_target:\n'],
@@ -1228,12 +1584,16 @@ describe('the copies', () => {
     ['verify always', 'verify:', 'needs.tests.result', 'needs.static.result'],
     ['e2e always', 'e2e:', '    if: always()\n', ''],
     ['e2e always', 'e2e:', 'if: always()', 'if: ${{ !cancelled() }}'],
-    ['e2e always', 'e2e:', '[browser, second-factor]', '[static, second-factor]'],
-    ['e2e always', 'e2e:', '[browser, second-factor]', 'browser'],
+    ['e2e always', 'e2e:', '[browser, second-factor, portal]', '[static, second-factor, portal]'],
+    ['e2e always', 'e2e:', '[browser, second-factor, portal]', 'browser'],
+    ['e2e always', 'e2e:', ', portal]', ']'],
     ['e2e always', 'e2e:', 'test "$BROWSER" = success', 'true'],
     ['e2e always', 'e2e:', ' && test "$SECOND_FACTOR" = success', ''],
     ['e2e always', 'e2e:', '"$SECOND_FACTOR" = success', '"$SECOND_FACTOR" != failure'],
     ['e2e always', 'e2e:', 'needs.second-factor.result', 'needs.browser.result'],
+    ['e2e always', 'e2e:', ' && test "$PORTAL" = success', ''],
+    ['e2e always', 'e2e:', '"$PORTAL" = success', '"$PORTAL" != failure'],
+    ['e2e always', 'e2e:', 'needs.portal.result', 'needs.browser.result'],
     ['e2e always', 'e2e:', '"$BROWSER" = success', '"$BROWSER" != failure'],
     ['e2e always', 'e2e:', 'needs.browser.result', 'needs.static.result'],
     ['static runs', 'static:', '--only lint', '--only check'],
@@ -1290,6 +1650,23 @@ describe('the copies', () => {
       'pnpm db:setup\n',
       'pnpm db:setup\n        if: false\n',
     ],
+    ['portal runs', 'portal:', 'pnpm test:portal\n', 'pnpm test:pwa\n'],
+    ['portal runs', 'portal:', 'pnpm test:portal\n', 'pnpm test:portal\n      - run: a\n'],
+    ['portal runs', 'portal:', LIMIT, '    if: false\n    timeout-minutes'],
+    ['portal runs', 'portal:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
+    [
+      'portal runs',
+      'portal:',
+      LIMIT,
+      '    strategy:\n      matrix:\n        a: [1]\n    timeout-minutes',
+    ],
+    [
+      'portal runs',
+      'portal:',
+      'pnpm test:portal\n',
+      'pnpm test:portal\n        continue-on-error: true\n',
+    ],
+    ['portal runs', 'portal:', 'pnpm db:setup\n', 'pnpm db:setup\n        if: false\n'],
     ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
     ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
     ['every action', 'browser:', ACTIONS.save, ACTIONS.save.slice(0, -1)],
@@ -1297,6 +1674,9 @@ describe('the copies', () => {
     ['each step', 'browser:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
     ['each step', 'second-factor:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
     ['each step', 'second-factor:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['each step', 'portal:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
+    ['each step', 'portal:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['no secret', 'portal:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['no secret', 'second-factor:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
@@ -1305,11 +1685,49 @@ describe('the copies', () => {
     ['the group of second', 'second-factor:', '-${{ github.ref }}', ''],
     ['the group of second', 'second-factor:', 'group: second-factor-', 'group: e2e-'],
     ['the group of second', 'second-factor:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
+    ['the group of portal', 'portal:', '-${{ github.ref }}', ''],
+    ['the group of portal', 'portal:', 'group: portal-', 'group: second-factor-'],
+    ['the group of portal', 'portal:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
     ['a release only', 'migrate:', '    if: ', '    if: always() && '],
     ['a release only', 'deploy:', '    if: ', '    if: always() && '],
     ['a release only', 'migrate:', 'needs: verify', 'needs: static'],
     ['a release only', 'deploy:', '[verify, e2e, migrate]', '[verify, e2e]'],
     ['a release only', 'deploy:', 'group: release-', 'group: deploy-'],
+    ['migrate runs', 'migrate:', 'pnpm standby:migrate --all', 'pnpm standby:migrate'],
+    ['migrate runs', 'migrate:', 'migrate --all', 'migrate --all --target dev'],
+    ['migrate runs', 'migrate:', 'pnpm standby:migrate --all', 'pnpm db:migrate --all'],
+    ['migrate runs', 'migrate:', 'pnpm db:versions --gate', 'pnpm db:versions'],
+    ['migrate runs', 'migrate:', '        run: pnpm db:versions --gate\n', ''],
+    ['migrate runs', 'migrate:', '--gate\n', '--gate\n      - run: pnpm standby:migrate --all\n'],
+    // Each variable taken out of each step that has it.
+    ...Object.entries(MIGRATE_SECRETS).flatMap(([name, vars]) =>
+      Object.entries(vars).map(([variable, of]): [string, string, string, string] => [
+        'job migrate gives',
+        `      - name: ${name}\n`,
+        `          ${variable}: ${secret(of)}\n`,
+        '',
+      ]),
+    ),
+    ['job migrate gives', 'migrate:', `${KEYS}: ${secret(KEYS)}`, `${KEYS}: ''`],
+    ['job migrate gives', 'migrate:', `: ${secret(HOSTED)}`, `: ${secret(KEYS)}`],
+    [
+      'job migrate gives',
+      'migrate:',
+      '    steps:\n',
+      `    env:\n      ${KEYS}: ${secret(KEYS)}\n    steps:\n`,
+    ],
+    ['job migrate gives', 'migrate:', '    steps:\n', '    env:\n      A: a\n    steps:\n'],
+    [
+      'job migrate gives',
+      'migrate:',
+      '--frozen-lockfile\n',
+      `--frozen-lockfile\n        env:\n          ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    ['job migrate gives', 'migrate:', 'cache: pnpm', 'cache: ${{ toJSON(secrets) }}'],
+    ['a release ends', 'migrate:', '    timeout-minutes: 90\n', ''],
+    ['a release ends', 'migrate:', 'timeout-minutes: 90', 'timeout-minutes: 360'],
+    ['a release ends', 'deploy:', '    timeout-minutes: 60\n', ''],
+    ['a release ends', 'deploy:', 'timeout-minutes: 60', 'timeout-minutes: 360'],
     ['deploy checks out', 'deploy:', 'github.sha', 'github.ref'],
     ['deploy refuses', 'deploy:', 'exit 1', 'exit 0'],
     ['no job of a release', 'migrate:', '      queue: max\n', ''],
@@ -1323,8 +1741,37 @@ describe('the copies', () => {
     ],
     ['migrate and deploy ask', 'Migrate the hosted', ASKED.if, GATED.if],
     ['migrate and deploy ask', 'deploy:', 'release.mjs ask', 'release.mjs ask || true'],
+    ['migrate and deploy ask', 'Every database has', ASKED.if, GATED.if],
     ['migrate and deploy ask', 'Deploy the admin', ASKED.if, GATED.if],
-    ['migrate and deploy ask', 'Deploy the North American', ASKED.if, GATED.if],
+    ['migrate and deploy ask', 'Deploy the North', ASKED.if, GATED.if],
+    ['deploy looks', 'deploy:', 'pnpm db:versions --gate', 'pnpm db:versions'],
+    ['deploy looks', 'deploy:', 'pnpm db:versions --gate', 'pnpm db:versions --gate || true'],
+    ['deploy looks', 'still has', ASKED.if, `always() && ${ASKED.if}`],
+    [
+      'deploy looks',
+      'still has',
+      '        env:\n',
+      '        continue-on-error: true\n        env:\n',
+    ],
+    [
+      'deploy looks',
+      'deploy:',
+      '      - name: Ask whether',
+      '      - run: pnpm dlx a\n      - name: Ask whether',
+    ],
+    ['deploy looks', 'still has', `          ${KEYS}: ${secret(KEYS)}\n`, ''],
+    [
+      "deploy gives the migrator's",
+      'deploy:',
+      '    env:\n',
+      `    env:\n      ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    [
+      "deploy gives the migrator's",
+      'deploy:',
+      '--frozen-lockfile\n',
+      `--frozen-lockfile\n        env:\n          ${HOSTED}: ${secret(HOSTED)}\n`,
+    ],
     ['deploy notes', 'deploy:', 'release.mjs record', 'release.mjs ask'],
     ['deploy notes', 'Note the release', ASKED.if, GATED.if],
     ['deploy notes', 'deploy:', 'deployments: write', 'deployments: read'],
@@ -1355,6 +1802,13 @@ describe('the copies', () => {
   it.each([
     ['every action', ACTIONS.node, 'actions/setup-node@v4'],
     ['the hourly gate', `[ -n "$${HOSTED}" ]`, '[ true ]'],
+    ['the hourly keys', `          ${KEYS}: ${secret(KEYS)}\n`, ''],
+    [
+      'the hourly keys',
+      '        run: pnpm install --frozen-lockfile\n',
+      `        run: pnpm install --frozen-lockfile\n        env:\n          ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    ['the hourly keys', '    steps:\n', `    env:\n      ${KEYS}: ${secret(KEYS)}\n    steps:\n`],
     ['the hourly run', "    if: github.ref == 'refs/heads/main'\n", ''],
     ['the hourly run', 'group: generated-migrations', 'group: release-${{ github.ref }}'],
     ['no job of any', '    timeout-minutes', '    name: verify\n    timeout-minutes'],
@@ -1363,6 +1817,15 @@ describe('the copies', () => {
   ])('generated-migrations.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
     const found = faults(CI, change(GENERATED, 'on:', from, to));
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
+  });
+
+  it('refuse a gate that runs before the migration', () => {
+    const [all, gate] = ['pnpm standby:migrate --all', 'pnpm db:versions --gate'];
+    const swapped = change(change(CI, 'migrate:', gate, 'SWAP'), 'migrate:', all, gate);
+    expect(faults(change(swapped, 'migrate:', 'SWAP', all), GENERATED)).toEqual([
+      'not the reviewed ci.yml',
+      'migrate runs over every database, the standbys first, and then the gate',
+    ]);
   });
 
   const ON_MAIN = "    if: github.ref == 'refs/heads/main'\n";
@@ -1449,6 +1912,33 @@ describe('the copies', () => {
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
   });
 
+  const SLOW_JOB = '    runs-on';
+  it.each([
+    ['every action', ACTIONS.node, 'actions/setup-node@v4'],
+    ['no job of any', '  slow:\n', '  verify:\n    steps:\n      - run: a\n  slow:\n'],
+    ['no job of any', SLOW_JOB, '    name: e2e\n    runs-on'],
+    ['the slow tests start', '  workflow_dispatch:\n', '  workflow_dispatch:\n  push:\n'],
+    ['the slow tests start', '  workflow_dispatch:\n', ''],
+    ['the slow tests may', 'contents: read', 'contents: write'],
+    ['the slow tests may', SLOW_JOB, '    permissions: write-all\n    runs-on'],
+    ['the slow tests may', SLOW_JOB, '    environment: finder-import\n    runs-on'],
+    ['the slow tests may', 'PGPASSWORD: postgres', `PGPASSWORD: ${secret('A')}`],
+    ['the slow tests may', 'PGPASSWORD: postgres', 'PGPASSWORD: ${{ github.token }}'],
+    ['the slow tests may', 'PGPASSWORD: postgres', 'PGPASSWORD: ${{ SECRETS.A }}'],
+    ['the slow tests run in', '[unnamed, suites]', '[suites]'],
+    ['the slow tests run in', '${{ matrix.part }}', 'suites'],
+    ['the slow tests run in', SLOW_JOB, '    continue-on-error: true\n    runs-on'],
+    ['the slow tests run in', SLOW_JOB, '    if: false\n    runs-on'],
+    ['the slow tests run one', 'group: slow-tests', 'group: release-${{ github.ref }}'],
+    ['the slow tests run one', 'group: slow-tests', 'group: generated-migrations'],
+    ['the slow tests run one', 'cancel-in-progress: false', 'cancel-in-progress: true'],
+    ['the slow tests run one', 'timeout-minutes: 60', 'timeout-minutes: 360'],
+    ['the slow tests run one', '    timeout-minutes: 60\n', ''],
+  ])('slow-tests.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
+    const found = faults(CI, GENERATED, FINDER, change(SLOW, 'on:', from, to));
+    expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
+  });
+
   // The command of the gate, run as GitHub runs it (`bash -e`), for every result a job can have.
   it('let the step of verify pass only when every part is a success', () => {
     const command = String(jobsOf(parse(CI)).verify?.steps[0]?.run);
@@ -1523,17 +2013,20 @@ describe('the copies', () => {
     },
   );
 
-  it('let the step of e2e pass only when both browser suites are a success', () => {
+  it('let the step of e2e pass only when all three browser suites are a success', () => {
     const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);
     const results = ['success', 'failure', 'cancelled', 'skipped', ''];
     for (const BROWSER of results) {
       for (const SECOND_FACTOR of results) {
-        const { status } = spawnSync('bash', ['-e', '-c', command], {
-          env: { PATH: process.env.PATH, BROWSER, SECOND_FACTOR },
-        });
-        expect(status === 0, `browser ${BROWSER}, second-factor ${SECOND_FACTOR}`).toBe(
-          BROWSER === 'success' && SECOND_FACTOR === 'success',
-        );
+        for (const PORTAL of results) {
+          const { status } = spawnSync('bash', ['-e', '-c', command], {
+            env: { PATH: process.env.PATH, BROWSER, SECOND_FACTOR, PORTAL },
+          });
+          const given = `browser ${BROWSER}, second-factor ${SECOND_FACTOR}, portal ${PORTAL}`;
+          expect(status === 0, given).toBe(
+            [BROWSER, SECOND_FACTOR, PORTAL].every((result) => result === 'success'),
+          );
+        }
       }
     }
   });

@@ -119,7 +119,7 @@ describe('twoRegions', () => {
     const open = { kind: 'shared', state: 'active', accepts_new: true };
     expect(rows).toEqual([
       { id: 'main', region: 'eu', ...open, roles: [] },
-      { id: 'na1', region: 'na', ...open, roles: ['admin', 'client', 'migrator'] },
+      { id: 'na1', region: 'na', ...open, roles: ['admin', 'client', 'migrator', 'ops'] },
     ]);
     for (const [where, id] of [
       ['eu', 'main'],

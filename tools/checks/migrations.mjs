@@ -18,6 +18,22 @@
 // inside a dollar-quoted body, a default that calls a function of our own, a string such as 'now'
 // cast to a time, and a tenant table named without its schema.
 //
+// It also fails on a tenant migration that names `erp_admin` or `erp_ops` (track T12H, Q12.92),
+// comments aside, unless it is in the fixed list `namedStaffRole`: which of the two holds the rights
+// of the staff side differs by database, so a file that narrows only `erp_admin` does nothing after
+// the revoke, and one that names `erp_ops` stops a database without the role. A new file grants to
+// and takes from `staff_reach.staff_role()`. A file with `-- erp:no-transaction` may use neither the
+// names nor the function. A file that another track had merged already cannot be changed: the session
+// that merges `main`, nobody else, adds it to the list, with a line in docs/DECISIONS.md. Platform
+// files are not concerned. Not seen: a role name put together from parts, or read from a catalog.
+//
+// It also fails on a tenant migration that makes `tenant_fn.rule_of_restore` again without asking
+// `staff_reach.staff_role()` in the function (T12H repair 8): whoever adds a table to the rule copies the
+// whole function, and a copy from a file before 4581 asks what `erp_admin` may write, or nothing, so
+// every restore of a database in state B is refused, or takes too much. And on one in a file that
+// stands before 4581: a new database runs it first and 4581 overwrites it, a migrated one keeps it. The
+// files before this rule are listed. Not seen: a function put together from parts of strings.
+//
 // It also fails on `create index concurrently` without `if not exists`: a build that is cut off
 // leaves an invalid index, and the migrator finds and drops it at the next run only for a file with
 // these words (`concurrentIndex`, packages/db/src/migrate.ts); without them every later run fails.
@@ -26,7 +42,7 @@
 // and its record, the migrator runs it a second time.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { finish, lineOf, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
@@ -70,6 +86,130 @@ const newColumn =
   /^[\s*]*(?:add\s+(?:column\s+|(?!(?:constraint|primary|unique|foreign|check|exclude)\b))(?:if\s+not\s+exists\s+)?|alter\s+(?:column\s+)?(?=[\w$]+\s+add\s+generated\b))([\w$]+)\s+([\s\S]*)/;
 // Where the next constraint of the column starts, its default has ended.
 const nextConstraint = /\b(?:constraint|check|references|unique|primary|generated|not\s+null)\b/;
+
+// The tenant migrations that name a staff role and existed when this rule came (T12HS05). A new file
+// is never added: it asks `staff_reach.staff_role()`. The one exception is a file that another track
+// had merged already, whose text cannot change: the session that merges `main`, nobody else, adds
+// it here, with a line in docs/DECISIONS.md.
+const namedStaffRole = new Set([
+  '0000_staff_reach.sql',
+  '0001_schemas_and_protect.sql',
+  '0002_base_tables.sql',
+  '0003_purge_tenant.sql',
+  '0005_config.sql',
+  '0060_design_settings.sql',
+  '0090_functions_search_path_pg_temp.sql',
+  '0110_launch_staff_access.sql',
+  '0111_launch_record_index.sql',
+  '0201_jobs_tables.sql',
+  '0250_records_storage_state.sql',
+  '0252_record_index_v2.sql',
+  '0300_record_versions.sql',
+  '0305_file_objects.sql',
+  '0400_config_objects.sql',
+  '0500_signin_policy.sql',
+  '0600_change_feed.sql',
+  '0721_activity.sql',
+  '1000_print_outputs.sql',
+  '1120_lifecycle_schema.sql',
+  '1121_audit_log_v2.sql',
+  '1123_dated_parts.sql',
+  '1135_purge_batch.sql',
+  '1136_deletion_mark.sql',
+  '1215_network_policy.sql',
+  '1300_device_settings.sql',
+  '1320_ai_conversations.sql',
+  '1330_ai_proposals.sql',
+  '1410_money_legal_entities.sql',
+  '1420_money_country_packs.sql',
+  '1502_tax_vat_checks.sql',
+  '2100_offline.sql',
+  '3001_hosting.sql',
+  '3200_totals_rollups.sql',
+  '3810_restore_stage.sql',
+  '4301_tenant_experiments.sql',
+  '4305_tenant_experiments_repairs.sql',
+  // 3810, 4301 and 4305 above take rights from erp_admin by name as the six below do;
+  // 4582_experiments_and_stage_narrowed.sql takes them in state B.
+  // These six take a right from erp_admin by name. That is right in state A, where every hosted
+  // database is. In a database in state B when they arrive, erp_ops kept the right from the default
+  // privileges of schema `tenant`; 4535_staff_rights_narrowed.sql takes it there.
+  // tenant.period_locks: delete
+  '1511_period_locks.sql',
+  // tenant.rt_invoice, rt_invoice_line, rt_invoice_tax: delete
+  '1512_invoicing_tables.sql',
+  // tenant.document_renders: update, delete
+  '1513_document_renders.sql',
+  // tenant.payments: delete
+  '4531_payments.sql',
+  // tenant.payment_events: update, delete
+  '4532_payment_events.sql',
+  // tenant.payment_refunds: delete
+  '4533_payment_refunds.sql',
+  // The same, merged later (track TADY); 4580_ads_funds_narrowed.sql takes it in state B.
+  // tenant.ads_funds: update, delete
+  '4105_ads_funds.sql',
+  // The same (track T15I); 4585_invoicing_payments_narrowed.sql takes it in state B.
+  // tenant.invoicing_payments: delete
+  '1520_invoicing_payments.sql',
+  // The figures of the queue (track TS6B): it grants six functions to erp_admin, which state B hands on,
+  // and its policy compares the login of a session, in a list that lacks erp_ops.
+  // 4584_queue_figures_ops.sql makes that list anew with it; a policy names logins, and it gives no right.
+  '3011_queue_figures.sql',
+  '4584_queue_figures_ops.sql',
+  // The rule of the restore functions (order 259) asks what erp_admin may write; 3811 also grants the
+  // two functions to it, which state B hands on. 4581_restore_rule_staff_role.sql asks for the role
+  // of the staff side instead, 4583_restore_rule_payments.sql does after 3816 (track T15I) and
+  // 4588_restore_rule_visits.sql after 3818 (track TWS3).
+  '3811_restore_rule.sql',
+  '3812_restore_rule_placements.sql',
+  '3813_restore_rule_country_packs.sql',
+  '3814_restore_rule_sites.sql',
+  '3815_restore_rule_documents.sql',
+  '3816_restore_rule_payments.sql',
+  '3818_restore_rule_visits.sql',
+  // The proof of a deletion (chain F): it grants three functions to erp_admin, which state B hands on.
+  // Who may pass its look by is a member of the owner, which erp_ops is not either.
+  '3002_deletion_proof.sql',
+  // tenant.experiment_applies: delete (track TAB3); 4587_experiment_applies_narrowed.sql takes it in state B.
+  // The three verbs it grants state B hands on.
+  '4322_tenant_experiment_applies.sql',
+  // Two guards of the websites (track TWS1) compare the role that writes with erp_admin.
+  // 4586_site_guards_staff_side.sql makes both anew for either role of the staff side, and
+  // 4589_sites_guard_staff_side.sql the one that 4509 had made again.
+  '4502_sites.sql',
+  '4504_site_approvals.sql',
+  '4509_sites_guard.sql',
+  // tenant.assistant_turns: everything (track TAS1); 4699_assistant_turns_narrowed.sql takes it in state B.
+  '4610_assistant_turns.sql',
+]);
+// The tenant files that made `tenant_fn.rule_of_restore` and came into main before 4581 was there. 3816 and
+// 3818 came with a merge of main; 4583 and 4588 make the function once more behind them.
+// Never add a file: a new one makes the function from its newest file, behind it.
+const ruleBeforeStaffRole = new Set([
+  '3811_restore_rule.sql',
+  '3812_restore_rule_placements.sql',
+  '3813_restore_rule_country_packs.sql',
+  '3814_restore_rule_sites.sql',
+  '3815_restore_rule_documents.sql',
+  '3816_restore_rule_payments.sql',
+  '3818_restore_rule_visits.sql',
+]);
+const RULE_ASKS_SINCE = '4581_restore_rule_staff_role.sql';
+const makesRule =
+  /\bcreate\s+(?:or\s+replace\s+)?function\s+(?:"?tenant_fn"?\s*\.\s*)?"?rule_of_restore"?\s*\(/gi;
+const dollarQuoted = /(\$(?:[a-z_]\w*)?\$)([\s\S]*?)\1/i;
+const asksStaffRole = /\bstaff_reach\s*\.\s*staff_role\s*\(\s*\)/i;
+
+const staffRole = /\berp_(?:admin|ops)\b/i;
+const askedRole = /\bstaff_role\b/i;
+
+/** The text without its comments, those inside a dollar-quoted body too; strings stay. */
+const withoutComments = (text) =>
+  text.replace(unread, (m, tag) => {
+    if (m.startsWith('--') || m.startsWith('/*')) return m.replace(/[^\n]/g, ' ');
+    return tag ? tag + withoutComments(m.slice(tag.length, -tag.length)) + tag : m;
+  });
 
 // A table whose rows row security hides from an `update` in a migration.
 const ofTenant = (table) => table.startsWith('tenant.');
@@ -145,6 +285,35 @@ for (const rel of files) {
     errors.push(
       `${rel}: the statement of a no-transaction file cannot run twice: write it with "if not exists" or "if exists" (the migrator runs it again when the connection is cut before the file is recorded)`,
     );
+  }
+  if (rel.startsWith('packages/db/migrations/tenant/')) {
+    const code = withoutComments(text);
+    const listed = namedStaffRole.has(basename(rel));
+    if (!ruleBeforeStaffRole.has(basename(rel))) {
+      for (const { index } of code.matchAll(makesRule)) {
+        const at = `${rel}:${lineOf(code, index)}: tenant_fn.rule_of_restore is made again`;
+        if (!asksStaffRole.test(dollarQuoted.exec(code.slice(index))?.[2] ?? '')) {
+          errors.push(
+            `${at} without asking staff_reach.staff_role(): copy the whole function from its newest migration, which asks it for the role that holds the staff side's rights in the database (docs/HOWTO.md, "Add a tenant table")`,
+          );
+        }
+        if (basename(rel) < RULE_ASKS_SINCE) {
+          errors.push(
+            `${at} in a file before 4581, which overwrites it on a new database and not on a migrated one: give the file a later number (docs/HOWTO.md, "Add a tenant table")`,
+          );
+        }
+      }
+    }
+    const named = staffRole.exec(code);
+    if (noTransaction && ((named && !listed) || askedRole.test(code))) {
+      errors.push(
+        `${rel}: a no-transaction file may name neither staff role nor staff_role(): its rights would change outside the transaction that keeps their list; give or take them in a file with a transaction (docs/HOWTO.md, "Add a migration")`,
+      );
+    } else if (named && !listed) {
+      errors.push(
+        `${rel}:${lineOf(code, named.index)}: name neither role: use format('… %I', staff_reach.staff_role()) (docs/HOWTO.md, "Add a migration"). A file another track has merged already cannot change: the session that merges main, nobody else, adds it to the list of tools/checks/migrations.mjs, with a line in docs/DECISIONS.md`,
+      );
+    }
   }
   const r = spawnSync(
     squawk,

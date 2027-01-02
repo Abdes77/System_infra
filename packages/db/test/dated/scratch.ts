@@ -54,13 +54,16 @@ export interface ScratchDb {
   migrate(options?: ScratchMigrateOptions): Promise<MigrateResult>;
   /** One statement as the local superuser in this database (it sees past row security). */
   psql(sql: string): string;
-  /** A connection of one role to this database, closed in `afterAll`. */
-  connect(role?: ScratchRole): postgres.Sql;
+  /** A connection of one role to this database, closed in `afterAll`; `onnotice` hears what the database says. */
+  connect(role?: ScratchRole, onnotice?: (notice: postgres.Notice) => void): postgres.Sql;
 }
 
 export interface ScratchDatabases {
-  /** A new empty database (no migration applied). */
-  create(): ScratchDb;
+  /**
+   * A new empty database (no migration applied). `language`: its default collation is that of the
+   * language (ICU), whatever the machine has: `a_1` then stands before `a-1`, and `b` before `C`.
+   */
+  create(language?: string): ScratchDb;
   /**
    * A new database copied from the scratch template of the global setup, fully migrated; when
    * the template is missing (a run without the global setup), created and migrated from empty.
@@ -157,10 +160,10 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
           retryPauseMs: 50,
         }),
       psql: (sql) => psql(sql, name),
-      connect: (role = 'migrator') => {
+      connect: (role = 'migrator', onnotice = () => {}) => {
         const url = env[`${ROLE_PREFIX[role]}TENANT_DATABASE_URL`];
         if (!url) throw new Error(`no URL of ${role} for ${name}`);
-        const sql = postgres(url, { max: 1, onnotice: () => {} });
+        const sql = postgres(url, { max: 1, onnotice });
         conns.push(sql);
         return sql;
       },
@@ -181,9 +184,12 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
   });
 
   return {
-    create: () => {
+    create: (language) => {
       const name = fresh();
-      psql(`create database "${name}" owner erp_migrator`);
+      const sorted = language
+        ? ` template template0 encoding 'UTF8' locale_provider icu icu_locale '${language}'`
+        : '';
+      psql(`create database "${name}" owner erp_migrator${sorted}`);
       return handle(name);
     },
     createMigrated: async () => {

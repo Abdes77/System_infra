@@ -73,7 +73,11 @@ export const runItemSchema = z.object({
   errorStep: z.string().nullable(),
   /** The run's record, when the caller's record store reads it; else null. */
   record: z.object({ typeId: z.string(), recordId: z.string(), label: z.string() }).nullable(),
-  /** The person who started the run (`name` `''` for someone no longer a member); null for none. */
+  /**
+   * The person who started the run (`name` `''` for someone no longer a member); null for none, and
+   * for a run of a record trigger whose record the caller may not read, unless the caller reads
+   * every record of that type: that person is who saved the record.
+   */
   startedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type RunItem = z.infer<typeof runItemSchema>;
@@ -94,7 +98,7 @@ export const runStepSchema = z.object({
   waitUntil: z.string().nullable(),
   /**
    * The step's output reduced to identifiers, the branch and the status: `branch`, `decision`,
-   * `approvalId`, `recordId` (only when the caller's store reads the record), `skipped`, `email`,
+   * `reason` (why an approval was rejected that nobody decided), `approvalId`, `recordId` (only when the caller's store reads the record), `skipped`, `email`,
    * `status`, `waited`. Never a value of a record or of an outside call.
    */
   output: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),

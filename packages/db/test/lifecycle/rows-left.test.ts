@@ -3,7 +3,7 @@
 // rows are left, never that none are. No key of today can refuse it (each deletes with its parent),
 // so that one answer is a stand-in for the server's.
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { ROWS_LEFT_WAIT_MS, tenantRowsLeft } from '../../src/purge.ts';
+import { closeTenantToChanges, ROWS_LEFT_WAIT_MS, tenantRowsLeft } from '../../src/purge.ts';
 import { closeConnections, createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -18,10 +18,10 @@ vi.mock('../../src/tenant-db.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/tenant-db.ts')>();
   return {
     ...real,
-    openTenantPool: async (...args: Parameters<typeof real.openTenantPool>) => {
-      const failure = answer.failure;
-      if (!failure) return real.openTenantPool(...args);
-      return { begin: () => Promise.reject(failure) };
+    // The look is one transaction, on the pool of the database's reach.
+    reachTransaction: async (...args: Parameters<typeof real.reachTransaction>) => {
+      if (answer.failure) throw answer.failure;
+      return real.reachTransaction(...args);
     },
   };
 });
@@ -33,6 +33,7 @@ afterEach(() => {
 describe('tenantRowsLeft', () => {
   it('waits for a write under way, but not for ever', async () => {
     const { tenantId } = await createTestTenant();
+    await closeTenantToChanges(tenantId);
     try {
       await withConn('client', 'tenant', async (c) => {
         await c.query('begin');

@@ -1,0 +1,8 @@
+Full pnpm verify: S11b, on commit fda135a0efe8f711cde27c3b0c63a5276dd4e668 and the working tree, written by a script, 2027-01-01, 04:36 to 05:55 UTC
+exit code: 0, seconds: 4747
+code unchanged while it ran: yes
+erp_test rebuilt before (new); page-data-settings alone before:       Tests  66 passed (66)
+ Test Files  3904 passed | 42 skipped (3946)
+      Tests  176641 passed | 92 skipped (176733)
+verify: pnpm test ok in 4747.0 s
+verify: ok in 4747.1 s

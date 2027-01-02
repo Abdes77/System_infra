@@ -21,6 +21,7 @@ import {
   type DeletePhase,
   type DeleteRunnerOptions,
   type DeletionLook,
+  deleteTenant,
   mayDelete,
   NOTICE_WAIT_MS,
   removalBegun,
@@ -30,6 +31,7 @@ import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { lockTenant } from '../../src/tenant-lock.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   closedAtOf,
   giveBillingUser,
@@ -52,6 +54,8 @@ import {
   useFakeInbox,
   waiterFor,
 } from './delete-support.ts';
+
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -179,12 +183,12 @@ async function byStaff(): Promise<World> {
   return { id: t.tenantId, subdomain: t.subdomain, op, automatic: false };
 }
 
-/** The same with an automatic deletion that may delete at T0: closed 40 days, told 8 days ago. */
+/** The same with an automatic deletion that may delete at T0: closed 100 days, told 8 days ago. */
 async function byItself(): Promise<World> {
   const t = await newTenant('lna');
   made.push(t.tenantId);
   await storeTenantFile(stores.objects, t.tenantId, 'bytes');
-  await closeAt(t.tenantId, at(-40 * DAY));
+  await closeAt(t.tenantId, at(-100 * DAY));
   await setAutoDelete(t.tenantId);
   await giveBillingUser(t.tenantId);
   const op = await createOperation(t.tenantId, 'delete', { reason: 'automatic' });
@@ -371,6 +375,45 @@ describe('the line, held at the lock', () => {
     },
   );
 
+  it('its region changed first: the deletion ends other_region at the line and removes nothing (TS7B-F4)', async () => {
+    const w = await byStaff();
+    await otherFirst(w, async (c) => {
+      await lock(c, w.id);
+      await c.query(`update platform.tenants set region = 'na' where id = $1::uuid`, [w.id]);
+    });
+    await expectEnd(w, 'failed', 'other_region');
+  });
+
+  it.each(['staff', 'automatic'] as const)(
+    'held closed by a move: the %s deletion ends not_closed_for_deletion and removes nothing; after the move it goes',
+    async (kind) => {
+      const w = await worlds[kind]();
+      await inTenant(w.id, (q) =>
+        q(`select hosting.set_state($1::uuid, 'read_only', null)`, [w.id]),
+      );
+      await go(w);
+      await expectEnd(w, 'failed', 'not_closed_for_deletion');
+      // The direct call as well, whatever else the database says: no file and no row goes.
+      for (const [other, to] of [
+        ['read_only', null],
+        ['incoming', null],
+        ['restored', null],
+        ['moved', 'elsewhere'],
+      ]) {
+        await inTenant(w.id, (q) =>
+          q('select hosting.set_state($1::uuid, $2, $3)', [w.id, other, to]),
+        );
+        await expect(
+          deleteTenant(w.id, undefined, { cancelSubscriptions: false }),
+        ).rejects.toMatchObject({ code: 'not_closed_for_deletion' });
+        await expectUntouched(w);
+      }
+      await inTenant(w.id, (q) => q('select hosting.set_state($1::uuid, null, null)', [w.id]));
+      await deleteTenant(w.id, undefined, { cancelSubscriptions: false });
+      expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(0);
+    },
+  );
+
   it('the deletion first: a reopening waits for it, finds removalBegun and refuses; the tenant goes', async () => {
     const w = await byStaff();
     let answered: () => void = () => {};
@@ -448,7 +491,7 @@ describe('the line, held at the lock', () => {
     const w = await byItself();
     await keepDays(w.id, 30);
     await procedureFirst(w, 'tenant_retention', 'lifecycle.setRetention', {
-      closedKeepDays: 60,
+      closedKeepDays: 120,
       reason: 'asked by the tenant',
     });
     await expectEnd(w, 'cancelled', 'extended');
@@ -474,8 +517,8 @@ describe('the line, held at the lock', () => {
     'reopened and closed again first: the %s deletion ends not_closed',
     async (kind) => {
       const w = await worlds[kind]();
-      // For the automatic one still before it was made and 30 days ago: only the closing differs.
-      const again = w.automatic ? at(-35 * DAY) : new Date(Date.now() + 1_000);
+      // For the automatic one still before it was made and 90 days ago: only the closing differs.
+      const again = w.automatic ? at(-95 * DAY) : new Date(Date.now() + 1_000);
       await otherFirst(w, async (c) => {
         await lock(c, w.id);
         await c.query('update platform.tenants set closed_at = $2 where id = $1::uuid', [
@@ -745,8 +788,8 @@ describe('mayDelete', () => {
   const cases: Case[] = [
     ['closed, told and due', nothing, ['ok'], ['ok']],
     ['open again', active, ['not_closed'], ['not_closed']],
-    ['another closing', nothing, ['not_closed'], ['not_closed'], { at: iso(-41 * DAY) }],
-    ['the same closing', nothing, ['ok'], ['ok'], { at: iso(-40 * DAY) }],
+    ['another closing', nothing, ['not_closed'], ['not_closed'], { at: iso(-101 * DAY) }],
+    ['the same closing', nothing, ['ok'], ['ok'], { at: iso(-100 * DAY) }],
     ['dated since', nothing, ['ok'], ['ok'], { at: null }],
     ['never dated', (w) => closeAt(w.id, null), ['not_closed'], ['ok'], { at: null }],
     // Without a closing of its own it is of an earlier release: staff ask again.
@@ -772,9 +815,9 @@ describe('mayDelete', () => {
       ['ok'],
     ],
     ['the key off before', (w) => switchedOffAt(w.id, at(-11 * DAY)), ['ok'], ['ok']],
-    ['kept 60 days', (w) => keepDays(w.id, 60), ['extended', null], ['ok']],
-    ['kept 45 days', (w) => keepDays(w.id, 45), ['extended', 5 * DAY], ['ok']],
-    ['kept until this moment', (w) => keepDays(w.id, 40), ['ok'], ['ok']],
+    ['kept 120 days', (w) => keepDays(w.id, 120), ['extended', null], ['ok']],
+    ['kept 105 days', (w) => keepDays(w.id, 105), ['extended', 5 * DAY], ['ok']],
+    ['kept until this moment', (w) => keepDays(w.id, 100), ['ok'], ['ok']],
     ['nobody told', change('notice_sent_at = null'), ['not_due', hour], ['ok']],
     [
       'told less than 7 days ago',
@@ -802,18 +845,18 @@ describe('mayDelete', () => {
       ['not_closed'],
     ],
     [
-      'the key off and kept 60 days',
+      'the key off and kept 120 days',
       async (w) => {
-        await keepDays(w.id, 60);
+        await keepDays(w.id, 120);
         await setAutoDelete(w.id, false);
       },
       ['switched_off', -DAY],
       ['ok'],
     ],
     [
-      'kept 60 days and nobody told',
+      'kept 120 days and nobody told',
       async (w) => {
-        await keepDays(w.id, 60);
+        await keepDays(w.id, 120);
         await change('notice_sent_at = null')(w);
       },
       ['extended', null],
@@ -865,7 +908,7 @@ describe('mayDelete', () => {
     // Nothing but a clear no lets it go on.
     expect(shown(await ask(0 as unknown as boolean))).toEqual(['posted_documents', null]);
     await expect(ask(null)).rejects.toMatchObject({ code: 'posted_unreadable' });
-    await keepDays(w.id, 60);
+    await keepDays(w.id, 120);
     expect(shown(await ask(null))).toEqual(['extended', null]);
     expect(shown(await ask(true))).toEqual(['extended', null]);
   });
@@ -916,7 +959,7 @@ describe('posted financial documents', () => {
       }
       // Closed anew: asked again, with the same answer.
       await closeAt(w.id, at(DAY));
-      expect((await hourly(w, at(60 * DAY))).detail).toMatchObject({ created: 0, withheld: 1 });
+      expect((await hourly(w, at(120 * DAY))).detail).toMatchObject({ created: 0, withheld: 1 });
     },
   );
 
@@ -1542,7 +1585,10 @@ describe('the first look, in check', () => {
     const w = await byItself();
     const endExport = await runningExport(w.id);
     expect((await go(w)).state).toBe('queued');
-    expect((await operationRow(w.op.id))?.cursor.closing).toEqual({ at: iso(-40 * DAY), by: null });
+    expect((await operationRow(w.op.id))?.cursor.closing).toEqual({
+      at: iso(-100 * DAY),
+      by: null,
+    });
     await endExport();
     await setStatus(w.id, 'active');
     await setStatus(w.id, 'closed');
@@ -1589,7 +1635,7 @@ describe('the first look, in check', () => {
     // On the real time: the procedure reads the clock of the database.
     const ago = (days: number) => new Date(Date.now() - days * DAY);
     const w = await byItself();
-    await closeAt(w.id, ago(40));
+    await closeAt(w.id, ago(100));
     await sql(
       `update platform.tenant_operations
           set created_at = $2::timestamptz, notice_sent_at = $3::timestamptz,
@@ -1607,12 +1653,12 @@ describe('the first look, in check', () => {
       return operationRow(w.op.id);
     };
     const closing = Date.parse((await closedAtOf(w.id)) as string);
-    expect(await keep(45)).toMatchObject({
+    expect(await keep(105)).toMatchObject({
       state: 'queued',
-      not_before: new Date(closing + 45 * DAY),
+      not_before: new Date(closing + 105 * DAY),
       progress: { paused: 'switched_off' },
     });
-    expect(await keep(60)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
+    expect(await keep(120)).toMatchObject({ state: 'cancelled', error_code: 'extended' });
   });
 
   it('a paused one that staff cancel is held until the tenant is closed again', async () => {
@@ -1643,8 +1689,8 @@ describe('between the two looks', () => {
   const changes: [string, (w: World) => Promise<unknown>, string, string][] = [
     ['the key off', (w) => setAutoDelete(w.id, false), 'cancelled', 'switched_off'],
     ['the key off and on', (w) => switchedOffAt(w.id, at(-HOUR)), 'cancelled', 'switched_off'],
-    ['kept 60 days', (w) => keepDays(w.id, 60), 'cancelled', 'extended'],
-    ['kept 45 days', (w) => keepDays(w.id, 45), 'cancelled', 'extended'],
+    ['kept 120 days', (w) => keepDays(w.id, 120), 'cancelled', 'extended'],
+    ['kept 105 days', (w) => keepDays(w.id, 105), 'cancelled', 'extended'],
     ['an invoice posted', (w) => plantInvoice(w.id, 'posted'), 'cancelled', 'posted_documents'],
     ['a restore open', (w) => openRestore(w.id), 'failed', 'restore_open'],
   ];
@@ -1682,7 +1728,7 @@ describe('between the two looks', () => {
 describe('past the line', () => {
   const everything = async (w: World) => {
     await setAutoDelete(w.id, false);
-    await keepDays(w.id, 60);
+    await keepDays(w.id, 120);
     await openRestore(w.id);
     await setStatus(w.id, 'active');
   };

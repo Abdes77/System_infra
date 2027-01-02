@@ -42,10 +42,15 @@ interface Fn {
   trigger: boolean;
   dynamic: boolean;
 }
-/** Every function of the product's schemas, with its text without comments. */
+/**
+ * Every function of the product's schemas, with its text without comments. The privilege name
+ * 'EXECUTE', as `has_function_privilege` takes it, is a string and runs nothing: a statement put
+ * together at run time needs the keyword itself, outside that string.
+ */
 const functions = (c: SqlRunner) =>
   c.query<Fn & Record<string, unknown>>(
-    `select f.name, f.text, f.body, f.client, f.trigger, f.body ~* '\\mexecute\\M' as dynamic
+    `select f.name, f.text, f.body, f.client, f.trigger,
+            regexp_replace(f.body, '''execute''', '''''', 'gi') ~* '\\mexecute\\M' as dynamic
        from (select p.proname::text as name, pg_get_functiondef(p.oid) as text,
                     regexp_replace(regexp_replace(pg_get_functiondef(p.oid), '/\\*.*?\\*/', '', 'g'),
                                    '--[^\\n]*', '', 'g') as body,
@@ -83,9 +88,9 @@ describe('the tables a fingerprint leaves out', () => {
     expect(roles).toEqual([]);
   });
 
-  // `platform.tenant_operations` is compared, since two functions read it (migration 4534); the role
-  // itself still reaches no row of it.
-  it.each([...TABLES, 'platform.tenant_operations'])(
+  // `platform.tenant_operations` and `platform.deletion_certificates` are compared, since functions read
+  // them (migrations 4534 and 6011); the role itself still reaches no row of them.
+  it.each([...TABLES, 'platform.tenant_operations', 'platform.deletion_certificates'])(
     '%s: erp_client has no privilege on it and no view is over it',
     async (table) => {
       await onPlatform(async (c) => {

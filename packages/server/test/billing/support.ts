@@ -32,7 +32,7 @@ export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
 /** The keys of the helper plan `standard`. */
 // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.links`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override; `automations.*` of part 44 and the four `personal.*` keys of part 47 too).
+// A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.tags`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.links`, `portal.domains`, `billing.self_service` and `billing.offers` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override; `automations.*` of part 44, the four `personal.*` keys of part 47 and the `sites.*` keys of part 45 too).
 // `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
 // `experiments.core` of part 43 and `payments.tenant` of part 45 too.
 // `assistant.*` (the assistant of part 46, its files, its voice, the screens it makes and shares) is granted by override too.
@@ -40,6 +40,8 @@ export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 // `advertising.text` (ad texts, part 41) is granted by override.
 // `finance.periods` (period locks, part 15) likewise.
 // `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+// `invoicing.core` (invoices, part 15) is granted by override.
+// `blocks.general` (the general blocks, part 60) likewise.
 export const PLAN_FEATURES = FEATURE_KEYS.filter(
   (k) =>
     k !== 'admin.core' &&
@@ -66,6 +68,7 @@ export const PLAN_FEATURES = FEATURE_KEYS.filter(
     !k.startsWith('workflows.') &&
     k !== 'org.units' &&
     k !== 'access.rules' &&
+    k !== 'access.tags' &&
     k !== 'access.explain' &&
     k !== 'notifications.inbox' &&
     k !== 'notifications.email' &&
@@ -81,7 +84,8 @@ export const PLAN_FEATURES = FEATURE_KEYS.filter(
     !k.startsWith('schedule.') &&
     !k.startsWith('reports.') &&
     !k.startsWith('knowledge.') &&
-    k !== 'billing.self_service' &&
+    !k.startsWith('sites.') &&
+    !k.startsWith('billing.') &&
     !k.startsWith('signin.') &&
     k !== 'changes.feed' &&
     k !== 'portal' &&
@@ -108,8 +112,10 @@ export const PLAN_FEATURES = FEATURE_KEYS.filter(
     !k.startsWith('advertising.') &&
     k !== 'finance.tax' &&
     k !== 'finance.periods' &&
+    k !== 'invoicing.core' &&
     !k.startsWith('automations.') &&
-    !k.startsWith('personal.'),
+    !k.startsWith('personal.') &&
+    k !== 'blocks.general',
 );
 
 /** Plan `standard` with the tenant feature keys it has (never `admin.core` or `staff`), as provisioning expects it. */

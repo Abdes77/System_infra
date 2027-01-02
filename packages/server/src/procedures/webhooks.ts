@@ -5,9 +5,13 @@
 //
 // - A call carries what the endpoint's role may see, so `create`, `resume`, and `update` of where
 //   it sends, what it sends or its start need a caller who holds all of that role
-//   (`roleIssues`): else an administrator could have a wider role's data sent to an address of
-//   their own. The role, the caller's rights and the schema are those of the published
-//   configuration, never a draft's or a preview's.
+//   (`actingAs`): else an administrator could have a wider role's data sent to an address of
+//   their own. So does `rotateSecret`: with the secret one signs calls to the receiver in the name
+//   of that role. The role, the caller's rights and the schema are those of the published
+//   configuration, never a draft's or a preview's, and they are judged again in the transaction
+//   that writes, on the version it holds: a publish or a role taken away meanwhile counts.
+// - `create`, `update`, `rotateSecret` and `resume` ask the grant `manageMembers` once more there too,
+//   as the making of an API key does: the request path's answer may be older than the write.
 // - `create`, `update`, `rotateSecret` and `resume` are refused to a support session before any
 //   other check: it must leave no lasting copy of the workspace's data behind, and its sign-in
 //   always counts as fresh.
@@ -15,11 +19,10 @@
 //   of the last 15 minutes.
 // - The id of a record in a delivery is shown only to a caller who may read that record now.
 
-import { rolesOf, toSchemaView } from '@erp/config';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { parseUrl } from '@erp/egress';
-import { NotFoundError } from '@erp/records';
+import { ForbiddenError, NotFoundError } from '@erp/records';
 import { egress } from '../adapters/egress.ts';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { isOwnHost } from '../domain.ts';
@@ -36,6 +39,7 @@ import {
   listDeliveries,
   listEndpoints,
   MAX_WEBHOOK_TESTS_PER_HOUR,
+  type RoleCheck,
   readEndpoint,
   recentWebhookTests,
   recordWebhookTest,
@@ -48,9 +52,9 @@ import {
   WebhookVersionError,
 } from '../webhooks/store.ts';
 import { webhookText } from '../webhooks/text.ts';
-import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
+import { actingIssues, judgedByRights, NOBODY } from '../workflows/caller-holder.ts';
 import { publishedConfig } from '../workflows/principal.ts';
-import { serviceRoleIssues } from '../workflows/publish-check.ts';
+import type { PublishHolder } from '../workflows/publish-check.ts';
 import { localeOf, readableRecords } from './approvals.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
@@ -157,16 +161,48 @@ async function checkedInput(
   return { issues, address, events, typeIds };
 }
 
-/** Why the caller may not have an endpoint act as the role `roleId`; empty: they may. */
-async function roleIssues(t: TenantContext, roleId: string): Promise<Issue[]> {
-  const published = await publishedConfig(t.db.tenantId);
-  const role = published && rolesOf(published.effective, [roleId])[0];
-  if (!role) return [{ path: 'roleId', code: 'role_not_found' }];
-  // Staff have no holder; they were refused before, and would hold nothing here.
-  const holder = (await callerHolder(t)) ?? NOBODY;
-  const exceeds = serviceRoleIssues(holder, toSchemaView(published.effective), role);
-  if (exceeds.length === 0) return [];
-  return [{ path: 'roleId', code: 'run_as_exceeds', message: JSON.stringify(exceeds) }];
+/** Refuses a caller who does not manage members, by the rights they hold where it is asked. */
+const assertManages = (holder: PublishHolder): void => {
+  if (holder.grants.manageMembers !== true) throw new ForbiddenError();
+};
+
+/** Runs `write` with the check that the caller manages members, for its transaction. */
+const asManager = <T>(t: TenantContext, write: (manages: RoleCheck) => Promise<T>): Promise<T> =>
+  judgedByRights(t, () => (holder) => assertManages(holder ?? NOBODY), write);
+
+/**
+ * Runs `write` when the caller may have an endpoint act as the role `roleId`; else refuses with
+ * `issues` and why. `write` hands its check to the store, which asks it in the transaction, and
+ * there that they still manage members.
+ */
+async function actingAs<T>(
+  t: TenantContext,
+  roleId: string,
+  issues: readonly Issue[],
+  write: (mayActAs: RoleCheck) => Promise<T>,
+): Promise<T> {
+  const notFound: Issue = { path: 'roleId', code: 'role_not_found' };
+  if ((await publishedConfig(t.db.tenantId)) === null) throw new ValidationError([notFound]);
+  return judgedByRights(
+    t,
+    (published) => {
+      const exceeding = actingIssues(published, roleId);
+      return (holder) => {
+        // Staff have no holder; they were refused before, and would hold nothing here.
+        const exceeds = exceeding(holder ?? NOBODY);
+        const message = JSON.stringify(exceeds);
+        const beyond: Issue[] =
+          exceeds === null
+            ? [notFound]
+            : exceeds.length > 0
+              ? [{ path: 'roleId', code: 'run_as_exceeds', message }]
+              : [];
+        refuseIfAny([...issues, ...beyond]);
+        assertManages(holder ?? NOBODY);
+      };
+    },
+    write,
+  );
 }
 
 // ---------- the procedures ----------
@@ -210,16 +246,17 @@ export const webhooks = {
       assertFresh(t);
       const { id, name, roleId } = input;
       const { issues, address, events, typeIds } = await checkedInput(t, input);
-      refuseIfAny([...issues, ...(await roleIssues(t, roleId))]);
-      const endpoint = {
-        id,
-        name,
-        ...(address as EndpointAddress),
-        events: events as string[],
-        typeIds: typeIds ?? null,
-        roleId,
-      };
-      return createEndpoint(t.db, t.actor, endpoint, endpointLimit(t));
+      return actingAs(t, roleId, issues, (mayActAs) => {
+        const endpoint = {
+          id,
+          name,
+          ...(address as EndpointAddress),
+          events: events as string[],
+          typeIds: typeIds ?? null,
+          roleId,
+        };
+        return createEndpoint(t.db, t.actor, endpoint, endpointLimit(t), mayActAs);
+      });
     }),
   ),
 
@@ -237,14 +274,18 @@ export const webhooks = {
         input.events !== undefined ||
         input.typeIds !== undefined ||
         status === 'active';
-      refuseIfAny([...issues, ...(sendsOtherwise ? await roleIssues(t, roleId) : [])]);
       const change = { name, address, events, typeIds, status };
-      return updateEndpoint(
-        t.db,
-        t.actor,
-        { id, expectedVersion, roleId, change },
-        endpointLimit(t),
-      );
+      const write = (mayWrite: RoleCheck) =>
+        updateEndpoint(
+          t.db,
+          t.actor,
+          { id, expectedVersion, roleId, change },
+          endpointLimit(t),
+          mayWrite,
+        );
+      if (sendsOtherwise) return actingAs(t, roleId, issues, write);
+      refuseIfAny(issues);
+      return asManager(t, write);
     }),
   ),
 
@@ -253,7 +294,10 @@ export const webhooks = {
       const t = tenantContext(context);
       assertNotStaff(t, errors);
       assertFresh(t);
-      return rotateEndpointSecret(t.db, t.actor, input.id);
+      const { id, roleId } = await endpointOf(t, input.id);
+      return actingAs(t, roleId, [], (mayActAs) =>
+        rotateEndpointSecret(t.db, t.actor, { id, roleId }, mayActAs),
+      );
     }),
   ),
 
@@ -319,8 +363,9 @@ export const webhooks = {
       assertNotStaff(t, errors);
       assertFresh(t);
       const { id, roleId } = await endpointOf(t, input.id);
-      refuseIfAny(await roleIssues(t, roleId));
-      return resumeEndpoint(t.db, t.actor, { id, roleId });
+      return actingAs(t, roleId, [], (mayActAs) =>
+        resumeEndpoint(t.db, t.actor, { id, roleId }, mayActAs),
+      );
     }),
   ),
 };

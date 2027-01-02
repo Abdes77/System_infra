@@ -18,9 +18,10 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
- * tests with real visitors of track TAB1, `advertising.money` of track TADH, `intake.profiles` of
- * TIMPL1, `payments.refunds` of TWS9-F1, `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S,
- * `automations.read` and `automations.manage` of track TSI1, docs/DECISIONS.md).
+ * tests with real visitors of track TAB1, `advertising.money` of track TADH, `databases.read` and
+ * `databases.manage` of track TS6B, `intake.profiles` of TIMPL1, `payments.refunds` of TWS9-F1,
+ * `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, `automations.read` and
+ * `automations.manage` of track TSI1, the four of the websites of track TWS12, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
@@ -30,12 +31,18 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.manage',
   'experiments.limits',
   'advertising.money',
+  'databases.read',
+  'databases.manage',
   'intake.profiles',
   'recordTypeMoves.read',
   'recordTypeMoves.manage',
   'payments.refunds',
   'automations.read',
   'automations.manage',
+  'sites.read',
+  'sites.manage',
+  'sites.switch',
+  'sites.mainDomain',
 ];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
@@ -203,6 +210,16 @@ const GRANT_4101 = (() => {
   if (found.length !== 1) throw new Error('migration 4101 does not update staff.roles once');
   return String(found[0]);
 })();
+// Migration platform/4566 (track TWS12): `sites.read` for `support`, after a table and functions.
+const GRANT_4566 = (() => {
+  const file = readFileSync(
+    new URL('../../migrations/platform/4566_site_states.sql', import.meta.url),
+    'utf8',
+  );
+  const found = file.match(/^update staff\.roles\b[^;]*;/gm) ?? [];
+  if (found.length !== 1) throw new Error('migration 4566 does not update staff.roles once');
+  return String(found[0]);
+})();
 
 describe('staff.roles after the merge of main (migration 1201)', () => {
   it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
@@ -277,6 +294,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         await c.query(GRANT_3901);
         await c.query(GRANT_4101);
         await c.query(MIGRATION_4302);
+        await c.query(GRANT_4566);
         return await c.query(
           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
         );
@@ -285,12 +303,12 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
       }
     });
     // What 1200 wrote lacks exactly the four names of 1201, the two of 1205, the two of 3901 (`support`:
-    // one) and, for `support`, the one of 3310 and of 4302, so this case reaches every update of these files.
+    // one) and, for `support`, the one of 3310, of 4302 and of 4566, so this case reaches every update of these files.
     // 4101 gives `support` the name 3901 gave it before, so it changes nothing here.
     expect(twelve).toHaveLength(
       OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length - ADVERTISING_NAMES.length,
     );
-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 3);
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 4);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
@@ -300,7 +318,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
     expect(new Set(support).size).toBe(support.length);
     expect(role('owner')?.version).toBe(4);
-    expect(role('support')?.version).toBe(6);
+    expect(role('support')?.version).toBe(7);
   });
 
   // A database of `main` before the track: its seed wrote every name of that time into `owner`

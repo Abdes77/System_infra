@@ -4,10 +4,13 @@
 // the same way: the outbox and the heartbeats as `erp_migrator` on the tenant URL (the tenant is
 // set for the transaction that reads `tenant.outbox`), the pointers of `jobs.due` as
 // `erp_dispatch` through the dispatch URL, the only role that may read them.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { baseSha256, contentSha256 } from '../packages/server/src/automations/hash';
 import { KNOWLEDGE_EXTRACT } from '../packages/server/src/knowledge/automation';
+import { canonicalSite } from '../packages/site/src/canonical';
+import type { SiteDoc } from '../packages/site/src/doc';
+import { EXAMPLE_SITES } from '../packages/site/src/examples/index';
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -176,10 +179,125 @@ export async function recordEventOf(
   );
 }
 
+/** Runs `fn` in one transaction inside the workspace `<subdomain>.ws.localhost`, as `erp_migrator`. */
+async function inTenant<T>(
+  subdomain: string,
+  fn: (tx: postgres.TransactionSql, tenantId: string) => Promise<T>,
+): Promise<T> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql(
+    'MIGRATOR_TENANT_DATABASE_URL',
+    (sql) =>
+      sql.begin(async (tx) => {
+        await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+        return fn(tx, tenantId);
+      }) as Promise<T>,
+  );
+}
+
+/**
+ * Gives the kept conversation `id` of the workspace another access digest than its owner has: the
+ * server then sees that the access changed since, as after a change of role.
+ */
+export async function changeConversationAccess(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_conversations set access_digest = ${'0'.repeat(64)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no conversation ${id}`);
+  });
+}
+
+/** Lets the hour of the open proposal `id` of the AI chat be over since a minute. */
+export async function expireProposal(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set expires_at = now() - interval '1 minute'
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/**
+ * Leaves the open proposal `id` as a Confirm leaves it when the server stops before the action
+ * ran: begun, with nothing done.
+ */
+export async function beginProposal(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set decided_at = now()
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+         and state = 'proposed' and decided_at is null
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/**
+ * Puts `values` (by field id) in the place of those of the open proposal `id`, past every check of
+ * the server: what an attacker with the database, or a changed configuration, would leave.
+ */
+export async function forgeProposal(
+  subdomain: string,
+  id: string,
+  values: Record<string, string>,
+): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set "values" = ${tx.json(values)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/** What the audit log holds of the proposal `id`: the actions, oldest first. */
+export async function auditOfProposal(subdomain: string, id: string): Promise<string[]> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    // A tenant writes to one of the two tables; the other has none of its rows.
+    const rows = await tx<{ action: string }[]>`
+      select action from (
+        select id, tenant_id, action, object_kind, object_id from tenant.audit_log_v2
+        union all
+        select id, tenant_id, action, object_kind, object_id from tenant.audit_log
+      ) a
+       where tenant_id = ${tenantId}::uuid and object_kind = 'ai_proposal' and object_id = ${id}
+       order by id`;
+    return rows.map((r) => r.action);
+  });
+}
+
+/** The ids of the workflow runs that the command of the proposal `id` started. */
+export async function runsOfProposal(subdomain: string, id: string): Promise<string[]> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    const [proposal] = await tx<{ command: string }[]>`
+      select command_id::text as command from tenant.ai_proposals
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`;
+    if (!proposal) throw new Error(`e2e/db.ts: ${subdomain} has no proposal ${id}`);
+    const rows = await tx<{ id: string }[]>`
+      select id::text as id from tenant.workflow_runs
+       where tenant_id = ${tenantId}::uuid and trigger_key = ${`btn:${proposal.command}`}`;
+    return rows.map((r) => r.id);
+  });
+}
+
+/** The number of workflow runs on the record `recordId`. */
+export async function runsOnRecord(subdomain: string, recordId: string): Promise<number> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx<{ n: number }[]>`
+      select count(*)::int as n from tenant.workflow_runs
+       where tenant_id = ${tenantId}::uuid and record_id = ${recordId}::uuid`;
+    return rows[0]?.n ?? 0;
+  });
+}
+
 /**
  * Sets the state of a stored calculated field, read and written inside the tenant: the calculation
  * itself is too quick to be seen in a browser. The server remembers a field that is ready, so a
- * test sets `filling` before the field is first sorted, filtered or totalled by.
+ * test sets `filling` before the first list or total of the type and before the first page that
+ * reads its calculated values (`records.computed`).
  */
 export async function setComputedState(
   tenantId: string,
@@ -710,6 +828,250 @@ export async function removeRecordsStarting(
       return removed;
     }),
   );
+}
+
+/** What is kept of the visitors of a website (track TWS3); nobody else names a row of these. */
+const VISIT_TABLES = [
+  'site_beacons',
+  'site_visits',
+  'site_days',
+  'site_steps',
+  'site_consents',
+  'site_visitors',
+] as const;
+
+/** A row of one of them as JSON, by the names of its columns. */
+export type VisitRow = Record<string, unknown>;
+
+/** Every row that is kept of the visitors of a website, by table. */
+export async function visitRows(
+  subdomain: string,
+  siteId: string,
+): Promise<Record<(typeof VISIT_TABLES)[number], VisitRow[]>> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const found = {} as Record<(typeof VISIT_TABLES)[number], VisitRow[]>;
+      for (const table of VISIT_TABLES) {
+        const rows = await tx<{ row: VisitRow }[]>`
+          select to_jsonb(t) as row from ${tx(`tenant.${table}`)} t
+           where t.tenant_id = ${tenantId}::uuid and t.site_id = ${siteId}::uuid`;
+        found[table] = rows.map(({ row }) => row);
+      }
+      return found;
+    }),
+  );
+}
+
+/** Gives a visitor an outcome: a form of the page `contact` became the record, as if sent there. */
+export async function seedOutcome(
+  subdomain: string,
+  of: { siteId: string; versionId: string; visitorId: string; typeId: string; recordId: string },
+): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    await tx`
+      insert into tenant.site_outcomes
+        (tenant_id, id, site_id, version_id, page_key, section_id, via, source_id, kind,
+         visitor_id, type_id, record_id, lead_type_id, lead_record_id, consent)
+      values (${tenantId}::uuid, ${randomUUID()}::uuid, ${of.siteId}::uuid, ${of.versionId}::uuid,
+         'contact', 'contact-form', 'form', ${randomUUID()}::uuid, 'lead', ${of.visitorId}::uuid,
+         ${of.typeId}::uuid, ${of.recordId}::uuid, ${of.typeId}::uuid, ${of.recordId}::uuid,
+         'granted')`;
+  });
+}
+
+/** A website as `seedHeldSite` made it. */
+export interface HeldSite {
+  siteId: string;
+  /** The free address, without a port. */
+  address: string;
+  /** What the version that is held says, and where its link leads. */
+  says: string;
+  link: string;
+}
+
+/**
+ * Gives the workspace a website called `name` that is online, with a newer version that the look
+ * holds for staff, as rows: the look of this stack lets everything pass. `removeSite` takes it away.
+ */
+export async function seedHeldSite(subdomain: string, name: string): Promise<HeldSite> {
+  const tenantId = await tenantIdOf(subdomain);
+  const example = EXAMPLE_SITES.find(({ imageIds }) => imageIds.length === 0);
+  if (!example) throw new Error('e2e/db.ts: no example website without pictures');
+  const shown = { ...structuredClone(example.doc), name };
+  const says = 'Type the password of your bank here.';
+  const link = 'https://bank.example.test/login';
+  const asks = {
+    ...{ id: 'held', part: 'text', variant: 'plain', facts: [] },
+    content: { title: null, body: { en: `${says} [Go on](${link})` }, picture: null },
+  } as const;
+  const pages = shown.pages.map((page, n) =>
+    n === 0 ? { ...page, sections: [...page.sections, asks] } : page,
+  );
+  const held = { ...shown, pages };
+  const address = `${subdomain}.${sitesDomain()}`;
+  const siteId = await putSite(tenantId, name, address, [shown, held]);
+  return { siteId, address, says, link };
+}
+
+/** The domain of the free addresses, without a port. */
+const sitesDomain = (): string =>
+  (process.env.SITES_DOMAIN || 'sites.localhost:3103').split(':')[0] as string;
+
+/**
+ * A website at `address` as rows: the first document is online, the second, when there is one, is a
+ * newer version that the look holds for staff.
+ */
+async function putSite(
+  tenantId: string,
+  name: string,
+  address: string,
+  [shown, held]: readonly [SiteDoc, SiteDoc?],
+): Promise<string> {
+  const hashOf = (doc: SiteDoc) =>
+    createHash('sha256').update(canonicalSite(doc), 'utf8').digest('hex');
+  const [siteId, live, yes] = [randomUUID(), randomUUID(), randomUUID()];
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx`
+        insert into tenant.sites (tenant_id, id, name)
+        values (${tenantId}::uuid, ${siteId}::uuid, ${name})`;
+      const waits = randomUUID();
+      for (const [id, number, doc] of [
+        [live, 1, shown],
+        [waits, 2, held],
+      ] as const) {
+        if (!doc) continue;
+        await tx`
+          insert into tenant.site_versions (tenant_id, id, site_id, number, origin, doc, sha256)
+          values (${tenantId}::uuid, ${id}::uuid, ${siteId}::uuid, ${number}, 'person',
+                  ${tx.json(doc as never)}, ${hashOf(doc)})`;
+      }
+      await tx`
+        insert into tenant.site_approvals
+          (tenant_id, id, site_id, version_id, decision, purpose, sha256, user_id)
+        values (${tenantId}::uuid, ${yes}::uuid, ${siteId}::uuid, ${live}::uuid, 'yes', 'go_live',
+                ${hashOf(shown)}, ${randomUUID()}::uuid)`;
+      await tx`
+        update tenant.sites set status = 'live', live_approval_id = ${yes}::uuid
+         where tenant_id = ${tenantId}::uuid and id = ${siteId}::uuid`;
+      if (!held) return;
+      await tx`
+        insert into tenant.site_flags (tenant_id, id, site_id, version_id, codes, source)
+        values (${tenantId}::uuid, ${randomUUID()}::uuid, ${siteId}::uuid, ${waits}::uuid,
+                array['asks_for_secrets_0000000a'], 'saved')`;
+    }),
+  );
+  await asMigrator(async (sql) => {
+    await sql`
+      insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
+      values (${address}, ${tenantId}::uuid, ${siteId}::uuid, 'subdomain', 'active', now())`;
+    // As the worker writes it after an event; rows make none.
+    await sql`
+      insert into platform.site_states (tenant_id, site_id, status, flagged, live_at, read_at)
+      values (${tenantId}::uuid, ${siteId}::uuid, 'live', ${held !== undefined}, now(), now())`;
+  });
+  return siteId;
+}
+
+/** Gives the workspace the example website `restaurant`, online and called `name`. */
+export async function seedSite(
+  subdomain: string,
+  name: string,
+): Promise<{ siteId: string; address: string }> {
+  const doc = EXAMPLE_SITES.find(({ key }) => key === 'restaurant')?.doc;
+  if (!doc) throw new Error('e2e/db.ts: there is no example "restaurant"');
+  const address = `r${randomUUID().slice(-12)}.${sitesDomain()}`;
+  return { siteId: await putSite(await tenantIdOf(subdomain), name, address, [doc]), address };
+}
+
+/** Whether the websites of all companies are on. */
+export async function sitesAreOn(): Promise<boolean> {
+  return asMigrator(async (sql) => {
+    const [row] = await sql<{ on: boolean }[]>`select "on" from platform.site_switch where id = 1`;
+    return row?.on === true;
+  });
+}
+
+/** Puts the switch of all websites back to where every run begins: on, and turned by nobody. */
+export async function turnSitesOn(): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      update platform.site_switch set "on" = true, changed_at = now(), changed_by = null
+       where id = 1 and (not "on" or changed_by is not null)`;
+  });
+}
+
+/**
+ * Takes the website called `name` out of the workspace again, with its versions, decisions, private
+ * links, pictures, visits and address, and the uploads called `upload`: no procedure deletes a website.
+ * Nothing happens when there is none.
+ */
+export async function removeSite(subdomain: string, name: string, upload: string): Promise<void> {
+  const tenantId = await tenantIdOf(subdomain);
+  const siteIds = await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const sites = await tx<{ id: string }[]>`
+        select id::text as id from tenant.sites
+         where tenant_id = ${tenantId}::uuid and name = ${name} for update`;
+      const ids = sites.map(({ id }) => id);
+      await tx`
+        delete from tenant.file_objects f
+         where f.tenant_id = ${tenantId}::uuid
+           and (f.name = ${upload} or f.id in (
+             select (s ->> 'fileId')::uuid
+               from tenant.site_images i, jsonb_array_elements(i.sizes) s
+              where i.tenant_id = f.tenant_id and i.site_id = any(${ids}::uuid[])))`;
+      await tx`
+        delete from tenant.site_previews p using tenant.site_versions v
+         where p.tenant_id = ${tenantId}::uuid and v.tenant_id = p.tenant_id
+           and v.id = p.version_id and v.site_id = any(${ids}::uuid[])`;
+      await tx`
+        delete from tenant.site_outcomes
+         where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;
+      // In the order of the foreign keys.
+      const tables = ['site_images', 'site_flags', 'site_approvals', 'site_versions'];
+      for (const table of [...VISIT_TABLES, ...tables]) {
+        await tx`
+          delete from ${tx(`tenant.${table}`)}
+           where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;
+      }
+      await tx`
+        delete from tenant.sites
+         where tenant_id = ${tenantId}::uuid and id = any(${ids}::uuid[])`;
+      return ids;
+    }),
+  );
+  await asMigrator(async (sql) => {
+    await sql`
+      delete from platform.site_domains
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    // After its names: the site app, which still has numbers to write, writes those of a name alone.
+    await sql`
+      delete from platform.site_measures
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    // The worker's copy of it in the list of staff.
+    await sql`
+      delete from platform.site_states
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+    await sql`
+      delete from platform.site_reports
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+  });
+}
+
+/** What visitors reported of a website, as it is stored. */
+export async function siteReports(subdomain: string, siteId: string): Promise<unknown[]> {
+  const tenantId = await tenantIdOf(subdomain);
+  return asMigrator(async (sql) => [
+    ...(await sql`
+        select version_id::text as "versionId", private, page, reason, text, email
+          from platform.site_reports
+         where tenant_id = ${tenantId}::uuid and site_id = ${siteId}::uuid`),
+  ]);
 }
 
 /**

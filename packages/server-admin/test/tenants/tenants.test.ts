@@ -7,6 +7,9 @@ import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
@@ -149,6 +152,42 @@ describe('tenants', () => {
     }
   });
 
+  it('refuses the name of a deleted workspace as that of a living one, and makes no user', async () => {
+    const living = input();
+    expect((await create(owner, living)).status).toBe(200);
+    const gone = unique('t');
+    const id = crypto.randomUUID();
+    const certificate = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    await certificate(
+      `insert into platform.deletion_certificates
+         (tenant_id, operation_id, name, subdomain, deleted_at, rows, files_removed, retained)
+       values ($1::uuid, $1::uuid, 'Gone', $2, now(), '{}', 0, '[]')`,
+      [id, gone],
+    );
+    try {
+      const answers = [];
+      for (const subdomain of [living.subdomain, gone]) {
+        const given = input({ subdomain });
+        const { status, data } = await create(owner, given);
+        answers.push({ status, data });
+        expect(await usersWith(given.ownerEmail)).toBe(0);
+      }
+      expect(answers[1]).toEqual(answers[0]);
+      expect(answers[0]?.status).toBe(422);
+      // Given free by staff: the workspace is made.
+      await certificate(
+        'update platform.deletion_certificates set name_freed_at = now() where tenant_id = $1::uuid',
+        [id],
+      );
+      expect((await create(owner, input({ subdomain: gone }))).status).toBe(200);
+    } finally {
+      await certificate('delete from platform.deletion_certificates where tenant_id = $1::uuid', [
+        id,
+      ]);
+    }
+  });
+
   it('lists tenants with search and paging', async () => {
     // Paging is read over this test's own two tenants: other test files create tenants at the
     // same time, and a tenant created between the two page reads would shift the whole list.
@@ -182,6 +221,32 @@ describe('tenants', () => {
     expect(res.status).toBe(200);
     const { plans } = res.data as { plans: { key: string; name: string }[] };
     expect(plans.map((p) => p.key)).toContain('standard');
+  });
+
+  it('puts no new tenant on a retired plan, and marks such a plan in the list', async () => {
+    const key = unique('old');
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`insert into platform.plans (key, name, status) values ($1, 'Old', 'retired')`, [
+        key,
+      ]),
+    );
+    try {
+      const { data } = await app.call('tenants.plans', undefined, support.cookie);
+      const { plans } = data as { plans: { key: string; retired?: true }[] };
+      expect(plans.find((p) => p.key === key)?.retired).toBe(true);
+      expect(plans.find((p) => p.key === 'standard')).not.toHaveProperty('retired');
+      const subdomain = unique('re');
+      const input = { name: 'X', subdomain, ownerEmail: `${subdomain}@example.test`, planKey: key };
+      const res = await app.call('tenants.create', input, owner.cookie);
+      expect(res.status).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: 'planKey', code: 'plan_retired' }] },
+      });
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.plans where key = $1', [key]),
+      );
+    }
   });
 
   it('answers 404 for an unknown tenant and 422 for an id that is none', async () => {

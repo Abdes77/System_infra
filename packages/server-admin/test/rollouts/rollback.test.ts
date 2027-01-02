@@ -2,7 +2,8 @@
 // The shared `rollbackUpgrade` refuses `not_upgraded` for a newest version that is no upgrade and
 // for one that is not `expectVersion`; `rollbackRollout` refuses a `running` rollout
 // (`rollout_running`) and one whose lease is held (`rollout_busy`); a rollout of one applied tenant
-// rolls it back to its previous pins, the target becomes `rolled_back` and the lease is released.
+// rolls it back to its previous pins and the target becomes `rolled_back`. Each tenant is a staff task (T12HS10),
+// done by the pass the call starts; that two calls never take one tenant twice is in `one-off.test.ts`.
 // One template of this file's own and one tenant pinned to it, made once; the rollout's states and
 // its applied target are written directly (no tick runs). Everything written is deleted.
 import type { DraftOp } from '@erp/config';
@@ -25,6 +26,10 @@ import {
 } from '../../src/config/template-store.ts';
 import { applyUpgrade, rollbackUpgrade } from '../../src/config/upgrade.ts';
 import { createRollout, rollbackRollout } from '../../src/fleet/rollouts/index.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+import { addRolloutStaff, requestOf } from './staff.ts';
+
+useOwnDatabase();
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const staff = { userId: null, staffId: newId(), requestId: 't11e-rollback-test' };
@@ -39,6 +44,7 @@ let templateId = '';
 let tenantId = '';
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     templateId = (
       await createTemplate(conn, staff, { key: `t11e_rollback_${SUFFIX}`, name: 'Rollback' })
@@ -192,7 +198,11 @@ describe('rollback of a rollout', () => {
       )
     ).id;
     // Planning: nothing applied, nothing to roll back.
-    expect(await rollbackRollout(id, staff)).toEqual({ rolledBack: 0, refused: [], left: 0 });
+    expect(await rollbackRollout(requestOf(staff.staffId), id)).toEqual({
+      rolledBack: 0,
+      refused: [],
+      left: 0,
+    });
     await platform(
       `insert into platform.rollout_targets
          (rollout_id, tenant_id, wave, state, from_version, config_version, planned_at, applied_at)
@@ -200,7 +210,9 @@ describe('rollback of a rollout', () => {
       [id, tenantId],
     );
     await platform(`update platform.rollouts set state = 'running' where id = $1::uuid`, [id]);
-    await expect(rollbackRollout(id, staff)).rejects.toEqual(conflict('rollout_running'));
+    await expect(rollbackRollout(requestOf(staff.staffId), id)).rejects.toEqual(
+      conflict('rollout_running'),
+    );
     const holder = newId();
     await platform(
       `update platform.rollouts set state = 'paused', lease_until = now() + interval '1 minute',
@@ -208,7 +220,9 @@ describe('rollback of a rollout', () => {
         where id = $1::uuid`,
       [id, holder],
     );
-    await expect(rollbackRollout(id, staff)).rejects.toEqual(conflict('rollout_busy'));
+    await expect(rollbackRollout(requestOf(staff.staffId), id)).rejects.toEqual(
+      conflict('rollout_busy'),
+    );
     expect((await listVersions(db))[0]).toMatchObject({ version: 2, source: 'upgrade' });
 
     await platform(
@@ -216,7 +230,11 @@ describe('rollback of a rollout', () => {
         where id = $1::uuid`,
       [id],
     );
-    expect(await rollbackRollout(id, staff)).toEqual({ rolledBack: 1, refused: [], left: 0 });
+    expect(await rollbackRollout(requestOf(staff.staffId), id)).toEqual({
+      rolledBack: 1,
+      refused: [],
+      left: 0,
+    });
     expect(await getPublished(db)).toMatchObject({
       version: 3,
       source: 'rollback',
@@ -239,6 +257,10 @@ describe('rollback of a rollout', () => {
     );
     expect(rollout).toEqual({ state: 'done', lease_until: null, holder: null });
     // Nothing applied is left.
-    expect(await rollbackRollout(id, staff)).toEqual({ rolledBack: 0, refused: [], left: 0 });
+    expect(await rollbackRollout(requestOf(staff.staffId), id)).toEqual({
+      rolledBack: 0,
+      refused: [],
+      left: 0,
+    });
   });
 });

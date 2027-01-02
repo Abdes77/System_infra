@@ -452,10 +452,10 @@ const WRONG: Record<PlanIssueCode, () => Spoiled> = {
     spoil(0, (o) => Object.assign(o, { match: { by: 'field', fieldKey: 'toString' } })),
   match_field_not_indexed: () =>
     spoil(0, (o) => Object.assign(o, { match: { by: 'field', fieldKey: 'employees' } })),
-  // The only size the schema lets through: it passes over the value of a key `__proto__`.
+  // Of a plan built in code: `planSchema` refuses every size itself.
   too_large: () =>
     spoilField(0, 'tags', (f) => {
-      const map = JSON.parse(`{"__proto__":{"newOption":"${'x'.repeat(201)}"}}`);
+      const map = { a: { newOption: 'x'.repeat(201) } };
       f.transform = { kind: 'multiChoice', separator: ';', map, other: 'new' };
     }),
   required_not_mapped: () => spoil(1, (o) => o.fields.splice(1, 1)),
@@ -469,7 +469,7 @@ const WRONG: Record<PlanIssueCode, () => Spoiled> = {
 describe('A7 total', () => {
   it.each(Object.keys(WRONG) as PlanIssueCode[])('A7: a plan with %s is applied', (code) => {
     const { plan, at, tables = goodTables() } = WRONG[code]();
-    expect(planSchema.safeParse(plan).success).toBe(true);
+    expect(planSchema.safeParse(plan).success).toBe(code !== 'too_large');
     const codes = planIssues(plan, { tables, targets: goodTargets() }).map((issue) => issue.code);
     expect(codes).toContain(code);
     const spoiled = plan.objects[at] as PlanObject;
@@ -488,7 +488,8 @@ describe('A7 total', () => {
         field('a', column('A'), { kind: 'choice', map, other: 'empty' }),
         field('b', column('B'), { kind: 'multiChoice', separator: ';', map, other: 'new' }),
       ];
-      expect(planSchema.safeParse({ version: 1, objects: [object(fields)] }).success).toBe(true);
+      // Only of a plan built in code: the schema judges this key like any other.
+      expect(planSchema.safeParse({ version: 1, objects: [object(fields)] }).success).toBe(false);
       const applied = apply(fields, { A: '__proto__', B: 'PROTO;__proto__' });
       expect(applied.values).toEqual({
         a: { option: { optionId: 'p' } },

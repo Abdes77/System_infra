@@ -1,11 +1,12 @@
-// `me.get`: who is signed in, where, with what.
+// `me`: who is signed in, where, with what; and the one thing they may say of themselves, their name.
 import { customerFeatures } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
 import { platformOrigin } from '../auth/instance.ts';
-import { daysLeft } from '../billing/index.ts';
-import { permissionsVersion } from '../context.ts';
+import { DAY_MS, daysLeft, endFacts } from '../billing/index.ts';
+import { accessVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { AlreadyNamedError, askNameNoMore, asksName, giveOwnName } from '../personal/name-ask.ts';
 import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
 import { shellOf } from '../shell/answer.ts';
@@ -13,6 +14,7 @@ import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
 import { inboxOf } from './notifications.ts';
+import { mapped } from './records.ts';
 
 /** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
 const opened = new Set<string>();
@@ -47,6 +49,24 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
   };
 }
 
+/** So long before the last day of a cancelled workspace everybody in it is told, not only who pays. */
+const TELL_ALL_MS = 7 * DAY_MS;
+
+/** What the shell tells of the end of a workspace that is cancelled (`subscriptionEndsAt`, `ended`). */
+function endOf({ runtime, user }: Pick<TenantContext, 'runtime' | 'user'>) {
+  if (!runtime.end) return {};
+  const { endsAt, endedAt, keptUntil } = endFacts(runtime.end);
+  const told =
+    endsAt && (runtime.billingUserId === user.id || endsAt.getTime() - Date.now() <= TELL_ALL_MS);
+  return {
+    ...(told ? { subscriptionEndsAt: iso(endsAt) } : {}),
+    // The stage shuts, never this: both come from one read of the database, but not from one moment.
+    ...(runtime.billing.stage === 'shut' && endedAt && keptUntil
+      ? { ended: { keptUntil: iso(keptUntil) } }
+      : {}),
+  };
+}
+
 /** The features of the personal layer, each with the part of the stop that switches it off. */
 const PERSONAL_FEATURES: ReadonlyMap<string, keyof PersonalSwitch> = new Map([
   ['personal.layout', 'layout'],
@@ -77,15 +97,16 @@ async function toldFeatures(features: readonly string[]): Promise<string[]> {
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
  * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, the shell's
  * navigation settings for a tenant with `settings.module`, and the stop of the personal layer for a
- * tenant with one of its features). `shell` takes the two counts from here; it reads what the other
+ * tenant with one of its features; and for a member without a name whether they said "Later").
+ * `shell` takes the two counts from here; it reads what the other
  * numbers of its entries count and, only for a module that could be shown locked, the public plans
  * and one setting (`../shell/locks.ts`), never Stripe.
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
-  const { attributesHash } = ctx;
   const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
-  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
+  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut. An ended
+  // workspace has no such day (`restrictedAt` is null), so a debt from after the end counts to none.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
   if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
     billingAlert = {
@@ -113,14 +134,17 @@ export async function buildMe(ctx: TenantContext) {
   );
   return {
     user: { id: user.id, email: user.email, name: user.name },
+    ...((await asksName(ctx)) ? { askName: true } : {}),
     tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
     // The published grants, also under the preview header (design part 4, 2.8).
     grants: { ...grants },
     features: told,
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
-    permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
+    permissionsVersion: accessVersion(ctx),
     configVersion,
+    // Of the very policy of this request, without another reading.
+    ...(ctx.kindsKey === undefined ? {} : { kindsKey: ctx.kindsKey }),
     billingAlert,
     locked: stage === 'shut',
     stage,
@@ -128,6 +152,7 @@ export async function buildMe(ctx: TenantContext) {
     shutAt: shutAt ? iso(shutAt) : null,
     state,
     trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
+    ...endOf(ctx),
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
@@ -150,4 +175,24 @@ export const me = {
     await trackFirstOpen(ctx.tenant.id);
     return buildMe(ctx);
   }),
+
+  setName: impl.me.setName.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      try {
+        await giveOwnName(tenantContext(context), input.userId, input.name);
+      } catch (error) {
+        if (error instanceof AlreadyNamedError)
+          throw errors.CONFLICT({ data: { reason: 'named' } });
+        throw error;
+      }
+      return { ok: true as const };
+    }),
+  ),
+
+  nameLater: impl.me.nameLater.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      await askNameNoMore(tenantContext(context), input.userId);
+      return { ok: true as const };
+    }),
+  ),
 };

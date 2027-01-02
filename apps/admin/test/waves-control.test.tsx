@@ -19,9 +19,11 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   gate,
   i18n,
+  loadStaff,
   refusal,
   refusalAt,
   renderStaff,
@@ -46,8 +48,11 @@ vi.mock('@orpc/client', async (actual) => {
 
 let page: Awaited<ReturnType<typeof renderStaff>> | null = null;
 
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff('/upgrades/waves/r1');
+
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -258,6 +263,13 @@ describe('phasesOfRollout', () => {
       ['planning done', 'ready done', 'wave-1 stopped', 'wave-2 waiting', 'done waiting'],
       'waiting',
       tx('wavesRun.status.pausedWhy', { reason: 'Call the customer first' }),
+    ],
+    [
+      'stopped because its person is no longer staff',
+      paused({ pauseReason: 'starter_gone' }),
+      ['planning done', 'ready done', 'wave-1 stopped', 'wave-2 waiting', 'done waiting'],
+      'waiting',
+      tx('wavesRun.status.starterGone'),
     ],
     [
       'done',

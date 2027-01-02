@@ -93,7 +93,7 @@ describe.each(OUTBOX_TABLES)('%s', (table) => {
   it('takes no staff row from the client role, so a rebuild finds none to point at', async () => {
     const id = newId();
     expect(await insert('client', table, id, STAFF)).toBe(DENIED);
-    await rebuildPointers({ tenantId: t.tenantId, role: 'admin' });
+    await rebuildPointers({ tenantId: t.tenantId, role: 'admin', topics: 'staff' });
     expect(await pointersOf(id)).toEqual([]);
     expect(await rowOf(id)).toBeNull();
   });
@@ -135,7 +135,7 @@ describe.each(OUTBOX_TABLES)('%s', (table) => {
     const again = change((tx) => updateOutboxRow(tx, id, { attempts: 0, availableAt: 'now' }));
     expect(await commitChange(getTenantDb(t.tenantId, 'admin'), again)).toBe(true);
     expect(await rowOf(id)).toEqual({ topic: STAFF, attempts: 0, open: true });
-    await rebuildPointers({ tenantId: t.tenantId, role: 'admin' });
+    await rebuildPointers({ tenantId: t.tenantId, role: 'admin', topics: 'staff' });
     expect(await pointersOf(id)).toContainEqual({ topic: STAFF });
   });
 });

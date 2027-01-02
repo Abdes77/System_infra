@@ -32,6 +32,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { listFakeCaptures, listFakeRunCopies } from '@erp/db/snapshot-fake';
+import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
@@ -57,8 +58,21 @@ const READ_ONLY = '25006';
 const PUT =
   'select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4::int4, $5::text[], $6::text::jsonb) as n';
 const CLEAR = 'select tenant_fn.restore_stage_clear($1::uuid, $2::uuid) as n';
+/**
+ * The websites, their versions, approvals and flags (track TWS1), the answers of their visitors and
+ * the page views that wait (track TWS3): a trigger there asks for a person's yes, or keeps the rows as
+ * they are, and lets erp_migrator pass, so the owner functions refuse them (migrations 3814, 3818).
+ */
+const WEBSITES = [
+  'sites',
+  'site_versions',
+  'site_approvals',
+  'site_flags',
+  'site_consents',
+  'site_beacons',
+];
 /** The tables the owner functions refuse whatever the caller (design 2.5). */
-const NEVER = ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage'];
+const NEVER = ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage', ...WEBSITES];
 const neverRewound = (name: string) =>
   NEVER.includes(name) || name.startsWith('audit_') || name.startsWith('outbox_');
 /** Names outside schema `tenant`, and quoted or composed trick names. */
@@ -102,6 +116,8 @@ interface Place {
   a: string;
   b: string;
   tables: Table[];
+  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3818) says of each table for A. */
+  rules: Record<string, string>;
 }
 
 const ident = (name: string): string => {
@@ -189,12 +205,15 @@ const pageOf = (p: Place, table: string, from: string, as: string) =>
     return String(row?.rows ?? '[]');
   });
 
-/** The tables `restore_swap` accepts, split as the engine splits them: replaced and merged. */
+/** Whether the owner functions refuse the table: never rewound, or by the rule of 3811. */
+const refused = (p: Place, name: string) => neverRewound(name) || p.rules[name] === 'refuse';
+
+/** The tables `restore_swap` writes, split as the engine splits them: replaced and merged. */
 function swapSets(p: Place): { replace: string[]; merge: Record<string, string[]> } {
   const replace: string[] = [];
   const merge: Record<string, string[]> = {};
   for (const t of p.tables) {
-    if (neverRewound(t.name)) continue;
+    if (refused(p, t.name) || p.rules[t.name] !== 'replace') continue;
     const info = TENANT_TABLES[t.name];
     if (info?.restore === 'counter') merge[t.name] = [...(info.columns ?? [])];
     else replace.push(t.name);
@@ -216,6 +235,36 @@ async function stageAll(p: Place, run: string, rowsFor: (t: Table) => Promise<st
       await rowsFor(t),
     ]);
     if (answer !== 'ok') throw new Error(`${p.id}: staging ${name} answered ${answer}`);
+  }
+}
+
+/**
+ * Gives A a copy of B's rows of every table the functions refuse and a replaced one points to by a
+ * foreign key (a picture of a website names its website), as the migrator: such a row is never staged,
+ * and without it a swap of B's keys ends as `foreign_key_blocked` before it writes anything.
+ */
+async function claimRefusedParents(p: Place): Promise<void> {
+  const { replace } = swapSets(p);
+  const links = await asTenant(p.target, p.a, (c) =>
+    c.query(
+      `select distinct parent.relname::text as name
+         from pg_constraint f
+         join pg_class child on child.oid = f.conrelid
+         join pg_class parent on parent.oid = f.confrelid
+        where f.contype = 'f' and child.relnamespace = 'tenant'::regnamespace
+          and parent.relnamespace = 'tenant'::regnamespace and child.relname = any($1::text[])`,
+      [replace],
+    ),
+  );
+  for (const name of links.map((r) => String(r.name)).filter((n) => refused(p, n))) {
+    const rows = await pageOf(p, name, p.b, p.a);
+    await asTenant(p.target, p.a, (c) =>
+      c.query(
+        `insert into tenant.${ident(name)}
+         select r.* from jsonb_populate_recordset(null::tenant.${ident(name)}, $1::text::jsonb) r`,
+        [rows],
+      ),
+    );
   }
 }
 
@@ -342,7 +391,17 @@ beforeAll(async () => {
     }));
     const a = (await createTestTenant({ database: id })).tenantId;
     const b = (await createTestTenant({ database: id })).tenantId;
-    const p: Place = { id, target, a, b, tables };
+    // A is in the old layout, so that its swap takes the old record tables too (migration 3812
+    // leaves those of a `split` tenant alone).
+    await setRecordStorage(a, 'legacy');
+    const ruled = await asTenant(target, a, (c) =>
+      c.query(
+        `select t.name, tenant_fn.rule_of_restore(t.name) as rule from unnest($1::text[]) t(name)`,
+        [tables.map((t) => t.name)],
+      ),
+    );
+    const rules = Object.fromEntries(ruled.map((r) => [String(r.name), String(r.rule)]));
+    const p: Place = { id, target, a, b, tables, rules };
     // A's and B's rows of a table side by side (each in a transaction of its own).
     for (const t of tables) await Promise.all([seedRow(p, t.name, a), seedRow(p, t.name, b)]);
     // B's own pages of the run ids A uses: never used or removed by A's calls.
@@ -498,9 +557,11 @@ describe('the tenant restore, attacked from tenant A', () => {
               counts = String((error as { code?: unknown }).code ?? error);
             }
             if (typeof counts === 'string') {
-              // Refused outright: the admin role holds no privilege on the stage table, and no
-              // `SELECT` on the copy bookkeeping of the split layout (tenancy §1.4).
-              if (counts !== DENIED || !['restore_stage', 'records_copy_dirty'].includes(t.name)) {
+              // Refused outright: the admin role holds no privilege on the stage table and on the
+              // assistant's turns, and no `SELECT` on the copy bookkeeping of the split layout
+              // (tenancy §1.4).
+              const closed = ['restore_stage', 'assistant_turns', 'records_copy_dirty'];
+              if (counts !== DENIED || !closed.includes(t.name)) {
                 found.push(`${p.id} ${t.name}: the read answered ${counts}`);
               }
               continue;
@@ -621,7 +682,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         const beforeB = await rowsOf(p, p.b);
         const beforeA = await rowsOf(p, p.a);
         for (const t of p.tables) {
-          if (neverRewound(t.name)) continue;
+          if (refused(p, t.name)) continue;
           // B's own rows, unchanged, offered as A's page.
           const theirs = await pageOf(p, t.name, p.b, p.b);
           const put = await outcome('admin', p.target, PUT, [
@@ -700,7 +761,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         const beforeB = await rowsOf(p, p.b);
         const names = [
           ...NEVER,
-          ...p.tables.map((t) => t.name).filter(neverRewound),
+          ...p.tables.map((t) => t.name).filter((name) => refused(p, name)),
           ...OUTSIDE,
           ...TRICKS,
         ];
@@ -751,6 +812,79 @@ describe('the tenant restore, attacked from tenant A', () => {
         }
       }
       expect(found).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'tenant restore: restore_stage_put and restore_swap write no website, version, approval or flag',
+    async () => {
+      // A name without a table is refused by any rule, so the tables are made here when the
+      // database has none, as the owner of the functions (which run as it whoever calls them), in a
+      // transaction that is rolled back: no other session sees them. Always in this order, so that
+      // two runs at once wait for each other and never lock crosswise. Only `tenant_id` and `id` are
+      // named: once TWS1 has the real tables, the case runs on those.
+      const control = 'k1siteprobe';
+      for (const p of places) {
+        const seen = await withConn('migrator', p.target, async (c) => {
+          await c.query('begin');
+          try {
+            await c.query(SET, [p.a]);
+            for (const name of [...WEBSITES, control]) {
+              const [there] = await c.query('select to_regclass($1)::text as name', [
+                `tenant.${name}`,
+              ]);
+              if (there?.name) continue;
+              await c.query(
+                `create table tenant.${ident(name)} (tenant_id uuid not null, id uuid not null,
+                   primary key (tenant_id, id))`,
+              );
+              await c.query('select tenant_fn.protect($1::regclass)', [`tenant.${name}`]);
+            }
+            const attempt = async (text: string, params: readonly unknown[]): Promise<string> => {
+              await c.query('savepoint attempt');
+              try {
+                await c.query(text, params);
+                await c.query('release savepoint attempt');
+                return 'accepted';
+              } catch (error) {
+                await c.query('rollback to savepoint attempt');
+                const e = error as { code?: unknown; message?: unknown };
+                return e.code === 'P0001' ? String(e.message) : String(e.code ?? error);
+              }
+            };
+            const rowsOfA = async (name: string): Promise<number> => {
+              const [row] = await c.query(
+                `select count(*)::int as n from tenant.${ident(name)} t where t.tenant_id = $1::uuid`,
+                [p.a],
+              );
+              return Number(row?.n);
+            };
+            const out: Record<string, { codes: string[]; added: number }> = {};
+            for (const name of [...WEBSITES, control]) {
+              const run = newId();
+              const before = await rowsOfA(name);
+              const page = JSON.stringify([{ tenant_id: p.a, id: newId() }]);
+              const codes = [
+                await attempt(PUT, [p.a, run, name, 0, ['tenant_id', 'id'], page]),
+                await attempt(RESTORE_SWAP_SQL, [p.a, run, [name], '{}']),
+                await attempt(RESTORE_SWAP_SQL, [p.a, run, [], JSON.stringify({ [name]: [] })]),
+              ];
+              out[name] = { codes, added: (await rowsOfA(name)) - before };
+            }
+            return out;
+          } finally {
+            await c.query('rollback');
+          }
+        });
+        const refusal = { codes: Array(3).fill('invalid_table'), added: 0 };
+        expect(seen, p.id).toEqual({
+          ...Object.fromEntries(WEBSITES.map((name) => [name, refusal])),
+          // The control: any other table is taken and written. Its page is used up by the first
+          // swap, so the second finds none.
+          [control]: { codes: ['accepted', 'accepted', 'stage_missing'], added: 1 },
+        });
+      }
     },
     CASE_MS,
   );
@@ -871,6 +1005,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         const beforeB = await rowsOf(p, p.b);
         // Every row of B, its tenant id made A's: the staged rows carry B's keys and values.
         await stageAll(p, RUN.claims, (t) => pageOf(p, t.name, p.b, p.a));
+        await claimRefusedParents(p);
         const { replace, merge } = swapSets(p);
         const answer = await outcome('admin', p.target, RESTORE_SWAP_SQL, [
           p.a,

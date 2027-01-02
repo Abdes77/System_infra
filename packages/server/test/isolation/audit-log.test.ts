@@ -13,7 +13,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { csvLine, parseCsv, restore } from '../../src/procedures/csv.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -562,7 +562,7 @@ describe('hidden fields, in the list and the export of A', () => {
 });
 
 describe('staff touches stay in the tenant they touched', () => {
-  it("an export and a config read of A by staff are in A's log and not in B's", async () => {
+  it("an export of A by staff is in A's log and not in B's", async () => {
     const staffId = await staffMember();
     const staff = adminTestApp({ session: { staffId, roleKey: 'owner', secondFactor: true } });
     const archive = await staff.fetch(
@@ -575,21 +575,24 @@ describe('staff touches stay in the tenant they touched', () => {
     expect(archive.status).toBe(200);
     // Read to its end, so nothing of the archive is still being written when the file is purged.
     expect((await archive.arrayBuffer()).byteLength).toBeGreaterThan(0);
-    const draft = await staff.call('tenantConfig.draftGet', { tenantId: a.tenantId });
-    expect(draft.status, JSON.stringify(draft.data)).toBe(200);
 
-    const mine = (await walkA({ staffOnly: true })).filter((i) => i.actorStaffId === staffId);
-    expect(mine.map((i) => i.action).sort()).toEqual([
-      'staff_access.config_read',
-      'staff_access.export',
-    ]);
+    const byStaff = async () =>
+      (await walkA({ staffOnly: true })).filter((i) => i.actorStaffId === staffId);
+    // The request answers after some seconds even where the export goes on: its last row stands first.
+    await vi.waitFor(
+      async () => expect((await byStaff()).map((i) => i.action)).toContain('tenant.exported'),
+      { timeout: 30_000, interval: 250 },
+    );
+    const mine = await byStaff();
+    expect(mine.map((i) => i.action).sort()).toEqual(['staff_access.export', 'tenant.exported']);
     for (const item of mine) expect(item.staffName).toBe(`Test staff ${staffId.slice(-6)}`);
 
     // B's log has a staff row of its own (its support sign-in), so the reading is not empty.
     const theirs = await walkB({ staffOnly: true });
     expect(theirs.map((i) => i.action)).toContain('staff_access.start');
     expect(theirs.filter((i) => i.actorStaffId === staffId)).toEqual([]);
-    expect(theirs.filter((i) => /^staff_access\.(export|config_read)$/.test(i.action))).toEqual([]);
+    const ofAlone = /^(staff_access\.export|tenant\.exported)$/;
+    expect(theirs.filter((i) => ofAlone.test(i.action))).toEqual([]);
     const rowsOfStaff = async (tenantId: string) =>
       (
         await asMigrator(
@@ -602,5 +605,5 @@ describe('staff touches stay in the tenant they touched', () => {
       ).length;
     expect(await rowsOfStaff(a.tenantId)).toBe(2);
     expect(await rowsOfStaff(b.tenantId)).toBe(0);
-  });
+  }, 60_000);
 });

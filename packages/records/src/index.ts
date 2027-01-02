@@ -2,6 +2,7 @@
 export { ForbiddenError, ValidationError } from '@erp/db';
 export * from './contract.ts';
 export {
+  dropDeletedEntries,
   ensureRecordIndexFields,
   FILL_DELAY_MS,
   FILL_PAGE,
@@ -22,6 +23,7 @@ export {
   patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
+export { type ProposedField, proposedFields } from './person-fields.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,
@@ -42,6 +44,7 @@ export {
 } from './store/audit-detail.ts';
 export {
   applyDefaults,
+  type ComputeContext,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
@@ -75,7 +78,12 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
+export {
+  countLiveByType,
+  countLiveUpTo,
+  fieldsWithValues,
+  type LiveCount,
+} from './store/counts.ts';
 export {
   LOCK_RESTARTS_MAX,
   type LockedRow,
@@ -95,6 +103,7 @@ export {
   PRINTED_SLICE_MAX,
 } from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
+export { utcText } from './store/get.ts';
 export {
   COUNT_CAP,
   GUARD_REFUSE_FROM,
@@ -159,7 +168,7 @@ export {
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
 export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
-export { checkWrite, type DryWrite, holdReadable, mayWrite } from './store/rights.ts';
+export { checkWrite, type DryWrite, holdReadable, mayAllLinked, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

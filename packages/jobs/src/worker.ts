@@ -1,12 +1,12 @@
 // The worker loop (docs/design/part-02.md sections 2.5 to 2.7 and 4, "Processes"): a process that
 // never stops. It keeps one lane (`lane.ts`) per tenant database of a list: the queue, the
 // heartbeat, the jobs and the loops of that database. The list is `queueDatabases()`, the
-// environment and the registry together (TS6CS08), of the deployment's region only unless the role
-// is `admin` (track TS7B), and is asked for again every 60
-// seconds (track TS6C): a new id gets a lane, an id that left loses it, and the other lanes never
-// notice. At the start `main` alone is opened without it, by the control plane's deployment, whose
-// own database it is: only the registry knows whether another
-// database of the environment is another region's, a restored copy, or disabled. A list that fails, or has not
+// environment and the registry together (TS6CS08): those the deployment's region serves, as `admin`
+// those of every region (docs/design/part-31.md 2.19). It is asked for again every 60 seconds (track
+// TS6C): a new id gets a lane, an id that left loses it, and the other lanes never notice. At the
+// start `main` alone is opened without it, by the control plane's deployment
+// (`servesMainUnlisted`): only the registry knows whether another database of the environment is a
+// restored copy, disabled, or of another region. A list that fails, or has not
 // answered after 30 seconds, closes and opens nothing. Every 10 seconds the worker writes on the
 // platform which databases it serves (`ServesNote`), for the drain pass.
 //
@@ -15,14 +15,15 @@
 // One loop, the watch, reads the registry's list and the switch every 10 seconds while there is a
 // dedicated database. It tells each lane its database's touch, asks the idle ones for their next
 // work, notes on the platform that one sleeps and closes its lane; and it opens the lane again
-// when that work is due, after a new touch, or when the switch says so. A worker that starts finds the databases asleep that another worker, or the drain pass, put to
-// sleep: it leaves them closed and takes over the watch (`meet`).
+// when that work is due, after a new touch, or when the switch says so. A worker that starts finds
+// the databases asleep that another worker, or the drain pass, put to sleep: it leaves them closed
+// and takes over the watch (`meet`).
 //
 // On `stop()` every lane takes no new job, stops dispatching, leaves the live builds (a heartbeat
 // without its build), lets the running jobs end for up to 25 seconds and closes its queue. A job
 // cut off returns to the queue when it expires. A lost database connection is logged and tried
 // again; it never ends the process.
-import { type DbRole, isRegionalDeployment, listDatabases, platformApi } from '@erp/db';
+import { appRegionProblem, type DbRole, listDatabases, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
@@ -30,6 +31,7 @@ import {
   type QueueDatabase,
   queueDatabases,
   queueMayRunOn,
+  servesMainUnlisted,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
@@ -93,13 +95,21 @@ const OPEN_TURN_MS = 10_000;
 const START_WAIT_MS = 5_000;
 /** The pause before a queue that could not be opened is tried again. */
 const REOPEN_MS = 5_000;
+/** The pause before a database this process does not reach (`tenantRole`) is asked again. */
+const OFF_MS = 60_000;
 /** What `stop()` gives a lane beside the grace of its jobs; then it resolves without that lane. */
 const STOP_SLACK_MS = 5_000;
 const MAX_LOG_MESSAGE = 300;
 
 export interface StartWorkerOptions {
-  /** The database role the jobs run in. */
+  /** The database role the jobs run in; with `tenantRole` that of the platform only. */
   role: Extract<DbRole, 'client' | 'admin'>;
+  /**
+   * `reach` (the staff side): the jobs open their tenants by the reach of each database
+   * (`withTickReach` of `@erp/db`). Of a database this process does not reach no job is taken, and
+   * it gets no heartbeat.
+   */
+  tenantRole?: 'reach';
   /** The kind of the heartbeat row; a `worker` also takes the final failures of `dead`. */
   kind: Extract<WorkerKind, 'worker' | 'staff'>;
   /** The queues whose jobs this process runs. */
@@ -128,21 +138,22 @@ export interface StartWorkerOptions {
   /**
    * Test seam: the ids of the tenant databases to serve, asked for at the start and every
    * `DATABASES_EVERY_MS` after (default: `queueDatabases()`, with `main` opened before the first
-   * answer by the control plane's deployment). An answer that rejects, or does not come within 30
+   * answer where `servesMainUnlisted`). An answer that rejects, or does not come within 30
    * seconds, changes nothing. An id has no kind here, so it is opened as a shared database.
    */
   databases?: () => Promise<readonly string[]>;
   /**
    * Test seam: a fixed list of tenant databases of the environment or the registry, whatever their
-   * region, never asked
-   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that passes `schema` names that
-   * database.
+   * region, never asked for again (not with `databases`). A scratch `schema` exists in one database
+   * only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
   /** Test seam: the pause between two looks at `databases` (default `DATABASES_EVERY_MS`). */
   refreshMs?: number;
   /** Test seam: the pause before a database that could not be opened is tried again (5000). */
   reopenMs?: number;
+  /** Test seam: the pause before a database that is not reached is asked again (60000). */
+  offMs?: number;
   /**
    * Test seam: whether the worker says on the platform which databases it serves (`ServesNote`).
    * Default true, but false with `tenantIds` or `schema`: such a worker serves only a part of a
@@ -196,6 +207,9 @@ function logStray(
   return { code, message };
 }
 
+/** How long a stray error waits for its report. */
+const STRAY_REPORT_MS = 2_000;
+
 /**
  * Writes the `worker.error` line of a stray error, then hands it to the configured reporter
  * (TOBS02): the report holds the scrubbed message of that line, never the error's own, and the
@@ -217,19 +231,19 @@ export async function reportStray(
   } catch {
     // Reporting never changes what the worker does next.
   }
-  await settleReports(2000);
+  await settleReports(STRAY_REPORT_MS);
 }
 
 /**
  * Starts the worker loop in this process, on the tenant databases the deployment's region serves
- * (as `admin`: on all of them). Resolves once every one of the list was
+ * (as `admin`: on all of them). Resolves once every tenant database of the list was
  * tried once, but does not wait for a slow platform: 5 seconds after `main` was tried it resolves
  * all the same. A database that could not be reached is tried again every 5 seconds, a list that
  * could not be read likewise until it was read once: until then only what is known to be the
  * deployment's own is open (`main`; in a regional one nothing). Throws `DbEnvError` (from
- * `assertDispatchConfigured`: never in a regional deployment, whose worker waits for its first
- * database) when the queue's connection URL is not set, and `TypeError` for an id
- * of `databaseIds` nobody knows.
+ * `assertDispatchConfigured`) when the queue's connection URL is not set, and `TypeError` for an id
+ * of `databaseIds` nobody knows. A regional deployment passes without the URL: with no database of
+ * its region yet the worker waits, and opens one within 60 seconds of its entry in the registry.
  */
 export async function startWorker(options: StartWorkerOptions): Promise<WorkerHandle> {
   const { role, kind, dispatch } = options;
@@ -243,10 +257,9 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   }
   // The error names the variable.
   assertDispatchConfigured();
-  const fixed = options.databaseIds && (await namedDatabases(options.databaseIds, 'startWorker'));
+  const fixed =
+    options.databaseIds && (await namedDatabases(options.databaseIds, 'startWorker', role));
   const { databases } = options;
-  /** Whether `main` is this deployment's own, whatever the list says. */
-  const ownMain = !isRegionalDeployment();
   const list = databases
     ? async (): Promise<ListedDatabase[]> =>
         (await databases()).map((databaseId) => ({ id: databaseId, kind: 'shared' }))
@@ -268,12 +281,14 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     id,
     startedAt: new Date(),
     role,
+    ...(options.tenantRole ? { tenantRole: options.tenantRole } : {}),
     kind,
     queues,
     dispatch,
     build,
     graceMs,
     reopenMs,
+    offMs: options.offMs ?? OFF_MS,
     turn: turns(OPEN_AT_ONCE, OPEN_TURN_MS),
     // A database that is not open yet may have been retired since the last list that answered.
     mayOpen: (databaseId) => !lookFailed || databaseId === MAIN || woken.has(databaseId),
@@ -281,6 +296,13 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     onOpened: (databaseId) => {
       woken.delete(databaseId);
       if (noted.has(databaseId)) void clearNote(databaseId);
+    },
+    // A new lane, which opens once the database is reached again.
+    onOff: (databaseId) => {
+      const database = wanted.get(databaseId);
+      if (!database) return;
+      void closeLane(databaseId);
+      openLane(database);
     },
     now,
     dispatchEveryMs: options.dispatchEveryMs ?? DISPATCH_EVERY_MS,
@@ -323,7 +345,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     if (again) openLane(again);
   };
 
-  const says = options.serves ?? (options.tenantIds === undefined && options.schema === undefined);
+  // With an unfit APP_REGION it serves nothing, and the name of its note would hold that value.
+  const says =
+    appRegionProblem() === null &&
+    (options.serves ?? (options.tenantIds === undefined && options.schema === undefined));
   /** The databases with a note on the platform that is this worker's to clear, or perhaps with one. */
   const noted = new Set<string>();
   /** When the watch last read the platform, by the clock of the heartbeats. */
@@ -385,7 +410,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       return false;
     }
     lookFailed = false;
-    if (stopping) return true;
+    // Every id with a dispatch URL, whatever its region: the environment alone answers that.
     const fromEnvironment = new Set(await localDispatchIds(undefined, 'admin'));
     if (stopping) return true;
     for (const [databaseId, database] of [...wanted]) {
@@ -579,7 +604,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     for (const database of fixed) openLane(database);
     await allTried();
   } else {
-    if (!databases && ownMain) openLane({ id: MAIN, kind: 'shared' });
+    if (!databases && servesMainUnlisted(undefined, role)) openLane({ id: MAIN, kind: 'shared' });
     const first = refresh();
     void first.then(refreshLoop);
     // Without the registry's list as its source the start waits for what the test gave it.
@@ -625,17 +650,36 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 }
 
 /**
+ * An output that takes nothing any more: nobody reads it (`EPIPE`), or its disk is full. What is written
+ * is lost, and there is nowhere to say so; the worker goes on with its jobs.
+ */
+const outputLost = (): void => {};
+
+/**
  * Process wiring of a worker entry: `SIGTERM` or `SIGINT` stops the worker and exits 0 (1 when
  * the stop failed). An unhandled rejection is logged (and reported) instead of ending the process.
  * An uncaught exception ends it with exit code 1, as Node does, but with the worker's own line in
  * place of Node's print of the error: both lines hold the error's code and no text of it
  * (`logStray`). It stops claiming first; with a reporter it waits up to 2 s for the report.
+ *
+ * An error of the process's own output is nobody's exception. Node's console takes most of them, not
+ * all: one that came through would be written to the same output, fail again and so on, and the timers
+ * that end the wait would never have their turn.
  */
 export function stopOnSignal(worker: WorkerHandle): void {
+  for (const output of [process.stdout, process.stderr]) {
+    if (!output.listeners('error').includes(outputLost)) output.on('error', outputLost);
+  }
+  /** When the first uncaught exception came. */
+  let endingSince: number | null = null;
   process.on('unhandledRejection', (error) => {
     void reportStray('unhandled', error, worker.id).catch(() => {});
   });
   process.on('uncaughtException', (error) => {
+    endingSince ??= performance.now();
+    // Exceptions that follow one another without a pause leave no turn to the timer of the wait. This
+    // one gets no line: those before it have theirs, and the end comes first.
+    if (performance.now() - endingSince > STRAY_REPORT_MS) return process.exit(1);
     // Claiming stops first, before anything is awaited.
     try {
       void worker.stop().catch(() => {});

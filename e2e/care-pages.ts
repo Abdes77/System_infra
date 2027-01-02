@@ -14,8 +14,8 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { atRest, findings, placesOf } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
 import { pinToTemplate } from './db';
-import { api, unique } from './helpers';
-import { scanEverywhere, scanOpen, scanTwice } from './plan-pages';
+import { api, bodyOf, unique, untilAnswered } from './helpers';
+import { scanEverywhere, scanOpen, scanTwice, sizePhone } from './plan-pages';
 
 const FULL = process.env.CARE_FULL === '1';
 const PICTURES = process.env.CARE_PICTURES === '1';
@@ -144,6 +144,20 @@ export async function scanned(page: Page, name: string): Promise<void> {
   if (FULL) await test.step(`scan: ${name}-full`, () => scanEverywhere(page, `${name}-full`, read));
 }
 
+/**
+ * `scanned` for a page outside the console, which has no switch for the language: read twice in its
+ * own, at desktop and at phone width.
+ */
+export async function scannedOutside(page: Page, name: string): Promise<void> {
+  await test.step(`scan: ${name}`, async () => {
+    await page.setViewportSize(DESKTOP);
+    await read(page, `${name} (desktop)`);
+    await page.setViewportSize(PHONE);
+    await read(page, `${name} (phone)`);
+    await sizePhone(page, name);
+  });
+}
+
 const DIR = join(import.meta.dirname, '..', 'docs', 'pictures', 'TUI19');
 const DESKTOP = { width: 1600, height: 1000 };
 const PHONE = { width: 390, height: 844 };
@@ -188,17 +202,20 @@ export async function picture(
 /** Calls the staff API from Node as whoever is signed in on `page`, whatever the page does then. */
 async function staffCall(page: Page, procedure: string, input: unknown) {
   const cookies = await page.context().cookies(`http://${ADMIN}`);
-  const res = await api(ADMIN, `/api/rpc/${procedure.split('.').join('/')}`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
-    },
-    body: JSON.stringify({ json: input }),
+  const { status, body } = await untilAnswered(async (headers) => {
+    const res = await api(ADMIN, `/api/rpc/${procedure.split('.').join('/')}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
+        ...headers,
+      },
+      body: JSON.stringify({ json: input }),
+    });
+    return { status: res.status, body: await bodyOf(res) };
   });
-  const text = await res.text();
-  expect(res.status, `${procedure}: ${text}`).toBe(200);
-  return JSON.parse(text).json;
+  expect(status, `${procedure}: ${JSON.stringify(body)}`).toBe(200);
+  return body.json;
 }
 
 /** A template of the test's own in version 1, with one record type, and one customer on it. */

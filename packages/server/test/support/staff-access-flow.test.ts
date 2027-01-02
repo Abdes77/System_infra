@@ -1,7 +1,7 @@
 // The staff-access flow end to end (T12GS05; autobuild/SPEC.md Q12.73, Q12.77, Q12.78, Q12.84,
 // Q12.86, Q12.87, Q12.119), through the staff API and the tenant API in one process, with real
 // sign-ins on both sides: a staff member of a custom role opens a workspace by a support link,
-// exports the tenant and reads its configuration; the workspace's admins are told by email and find
+// exports the tenant and is sent to the workspace for its configuration; the workspace's admins are told by email and find
 // every one of these touches in their own audit log, on the screen's procedure and in the export;
 // and once the staff member is disabled, or their role loses `support.signin`, a link made just
 // before opens nothing.
@@ -10,7 +10,7 @@ import { OUTBOX_SOURCE, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -69,6 +69,13 @@ async function staffCall<T>(session: StaffTestSession, procedure: string, input:
   const res = await staff.call(procedure, input, session.cookie);
   expect(res.status, `${procedure}: ${JSON.stringify(res.data)}`).toBe(200);
   return res.data as T;
+}
+
+/** The staff API past its gate, which needs `config.edit`: it sends staff to the support sign-in. */
+async function sentToSignIn(session: StaffTestSession): Promise<void> {
+  const input = { tenantId: ws.tenantId };
+  const res = await staff.call('tenantConfig.draftGet', input, session.cookie);
+  expect(res).toMatchObject({ status: 409, data: { data: { reason: 'use_support_signin' } } });
 }
 
 /** A support link of the staff member into the workspace as its sales member. */
@@ -213,7 +220,7 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
     }
   });
 
-  it('the staff export and configuration read stand in the log the admins read and export', async () => {
+  it('the staff export stands in the log the admins read and export', async () => {
     const from = new Date(Date.now() - 86_400_000).toISOString();
     const archive = await staff.fetch(
       new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
@@ -228,16 +235,23 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
     );
     expect(archive.status).toBe(200);
     expect((await archive.arrayBuffer()).byteLength).toBeGreaterThan(0);
-    await staffCall(flora, 'tenantConfig.draftGet', { tenantId: ws.tenantId });
+    // The request answers after some seconds even where the export goes on: its last row stands first.
+    await vi.waitFor(
+      async () => expect(await listed({ action: 'tenant.exported' })).toHaveLength(1),
+      { timeout: 30_000, interval: 250 },
+    );
+    // The configuration is for the workspace itself: this touches nothing and leaves no row.
+    await sentToSignIn(flora);
 
     const touch = { actorStaffId: flora.staffId, staffName: ROLE };
     const byStaff = { ...touch, actorUserId: null, objectKind: 'tenant', objectId: ws.tenantId };
     // Newest first, and exactly these: no other staff member touched the workspace.
     const expected = [
+      // What the export tells once its file is whole (T12HS13): by the same staff member.
       {
         ...byStaff,
-        action: 'staff_access.config_read',
-        detail: { procedure: 'tenantConfig.draftGet', staffName: ROLE },
+        action: 'tenant.exported',
+        detail: { operationId: expect.any(String) },
       },
       {
         ...byStaff,
@@ -284,7 +298,7 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
       format: 'csv',
       filters: { staffOnly: true },
     });
-  });
+  }, 60_000);
 
   it('a link made before its staff member is disabled opens nothing, and their session ends', async () => {
     const link = await supportLink(flora);
@@ -331,7 +345,7 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
       staffId: remi.staffId,
     };
     expect((await staff.call('support.start', start, remi.cookie)).status).toBe(403);
-    await staffCall(remi, 'tenantConfig.draftGet', { tenantId: ws.tenantId });
+    await sentToSignIn(remi);
 
     // The workspace's log names the one sign-in that happened, and none of the refused links.
     const starts = await listed({ action: 'staff_access.start' });

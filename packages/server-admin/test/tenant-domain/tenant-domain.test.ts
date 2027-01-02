@@ -16,6 +16,9 @@ afterAll(async () => {
   vi.resetModules();
 });
 
+/** How many databases the last look of the process found in which state (T12HS04b). */
+const COUNTS = { A: expect.any(Number), B: expect.any(Number), unknown: expect.any(Number) };
+
 afterEach(() => vi.unstubAllEnvs());
 
 const unique = (prefix: string): string =>
@@ -93,7 +96,7 @@ describe('the staff API with unfit domain settings in production', () => {
     settings('example.com', 'example-workspaces.com', 'production');
     const res = await get('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, staffReach: COUNTS });
   });
 });
 

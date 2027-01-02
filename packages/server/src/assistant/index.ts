@@ -4,6 +4,9 @@
 // What acts on saved records registers itself when it is loaded (`reactions.ts`). Without these
 // imports a process that runs no job would answer that nothing reacts.
 import '../inbox/sweep.ts';
+import '../invoicing/events.ts';
+import '../invoicing/jobs.ts';
+import '../invoicing/reaction.ts';
 import '../jobs/formula-recompute.ts';
 import '../jobs/record-jobs.ts';
 import '../jobs/totals-check.ts';
@@ -12,6 +15,7 @@ import '../jobs/webhooks-fanout.ts';
 import '../jobs/workflows-trigger.ts';
 import '../schedule/calendars/sync.ts';
 import '../schedule/sweep.ts';
+import '../sites/jobs.ts';
 import '../webhooks/events.ts';
 import '../webhooks/payload.ts';
 import '../webhooks/reaction.ts';

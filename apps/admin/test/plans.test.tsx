@@ -16,7 +16,9 @@ import {
   type IntakeLimits,
   intakeLimitsOf,
   portalRolesPerUserLimit,
+  siteLimitsOf,
   voiceDaySecondsOf,
+  WORKFLOW_LIMIT_KEYS,
 } from '@erp/config';
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -59,6 +61,7 @@ const fake = vi.hoisted(() => ({
   save: vi.fn(),
   setFeature: vi.fn(),
   setLimit: vi.fn(),
+  prices: vi.fn(),
   policies: vi.fn(),
   tenantPlans: vi.fn(),
 }));
@@ -72,6 +75,7 @@ vi.mock('../src/api', async (original) => ({
       save: fake.save,
       setFeature: fake.setFeature,
       setLimit: fake.setLimit,
+      prices: fake.prices,
     },
     billingPolicies: { list: fake.policies },
     tenants: { plans: fake.tenantPlans },
@@ -184,6 +188,17 @@ beforeEach(() => {
     policies: [{ key: 'patient', name: 'Patient' } as BillingPolicy],
   }));
   fake.tenantPlans.mockReset().mockImplementation(async () => ({ plans: [] }));
+  // The section "Prices" has its own file, plan-prices.test.tsx: here it has nothing to show.
+  fake.prices.mockReset().mockImplementation(async ({ key }: { key: string }) => ({
+    key,
+    mode: null,
+    saleCurrency: null,
+    version: 'p1',
+    today: null,
+    todayProblem: null,
+    unnoted: 0,
+    lines: [],
+  }));
   fake.save.mockReset().mockImplementation(async (input: PlanSaveInput) => {
     const { expectedVersion, ...values } = planSaveInputSchema.parse(input);
     const current = stored.find((p) => p.key === values.key);
@@ -312,13 +327,13 @@ describe('the states of the plans pages', () => {
     expect(accessProblems(dialog())).toEqual([]);
   });
 
-  it('shows no price of a public plan, only where prices are kept', async () => {
+  it('shows no amount in the list, and says on a plan what a price is', async () => {
     await drawList();
     const money = /[€$£]|\b(EUR|USD|GBP)\b/;
     expect(page.host.textContent).not.toMatch(money);
     await page.unmount();
     await drawPlan('standard');
-    expect(page.host.textContent).toContain(tx('plansPage.priceNote', { key: 'standard' }));
+    expect(page.host.textContent).toContain(tx('plansPage.priceNote'));
     expect(element('[data-slot="plan-limits"]').textContent).not.toMatch(money);
     await openContent();
     expect(dialog().textContent).not.toMatch(money);
@@ -345,6 +360,7 @@ describe('a new plan and a change of one', () => {
       seatMin: 1,
       seatMax: null,
       billingPolicy: null,
+      nextFamily: null,
       status: 'active',
       expectedVersion: 'new',
     });
@@ -945,7 +961,7 @@ describe('the names of the limits', () => {
       if (value === null) says(key, tx('limitZero.noLimit'), tx('limitZero.helpNoLimit'));
       else says(key, tx('limitZero.default', shown), tx('limitZero.helpDefault', shown));
     };
-    const switches = ['ai.overage', 'limits.enforce'];
+    const switches = ['ai.overage', 'limits.enforce', 'limits.enforce_quotas'];
     for (const [member, { key }] of Object.entries(FAIR_USE)) {
       if (switches.includes(key)) says(key, null, undefined);
       else {
@@ -964,15 +980,15 @@ describe('the names of the limits', () => {
     }
     read('voice.user_day_seconds', voiceDaySecondsOf({}));
     read('portal.rolesPerUser', portalRolesPerUserLimit({}));
+    read('sites.max', siteLimitsOf({}).max);
+    expect(siteLimitsOf({ 'sites.max': 0 }).max).toBe(0);
     read('voice.seconds_month', null);
-    // The server's own readers, which the app may not import: `workflowLimitsOf` reads as the others.
+    // The server's own reader, which the app may not import: `workflowLimitsOf` reads as the others.
     const source = readFileSync('packages/server/src/workflows/limits.ts', 'utf8');
     expect(source).toContain('return isLimitValue(v) ? v : DEFAULT_WORKFLOW_LIMITS[member];');
-    const workflows = [...source.matchAll(/^ {2}\w+: '(workflows\.\w+)',$/gm)].map(
-      ([, key]) => key,
-    );
+    const workflows = Object.values(WORKFLOW_LIMIT_KEYS);
     expect(workflows).toHaveLength(4);
-    for (const key of workflows as string[]) {
+    for (const key of workflows) {
       says(key, tx('limitZero.platform'), tx('limitZero.helpPlatform'));
     }
     read('roles.perUser', limitDefault('roles.perUser'));
@@ -984,6 +1000,7 @@ describe('the names of the limits', () => {
       'email.external',
       'email.perDay',
       'limits.enforce',
+      'limits.enforce_quotas',
       'money.entities',
       'org.groupsMax',
       'org.unitsMax',

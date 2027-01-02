@@ -3,7 +3,8 @@
 // (autobuild/steps/T11E-contract.md sections 2 and 3).
 //
 // `createRollout` checks the inputs and inserts the rollout in state `planning`; one open rollout
-// per template (`rollouts_open_template_idx`, so two creations that race have one winner).
+// per template (`rollouts_open_waves_idx`, so two creations that race have one winner; the one-off
+// rollouts of `upgrades.apply`, `one-off.ts`, do not count).
 // `planRolloutPage` plans one page of candidates: active tenants matching the selector, by id after
 // `cursor.plan.after`, pre-filtered by the pins of their health snapshot (a tenant without one is
 // read directly). Each is confirmed and planned from its own published configuration with
@@ -12,6 +13,11 @@
 // template gets no row. The outcomes and the cursor are written in one statement that checks the
 // lease holder; a page that finds no candidate assigns the waves (tenant number one, the tenant
 // with the feature `staff`, has wave 0) and ends the planning `ready`, or `empty`.
+//
+// A candidate of a database this process does not reach (T12H) is passed by without a row, and
+// `cursor.plan.left` keeps the database. The planning does not end while there is one: after the last
+// candidate the rollout stays `planning`, and once such a database is reached the candidates without a
+// row are gone through again from the first.
 import {
   type ChangeItem,
   ConfigConflictError,
@@ -20,12 +26,21 @@ import {
   type ConfigLayer,
 } from '@erp/config';
 import { getPublished } from '@erp/config/server';
-import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  authDb,
+  getTenantDb,
+  platformApi,
+  TenantReachOffError,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { STAFF_FEATURE } from '@erp/server';
-import { planTenantUpgrade, type TenantUpgradePlan } from '../../config/upgrade.ts';
+import { planTenantUpgrade, type TenantUpgradePlan, withNotices } from '../../config/upgrade.ts';
+import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { mapLimit } from '../health.ts';
 import { fleetErrorCode } from '../tick.ts';
+import { type LeftOut, type ReachOf, unreachedOf } from '../unreached.ts';
 
 // ---- words, states and the cursor (contract section 2) ----
 
@@ -57,12 +72,17 @@ export interface RolloutSelector {
 
 /** `platform.rollouts.cursor`: the rollout's working state, never shown to staff. */
 export interface RolloutCursor {
-  /** Planning: the last tenant id looked at (keyset by id). */
-  plan?: { after: string | null };
+  /**
+   * Planning: the last tenant id looked at (keyset by id), and the databases whose candidates were
+   * passed by because this process did not reach them (absent: none).
+   */
+  plan?: { after: string | null; left?: string[] };
   /** The lease holder (a `newId()` per tick), beside `lease_until`. */
   holder?: string | null;
-  /** The staff id applies and rollbacks run as: who started or last resumed. */
+  /** The staff id applies run as: who started or last resumed. */
   actor?: string;
+  /** Of a one-off rollout, until 10 minutes after its end: the hash of what its request asked. */
+  asked?: string;
   waves?: Record<
     string,
     {
@@ -98,10 +118,18 @@ export interface Rollout {
   plannedAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /** The rollout of one call of `upgrades.apply` (`one-off.ts`); absent for one in waves. */
+  oneOff?: true;
 }
 
 /** Candidates per planning page. */
 export const ROLLOUT_PLAN_PAGE = 50;
+/**
+ * The pause reason when the person the rollout runs for is no longer staff, or may not run upgrades any
+ * more: nothing is written in their name. Whoever resumes it is the person from then on.
+ */
+export const STARTER_GONE = 'starter_gone';
+
 /** Tenants planned or applied at once. */
 export const ROLLOUT_CONCURRENCY = 4;
 
@@ -138,7 +166,7 @@ const iso = (column: string): string =>
 export const ROLLOUT_COLUMNS = `id::text as id, template_id::text as template_id, target_version,
   state, selector, wave_sizes, observe_minutes, max_failures, error_threshold, current_wave,
   ${iso('wave_done_at')}, pause_reason, note, created_by::text as created_by, ${iso('created_at')},
-  ${iso('planned_at')}, ${iso('started_at')}, ${iso('finished_at')}`;
+  ${iso('planned_at')}, ${iso('started_at')}, ${iso('finished_at')}, one_off`;
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value);
 const text = (value: unknown): string | null => (value == null ? null : String(value));
@@ -165,6 +193,7 @@ export function rolloutOf(r: Record<string, unknown>): Rollout {
     plannedAt: text(r.planned_at),
     startedAt: text(r.started_at),
     finishedAt: text(r.finished_at),
+    ...(r.one_off === true ? { oneOff: true as const } : {}),
   };
 }
 
@@ -274,12 +303,12 @@ function checkInput(input: CreateRolloutInput): {
   return { issues, selector };
 }
 
-/** The unique violation of the open-rollout index. */
+/** The unique violation of the open-rollout index, by its name now or the one before migration 1210. */
 const isOpenRolloutClash = (error: unknown): boolean => {
   const e = error as { code?: unknown; constraint_name?: unknown; message?: unknown } | null;
   if (e?.code !== '23505') return false;
   const named = `${String(e.constraint_name ?? '')} ${String(e.message ?? '')}`;
-  return named.includes('rollouts_open_template_idx');
+  return /rollouts_open_(waves|template)_idx/.test(named);
 };
 
 /**
@@ -349,6 +378,10 @@ export interface PlanRolloutPageOptions {
   left(): number;
   /** Candidates per page; default `ROLLOUT_PLAN_PAGE` (tests). */
   pageSize?: number;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
+  /** Told each tenant database whose candidates were passed by because it is not reached. */
+  leftOut?: LeftOut;
 }
 
 export interface PlanRolloutPageResult {
@@ -368,13 +401,40 @@ export interface RolloutTargetSummary {
   merged: number;
 }
 
+/**
+ * What `rollout_targets.summary` holds: the counts and, only when the upgrade or the rollback
+ * written last has some, its notices (`roleConditionNotices`, TUI04S01e), without names.
+ */
+export type StoredTargetSummary = Partial<RolloutTargetSummary> & {
+  notices?: RoleConditionNotice[];
+};
+
+/**
+ * The notices as a target keeps them: an API key or a webhook by its kind and id. Its name is a
+ * member's own words, and the row outlives the tenant (migration 1115), so it stays out.
+ */
+export const storedNotices = (notices: readonly RoleConditionNotice[]): RoleConditionNotice[] =>
+  notices.map((n) =>
+    n.acting === undefined ? n : { ...n, acting: { kind: n.acting.kind, id: n.acting.id } },
+  );
+
+/**
+ * The SQL of `summary` with the notices of the parameter `param` (JSON text) in place of those it
+ * holds: an empty list leaves none, null (nobody knows) keeps them.
+ */
+export const summaryWithNotices = (param: string): string => `case
+         when ${param}::text is null then summary
+         when ${param}::text = '[]' then summary - 'notices'
+         else coalesce(summary, '{}'::jsonb) || jsonb_build_object('notices', ${param}::text::jsonb)
+       end`;
+
 /** What one candidate comes to; `null` is no row (the tenant does not pin the template). */
 interface Outcome {
   tenant_id: string;
   state: 'planned' | 'blocked' | 'skipped';
   wave: number | null;
   from_version: number | null;
-  summary: RolloutTargetSummary | null;
+  summary: StoredTargetSummary | null;
   issues: unknown[] | null;
   error_code: string | null;
 }
@@ -421,7 +481,8 @@ async function runtimeOf(tenantId: string) {
 /**
  * One candidate, confirmed and planned from its own published configuration; nothing is written
  * to the tenant. The read half refusing (no configuration, not pinned, at the target, a stale
- * draft) is sorted by the tenant's published pins, read only then.
+ * draft) is sorted by the tenant's published pins, read only then. Throws a `TenantReachOffError` when
+ * the tenant's database is not reached: nothing is known of the tenant then.
  */
 async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Outcome | null> {
   try {
@@ -456,10 +517,11 @@ async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Out
     if (issues.length > 0) return row(tenantId, 'blocked', { from_version: from, issues });
     return row(tenantId, 'planned', {
       from_version: from,
-      summary: summaryOf(planned.plan.items),
+      summary: { ...summaryOf(planned.plan.items), ...withNotices(storedNotices(planned.notices)) },
       wave: runtime.features.includes(STAFF_FEATURE) ? 0 : null,
     });
   } catch (error) {
+    if (error instanceof TenantReachOffError) throw error;
     // No message from tenant data: the code only.
     return row(tenantId, 'blocked', { error_code: fleetErrorCode(error) });
   }
@@ -469,11 +531,12 @@ const list = (value: unknown): string[] | null =>
   Array.isArray(value) && value.every((v) => typeof v === 'string') ? (value as string[]) : null;
 
 /**
- * Up to `limit` active tenants after `after`, by id, matching the selector, without a health
- * snapshot or whose snapshot pins the template below the target. One platform statement.
+ * Up to `limit` active tenants after `after`, by id, of these databases (null: any), matching the
+ * selector, without a row in the rollout, and without a health snapshot or whose snapshot pins the
+ * template below the target. One platform statement.
  */
 const CANDIDATES_SQL = `
-select t.id::text as id
+select t.id::text as id, lower(t.database_id) as database_id
   from platform.tenants t
  where t.status = 'active'
    and ($1::uuid is null or t.id > $1::uuid)
@@ -481,6 +544,9 @@ select t.id::text as id
    and ($3::text[] is null or t.region = any($3::text[]))
    and ($4::uuid[] is null or t.id = any($4::uuid[]))
    and ($5::uuid[] is null or t.id <> all($5::uuid[]))
+   and not exists (select 1 from platform.rollout_targets done
+                    where done.rollout_id = $9::uuid and done.tenant_id = t.id)
+   and ($10::text[] is null or lower(t.database_id) = any($10::text[]))
    and (not exists (select 1 from platform.tenant_health h where h.tenant_id = t.id)
         or exists (select 1
                      from platform.tenant_health h,
@@ -498,7 +564,7 @@ select t.id::text as id
 const WRITE_PAGE_SQL = `
 with r as (
   update platform.rollouts
-     set cursor = jsonb_set(cursor, '{plan}', jsonb_build_object('after', $2::text))
+     set cursor = jsonb_set(cursor, '{plan}', $2::text::jsonb)
    where id = $1::uuid and state = 'planning'
      and cursor ->> 'holder' is not distinct from $3::text
   returning id
@@ -518,6 +584,17 @@ select (select count(*)::int from r) as moved,
        (select count(*)::int from ins where state = 'planned') as planned,
        (select count(*)::int from ins where state = 'blocked') as blocked,
        (select count(*)::int from ins where state = 'skipped') as skipped`;
+
+/** The planning goes back to the first candidate, only while `holder` holds the rollout. */
+const PLAN_AGAIN_SQL = `
+update platform.rollouts
+   set cursor = jsonb_set(cursor, '{plan}', $2::text::jsonb)
+ where id = $1::uuid and state = 'planning'
+   and cursor ->> 'holder' is not distinct from $3::text`;
+
+/** The planning position as `cursor.plan` holds it. */
+const planJson = (after: string | null, left: readonly string[]): string =>
+  JSON.stringify({ after, ...(left.length > 0 ? { left: [...left].sort() } : {}) });
 
 /**
  * The end of planning, in one statement while `holder` holds the rollout: the `planned` targets
@@ -559,7 +636,8 @@ select r.state, (select count(*)::int from waves) as waved from r`;
  * page; `finished` once a page found no candidate and planning ended. A rollout that is not
  * `planning` has nothing to plan (`finished`); a caller that does not hold it (`holder`) writes
  * nothing. The cursor moves to the highest candidate whose outcome and every earlier one's is
- * written, so a page cut off by `left()` resumes where it stopped.
+ * written, so a page cut off by `left()` resumes where it stopped. Tenants of a database that is not
+ * reached are passed by (see the top of this file), and `finished` is not said before they are planned.
  */
 export async function planRolloutPage(
   rolloutId: string,
@@ -592,20 +670,32 @@ export async function planRolloutPage(
       ? (opts.pageSize as number)
       : ROLLOUT_PLAN_PAGE;
 
-  const candidates = (
-    await db.query<{ id: string }>(CANDIDATES_SQL, [
-      cursor.plan?.after ?? null,
+  const candidatesAfter = (after: string | null, limit: number, databases: string[] | null) =>
+    db.query<{ id: string; database_id: string }>(CANDIDATES_SQL, [
+      after,
       list(selector.planKeys),
       list(selector.regions),
       list(selector.tenantIds),
       list(selector.excludeTenantIds),
       templateId,
       version,
-      pageSize,
-    ])
-  ).map((r) => r.id);
+      limit,
+      rolloutId,
+      databases,
+    ]);
+  const candidates = await candidatesAfter(cursor.plan?.after ?? null, pageSize, null);
+  const left = new Set(list(cursor.plan?.left) ?? []);
 
   if (candidates.length === 0) {
+    // Not when their tenants were closed or moved meanwhile: nobody waits there any more.
+    if (left.size > 0 && (await candidatesAfter(null, 1, [...left])).length > 0) {
+      const still = await unreachedOf(left, opts.reachOf);
+      for (const databaseId of still) opts.leftOut?.(databaseId);
+      if (still.length < left.size) {
+        await db.query(PLAN_AGAIN_SQL, [rolloutId, planJson(null, still), opts.holder]);
+      }
+      return none(false);
+    }
     const [done] = await db.query(FINISH_SQL, [rolloutId, opts.holder, opts.now.toISOString()]);
     return none(done !== undefined);
   }
@@ -618,17 +708,36 @@ export async function planRolloutPage(
     doc: found.doc,
   };
 
-  // `undefined`: not started (no time left); `null`: no row; else the row to write.
-  const outcomes = await mapLimit(candidates, ROLLOUT_CONCURRENCY, async (tenantId) =>
-    opts.left() > 0 ? planCandidate(tenantId, target) : undefined,
+  const passBy = (databaseId: string): null => {
+    left.add(databaseId);
+    opts.leftOut?.(databaseId);
+    return null;
+  };
+  const off = new Set(
+    await unreachedOf(
+      candidates.map((c) => c.database_id),
+      opts.reachOf,
+    ),
   );
+  // `undefined`: not started (no time left); `null`: no row; else the row to write.
+  const outcomes = await mapLimit(candidates, ROLLOUT_CONCURRENCY, async (candidate) => {
+    if (!(opts.left() > 0)) return undefined;
+    if (off.has(candidate.database_id)) return passBy(candidate.database_id);
+    try {
+      return await planCandidate(candidate.id, target);
+    } catch (error) {
+      // Not reached any more since it was asked.
+      if (error instanceof TenantReachOffError) return passBy(candidate.database_id);
+      throw error;
+    }
+  });
   let decided = 0;
   while (decided < outcomes.length && outcomes[decided] !== undefined) decided++;
   if (decided === 0) return none(false);
   const rows = outcomes.slice(0, decided).filter((o): o is Outcome => o != null);
   const [written] = await db.query<Record<string, unknown>>(WRITE_PAGE_SQL, [
     rolloutId,
-    candidates[decided - 1],
+    planJson(candidates[decided - 1]?.id ?? null, [...left]),
     opts.holder,
     JSON.stringify(rows),
     opts.now.toISOString(),

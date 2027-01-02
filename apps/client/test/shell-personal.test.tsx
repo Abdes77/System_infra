@@ -5,6 +5,7 @@
 // is dropped when `me` names another. The real client router and shell are rendered with a fake API
 // under fake timers, as in shell-feed.test.tsx; the calls of `config.resolved` are counted on it.
 import { readFileSync } from 'node:fs';
+import type { ResolvedConfig } from '@erp/config';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +20,7 @@ const fake = vi.hoisted(() => {
       config: { resolved: fn() },
       branding: { get: fn() },
       device: { open: fn() },
+      personal: { pages: { get: fn() } },
       tenants: { mine: fn() },
       changes: { since: fn() },
       // The runtime looks here for the calls of an import once `me` names `records.csv`; without
@@ -67,11 +69,13 @@ interface MeOptions {
   user?: string;
   permissionsVersion?: number;
   stage?: string;
+  kindsKey?: string;
 }
 const meWith = (
   features: string[],
-  { user = 'u1', permissionsVersion = 1, stage = 'active' }: MeOptions = {},
+  { user = 'u1', permissionsVersion = 1, stage = 'active', kindsKey }: MeOptions = {},
 ) => ({
+  ...(kindsKey === undefined ? {} : { kindsKey }),
   user: { id: user, email: `${user}@example.test`, name: `Person ${user}` },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
@@ -123,6 +127,9 @@ async function mountApp() {
   const { createRoot } = await import('react-dom/client');
   const { emitAppEvent, queryClient } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  // A start with own pages waits for the code of the layer, a chunk that arrives in real time.
+  const { loadPersonalCode } = await import('@erp/runtime');
+  await loadPersonalCode();
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   // Fake time from here: the modules are loaded with real timers.
   vi.useFakeTimers();
@@ -156,7 +163,14 @@ async function mountApp() {
         .map((query) => [query.queryKey, query.state.data]),
     );
   const shown = () => queryClient.getQueryData<{ personal?: unknown }>(['config']);
-  return { emitAppEvent, held, host, shown };
+  /** The entries of the sidebar, in their order: [label, address, whether it is the open one]. */
+  const menu = () =>
+    [...host.querySelectorAll<HTMLAnchorElement>('[data-slot="sidebar"] a[href]')].map((a) => [
+      a.textContent,
+      a.getAttribute('href'),
+      a.getAttribute('aria-current') ?? a.getAttribute('data-active'),
+    ]);
+  return { emitAppEvent, held, host, menu, router, shown };
 }
 
 beforeEach(() => {
@@ -245,6 +259,59 @@ describe('the shell and the personal layer', () => {
     fake.api.me.get.mockResolvedValue(meWith(['core'], { permissionsVersion: 3 }));
     await tick(31_000);
     expect(configReads()).toBe(4);
+  });
+
+  it('shell kinds: a plan that is paid, and other kinds, are read at once and once more when no server holds the old ones', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact task' }));
+    const app = await mountApp();
+    // The same kinds again and again are no change.
+    await tick(120_000);
+    expect(configReads()).toBe(1);
+    // Paid: no text any more, and nothing else in `me` changed. The first reading is answered by a
+    // server that does not know it yet.
+    fake.api.me.get.mockResolvedValue(meWith(['core']));
+    fake.api.config.resolved
+      .mockResolvedValueOnce(resolvedFor(null, 'Kinds of before'))
+      .mockResolvedValue(resolvedFor(null, 'Every kind'));
+    await tick(31_000);
+    expect(configReads()).toBe(2);
+    expect(app.host.textContent).toContain('Kinds of before');
+    await tick(35_000);
+    expect(configReads()).toBe(3);
+    expect(app.host.textContent).toContain('Every kind');
+    await tick(TEN_MINUTES);
+    expect(configReads()).toBe(3);
+    // An offer that names kinds, for a page that was told of none; then another one.
+    for (const kindsKey of ['contact task', 'contact']) {
+      const before = configReads();
+      fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey }));
+      await tick(31_000);
+      expect(configReads()).toBe(before + 1);
+      await tick(120_000);
+      expect(configReads()).toBe(before + 2);
+    }
+  });
+
+  it('shell kinds: with another stage in the same answer, one reading and the later one', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact' }));
+    await mountApp();
+    fake.api.me.get.mockResolvedValue(
+      meWith(['core'], { stage: 'restricted', permissionsVersion: 2 }),
+    );
+    await tick(31_000);
+    expect(configReads()).toBe(2);
+    await tick(120_000);
+    expect(configReads()).toBe(3);
+  });
+
+  it('shell kinds: another user, whose kinds are others, leads to one reading', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact' }));
+    await mountApp();
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { user: 'u2' }));
+    await tick(31_000);
+    expect(configReads()).toBe(2);
+    await tick(120_000);
+    expect(configReads()).toBe(2);
   });
 
   it('shell personal: the subject of the feed reads the configuration again within a minute', async () => {
@@ -378,5 +445,92 @@ describe('the shell and the personal layer', () => {
     hold();
     await readMe();
     expect(held()).toBeDefined();
+  });
+});
+
+/** An answer with the role's app and these own pages. */
+const withPages = (...pages: { id: string; title: string; position: number }[]) => {
+  const answer = resolvedFor('unused');
+  return { ...answer, personal: { ...answer.personal, pages } };
+};
+const WEEK = { id: '01a2a0eb-d988-7462-a296-0a6f2349fdc3', title: 'My week', position: 0 };
+const MONTH = { id: '01a2a0eb-d988-7487-a30c-f8ad4a428266', title: 'My month', position: 1 };
+const hrefs = (entries: (string | null)[][]) => entries.map(([, href]) => href);
+const PAGE_HREFS = [`/my/${WEEK.id}`, `/my/${MONTH.id}`];
+
+describe('the menu and the own pages', () => {
+  it("own pages menu: they stand behind the role's entries, in their order", async () => {
+    fake.api.config.resolved.mockResolvedValue(withPages(MONTH, WEEK));
+    const app = await mountApp();
+    expect(hrefs(app.menu())).toEqual(['/p/page-0', ...PAGE_HREFS]);
+    expect(app.menu().map(([label]) => label)).toEqual(['Deals', 'My week', 'My month']);
+    // They are no pages of the app: not in its configuration, not among what can be opened.
+    const config = (app.shown() as unknown as { config: ResolvedConfig }).config;
+    const { openablePages } = await import('@erp/runtime');
+    expect(JSON.stringify(config)).not.toContain(WEEK.id);
+    expect([...openablePages(config)]).not.toContain(WEEK.id);
+    // And the app does not land on one.
+    expect(window.location.pathname).not.toContain('/my/');
+  });
+
+  it('own pages menu: a page named twice stands once', async () => {
+    fake.api.config.resolved.mockResolvedValue(withPages(WEEK, WEEK, MONTH));
+    const app = await mountApp();
+    expect(hrefs(app.menu())).toEqual(['/p/page-0', ...PAGE_HREFS]);
+  });
+
+  it('own pages menu: an entry opens in the app and is the active one', async () => {
+    fake.api.config.resolved.mockResolvedValue(withPages(WEEK, MONTH));
+    fake.api.personal.pages.get.mockResolvedValue({
+      title: 'My week',
+      screen: null,
+      removed: 0,
+      version: 1,
+    });
+    const app = await mountApp();
+    const active = () => app.menu().filter(([, , on]) => on !== null && on !== 'false');
+    expect(hrefs(active())).not.toContain(PAGE_HREFS[0]);
+    const link = app.host.querySelector<HTMLAnchorElement>(`a[href="${PAGE_HREFS[0]}"]`);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    await act(async () => {
+      link?.dispatchEvent(click);
+    });
+    // The page is a chunk: it arrives in real time.
+    vi.useRealTimers();
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+      expect(fake.api.personal.pages.get).toHaveBeenCalledTimes(1);
+    });
+    // Not loaded by the browser.
+    expect(click.defaultPrevented).toBe(true);
+    expect(app.router.state.location.pathname).toBe(PAGE_HREFS[0]);
+    expect(fake.api.personal.pages.get.mock.calls[0]?.[0]).toEqual({ id: WEEK.id });
+    expect(hrefs(active())).toEqual([PAGE_HREFS[0]]);
+  });
+
+  it('own pages menu: without the feature none, though the answer still names them', async () => {
+    fake.api.me.get.mockResolvedValue(
+      meWith(['core', ...LAYER.filter((key) => key !== 'personal.pages')]),
+    );
+    fake.api.config.resolved.mockResolvedValue(withPages(WEEK, MONTH));
+    const app = await mountApp();
+    expect(app.shown()?.personal).toBeDefined();
+    expect(hrefs(app.menu())).toEqual(['/p/page-0']);
+  });
+
+  it('own pages menu: an answer without `personal` has none', async () => {
+    fake.api.config.resolved.mockResolvedValue(resolvedFor(null));
+    const app = await mountApp();
+    expect(hrefs(app.menu())).toEqual(['/p/page-0']);
+  });
+
+  it('own pages menu: the menu follows a change the feed names', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core', FEED, ...LAYER]));
+    fake.api.config.resolved.mockResolvedValue(withPages(WEEK));
+    const app = await mountApp();
+    fake.api.config.resolved.mockResolvedValue(withPages(WEEK, MONTH));
+    fake.api.changes.since.mockResolvedValueOnce(feedAnswer({ subjects: ['personal'] }));
+    await tick(61_000);
+    expect(hrefs(app.menu())).toEqual(['/p/page-0', ...PAGE_HREFS]);
   });
 });

@@ -1037,7 +1037,7 @@ export function optionsOf(argv) {
 export function paymentsEnv(base, { folder }) {
   const env = { ...base };
   const url = (role) => `postgres://erp_${role}:erp_${role}_local@localhost:5432/${DATABASE}`;
-  for (const role of ['client', 'admin', 'migrator']) {
+  for (const role of ['client', 'admin', 'ops', 'migrator']) {
     env[`${role.toUpperCase()}_PLATFORM_DATABASE_URL`] = url(role);
     env[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url(role);
   }
@@ -2432,10 +2432,17 @@ async function idle(what, fleet) {
   );
 }
 
-/** The clock moves by `ms`: every time a payment, a refund or a queued job holds is that much older. */
-const moveClock = (ms) =>
-  sql.begin(async (tx) => {
+/**
+ * The clock moves by `ms`: every time a payment, a refund or a queued job holds is that much older.
+ * `db` is a connection of a superuser (the measurement's own by default). The guards of a payment and
+ * of a refund bind every role but the owner of the table (migration 4534), a superuser too, and they
+ * refuse a new `created_at` or `pay_until`; the owner sees one tenant at a time. So these two
+ * statements, and no other, run without the triggers of their tables, which are the guards alone.
+ */
+export const moveClock = (ms, db = sql) =>
+  db.begin(async (tx) => {
     const by = tx`make_interval(secs => ${ms / 1000}::float8)`;
+    await tx`set local session_replication_role = replica`;
     await tx`update tenant.payments
                 set created_at = created_at - ${by}, pay_until = pay_until - ${by},
                     look_at = look_at - ${by}, looked_at = looked_at - ${by},
@@ -2443,6 +2450,7 @@ const moveClock = (ms) =>
                     refunded_at = refunded_at - ${by}`;
     await tx`update tenant.payment_refunds
                 set created_at = created_at - ${by}, updated_at = updated_at - ${by}`;
+    await tx`set local session_replication_role = origin`;
     await tx`update platform.payment_accounts set updated_at = updated_at - ${by}`;
     for (const table of ['tenant.outbox', 'tenant.outbox_v2']) {
       await tx`update ${tx(table)} set available_at = available_at - ${by}

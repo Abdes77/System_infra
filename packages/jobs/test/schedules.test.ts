@@ -10,6 +10,7 @@
 // TS6CS01: the tenants come from `database_tenants` for the queue's own database, never from
 // `sweep_tenants`, but for a platform database that does not have the function yet.
 // TS6CS03: `wakingSchedules` names the schedules a sleeping database has to wake for.
+// TWS3S09: a schedule with `among` queues for the tenants it names of those it was asked about.
 import { newId } from '@erp/db/id';
 import type { Queue, QueueJob } from '@erp/db/queue';
 import {
@@ -29,6 +30,7 @@ import {
   type JobDef,
   runJob,
   runSchedules,
+  type ScheduleAmong,
   type StartWorkerOptions,
   startWorker,
   syncSchedules,
@@ -53,7 +55,7 @@ const platform = vi.hoisted(() => ({
   moved: null as string | null,
 }));
 
-// The real platform API, its three calls of a schedule pass noted. `missing` makes the call to a
+// The real platform API, its calls of a schedule pass noted. `missing` makes the call to a
 // function PostgreSQL really does not have, so the error is the server's own.
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
@@ -442,7 +444,7 @@ describe('schedules', () => {
     }
   }, 30_000);
 
-  it("schedule-own-database: a due schedule queues jobs for the tenants of the queue's database only and never calls sweep_tenants", async () => {
+  it("schedule-own-database: a due schedule queues jobs for the tenants of the queue's database only and never walks all tenants", async () => {
     const s = scheduled();
     const options = { tenantIds, scheduleNames: [s.name] };
     await syncSchedules(queue, options);
@@ -491,8 +493,16 @@ describe('schedules', () => {
         platform.calls = [];
         await makeDue(s.name);
         expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
-        // The walk of the deployment's region (track TS7B), never of every region.
-        expect(callsOf('sweep_region_tenants').length).toBeGreaterThan(0);
+        // It asked for the tenants of its database, then walked those of the deployment's region
+        // (track TS7B) from the start, page by page.
+        expect(platform.calls.slice(0, 2)).toEqual([
+          { name: 'database_tenants', args: ['main', null, 500] },
+          { name: 'sweep_region_tenants', args: ['eu', null, 500] },
+        ]);
+        for (const [region, , limit] of callsOf('sweep_region_tenants')) {
+          expect([region, limit]).toEqual(['eu', 500]);
+        }
+        // Never the tenants of every region.
         expect(callsOf('sweep_tenants')).toEqual([]);
         const jobs = await fetchJobs(queue, s.job);
         expect(jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort()).toEqual(
@@ -542,6 +552,192 @@ describe('schedules', () => {
 
     await syncSchedules(queue, { scheduleNames });
     expect(await runSchedules(queue, { tenantIds, scheduleNames })).toMatchObject({ claimed: 2 });
+  });
+
+  describe('among', () => {
+    /** A schedule that asks `among`, and how it was asked. */
+    const choosing = (among: ScheduleAmong, feature = 'core') => {
+      const asked: { databaseId: string; ids: string[] }[] = [];
+      const job = defineJob({
+        name: uniqueName('job'),
+        queue: 'interactive',
+        feature,
+        handler: async () => {},
+      });
+      const name = uniqueName('every');
+      defineSchedule({
+        name,
+        job,
+        everySeconds: 60,
+        among: async (databaseId, ids, withinMs) => {
+          asked.push({ databaseId, ids: [...ids].sort() });
+          return among(databaseId, ids, withinMs);
+        },
+      });
+      return { name, job, asked };
+    };
+    const both = () => [a.tenantId, b.tenantId].sort();
+    /** The tenants `job` was queued for. Every job that waits is run: a tenant has few places. */
+    const tenantsSent = async (job: JobDef) => {
+      const sent: string[] = [];
+      for (;;) {
+        const jobs = await queue.fetch('interactive', { batchSize: 50 });
+        if (jobs.length === 0) return sent.sort();
+        for (const j of jobs) {
+          expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+          const data = j.data as { job: string; tenantId: string };
+          if (data.job === job.name) sent.push(data.tenantId);
+        }
+      }
+    };
+    const isDue = async (name: string) => (await queue.dueSchedules([name])).length === 1;
+
+    it('is asked once, before the claim, about the tenants the job would run for, and queues for those it names', async () => {
+      const due: boolean[] = [];
+      const s = choosing(async () => {
+        due.push(await isDue(s.name));
+        return [b.tenantId, b.tenantId];
+      });
+      const options = { tenantIds, scheduleNames: [s.name] };
+      await syncSchedules(queue, options);
+      expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+      expect(s.asked).toEqual([{ databaseId: 'main', ids: both() }]);
+      expect(due).toEqual([true]);
+      expect(await tenantsSent(s.job)).toEqual([b.tenantId]);
+      // Not due: not asked.
+      expect((await runSchedules(queue, options)).claimed).toBe(0);
+      expect(s.asked).toHaveLength(1);
+    });
+
+    it('queues nothing for an id it was not asked about', async () => {
+      const s = choosing(async () => [closed.tenantId, b.tenantId, newId(), 'nobody']);
+      const options = { tenantIds: [a.tenantId, closed.tenantId], scheduleNames: [s.name] };
+      await syncSchedules(queue, options);
+      expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 0, waiting: 0 });
+      expect(s.asked).toEqual([{ databaseId: 'main', ids: [a.tenantId] }]);
+      expect(await tenantsSent(s.job)).toEqual([]);
+    });
+
+    it('is not asked when no tenant has the feature, and the schedule is claimed', async () => {
+      const s = choosing(async (_id, ids) => ids, `schedtest.${suffix}.off`);
+      const options = { tenantIds, scheduleNames: [s.name] };
+      await syncSchedules(queue, options);
+      expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 0, waiting: 0 });
+      expect(s.asked).toEqual([]);
+    });
+
+    it('that throws leaves its schedule due for the next pass, and the others run', async () => {
+      let broken = true;
+      const s = choosing(async (_id, ids) => {
+        if (broken) throw Object.assign(new Error('secret text'), { code: 'ECONNRESET' });
+        return ids;
+      });
+      const other = choosing(async () => [a.tenantId]);
+      const plain = scheduled();
+      const options = { tenantIds, scheduleNames: [s.name, other.name, plain.name] };
+      await syncSchedules(queue, options);
+      const claimed: string[] = [];
+      const onClaimed = (names: readonly string[]) => void claimed.push(...names);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(await runSchedules(queue, { ...options, onClaimed })).toEqual({
+          claimed: 2,
+          sent: 3,
+          waiting: 0,
+        });
+        expect(error.mock.calls.map((c) => String(c[0]))).toEqual([
+          `schedules.error {"schedule":"${s.name}","tenantId":null,"databaseId":"main","code":"ECONNRESET"}`,
+        ]);
+      } finally {
+        error.mockRestore();
+      }
+      expect(claimed).toEqual([plain.name, other.name]);
+      expect(await isDue(s.name)).toBe(true);
+      broken = false;
+      expect(await runSchedules(queue, { ...options, onClaimed })).toEqual({
+        claimed: 1,
+        sent: 2,
+        waiting: 0,
+      });
+      expect(claimed.at(-1)).toBe(s.name);
+      expect(await tenantsSent(s.job)).toEqual(both());
+    });
+
+    it('holds no other schedule of the pass up, however long it takes', async () => {
+      let answer = (_ids: readonly string[]): void => {};
+      let reached = (): void => {};
+      const asking = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      const s = choosing(() => {
+        reached();
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      });
+      const plain = scheduled();
+      // In this order: the one that asks is due first.
+      const options = { tenantIds, scheduleNames: [s.name, plain.name] };
+      await syncSchedules(queue, options);
+      const pass = runSchedules(queue, options);
+      await asking;
+      expect(await isDue(plain.name)).toBe(false);
+      expect(await tenantsSent(plain.job)).toEqual(both());
+      expect(await isDue(s.name)).toBe(true);
+      answer([a.tenantId]);
+      expect(await pass).toEqual({ claimed: 2, sent: 3, waiting: 0 });
+    });
+
+    it('is told how long it may take: `askMs` is shared by all that ask, and without it there is none', async () => {
+      const given: (number | undefined)[] = [];
+      const asks = () =>
+        choosing(async (_id, _ids, withinMs) => {
+          given.push(withinMs);
+          return [];
+        });
+      const names = [asks().name, asks().name];
+      const options = { tenantIds, scheduleNames: names };
+      await syncSchedules(queue, options);
+      expect(await runSchedules(queue, { ...options, askMs: 10_000 })).toMatchObject({
+        claimed: 2,
+      });
+      const [first = 0, second = 0] = given;
+      expect(first).toBeGreaterThan(4_000);
+      expect(first).toBeLessThanOrEqual(5_000);
+      // The first was quick: what it left is the second's.
+      expect(second).toBeGreaterThan(5_000);
+      expect(second).toBeLessThanOrEqual(10_000);
+
+      const free = asks();
+      given.length = 0;
+      await syncSchedules(queue, { tenantIds, scheduleNames: [free.name] });
+      await runSchedules(queue, { tenantIds, scheduleNames: [free.name] });
+      expect(given).toEqual([undefined]);
+    });
+
+    it('of two passes at once one claims, and one job a tenant is queued', async () => {
+      const s = choosing(async (_id, ids) => ids);
+      const options = { tenantIds, scheduleNames: [s.name] };
+      await syncSchedules(queue, options);
+      const passes = await Promise.all([1, 2, 3].map(() => runSchedules(queue, options)));
+      expect(passes.reduce((n, { claimed }) => n + claimed, 0)).toBe(1);
+      expect(await tenantsSent(s.job)).toEqual(both());
+    });
+
+    it('never wakes a sleeping database, also without mayWait', async () => {
+      const s = choosing(async (_id, ids) => ids);
+      expect(await wakingSchedules('main', { tenantIds, scheduleNames: [s.name] })).toEqual([]);
+      expect(s.asked).toEqual([]);
+    });
+
+    it('is refused when it is no function', () => {
+      const { job } = scheduled();
+      const among = [a] as unknown as ScheduleAmong;
+      const name = uniqueName('every');
+      expect(() => defineSchedule({ name, job, everySeconds: 60, among })).toThrow(
+        `schedule "${name}": among must be a function`,
+      );
+    });
   });
 
   it('schedule-feature: a schedule no active tenant of that database has the feature of is left out', async () => {

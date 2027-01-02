@@ -8,7 +8,8 @@
 //   imports a `.ts` file or a workspace package at run time. Its default export is a Node
 //   `(req, res)` listener; `.vc-config.json` names the Node launcher that calls it.
 // - `static/`: the app's Vite build (`apps/<app>/dist`). An app without `vite.config.ts` is
-//   API-only (the portal, until its screens are built): no `static/` and no `dist` is needed.
+//   API-only: no `static/` and no `dist` is needed. Every app has screens today (the portal since
+//   TUI23S01); the tests and the fixtures of `deploy-config` keep the API-only form.
 // - `config.json`: `version: 3`, the filesystem handle and the app's crons
 //   (`apps/<app>/server/crons.json`), none with the build variable `CRON_MODE=external`.
 //
@@ -18,7 +19,8 @@
 //
 // What a function needs besides its bundle is in `FUNCTION_FILES`, asked for by a module in that
 // bundle: a function that uses `safePicture` also gets `picture-worker.mjs`, the code of its
-// threads, and its codecs `wasm/<name>.wasm`. A hosted function has no node_modules to find them in.
+// threads, and its codecs `wasm/<name>.wasm`; one that serves websites gets their browser script,
+// built here, and their fonts in `site/`. A hosted function has no node_modules to find them in.
 import {
   copyFileSync,
   cpSync,
@@ -33,6 +35,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { buildSiteScripts } from './site-script.mjs';
 
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -54,9 +57,11 @@ export const FUNCTION_EXTERNALS = Object.freeze([]);
 
 /**
  * What a function gets besides its bundle, each with the module whose presence in the bundle asks
- * for it; an app needs no line here. `threads` are scripts beside that module, bundled into
- * `<name>.mjs` beside `index.mjs`; `wasm` are files of that module's packages, copied to
- * `wasm/<name>.wasm`.
+ * for it; an app needs no line here. An entry has one or more of three kinds: `threads` are scripts
+ * beside that module, bundled into `<name>.mjs` beside `index.mjs`; `wasm` are files of that
+ * module's packages, copied to `wasm/<name>.wasm`; `site` are the files of the websites, `file` its
+ * name in `site/`, either a browser script to build (`script`, its name in site-script.mjs) or a
+ * file of the repository (`source`).
  */
 export const FUNCTION_FILES = Object.freeze([
   {
@@ -69,6 +74,18 @@ export const FUNCTION_FILES = Object.freeze([
       '@jsquash/webp/codec/dec/webp_dec.wasm',
       '@jsquash/webp/codec/enc/webp_enc_simd.wasm',
       '@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm',
+    ],
+  },
+  {
+    module: 'packages/server/src/sites/assets.ts',
+    // `SITE_ASSET_FILES` of that module (functions.test.ts compares them).
+    site: [
+      { file: 'site.js', script: 'site' },
+      {
+        file: 'fonts/alexandria-arabic-wght.woff2',
+        source: 'packages/ui/src/fonts/alexandria-arabic-wght.woff2',
+      },
+      { file: 'fonts/manrope-wght.woff2', source: 'packages/ui/src/fonts/manrope-wght.woff2' },
     ],
   },
 ]);
@@ -148,18 +165,18 @@ export function outputConfig({ root = repoRoot, app, cronMode }) {
   return { version: 3, routes: [{ handle: 'filesystem' }], ...(crons.length ? { crons } : {}) };
 }
 
-const write = (file, text) => {
+const write = (file, content) => {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  writeFileSync(file, content);
 };
 
 /**
  * Writes what one entry of `FUNCTION_FILES` asks for into the function folder. The bundle of a
  * thread leaves nothing external.
  */
-async function writeFunctionFiles(root, funcDir, { module, threads, wasm }) {
+async function writeFunctionFiles(root, funcDir, { module, threads = [], wasm = [], site = [] }) {
   const from = join(repoRoot, module);
-  const written = { threads: [], wasm: [], warnings: [] };
+  const written = { threads: [], wasm: [], site: [], warnings: [] };
   for (const name of threads) {
     const outfile = join(funcDir, name);
     const { warnings } = await build({
@@ -179,11 +196,21 @@ async function writeFunctionFiles(root, funcDir, { module, threads, wasm }) {
   }
   // The packages are dependencies of the module's own package: resolved from there.
   const { resolve: find } = createRequire(from);
-  mkdirSync(join(funcDir, 'wasm'), { recursive: true });
+  if (wasm.length > 0) mkdirSync(join(funcDir, 'wasm'), { recursive: true });
   for (const path of wasm) {
     const to = join(funcDir, 'wasm', basename(path));
     copyFileSync(find(path), to);
     written.wasm.push(to);
+  }
+  // In memory: the file in `packages/site/dist` belongs to `pnpm build:site-script`.
+  const scripts = site.length > 0 ? await buildSiteScripts({ root: repoRoot, write: false }) : [];
+  for (const { file, script, source } of site) {
+    const to = join(funcDir, 'site', file);
+    const built = scripts.find(({ name }) => name === script);
+    if (script !== undefined && !built)
+      throw new Error(`the browser script ${script} is not built`);
+    write(to, built ? built.contents : readFileSync(join(repoRoot, source)));
+    written.site.push(to);
   }
   return written;
 }
@@ -244,9 +271,10 @@ export async function buildFunctions({
   // Inputs are named relative to `absWorkingDir`.
   const inputs = new Set(Object.keys(result.metafile.inputs).map((i) => resolve(root, i)));
   for (const entry of FUNCTION_FILES.filter((e) => inputs.has(join(repoRoot, e.module)))) {
-    const { threads, wasm, warnings } = await writeFunctionFiles(root, funcDir, entry);
-    files.threads = [...(files.threads ?? []), ...threads];
-    files.wasm = [...(files.wasm ?? []), ...wasm];
+    const { warnings, ...written } = await writeFunctionFiles(root, funcDir, entry);
+    for (const [kind, paths] of Object.entries(written)) {
+      if (paths.length > 0) files[kind] = [...(files[kind] ?? []), ...paths];
+    }
     result.warnings.push(...warnings);
   }
   if (!functionsOnly) {

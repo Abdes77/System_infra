@@ -11,6 +11,7 @@ import { getTenantDb } from '@erp/db';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, restrictStore } from '../binding/by-keys.ts';
+import { withinOffer } from '../limits/offer-kinds.ts';
 import {
   INBOX_TYPE_KEYS,
   type InboxBindingIssue,
@@ -45,6 +46,18 @@ export interface InboxRecords {
   store: RecordStore;
   /** The binding the store was built for; frozen. */
   bindings: InboxBindings;
+  /**
+   * Whether the tenant's offer has all three kinds of record a message becomes. Without one of them
+   * the store refuses to add or change it (`ForbiddenError`), so a received message waits as it
+   * arrived (`ingest.ts`, `sweep.ts`) until the tenant has them.
+   */
+  offered: boolean;
+  /**
+   * The same store for a record whose choice field `fieldId` holds `option`, which a publish took from
+   * the field since: a save that carries the value unchanged is not refused for it, so that a change of
+   * the field by somebody else is a conflict (`leads/write.ts`).
+   */
+  keeping: (typeId: string, fieldId: string, option: string) => RecordStore;
 }
 
 export interface InboxRecordsOptions {
@@ -73,17 +86,57 @@ export async function inboxRecords(
       : new InboxBindingError('inbox_not_bound');
   }
   const bindings = freezeDeep(structuredClone(state.bindings));
-  const inner = createRecordStore({
-    db,
-    schema,
-    policy: systemPolicy(),
-    actor: { userId: null, staffId: null, requestId: options.requestId ?? 'inbox' },
-    ...(options.now ? { now: options.now } : {}),
+  const policy = await withinOffer(tenantId, systemPolicy(), schema);
+  const offered = INBOX_TYPE_KEYS.every((key) => {
+    const { typeId } = bindings[key];
+    const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+    return entry?.create.allow === true;
   });
-  const store = restrictStore(
-    inner,
-    INBOX_TYPE_KEYS.map((key) => bindings[key].typeId),
-    (typeId) => new InboxTypeNotBoundError(typeId),
+  const storeOn = (types: SchemaView): RecordStore =>
+    restrictStore(
+      createRecordStore({
+        db,
+        schema: types,
+        policy,
+        actor: { userId: null, staffId: null, requestId: options.requestId ?? 'inbox' },
+        ...(options.now ? { now: options.now } : {}),
+      }),
+      INBOX_TYPE_KEYS.map((key) => bindings[key].typeId),
+      (typeId) => new InboxTypeNotBoundError(typeId),
+    );
+  const store = storeOn(schema);
+  return {
+    store,
+    bindings,
+    offered,
+    keeping: (typeId, fieldId, option) => {
+      const field = schema.types
+        .find((type) => type.id === typeId)
+        ?.fields.find((f) => f.id === fieldId);
+      const known = field?.options?.some((o) => o.id === option) ?? true;
+      return known ? store : storeOn(withOption(schema, typeId, fieldId, option));
+    },
+  };
+}
+
+/** `schema` with `option` among the options of the choice field `fieldId` of the type `typeId`. */
+function withOption(
+  schema: SchemaView,
+  typeId: string,
+  fieldId: string,
+  option: string,
+): SchemaView {
+  const types = schema.types.map((type) =>
+    type.id !== typeId
+      ? type
+      : {
+          ...type,
+          fields: type.fields.map((field) =>
+            field.id === fieldId
+              ? { ...field, options: [...(field.options ?? []), { id: option }] }
+              : field,
+          ),
+        },
   );
-  return { store, bindings };
+  return { ...schema, types };
 }

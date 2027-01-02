@@ -26,6 +26,12 @@
 //   the job's own function (`sendBillingNotice`, the same keys). The event is written all the
 //   same (a change has one); were the tenant opened again, its job would find the notice no
 //   longer holding, and the keys would keep a second mail from going out anyway.
+//   * the asking (./ask-end.ts): Stripe is asked about the ends and renewals that are late, and about one
+//     page of its list while the pass over it runs. After the notices, so a silent Stripe holds up none.
+//     When a subscription turned out to be over, `billing_advance` runs once more, so that its workspace is
+//     stored as it is now and told by the next run.
+//   * the prices staff gave one company (./price-grant.ts): told by mail first, then put on the subscription for
+//     its next period. Last of all, with questions to Stripe of its own.
 //   No new batch starts once less than `BILLING_ADVANCE_STOP_BUDGET_MS` is left; what is left
 //   waits for the next run (an unsent claim is claimed again after an hour).
 // A notice that fails is logged `billing.notice_failed` with its kind and error code and left to
@@ -44,10 +50,14 @@ import {
   regionCursor,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type Stripe from 'stripe';
 import type { ClientAuth } from '../auth/types.ts';
 import type { Budget, CronJob } from '../cron.ts';
 import { BILLING_NOTICE_TOPIC, sendBillingNotice } from '../jobs/billing-notice.ts';
+import type { ErrorReporter } from '../middleware/report.ts';
+import { askAboutEnds } from './ask-end.ts';
 import { noteBillingChange } from './grace.ts';
+import { grantPrices, type PricesSwept } from './price-grant.ts';
 
 export const BILLING_ADVANCE_CURSOR = 'billing.advance';
 export const BILLING_ADVANCE_JOB = 'billing-advance';
@@ -86,6 +96,10 @@ export interface BillingAdvanceOptions {
   memory?: BillingAdvanceMemory;
   /** The sign-in instance of the members, for the notices this run mails itself (default: shared). */
   auth?: ClientAuth;
+  /** The Stripe client the late ends are asked about with; default: `stripeClient()`. */
+  stripe?: Stripe;
+  /** Told of an end Stripe has not answered about for a day; default: `reportError`. */
+  report?: ErrorReporter;
 }
 
 /** What a run did. */
@@ -98,6 +112,12 @@ export interface BillingAdvanceResult {
   handled: number;
   /** The claimed notices that failed (logged; claimed again after an hour). */
   failed: number;
+  /** The questions to Stripe about one subscription. */
+  asked: number;
+  /** The subscriptions Stripe said are over. */
+  ended: number;
+  /** What it did about the prices staff gave one company. */
+  prices: PricesSwept;
 }
 
 /** True when `at` lies less than the pause away from `t`, on either side (clocks differ a little). */
@@ -169,13 +189,24 @@ export async function runBillingAdvance(
     await platform.job_cursor_set(cursorName, new Date(start).toISOString());
     memory.lastRunAt = start;
 
-    const result: BillingAdvanceResult = { advanced: [], claimed: [], handled: 0, failed: 0 };
+    const result: BillingAdvanceResult = {
+      advanced: [],
+      claimed: [],
+      handled: 0,
+      failed: 0,
+      asked: 0,
+      ended: 0,
+      prices: { handed: 0, asked: 0, changed: 0, failed: 0 },
+    };
     const low = () => budget.remainingMs() < BILLING_ADVANCE_STOP_BUDGET_MS;
-    for (;;) {
+    /** Stores the states of one batch that moved; answers how many. */
+    const advance = async (): Promise<number> => {
       const moved = await platform.billing_advance(BILLING_ADVANCE_BATCH);
-      if (moved.length === 0) break;
       result.advanced.push(...moved);
       for (let i = 0; i < moved.length; i += 1) noteBillingChange();
+      return moved.length;
+    };
+    while ((await advance()) > 0) {
       if (low()) return result;
     }
     while (!low()) {
@@ -195,6 +226,11 @@ export async function runBillingAdvance(
         }
       }
     }
+    const { stripe, report } = opts;
+    const deps = { platform, ...(stripe ? { stripe } : {}), ...(report ? { report } : {}) };
+    Object.assign(result, await askAboutEnds(budget, { api: platform, deps, now }));
+    if (result.ended > 0 && !low()) await advance();
+    result.prices = await grantPrices(budget, { api: platform, deps, auth: opts.auth });
     return result;
   } finally {
     if (memory.claimedAt === start) memory.claimedAt = null;

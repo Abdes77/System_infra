@@ -33,13 +33,12 @@ const STAFF_ONLY =
  * entry to `readFingerprint` (world.ts), or a line here.
  */
 export const NOT_COMPARED: Readonly<Record<string, string>> = {
-  'platform.deletion_certificates': STAFF_ONLY,
   'platform.retained_archives': STAFF_ONLY,
   'platform.rollout_targets': STAFF_ONLY,
   'platform.service_credits': STAFF_ONLY,
+  'platform.staff_tenant_tasks': STAFF_ONLY,
   'platform.tenant_health': STAFF_ONLY,
   'platform.tenant_restore_runs': STAFF_ONLY,
-  'platform.tenant_retention': STAFF_ONLY,
 };
 
 /**

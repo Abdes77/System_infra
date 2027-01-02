@@ -1,12 +1,20 @@
-// T11AS04 (docs/design/part-11.md 2.3 and 4.1, Q11.9): the staff procedures read both log
+// T11AS04 (docs/design/part-11.md 2.3 and 4.1, Q11.9): the staff side reads both log
 // tables. `jobs.retry` resets the outbox row in the table that holds it and answers `CONFLICT`
-// `event_gone` when neither holds it; `audit.list` shows one tenant's audit rows of both tables,
+// `event_gone` when neither holds it; `readAuditPage` shows one tenant's audit rows of both tables,
 // each once (also a row copied into both), newest first, pages across the two tables without
 // losing or repeating a row, keeps date filters to the months concerned, still finds rows whose
 // id is no UUID version 7, and never shows another tenant's rows. Runs in both flag states
 // (`pnpm test` and `pnpm test:logs-v2`): every state the file needs comes from the seam of T11AS03.
 import type { Actor, TenantWriteTx, TestTenant } from '@erp/db';
-import { commitChange, failEvent, getTenantDb, writeEvent } from '@erp/db';
+import {
+  auditListQuery,
+  commitChange,
+  decodeAuditCursor,
+  failEvent,
+  getTenantDb,
+  readAuditPage,
+  writeEvent,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { dispatchDatabaseIds, type Queue } from '@erp/db/queue';
 import {
@@ -18,23 +26,13 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { auditListQuery } from '../../src/procedures/audit.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
 const unique = () => newId().replaceAll('-', '');
 const staff = staffApp();
 
-interface Item {
-  id: string;
-  at: string;
-  action: string;
-  objectId: string;
-}
-interface Page {
-  items: Item[];
-  nextCursor: string | null;
-}
+type Item = Awaited<ReturnType<typeof readAuditPage>>['rows'][number];
 
 let owner: StaffTestSession;
 let plan: string;
@@ -219,7 +217,7 @@ describe('jobs.retry on both outbox tables', () => {
   });
 });
 
-describe('audit.list over both audit tables (Q11.9)', () => {
+describe('the reader of the log over both audit tables (Q11.9)', () => {
   let a: TestTenant;
   let b: TestTenant;
   const action = `logsaudit.${unique().slice(-10)}`;
@@ -297,23 +295,22 @@ describe('audit.list over both audit tables (Q11.9)', () => {
       .map((r) => r.id);
   }
 
+  /** The log of `t` as the reader gives every row, the database as the staff side opens it. */
   async function allPages(t: TestTenant, filter: Record<string, unknown>, limit: number) {
     const items: Item[] = [];
-    let cursor: string | undefined;
+    let cursor: string | null = null;
     for (let n = 0; n < 100; n++) {
-      const res = await staff.call(
-        'audit.list',
-        { tenantId: t.tenantId, filter, limit, ...(cursor ? { cursor } : {}) },
-        owner.cookie,
-      );
-      expect(res.status, JSON.stringify(res.data)).toBe(200);
-      const page = res.data as Page;
-      expect(page.items.length).toBeLessThanOrEqual(limit);
-      items.push(...page.items);
+      const after = cursor === null ? null : decodeAuditCursor(cursor);
+      const page: Awaited<ReturnType<typeof readAuditPage>> = await getTenantDb(
+        t.tenantId,
+        'admin',
+      ).read((tx) => readAuditPage(tx, filter, after, limit, { reader: 'staff' }));
+      expect(page.rows.length).toBeLessThanOrEqual(limit);
+      items.push(...page.rows);
       if (!page.nextCursor) return items;
       cursor = page.nextCursor;
     }
-    throw new Error('audit.list: paging did not end');
+    throw new Error('the paging of the log did not end');
   }
 
   it('shows every row of both tables once, newest first, the copied row once', async () => {
@@ -321,7 +318,7 @@ describe('audit.list over both audit tables (Q11.9)', () => {
     expect(items.map((i) => i.id)).toEqual(expected());
     expect(items.filter((i) => i.id === inBoth)).toHaveLength(1);
     expect(items.map((i) => i.id)).toEqual(expect.arrayContaining([oldNotV7, newNotV7, farNotV7]));
-    const times = items.map((i) => Date.parse(i.at));
+    const times = items.map((i) => new Date(i.at).getTime());
     expect(times).toEqual([...times].sort((x, y) => y - x));
   });
 

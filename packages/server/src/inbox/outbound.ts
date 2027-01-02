@@ -30,7 +30,8 @@
 // with the row (when nothing changed it since). The bound `ai_state` shows `paused` after the
 // call when the tenant's AI is on.
 // TINB3S09 (the open point of the S07 review): a member's call that gives its `policy` is refused
-// (`ForbiddenError`) before step 1 when the policy grants no create right on messages at all, so a
+// (`ForbiddenError`) before step 1 when the policy lets them send no message at all (`assertMaySend`,
+// which every other way a message leaves on a member's word asks too, TINB4S08e), so a
 // member who reads the conversation but may not write messages never holds the lead, not even for
 // the moment before the store refuses the record (a crash then would leave the hold).
 // The conversation's and the lead's `last_message_*` and `last_channel` are not written here (a
@@ -50,12 +51,14 @@ import {
   type Json,
   type OutboxEvent,
   type TenantDb,
+  type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import { type AccessPolicy, NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
+import { askForRecords } from '../limits/record-room.ts';
 import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { readBinding } from './binding.ts';
@@ -142,17 +145,93 @@ export interface OutboundWithin {
 export interface QueueOutboundOptions {
   within?: OutboundWithin;
   /**
-   * The policy `store` was built with (a member's `ctx.policy`). Given, a policy without the create
-   * right on the message type is refused before anything is written (no row, no hold); a create
-   * rule with a condition is the store's to decide in step 2.
+   * The policy `store` was built with (a member's `ctx.policy`). Given, a policy that lets its holder
+   * send no message (`assertMaySend`) is refused before anything is written (no row, no hold); a
+   * create rule with a condition is the store's to decide in step 2.
    */
   policy?: AccessPolicy;
 }
 
-/** Whether `policy` lets its holder create a record of `typeId` at all (a condition aside). */
-export function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
+/** The fields of a message that its writer gives, and without which it is no message to send. */
+const WRITTEN_FIELDS = ['conversation', 'direction', 'author', 'body'] as const;
+
+/**
+ * Whether a member may send a message at all: with the create right on the message type (a condition of
+ * it aside), and with no field locked that a message cannot do without, whose value the store would
+ * refuse or drop. The one check of a member's sending, asked before anything is written (`assertMaySend`)
+ * and by what a member can answer with (`./reply-options.ts`).
+ */
+export function maySendAny(policy: AccessPolicy, b: Pick<InboxBindings, 'inbox_message'>): boolean {
+  const { typeId, fields } = b.inbox_message;
   const rule = policy.types[typeId] ?? policy.all;
-  return rule?.create?.allow === true;
+  return (
+    rule?.create?.allow === true &&
+    !WRITTEN_FIELDS.some((key) => isLocked(policy, typeId, fields[key]))
+  );
+}
+
+/**
+ * Refuses (`ForbiddenError`) a member who may send no message (`maySendAny`): asked by `queueOutbound`,
+ * and by `assertMaySendAs` (`./leads.ts`) for a message sent again and for a draft approved with another
+ * text.
+ */
+export function assertMaySend(policy: AccessPolicy, b: Pick<InboxBindings, 'inbox_message'>): void {
+  if (!maySendAny(policy, b)) throw new ForbiddenError();
+}
+
+/** Whether a value the policy's holder gives for the field is dropped by the store. */
+export function isLocked(policy: AccessPolicy, typeId: string, fieldId: string): boolean {
+  const rule = policy.types[typeId] ?? policy.all;
+  return [...(rule?.hidden ?? []), ...(rule?.readonly ?? [])].includes(fieldId);
+}
+
+/** The start of the current UTC day, in SQL. */
+const TODAY_SQL = `date_trunc('day', now() at time zone 'utc') at time zone 'utc'`;
+/** Whether an outbound row was queued today: written, sent again, or approved as a draft. */
+const QUEUED_TODAY_SQL = `greatest(created_at, queued_at) >= ${TODAY_SQL}`;
+/** The new value of `sent_again` in the update that queues a sent message again. */
+export const SENT_AGAIN_SQL = `case when ${QUEUED_TODAY_SQL} then sent_again + 1 else 0 end`;
+
+/**
+ * Whether the channel sent all it may today: its outbound messages queued today, drafts not counted, a
+ * message that was sent again once more each time. Exact only under the lock of `takeSendPlace`.
+ */
+export async function atSendLimit(
+  tx: TenantReadTx | TenantWriteTx,
+  channelId: string,
+): Promise<boolean> {
+  const [row] = await tx.query<{ n: number }>(
+    `select coalesce(sum(1 + sent_again), 0)::int as n from tenant.inbox_messages
+      where tenant_id = $1::uuid and channel_id = $2::uuid and direction = 'out'
+        and state <> 'draft' and ${QUEUED_TODAY_SQL}`,
+    [tx.tenantId, channelId],
+  );
+  return Number(row?.n ?? 0) >= MAX_OUTBOUND_PER_CHANNEL_PER_DAY;
+}
+
+/** The refusal of a channel that is at its daily limit, on the input's `path`. */
+export const sendLimitReached = (path: 'channel' | 'messageId') =>
+  new ValidationError([
+    {
+      path,
+      code: 'inbox_send_limit',
+      message: inboxText('error.inbox_send_limit', { max: MAX_OUTBOUND_PER_CHANNEL_PER_DAY }),
+    },
+  ]);
+
+/**
+ * Inside the change that queues a message: refuses past the daily limit of the channel. One writer per
+ * channel at a time from here to the end of the change, so two cannot both pass the last free place.
+ */
+export async function takeSendPlace(
+  tx: TenantWriteTx,
+  channelId: string,
+  path: 'channel' | 'messageId',
+): Promise<void> {
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `inbox.outbound:${tx.tenantId}:${channelId}`,
+  ]);
+  if (await atSendLimit(tx, channelId)) throw sendLimitReached(path);
 }
 
 /** Thrown inside step 1 when the command id is taken by an earlier row: nothing is written. */
@@ -216,7 +295,8 @@ export const outboundHooks: {
  * 11). `store` is the member's own record store (`ctx.store`) when `author` is `member`, and
  * the inbox's system store (`inboxRecords(tenantId).store`) for `ai` and `system`; the record is
  * created through it, so a member without the create right on the message type gets the
- * store's `ForbiddenError` and no row is left. Throws `ValidationError` for input out of bounds
+ * store's `ForbiddenError` and no row is left. A tenant without room for another record is told so
+ * before anything is written (`askForRecords`). Throws `ValidationError` for input out of bounds
  * (`conversationId`, `author`, `text`, `draft`) and for a channel past its daily limit
  * (`channel`, `inbox_send_limit`); `NotFoundError` when the conversation does not exist or the
  * store cannot read it; `InboxBindingError` when the inbox is not bound or its binding is stale.
@@ -249,10 +329,8 @@ export async function queueOutbound(
   if (!(await store.get(bindings.inbox_conversation.typeId, conversationId))) {
     throw new NotFoundError();
   }
-  // A writer without the create right on messages writes nothing, a member's hold included.
-  if (options.policy && !mayCreateAny(options.policy, bindings.inbox_message.typeId)) {
-    throw new ForbiddenError();
-  }
+  // A writer who may send no message writes nothing, a member's hold included.
+  if (options.policy) assertMaySend(options.policy, bindings);
   let template: ResolvedTemplate | null = null;
   if (input.template !== undefined) {
     if (thread.kind !== 'whatsapp') throw templateRefusal('inbox_template_channel');
@@ -273,6 +351,8 @@ export async function queueOutbound(
     );
     if (earlier) return earlier;
   }
+  // Before anything is written; a repeated command was answered above.
+  await askForRecords(db.tenantId);
 
   const messageId = newId();
   const commandId = given ?? newId();
@@ -315,28 +395,7 @@ export async function queueOutbound(
           await within?.check(tx);
           return;
         }
-        // One writer per channel at a time, so two sends cannot both pass the last free place.
-        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-          `inbox.outbound:${tx.tenantId}:${thread.channelId}`,
-        ]);
-        const [row] = await tx.query<{ n: number }>(
-          `select count(*)::int as n from tenant.inbox_messages
-          where tenant_id = $1::uuid and channel_id = $2::uuid and direction = 'out'
-            and state <> 'draft'
-            and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`,
-          [tx.tenantId, thread.channelId],
-        );
-        if (Number(row?.n ?? 0) >= MAX_OUTBOUND_PER_CHANNEL_PER_DAY) {
-          throw new ValidationError([
-            {
-              path: 'channel',
-              code: 'inbox_send_limit',
-              message: inboxText('error.inbox_send_limit', {
-                max: MAX_OUTBOUND_PER_CHANNEL_PER_DAY,
-              }),
-            },
-          ]);
-        }
+        await takeSendPlace(tx, thread.channelId, 'channel');
         await within?.check(tx);
       },
       apply: async (tx) => {

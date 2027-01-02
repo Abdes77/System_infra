@@ -10,7 +10,9 @@ import {
   BillingAlert,
   billingRule,
   closedByStaff,
+  PRICE_RULE,
   paymentToSettle,
+  priceAlertPlan,
 } from '../../views/care/billing-alert';
 import { ConfirmCare } from '../../views/care/confirm';
 import { LoadMore, useKeepFocus } from '../../views/care/keep-focus';
@@ -24,7 +26,7 @@ export type AlertsFilter = {
 
 /** Where an alert is settled; `href` is null for a reader who may not go there. */
 export interface AlertPlace {
-  kind: 'customer' | 'waves' | 'operations' | 'credits' | 'isolation';
+  kind: 'customer' | 'waves' | 'operations' | 'credits' | 'isolation' | 'plan';
   href: string | null;
 }
 
@@ -118,6 +120,9 @@ const KNOWN_RULES: ReadonlySet<string> = new Set([
   'deletion_due',
   'signup_plan_unavailable',
   'billing_event_open',
+  'billing_closed_charged',
+  'billing_end_left',
+  PRICE_RULE,
 ]);
 
 /** Which staff permission a place needs; its name stands in the sentence for those without it. */
@@ -127,6 +132,7 @@ const NEEDS = {
   operations: 'jobs.read',
   credits: 'credits.read',
   isolation: 'fleet.read',
+  plan: 'tenants.read',
 } as const satisfies Record<AlertPlace['kind'], string>;
 
 export function AlertsView(props: AlertsViewProps) {
@@ -458,6 +464,7 @@ function AlertRow({
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = `alert-${alert.id}`;
   const billing = billingRule(alert);
+  const pricePlan = priceAlertPlan(alert);
   useEffect(() => {
     if (takeFocus) toggle.current?.focus();
   }, [takeFocus]);
@@ -503,7 +510,9 @@ function AlertRow({
                 ? t('alerts.about.signup')
                 : billing === 'billing_unmatched'
                   ? t('alerts.about.payment')
-                  : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
+                  : pricePlan !== null
+                    ? t('alerts.about.plan', { plan: pricePlan })
+                    : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
           </span>
         </Cell>
         <Cell label={t('alerts.column.seen')}>
@@ -537,7 +546,7 @@ function AlertRow({
       </div>
       {open ? (
         <div id={panel} className="flex flex-col items-start gap-3 border-t px-4 py-4">
-          {billing ? (
+          {billing || alert.rule === PRICE_RULE ? (
             <BillingAlert alert={alert} />
           ) : (
             <p className="m-0 max-w-prose text-sm break-words whitespace-pre-line">{alert.body}</p>
@@ -590,11 +599,13 @@ function AlertRow({
               {toAcknowledge ? (
                 <p id={`${panel}-means`} className="m-0 text-[13px] text-muted-foreground">
                   {t(
-                    toClose
-                      ? 'alerts.close.acknowledgeMeans'
-                      : billing
-                        ? 'alerts.billing.acknowledgeMeans'
-                        : 'alerts.acknowledgeMeans',
+                    billing === 'billing_end_refused'
+                      ? 'alerts.billing.billing_end_refused.acknowledgeMeans'
+                      : toClose
+                        ? 'alerts.close.acknowledgeMeans'
+                        : billing
+                          ? 'alerts.billing.acknowledgeMeans'
+                          : 'alerts.acknowledgeMeans',
                   )}
                 </p>
               ) : null}

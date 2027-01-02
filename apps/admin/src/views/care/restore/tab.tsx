@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useRef, useState } from 'react';
 import { api, errorCode } from '../../../api';
-import { useStaffName } from '../../../routes/alerts/queries';
 import { PageState, REFUSALS, useMay } from '../../page-parts';
 import { useSameStaff } from '../../same-staff';
 import { overridesQuery } from '../../tenants/overrides-query';
@@ -23,8 +22,6 @@ import { pastRunsKey } from './run/past';
 import { newestRunKey, RestoreSwitch, runHref } from './switch';
 
 const FEATURE = 'tenant_restore';
-/** As many entries of the audit log as one reading gives. */
-const LOG_READ = 50;
 
 export default function RestoreTab({
   tenantId,
@@ -106,7 +103,7 @@ function Restore({ tenantId, tenant }: { tenantId: string; tenant: TenantDetail 
                   onNavigate={onNavigate}
                 />
               ) : (
-                <SwitchedOff tenantId={tenantId} run={run} onNavigate={onNavigate} />
+                <SwitchedOff tenantId={tenantId} onNavigate={onNavigate} />
               )}
               {/* One place for the run, on and off, so that its last answer stays. */}
               {run === undefined ? null : (
@@ -254,39 +251,16 @@ function refusalOf(
 
 function SwitchedOff({
   tenantId,
-  run,
   onNavigate,
 }: {
   tenantId: string;
-  run: string | undefined;
   onNavigate: (href: string) => void;
 }) {
-  const mayRead = useMay('audit.read');
-  // Read once per opening: each reading leaves its own row in that log.
-  const log = useQuery({
-    queryKey: ['restore', 'audit', tenantId],
-    queryFn: () =>
-      api.audit.list({
-        tenantId,
-        filter: { objectKind: 'tenant_restore_run' },
-        limit: LOG_READ,
-      }),
-    enabled: mayRead,
-    gcTime: 0,
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnReconnect: false,
-  });
-  const staffName = useStaffName((log.data?.items ?? []).map((entry) => entry.actorStaffId));
   return (
     <OffView
-      log={
-        mayRead && errorCode(log.error) !== 'FORBIDDEN'
-          ? { data: log.data, isError: log.isError, onRetry: () => void log.refetch() }
-          : null
-      }
-      opened={run}
-      staffName={staffName}
+      mayRead={useMay('audit.read')}
       auditHref={`/tenants/${tenantId}?tab=audit`}
+      membersHref={`/tenants/${tenantId}?tab=members`}
       onNavigate={onNavigate}
     />
   );

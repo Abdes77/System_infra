@@ -6,11 +6,27 @@
 // the current description, an existing plan keeps its name, limits and price, only missing plan
 // features are added (never removed), and a staff role that exists is never touched, so an edit
 // made by staff stays. Runs as erp_admin on the platform database.
+//
+// With `--start-values` it also adds the plan and the start offers of ./start-values.mjs that are
+// missing, in the same transaction as the rest. It needs a staff owner (`pnpm staff:owner`), in whose name they
+// are made; without one it writes nothing at all and ends with exit code 1. No other option is known.
 import { fileURLToPath } from 'node:url';
 import { STAFF_ROLES } from '../../packages/api-contract-admin/src/roles.ts';
 import { FEATURES } from '../../packages/config/src/features.ts';
 import { commandEnv, loadDbEnv } from '../../packages/db/src/env.ts';
+import { newId } from '../../packages/db/src/id.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { START_OFFERS, START_PLANS, seedStartOffers, seedStartPlans } from './start-values.mjs';
+
+const OPTIONS = ['--start-values'];
+
+/** The options of the command line, or `{ unknown }` with the first argument that is none. */
+export function parseOptions(argv) {
+  const args = argv.filter((a) => a !== '--');
+  const unknown = args.find((a) => !OPTIONS.includes(a));
+  if (unknown !== undefined) return { unknown };
+  return { startValues: args.includes('--start-values') };
+}
 
 export const STANDARD_PLAN = {
   key: 'standard',
@@ -107,20 +123,72 @@ export async function seedPlatform(sql, plan = STANDARD_PLAN) {
   });
 }
 
-async function main() {
+const NO_OWNER =
+  'seed:platform: a staff owner is needed first, nothing was written: make one with `pnpm staff:owner -- --email <e> --name <n>` (on a new database after one run of `pnpm seed:platform` without the option).';
+
+/** The command's words for what happened to a start offer; one that is there may be no draft any more. */
+const offerLine = (offer, outcome) =>
+  `${offer.code === null ? 'trial' : `offer ${offer.code}`} of plan ${offer.planKey} ${outcome}${
+    outcome === 'added' && offer.status === 'draft' ? ' as a draft' : ''
+  }`;
+
+/** The ordinary seed and the start values in one transaction; null, and nothing written, without an owner. */
+async function seedWithStartValues(sql) {
+  const noOwner = new Error('no staff owner');
+  try {
+    return await sql.begin(async (tx) => {
+      // `seedPlatform` asks its client for a transaction only: here it gets this one.
+      const seeded = await seedPlatform({ begin: (work) => work(tx) });
+      const plans = await seedStartPlans(tx, START_PLANS);
+      const offers = await seedStartOffers(tx, START_OFFERS, newId);
+      if (offers.noOwner) throw noOwner;
+      const startValues = [
+        ...plans.map((outcome, i) => `plan ${START_PLANS[i].key} ${outcome}`),
+        ...offers.map((outcome, i) => offerLine(START_OFFERS[i], outcome)),
+      ];
+      return { seeded, startValues };
+    });
+  } catch (e) {
+    if (e === noOwner) return null;
+    throw e;
+  }
+}
+
+async function main(argv) {
+  const options = parseOptions(argv);
+  if (options.unknown !== undefined) {
+    console.error(
+      `seed:platform: unknown option ${options.unknown}; known options: ${OPTIONS.join(', ')}`,
+    );
+    return 1;
+  }
   const { platformUrl } = loadDbEnv('admin', commandEnv(undefined));
   const sql = connect(platformUrl);
   try {
-    const r = await seedPlatform(sql);
+    const done = options.startValues
+      ? await seedWithStartValues(sql)
+      : { seeded: await seedPlatform(sql), startValues: [] };
+    if (done === null) {
+      console.error(NO_OWNER);
+      return 1;
+    }
+    const r = done.seeded;
     console.log(`seed:platform ${r.features} features, plan ${r.plan}, ${r.roles} staff roles`);
+    for (const line of done.startValues) console.log(`seed:platform start values: ${line}`);
+    return 0;
   } finally {
     await sql.end({ timeout: 5 });
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main().catch((e) => {
-    console.error(e);
-    process.exit(1);
-  });
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (e) => {
+      console.error(e);
+      process.exit(1);
+    },
+  );
 }

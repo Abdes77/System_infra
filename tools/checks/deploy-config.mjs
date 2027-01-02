@@ -8,16 +8,21 @@
 // and escape `CRON_MODE=external`): the default build of each has exactly one cron, every minute
 // on /api/internal/cron (the admin API's drains queue `staff` while no staff worker is alive,
 // docs/design/part-02.md section 2.7). The portal (T20AS05, docs/design/part-20.md 2.2 and 4.7) is
-// an API-only hosting project with its own rules: its buildCommand is the function build alone
-// (no `pnpm build`: no Vite app yet), it has no cron at all (neither a `crons` key nor a
+// a hosting project with its own rules: its buildCommand is exactly `pnpm build` and the function
+// build when `apps/portal/vite.config.ts` is there (TUI23S01), and the function build alone when it
+// is not (an API-only portal), it has no cron at all (neither a `crons` key nor a
 // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
 // `Referrer-Policy: no-referrer`. The staff workspace (apps/workspace, docs/design/part-19.md 2.35
 // and 4.5) is held like the client, but has no cron and no service worker, and every answer carries
 // the same `X-Robots-Tag`. The client alone may ask for the camera (Q48.1004) and the microphone,
 // for its own pages only, and play a sound made in the page (Q46.78); the location is closed
-// everywhere. Fixtures pass a folder as the first argument.
+// everywhere. The websites (`site`, TWS1S08b) are the other way round: every path goes to the
+// function, which sends each header itself, so a second set here could only contradict it. That file
+// holds exactly what `SITE` says and nothing else, no `index.html`, no header rule and no cron.
+// Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
-import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { CRONS_FILE, HOSTED_ENTRY, isApiOnly, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
@@ -101,9 +106,13 @@ for (const app of ['client', 'admin', 'portal', 'workspace']) {
     errors.push(`${file} must have no functions key (the build writes the function's settings)`);
   const buildCommand = String(config.buildCommand ?? '');
   if (portal) {
-    if (buildCommand !== `node ../../tools/build/functions.mjs ${app}`)
+    const functions = `node ../../tools/build/functions.mjs ${app}`;
+    const apiOnly = isApiOnly(root, app);
+    if (buildCommand !== (apiOnly ? functions : `pnpm build && ${functions}`))
       errors.push(
-        `${file}: buildCommand must be exactly node ../../tools/build/functions.mjs ${app} (no pnpm build)`,
+        apiOnly
+          ? `${file}: buildCommand must be exactly ${functions} (no pnpm build)`
+          : `${file}: buildCommand must be exactly pnpm build && ${functions}`,
       );
   } else if (!buildCommand.includes(`node ../../tools/build/functions.mjs ${app}`))
     errors.push(`${file}: buildCommand does not run node ../../tools/build/functions.mjs ${app}`);
@@ -148,4 +157,51 @@ for (const app of ['client', 'admin', 'portal', 'workspace']) {
     errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
 }
 
-finish('deploy-config', errors, 'the four vercel.json files and their builds are complete');
+/** All of `apps/site/vercel.json`. */
+const SITE = {
+  $schema: 'https://openapi.vercel.sh/vercel.json',
+  framework: null,
+  installCommand: 'cd ../.. && pnpm install --frozen-lockfile',
+  buildCommand: 'node ../../tools/build/functions.mjs site',
+  outputDirectory: 'dist',
+  regions: ['fra1'],
+  git: { deploymentEnabled: { main: false } },
+  // The group has no name: a name would be added to the address as a query, and the address of a
+  // file with a query is a 404 (packages/server/src/sites/routes.ts).
+  rewrites: [{ source: '/(.*)', destination: '/api/index' }],
+};
+
+function checkSite() {
+  const file = 'apps/site/vercel.json';
+  if (!existsSync(`${root}/${file}`)) {
+    errors.push(`${file} is missing`);
+    return;
+  }
+  let config;
+  try {
+    config = JSON.parse(read(root, file));
+  } catch (error) {
+    errors.push(`${file} does not parse: ${error.message}`);
+    return;
+  }
+  for (const [key, value] of Object.entries(SITE)) {
+    if (!isDeepStrictEqual(config[key], value))
+      errors.push(`${file}: ${key} must be exactly ${JSON.stringify(value)}`);
+  }
+  for (const key of Object.keys(config)) {
+    if (!Object.hasOwn(SITE, key)) errors.push(`${file} must have no ${key}`);
+  }
+  if (!existsSync(`${root}/apps/site/${HOSTED_ENTRY}`))
+    errors.push(`apps/site/${HOSTED_ENTRY} is missing`);
+  if (existsSync(`${root}/apps/site/${CRONS_FILE}`))
+    errors.push(`apps/site/${CRONS_FILE} must not exist: the websites have no cron`);
+  if (existsSync(`${root}/apps/site/api`))
+    errors.push('apps/site/api/ must not exist: Vercel would build it as a second function');
+  for (const page of ['index.html', 'vite.config.ts', 'public']) {
+    if (existsSync(`${root}/apps/site/${page}`))
+      errors.push(`apps/site/${page} must not exist: a file would be served before the function`);
+  }
+}
+checkSite();
+
+finish('deploy-config', errors, 'the five vercel.json files and their builds are complete');

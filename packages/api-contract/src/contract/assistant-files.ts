@@ -34,6 +34,7 @@ export const assistantFiles = {
   /**
    * Hands an upload to the assistant for 24 hours from its upload. A second `add` answers the
    * present state. At most 20 files of a user at a time, otherwise `VALIDATION` `too_many`.
+   * `VALIDATION` `assistant_off` while staff have switched the assistant off for everyone.
    */
   add: procedure(assistantFile).input(input).output(z.object(status)),
   /** A file handed over with `add`. A clean file not read yet is read now, so this may write. */

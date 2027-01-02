@@ -6,7 +6,9 @@ import { createServer } from 'node:net';
 import postgres from 'postgres';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markInTransaction, raisedInTransaction } from '../src/connection-failure.ts';
-import { authDb, isDbUnavailable } from '../src/index.ts';
+import { PlatformTimeout } from '../src/contract.ts';
+import { authDb, isDbUnavailable, markUndone } from '../src/index.ts';
+import { NoAnswerError } from '../src/no-answer.ts';
 import { dbUrlEnv } from '../src/testing.ts';
 
 afterEach(() => {
@@ -28,6 +30,14 @@ describe('isDbUnavailable', () => {
     expect(isDbUnavailable(socketError('ETIMEDOUT'))).toBe(true);
     // The driver's own connect timeout.
     expect(isDbUnavailable(Object.assign(new Error('x'), { code: 'CONNECT_TIMEOUT' }))).toBe(true);
+  });
+
+  it('maps a database that did not answer in time, unless a transaction had started', () => {
+    for (const error of [new NoAnswerError(3_000), new PlatformTimeout(300)]) {
+      expect(isDbUnavailable(error), error.name).toBe(true);
+      markInTransaction(error);
+      expect(isDbUnavailable(error), error.name).toBe(false);
+    }
   });
 
   it('maps 57P01 and 57P03, and 42501 and 28000 only while connecting (FATAL)', () => {
@@ -67,9 +77,13 @@ describe('isDbUnavailable', () => {
       markInTransaction(error);
       expect(raisedInTransaction(error)).toBe(true);
       expect(isDbUnavailable(error)).toBe(false);
+      // Whoever knows that nothing of that transaction stands takes the mark away (`markUndone`).
+      markUndone(error);
+      expect(isDbUnavailable(error)).toBe(true);
     }
     // Values that take no mark are left alone.
     expect(() => markInTransaction('x')).not.toThrow();
+    expect(() => markUndone('x')).not.toThrow();
     expect(() => markInTransaction(Object.freeze(new Error('x')))).not.toThrow();
     expect(raisedInTransaction(null)).toBe(false);
   });

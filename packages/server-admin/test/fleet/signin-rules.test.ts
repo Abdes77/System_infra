@@ -245,6 +245,55 @@ describe('signin_rule_unmet', () => {
     expect(await run()).toEqual({ ...nothing, resolved: 1 });
   });
 
+  it('keeps a look per database: one it is told to look at, "none" only when each was within two hours', async () => {
+    const { rule, asked, state } = fleet(3);
+    const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+    const look = (databaseId: string, minutes: number) =>
+      rule.evaluate({ now: later(minutes), databaseIds: [databaseId] });
+    // `b` was never looked at.
+    await expect(look('a', 0)).rejects.toThrow(/not every workspace/);
+    expect(asked).toEqual(['a0000', 'a0001', 'a0002']);
+    expect(await look('b', 1)).toEqual([]);
+    // Two hours after the look at `b`, and a minute more.
+    expect(await look('a', 121)).toEqual([]);
+    await expect(look('a', 122)).rejects.toThrow(/not every workspace/);
+
+    // The count is the sum, from the kept look of the one and the new look of the other.
+    state.bad = new Set(['a0001', 'b0000', 'b0002']);
+    expect(await look('a', 130)).toEqual(found(1));
+    expect(await look('b', 131)).toEqual(found(3));
+    state.bad = new Set(['b0002']);
+    expect(await look('a', 190)).toEqual(found(2));
+    expect(await look('b', 191)).toEqual(found(1));
+    // What was found stays until somebody looks again, however long that takes.
+    expect(await look('a', 900)).toEqual(found(1));
+    // Another set of methods: nothing kept speaks for it.
+    state.deployed = ['passkey'];
+    state.bad.clear();
+    await expect(look('a', 901)).rejects.toThrow(/not every workspace/);
+  });
+
+  it('a look that takes several evaluations: what it finds counts at once, what the last one found until its end', async () => {
+    let clock = 0;
+    const { seams, state } = fleet(20, {
+      databases: async () => ['a'],
+      clock: () => clock,
+      budgetMs: 1,
+    });
+    const unmet = seams.unmet;
+    seams.unmet = async (id, deployed) => {
+      clock += 10;
+      return unmet?.(id, deployed) ?? false;
+    };
+    const slow = signinRuleUnmetRule(seams);
+    const next = () => slow.evaluate({ now: NOW, databaseIds: ['a'] }).catch(() => 'throws');
+    state.bad = new Set(['a0001', 'a0019']);
+    // Three groups of up to eight.
+    expect([await next(), await next(), await next()]).toEqual([found(1), found(1), found(2)]);
+    state.bad.clear();
+    expect([await next(), await next(), await next()]).toEqual([found(2), found(2), []]);
+  });
+
   it('reads a real workspace as the admin role: its own row and connection', async () => {
     const [strict, plain] = await Promise.all([createTestTenant(), createTestTenant()]);
     await withConn('migrator', strict.target, async (c) => {
@@ -268,6 +317,41 @@ describe('signin_rule_unmet', () => {
       }).evaluate({ now: NOW });
     expect(await of(['password'])).toEqual(found(1));
     expect(await of(['passkey'])).toEqual([]);
-    expect(await readCursor(name)).toMatchObject({ todo: [], found: 0 });
+    expect(await readCursor(`${name}:one`)).toMatchObject({
+      look: null,
+      ended: { found: 0, unread: false },
+    });
+  });
+
+  it('a database in use without a credential is looked at: its workspace is unread, so "none" is not said', async () => {
+    const away = `signin_away_${SUFFIX}`;
+    const { tenantId } = await createTestTenant();
+    await sql(
+      `insert into platform.databases (id, region, kind, host, state, accepts_new)
+       values ($1, 'eu', 'shared', 'local', 'active', false)`,
+      [away],
+    );
+    try {
+      await sql('update platform.tenants set database_id = $2 where id = $1::uuid', [
+        tenantId,
+        away,
+      ]);
+      const looked: string[] = [];
+      const evaluate = signinRuleUnmetRule({
+        deployed: async () => ['password'],
+        // The rule's own list of databases; of its workspaces only the one of this case.
+        tenants: async (id, after) => {
+          looked.push(id);
+          return id === away && after === null ? [tenantId] : [];
+        },
+        cursor: cursor(),
+        budgetMs: 60_000,
+      }).evaluate({ now: NOW });
+      await expect(evaluate).rejects.toThrow(/not every workspace/);
+      expect(looked).toContain(away);
+    } finally {
+      await sql(`update platform.tenants set database_id = 'main' where id = $1::uuid`, [tenantId]);
+      await sql('delete from platform.databases where id = $1', [away]);
+    }
   });
 });

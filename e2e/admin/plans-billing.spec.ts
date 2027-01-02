@@ -1,5 +1,5 @@
-// The staff pages for billing policies, the limits report and a customer's plan and billing, as one
-// journey of the owner (autobuild/archive/TUI08, section 8): one sign-in and one load, then from page
+// The staff pages for billing policies, the limits report, a customer's plan and billing and the running
+// trials, as one journey of the owner (autobuild/archive/TUI08, section 8): one sign-in and one load, then from page
 // to page by the menu and by links, with one real action per page. The plans, trial offers and
 // setting presets are `plans-offers.spec.ts`: two files, because the time limit counts a whole file;
 // neither needs what the other made. Every page is scanned at both widths and in both languages with
@@ -10,7 +10,7 @@
 // stays, used by no plan.
 import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
-import { api, unique } from '../helpers';
+import { api, bodyOf, unique, untilAnswered } from '../helpers';
 import {
   expectGone,
   expectInWindowRtl,
@@ -37,24 +37,28 @@ async function makeWorkspace(page: Page): Promise<Workspace> {
   const cookies = await page.context().cookies();
   const subdomain = unique('trial');
   const name = `Company ${subdomain}`;
-  const made = await api(ADMIN, '/api/rpc/tenants/create', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
-    },
-    body: JSON.stringify({
-      json: {
-        name,
-        subdomain,
-        ownerEmail: `${unique('owner')}@example.test`,
-        planKey: 'standard',
+  const json = {
+    name,
+    subdomain,
+    ownerEmail: `${unique('owner')}@example.test`,
+    planKey: 'standard',
+  };
+  const made = await untilAnswered(async (headers) => {
+    const res = await api(ADMIN, '/api/rpc/tenants/create', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
+        ...headers,
       },
-    }),
+      body: JSON.stringify({ json }),
+    });
+    return { status: res.status, body: await bodyOf(res) };
   });
-  const answer = await made.text();
-  if (made.status !== 200) throw new Error(`tenants.create answered ${made.status}: ${answer}`);
-  const { id } = (JSON.parse(answer) as { json: { id: string } }).json;
+  if (made.status !== 200) {
+    throw new Error(`tenants.create answered ${made.status}: ${JSON.stringify(made.body)}`);
+  }
+  const { id } = (made.body as { json: { id: string } }).json;
   const url = process.env.MIGRATOR_PLATFORM_DATABASE_URL;
   if (!url) throw new Error('MIGRATOR_PLATFORM_DATABASE_URL is not set');
   const sql = postgres(url, { max: 1, onnotice: () => {} });
@@ -134,5 +138,16 @@ test('the owner works billing policies, the limits report and a trial', async ({
     await expect(page.locator('[data-slot="billing-last-change"]')).toContainText(reason);
     await expect(end).not.toHaveText(before);
     await scanEverywhere(page, 'billing tab of a customer');
+  });
+
+  await part(page, 'running trials', async () => {
+    await openByMenu(page, 'Trials');
+    await page.getByRole('button', { name: 'Running trials', exact: true }).click();
+    const row = page.locator('[data-trial]').filter({ hasText: workspace.name });
+    // The five days it had and the seven that were added.
+    await expect(row).toContainText('12 days left');
+    await scanEverywhere(page, 'running trials');
+    await row.getByRole('link', { name: workspace.name }).click();
+    await expect(page).toHaveURL(new RegExp(`/tenants/${workspace.id}`));
   });
 });

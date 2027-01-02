@@ -1,0 +1,8 @@
+{
+  "id": "intake.extract.picture-hand-01",
+  "task": "intake.extract",
+  "kind": "quality",
+  "document": "hand-01",
+  "standIn": "expected",
+  "expect": {}
+}

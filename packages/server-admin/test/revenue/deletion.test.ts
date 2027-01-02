@@ -37,8 +37,11 @@ import {
 } from '../../src/revenue/index.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
 import { giveBillingUser, setAutoDelete, useFakeInbox } from '../lifecycle/delete-support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import { holdOldRows } from './old-rows.ts';
 import { revenueRig } from './rig.ts';
+
+useOwnDatabase();
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
 vi.mock('@erp/server', async (importOriginal) => ({
@@ -123,13 +126,13 @@ const sql = <T extends Record<string, unknown>>(text: string, params: unknown[])
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
 const messages = () => reported.mock.calls.map(([error]) => (error as Error).message);
 
-/** A company that closed 23 days before `T0`: its automatic deletion is due at `DUE`. */
+/** A company that closed 83 days before `T0`: its automatic deletion is due at `DUE`. */
 async function closed(status = 'active') {
   const made = await company(sid('sub'), status);
   tenants.push(made.tenantId);
   await sql(
     `update platform.tenants set status = 'closed', closed_at = $2::timestamptz where id = $1::uuid`,
-    [made.tenantId, new Date(T0 - 23 * DAY).toISOString()],
+    [made.tenantId, new Date(T0 - 83 * DAY).toISOString()],
   );
   return made;
 }

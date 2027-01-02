@@ -98,6 +98,11 @@ const str = (v) => typeof v === 'string' && v.trim().length > 0;
 
 // ---------- git ----------
 
+// What git says of a commit is what the commit holds: no stand-in for it (git replace, grafts), which
+// only this checkout would know of.
+process.env.GIT_NO_REPLACE_OBJECTS = '1';
+process.env.GIT_GRAFT_FILE = '/dev/null/none'; // no file can be there, and git says nothing of it
+
 const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
 const isRepo = () => git('rev-parse', '--is-inside-work-tree').status === 0;
 const head = () => { const r = git('rev-parse', 'HEAD'); return r.status === 0 ? r.stdout.trim() : null; };
@@ -163,18 +168,20 @@ function park(label, patchFile) {
 
 // A hash of the whole working tree (tracked and untracked, minus ignored files and state.json).
 // Used to tell "the agent did nothing at all" from "the agent worked but wrote no report".
-function treeHash() {
+// `strict`: null as well when git could not take in every file, instead of the tree without it.
+function treeHash(strict = false) {
   if (!isRepo()) return null;
   fs.mkdirSync(P.logs, { recursive: true });
   const idx = path.resolve(P.logs, 'tree.index');
   fs.rmSync(idx, { force: true });
   const env = { ...process.env, GIT_INDEX_FILE: idx };
-  const run = (...a) => spawnSync('git', a, { env, encoding: 'utf8' });
+  let whole = true;
+  const run = (...a) => { const r = spawnSync('git', a, { env, encoding: 'utf8' }); if (r.status !== 0) whole = false; return r; };
   if (head()) run('read-tree', 'HEAD');
   run('add', '-A', '--', ':(top)', `:(top,exclude)${P.state}`);
   const r = run('write-tree');
   fs.rmSync(idx, { force: true });
-  return r.status === 0 ? r.stdout.trim() : null;
+  return r.status === 0 && (whole || !strict) ? r.stdout.trim() : null;
 }
 
 // Seconds since an agent last touched a file in the working tree (null when nothing changed).
@@ -319,14 +326,14 @@ function wholeHistory(commits) {
 // changed in conflict with this branch, for which there is no such answer, `came` the commits of it
 // that this branch got. When the merge itself was such a conflict, somebody had to settle it: the
 // merge commit then is the answer, with what later merges changed in it without a conflict, and the
-// file is named in `settled` for the gate to report. `gone` are the files it took away; those of the run itself, named by
-// `run`, are not taken away by it. (Put back, a settled file would lose the default branch's side, such
+// file is named in `settled` for the gate to report. `gone` are the files it took away; those of the run itself, which
+// `run` knows, are not taken away by it. (Put back, a settled file would lose the default branch's side, such
 // as its entries in a manifest every track writes to, and the builder could not repair that.) Null when
 // nothing came. The files of `files` have to look as in `tree`: an edit in the merge commit, a merge that drops one side (-s ours) or an edit after it is not what
 // the default branch gave.
 // The remote is asked only when there is something to decide: a file `differs`, or a merge was made
 // (it may have dropped a side, which no file shows).
-function fromMain(base, paths, known, differs, run = []) {
+function fromMain(base, paths, known, differs, run = () => false) {
   if (!base || !paths.length || !isRepo()) return null;
   if (differs && git('rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0) throw new Error('a merge is not finished in this checkout. Finish it with "git commit" or give it up with "git merge --abort", then run the gate again.');
   if (head() === base || !(differs || git('rev-list', '--merges', '-1', `${base}..HEAD`).stdout.trim())) return null;
@@ -347,7 +354,7 @@ function fromMain(base, paths, known, differs, run = []) {
   // Another run may have stood at the paths of this one in the default branch, and been archived there:
   // git follows such a move without a conflict. The files of a run are never taken away from outside.
   const gone = new Set(must(git('diff-tree', '-r', '-z', '--name-only', '--no-renames', '--diff-filter=D', base, tree), 'diff-tree').split('\0').filter(Boolean));
-  const all = protectDiff(paths, base, tree).filter((f) => !(run.includes(f) && gone.has(f)));
+  const all = protectDiff(paths, base, tree).filter((f) => !(gone.has(f) && run(f, came)));
   let clash = all.filter((f) => conflicts.includes(f));
   const settled = [];
   const merges = clash.length ? must(git('rev-list', '--reverse', '--first-parent', '--merges', '--parents', `${base}..HEAD`), 'rev-list').split('\n').filter(Boolean) : [];
@@ -459,6 +466,7 @@ function validate() {
       const cmd = typeof c === 'string' ? c : c && c.cmd;
       if (!str(cmd)) E(`${at}: checks[${j}] must be a command string or { cmd, needs_env?, timeout_s? }`);
       if (c && typeof c === 'object' && c.needs_env !== undefined && !Array.isArray(c.needs_env)) E(`${at}: checks[${j}].needs_env must be an array of variable names`);
+      if (c && typeof c === 'object' && c.package_tests !== undefined && (c.package_tests !== true || !str(c.cmd) || refused(c.cmd))) E(`${at}: checks[${j}].package_tests may only be true, on a command that runs "pnpm test <paths>", no other pnpm or node command (but node -e), no cd or cat, and reads nothing of ${P.reports}, ${P.steps} or the state`);
     });
     if (s.review !== null && (typeof s.review !== 'object' || !TIERS.includes(s.review.model) || !EFFORTS.includes(s.review.effort))) {
       E(`${at}: review must be null or { model, effort }`);
@@ -674,11 +682,24 @@ function guardArmed() {
 function issuedAt(g) {
   try { const c = JSON.parse(g.state).current; return (c.phase === 'review' ? c.built : c.base) || null; } catch { return null; }
 }
+// Which of the guarded files are this run's own, asked of `fromMain`. The briefs of every run lie in one
+// folder, and a branch made from the default branch has those of others: the briefs of this run are those of
+// its plan as it was at the issue, and any other that was not as the default branch had it. (Notes outside
+// the plan that had landed there count as the default branch's.) Without a plan that can be read all of them count.
+function ofRun(g, base) {
+  const guarded = new Set(Object.keys(g.files || {}));
+  let planned = null;
+  try { planned = new Set(JSON.parse(git('show', `${g.given || base}:${P.plan}`).stdout).steps.map((s) => `${P.steps}/${s.id}.md`)); } catch { /* all count */ }
+  const blob = (c, f) => git('rev-parse', '-q', '--verify', `${c}:${f}`).stdout.trim();
+  const ofMain = (f, c) => { const from = git('merge-base', base, c).stdout.trim(); return !!from && blob(from, f) !== '' && blob(from, f) === blob(g.given || base, f); };
+  return (f, came) => guarded.has(f) && (!planned || !f.startsWith(`${P.steps}/`) || planned.has(f) || !came.some((c) => ofMain(f, c)));
+}
 const absent = (f) => { try { fs.lstatSync(f); return false; } catch { return true; } };
 // Files of other runs in the archive that a merge left with something else than the default branch has:
 // git followed the move of a run's files there, and wrote those of this run over them.
-function overwritten(main) {
-  if (!main || !guardFiles().some((f) => main.gone.has(f))) return [];
+function overwritten(main, known) {
+  // Also where the file itself stays away: an edit of it may have gone along into the archive.
+  if (!main || ![...known, ...guardFiles()].some((f) => main.gone.has(f))) return [];
   const there = `${AB}/archive`;
   const now = protectTree([there], { ignored: false, lost: [] });
   const of = (c) => git('ls-tree', '-r', '-z', '--name-only', c, '--', there).stdout.split('\0').filter(Boolean);
@@ -722,15 +743,15 @@ function checkGuard() {
     return { after, lost: lost.filter(judged), files: notAsGiven(all, before, after, main).filter(judged) };
   };
   let seen = look(null);
-  const main = fromMain(base, all, g.origin, state || seen.files.length + seen.lost.length > 0, guarded);
+  const main = fromMain(base, all, g.origin, state || seen.files.length + seen.lost.length > 0, ofRun(g, base));
   if (main) seen = look(main);
   // A file of this run that such a move took away is put back without blaming the agent.
-  const away = main ? guarded.filter((f) => f !== P.state && main.gone.has(f) && absent(f)) : [];
+  const away = main ? guarded.filter((f) => f !== P.state && main.gone.has(f) && !main.files.has(f) && absent(f)) : [];
   if (away.length) { protectRestore(away, before); for (const f of away) differs.splice(differs.indexOf(f), 1); seen = look(main); }
   const { after, lost, files } = seen;
   const clash = main ? main.clash.filter((f) => !guarded.includes(f) && !takenOver(f, after, main)) : [];
   const settled = main ? main.settled : [];
-  const over = overwritten(main);
+  const over = overwritten(main, guarded);
   if (!state && !lost.length && !files.length && !clash.length) return { changed: [], settled, over };
 
   let saved = null;
@@ -959,6 +980,139 @@ function emit(res) {
   out(res);
 }
 
+// ---------- the gate after a review: what it need not repeat (the coordinator's order 1454) ----------
+
+// The package tests are not run again when they passed on a pushed commit and nothing but reports
+// and briefs changed since: the same tests on the same files say the same. Whatever cannot be told
+// for certain brings the whole gate back, with the reason in the state.
+//
+// A command of package tests in its plain form: `pnpm test <paths>` or `pnpm test:contract <paths>`,
+// several joined by &&, with the start of the database and variables before them. Another form is
+// known only when the plan says `package_tests: true` of it. Everything else always runs.
+const TEST_START = /^pg_ctlcluster 16 main start (?:>\/dev\/null 2>&1|2>\/dev\/null) *; */;
+const WORD = `(?:[\\w./[\\]*,:=-]+|"[\\w ./,:=-]*"|'[\\w ./,:=-]*')`;
+const TEST_RUN = new RegExp(`^(?:[A-Z][A-Z0-9_]*=[\\w./-]+ +)*pnpm test(?::contract)? +(?!-)${WORD}(?: +${WORD})*$`);
+const plainTests = (cmd) => cmd.trim().replace(TEST_START, '').split('&&').every((part) => TEST_RUN.test(part.trim()));
+// Neither where the command does more than run tests (other pnpm or node commands, snapshots
+// written anew), or reads what may differ. `node -e` may judge what the tests printed.
+const refused = (cmd) => !/\bpnpm test(?::contract)? /.test(cmd) || /\bpnpm (?!test(?::contract)? )|\bnode (?!-e )|(?:^|[\s;&|(])(?:cd|cat|npx|npm|tsx)\s|\s(?:-u|--update)\b|state\.json/.test(cmd) || [P.reports, P.steps].some((d) => cmd.includes(d));
+const isPackageTests = (c) => !refused(c.cmd) && (plainTests(c.cmd) || c.package_tests === true);
+// The database such a command would have started, for the checks after it.
+const START_DB = 'pg_ctlcluster 16 main start >/dev/null 2>&1; true';
+// What has to be among the commands that do run.
+const STILL = ['typecheck', 'lint', 'check'];
+const runsStill = (cmds, what) => cmds.some((c) => [`node tools/verify.mjs --only ${what}`, `pnpm ${what}`].includes(c.cmd.trim()));
+// What may differ: a report or a brief, a plain file written in Markdown, new or changed.
+const PAPER = new RegExp(`^${AB}/(?:reports|steps)/[A-Za-z0-9][A-Za-z0-9._-]*\\.md$`);
+
+// The files that differ between two trees, state.json apart: [{ from, to, how, file }]. Throws when git fails.
+function treeDiff(a, b) {
+  const r = spawnSync('git', ['diff-tree', '-r', '-z', '--raw', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', a, b], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`git diff-tree failed (${r.status ?? r.error}): ${tail(r.stderr || '', 300)}`);
+  const parts = r.stdout.split('\0').filter(Boolean);
+  const all = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const [from, to, , , how] = parts[i].replace(/^:/, '').split(' ');
+    all.push({ from, to, how, file: parts[i + 1] });
+  }
+  return all.filter((d) => d.file !== P.state);
+}
+
+// Code that names the folder of the reports or briefs and is known not to read those of this
+// repository in a test: writers into a repository of their own, lists (the recorded exceptions of
+// e2e-gate name the review that judged each; only that check opens it), and the two checks that run
+// again after a review. tools/autobuild/ab-not-repeated.test.ts holds the list against the code.
+const KNOWN = [
+  'e2e/pictures.ts',
+  'tools/accept/test/accept.test.ts',
+  'tools/autobuild/ab-not-repeated.test.ts',
+  'tools/autobuild/ab-replan.test.ts',
+  'tools/checks/e2e-gate.mjs',
+  'tools/checks/fixtures/e2e-gate/stale-allow-entry/tools/e2e-gate-allow.json',
+  'tools/checks/frozen.mjs',
+  'tools/checks/test/e2e-gate/e2e-gate.test.ts',
+  'tools/checks/test/frozen/frozen.test.ts',
+  'tools/e2e-gate-allow.json',
+  'tools/test/count-baseline.json',
+];
+const FOLDER = `['"\`]?(,[[:space:]]*['"\`]|/)(reports|steps)([^[:alnum:]_]|$)`;
+// A whole line of comment.
+const COMMENT = /^(?:\/\/|\*(?:\s|\/|$)|\/\*(?!.*\*\/.*\S))/;
+
+// Where code outside the run's own folder may read one of these files: it names the file or the
+// folder in something else than a comment, or is a link into it. Throws when git fails.
+function readersOf(files, tree) {
+  const plain = (t) => t.replace(/[.\\]/g, '\\$&');
+  const names = files.map((f) => plain(path.posix.basename(f)));
+  const r = spawnSync('git', ['grep', '-I', '-n', '-z', '-E', ...names.flatMap((n) => ['-e', n]), '-e', `${plain(AB)}${FOLDER}`, '-e', `['"\`]${plain(AB)}['"\`],?[[:space:]]*$`, tree, '--', ':(top)', ':(top,exclude,glob)**/*.md', `:(top,exclude)${AB}`], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git grep failed (${r.status ?? r.error}): ${tail(r.stderr || '', 300)}`);
+  const found = [];
+  const named = new RegExp(names.join('|') || '$^');
+  for (const line of r.stdout.split('\n').filter(Boolean)) {
+    const [at, n, ...rest] = line.split('\0');
+    const file = at.slice(tree.length + 1);
+    const text = rest.join('\0').trim();
+    if (COMMENT.test(text) || (file.endsWith('.sql') && text.startsWith('--'))) continue;
+    if (KNOWN.includes(file) && !named.test(text)) continue;
+    found.push(`${file}:${n}`);
+  }
+  const all = spawnSync('git', ['ls-tree', '-r', '-z', tree], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (all.status !== 0) throw new Error(`git ls-tree failed (${all.status ?? all.error}): ${tail(all.stderr || '', 300)}`);
+  for (const line of all.stdout.split('\0')) if (/^1[26]0000 /.test(line)) found.push(`${line.split('\t')[1]} (a link)`);
+  return found;
+}
+
+// What the gate of this review leaves out: { skip: [commands], commit, files, tree }, or { why }.
+function notRepeated(plan, step, s, cmds) {
+  const c = s.current;
+  const no = (why) => ({ why });
+  if (c.phase !== 'review') return no('it is the gate of a build');
+  if (c.whole) return no(c.whole);
+  if (verifyRuns(plan, step) || ['integrate', 'accept'].includes(step.kind)) return no('this step runs the whole verify, or closes or accepts');
+  const t = c.tested;
+  if (!t || !t.commit || !Array.isArray(t.cmds)) return no(`no commit is known on which the tests passed${t && t.why ? `: ${t.why}` : ''}`);
+  const skip = cmds.filter((x) => isPackageTests(x) && t.cmds.includes(x.cmd)).map((x) => x.cmd);
+  if (!skip.length) return no('no command of package tests passed at the first go in the gate before');
+  const rest = cmds.filter((x) => !skip.includes(x.cmd));
+  const lacks = STILL.filter((w) => !runsStill(rest, w));
+  if (lacks.length) return no(`the checks of the step do not run ${lacks.join(', ')}`);
+  try {
+    const is = (a, b) => git('merge-base', '--is-ancestor', a, b).status === 0;
+    if (git('cat-file', '-e', `${t.commit}^{commit}`).status !== 0 || !is(t.commit, 'HEAD')) return no('the commit on which the tests passed is not in this branch');
+    if (git('rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0) return no('a merge is not finished');
+    const merges = git('rev-list', '--merges', `${t.commit}..HEAD`);
+    if (merges.status !== 0 || merges.stdout.trim()) return no('something was merged since');
+    const known = (readJSON(GUARD) || {}).origin;
+    const url = originUrl();
+    if (!url || !known || address(url) !== known) return no('there is no remote, or another one than when the review began');
+    const b = branch();
+    // Asked of the remote itself: the remote-tracking ref can be set to anything.
+    const r = spawnSync('git', ['ls-remote', 'origin', `refs/heads/${b}`], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    const there = r.status === 0 ? r.stdout.split('\n').map((l) => l.split('\t')).find(([, ref]) => ref === `refs/heads/${b}`) : null;
+    if (!there || git('cat-file', '-e', `${there[0]}^{commit}`).status !== 0 || !is(t.commit, there[0])) return no('the commit on which the tests passed is not on the remote, or the remote did not say');
+    // What is committed, what is not and what is new, all in one.
+    const tree = treeHash(true);
+    if (!tree) return no('git could not read the working tree');
+    const diff = treeDiff(t.commit, tree);
+    const other = diff.filter((d) => !PAPER.test(d.file) || !['A', 'M'].includes(d.how) || d.to !== '100644' || !['000000', '100644'].includes(d.from));
+    if (other.length) return no(`changed since: ${some(other.map((d) => `${d.file} (${d.how})`), 5)}`);
+    const files = diff.map((d) => d.file);
+    const readers = readersOf(files, tree);
+    if (readers.length) return no(`code may read a changed file: ${some(readers, 5)}`);
+    return { skip, commit: t.commit, files, tree };
+  } catch (e) { return no(`it could not be told: ${e.message}`); }
+}
+
+// What the state says of a gate that passed. `late`: files were changed while its checks ran.
+const THIS_COMMIT = 'the commit that carries this line';
+function gateRecord(plan, res, late) {
+  if (res.narrow && res.narrow.skip) return { ran: 'without the package tests', tests_passed_on: res.narrow.commit, not_repeated: res.narrow.skip, changed_since: res.narrow.files, at: now() };
+  const tested = (res.ran || []).some((cmd) => cmd === plan.verify || /\bpnpm test/.test(cmd));
+  const none = !tested ? 'no command ran tests' : late ? 'files changed while the checks ran, or could not be read' : undefined;
+  return { ran: 'whole', tests_passed_on: none ? null : THIS_COMMIT, no_commit_because: none, because: res.narrow ? res.narrow.why : undefined, at: now() };
+}
+const NARROW_HEADING = '## Tests not repeated in this gate';
+
 // ---------- gate: the checks ----------
 
 const RESULT = `${P.logs}/gate.result.json`;
@@ -974,7 +1128,7 @@ function gateCommands(plan, step) {
     const o = typeof c === 'string' ? { cmd: c } : c;
     const missing = (o.needs_env || []).filter((v) => !process.env[v]);
     if (missing.length) skipped.push({ cmd: o.cmd, missing });
-    else cmds.push({ cmd: o.cmd, timeout_s: o.timeout_s || DEFAULT_TIMEOUT_S });
+    else cmds.push({ cmd: o.cmd, timeout_s: o.timeout_s || DEFAULT_TIMEOUT_S, package_tests: o.package_tests });
   }
   return { cmds, skipped };
 }
@@ -1014,12 +1168,18 @@ async function cmdRunGate(key) {
   const s = loadState();
   if (!plan || !s || !s.current || gateKey(s.current) !== key) process.exit(0);
   const step = plan.steps[stepIndex(plan, s.current.id)];
-  const { cmds, skipped } = gateCommands(plan, step);
+  const { cmds: all, skipped } = gateCommands(plan, step);
   const logFile = `${P.logs}/${key}.log`;
   fs.mkdirSync(P.logs, { recursive: true });
   fs.writeFileSync(logFile, `# gate ${key} ${now()}\n`);
   writeJSON(PID, { pid: process.pid, key, started: now() });
   const t0 = Date.now();
+  // The files the checks are about to see, to compare with what is committed after them.
+  const tree = treeHash(true);
+  const narrow = s.current.phase === 'review' ? notRepeated(plan, step, s, all) : null;
+  const cmds = narrow && narrow.skip ? all.filter((c) => !narrow.skip.includes(c.cmd)) : all;
+  if (cmds !== all && narrow.skip.some((cmd) => TEST_START.test(cmd.trim()))) await runOne({ cmd: START_DB, timeout_s: 120 }, logFile);
+  if (narrow) fs.appendFileSync(logFile, narrow.skip ? `# not repeated, passed on ${narrow.commit}:\n${narrow.skip.map((c) => `#   ${c}\n`).join('')}# changed since: ${narrow.files.join(', ') || 'nothing'}\n` : `# the whole gate: ${narrow.why}\n`);
   let failed = null;
   const ran = [], flaky = [];
   for (const c of cmds) {
@@ -1036,7 +1196,7 @@ async function cmdRunGate(key) {
       break;
     }
   }
-  writeJSON(RESULT, { key, ok: !failed, failed, ran, skipped, flaky, seconds: Math.round((Date.now() - t0) / 1000), log: logFile });
+  writeJSON(RESULT, { key, ok: !failed, failed, ran, skipped, flaky, tree, narrow, seconds: Math.round((Date.now() - t0) / 1000), log: logFile });
   fs.rmSync(PID, { force: true });
 }
 
@@ -1104,6 +1264,8 @@ function noWork(plan, s, step) {
 // A review attempt failed: it wrote no report, or it left the checks failing.
 function failReview(plan, s, step, summary, log, noReport = false) {
   const c = s.current;
+  // A gate that passed and whose commit was then rejected is not the gate of this step.
+  if (st(s, step.id).gate) delete st(s, step.id).gate.review;
   s.last_failure = { id: step.id, phase: 'review', attempt: c.attempt, review_try: c.review_try, summary, log: log || null, no_report: noReport, at: now() };
   c.idle = 0;
   if (c.review_try === 1) {
@@ -1149,11 +1311,12 @@ function reviewedProtected(step, c) {
   const after = protectTree(step.protect, { ignored: false, lost });
   // Without an answer of the remote the files of the default branch are named too: too many, not too few.
   let main = null;
-  try { main = fromMain(built, step.protect, (readJSON(GUARD) || {}).origin, lost.length + protectDiff(step.protect, built, after).length > 0, Object.keys((readJSON(GUARD) || {}).files || {})); } catch { /* named below */ }
+  const g = readJSON(GUARD) || {};
+  try { main = fromMain(built, step.protect, g.origin, lost.length + protectDiff(step.protect, built, after).length > 0, ofRun(g, built)); } catch { /* named below */ }
   return [...new Set([...lost, ...notAsGiven(step.protect, built, after, main), ...(main ? [...main.clash, ...main.settled] : [])])].sort();
 }
 
-function finalize(plan, s, step, review, strict = true) {
+function finalize(plan, s, step, review, strict = true, narrow = null) {
   const prev = JSON.stringify(s);
   const c = s.current;
   const x = st(s, step.id);
@@ -1165,6 +1328,11 @@ function finalize(plan, s, step, review, strict = true) {
     const file = `${P.reports}/${step.id}.review.md`;
     const text = (read(file) || '').split(PROTECTED_HEADING)[0].trimEnd();
     writeFile(file, `${text}\n\n${PROTECTED_HEADING}\n\nWritten by the gate: the plan protects these paths, and they differ from the build that was reviewed.\n\n${touched.map((f) => `- \`${f}\``).join('\n')}\n`);
+  }
+  if (narrow && narrow.skip) {
+    const file = `${P.reports}/${step.id}.review.md`;
+    const text = (read(file) || '').split(NARROW_HEADING)[0].trimEnd();
+    writeFile(file, `${text}\n\n${NARROW_HEADING}\n\nWritten by the gate. These commands passed on the pushed commit ${narrow.commit} and were not run again; typecheck, lint and check were.\n\n${narrow.skip.map((cmd) => `- \`${cmd}\``).join('\n')}\n\nChanged since that commit, \`${P.state}\` apart: ${narrow.files.map((f) => `\`${f}\``).join(', ')}.\n`);
   }
   s.current = null;
   if (s.last_failure && s.last_failure.id === step.id) delete s.last_failure;
@@ -1298,14 +1466,24 @@ async function cmdGate(args) {
   fs.rmSync(RESULT, { force: true });
   fs.rmSync(TRIES, { force: true });
 
+  // Something was changed while the checks ran: what was decided before them no longer stands.
+  const late = res.ok && (!res.tree || treeHash(true) !== res.tree);
+  if (late && res.narrow && res.narrow.skip) {
+    c.whole = 'files changed while the checks ran';
+    saveState(s);
+    out({ result: 'running', id: step.id, hint: 'Files changed while the checks ran, so the whole gate has to run. Run the same gate command again.' });
+    return;
+  }
   const x = st(s, step.id);
   c.idle = 0;
   if (res.skipped && res.skipped.length) x.skipped_checks = res.skipped;
   if (res.flaky && res.flaky.length) x.flaky_checks = [...new Set([...(x.flaky_checks || []), ...res.flaky])];
   if (!res.ok) { emit(failNow(res.failed.summary, res.log)); return; }
 
+  const before = JSON.stringify(s);
+  x.gate = { ...(c.phase === 'review' ? x.gate : {}), [c.phase]: gateRecord(plan, res, late) };
   if (c.phase === 'build' && step.review) {
-    const prev = JSON.stringify(s);
+    const prev = before;
     c.phase = 'review'; c.review_try = 1; c.issued = false;
     saveState(s);
     const r = commit(`${step.id}: ${step.title}`, plan);
@@ -1317,11 +1495,18 @@ async function cmdGate(args) {
       return;
     }
     s.current.built = r.sha;
+    // The tests speak for the commit only when it holds exactly the files they saw.
+    let differs = ['the files the checks saw are not known'];
+    try { if (res.tree && r.sha) differs = treeDiff(res.tree, r.sha).map((d) => d.file); } catch { /* not known */ }
+    s.current.tested = differs.length
+      ? { commit: null, why: `the commit is not what the checks saw (${some(differs, 5)})` }
+      : { commit: r.sha, cmds: (res.ran || []).filter((cmd) => !(res.flaky || []).includes(cmd)) };
+    if (x.gate.build.tests_passed_on) x.gate.build.tests_passed_on = differs.length ? null : r.sha;
     saveState(s);
     emit({ result: 'pass', id: step.id, done: false, seconds: res.seconds, skipped_checks: res.skipped, flaky_checks: res.flaky, note: 'Built and committed. The review comes next.', push: push(s), then: `${ME} next` });
     return;
   }
-  emit({ ...finalize(plan, s, step, c.phase === 'build' ? 'none' : 'applied'), seconds: res.seconds, skipped_checks: res.skipped, flaky_checks: res.flaky });
+  emit({ ...finalize(plan, s, step, c.phase === 'build' ? 'none' : 'applied', true, res.narrow), seconds: res.seconds, tests_not_repeated: res.narrow && res.narrow.skip ? { passed_on: res.narrow.commit, commands: res.narrow.skip.length } : undefined, whole_gate_because: res.narrow && res.narrow.why ? res.narrow.why : undefined, skipped_checks: res.skipped, flaky_checks: res.flaky });
 }
 
 // ---------- commands: retry, block, pause, resume, status, settings, watchdog, finish, hook-stop ----------

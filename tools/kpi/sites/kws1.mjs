@@ -5,6 +5,7 @@
 // - Weight: HTML, style sheet and script under gzip together, of every page in every language. The
 //   heaviest page is the one that weighs most in this sense; pictures and fonts are not in it, but
 //   in the speed.
+// - Every page holds the question on visits, as with `sites.tracking` on: the heavier of the two.
 // - Value: the worst page of each number, `{ score, lcpMs, bytes, scriptBytes }`.
 // - It never flatters: the pages come with the headers of the design from a server that packs them
 //   as they are packed for a visitor, the pictures weigh what photographs do (`PICTURE_BYTES`; the
@@ -107,7 +108,7 @@ export async function measure({ root }) {
     const chosen = [];
     const weights = [];
     for (const { key, doc } of site.EXAMPLE_SITES) {
-      const pages = await server.add({ key, doc });
+      const pages = await server.add({ key, doc, visits: 'on' });
       weights.push(...pages);
       chosen.push(...pagesToMeasure(pages, doc.languages[0]));
     }

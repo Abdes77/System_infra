@@ -32,6 +32,9 @@ const TABLES: Record<string, Column[]> = {
     ['started_at', TZ, true, null],
     ['finished_at', TZ, true, null],
     ['lease_until', TZ, true, null],
+    // 1208 (T12HS10): one-off upgrades.
+    ['one_off', 'boolean', false, 'false'],
+    ['choices', 'jsonb', true, null],
   ],
   rollout_targets: [
     ['rollout_id', 'uuid', false, null],
@@ -47,6 +50,7 @@ const TABLES: Record<string, Column[]> = {
     ['errors_at_apply', 'bigint', true, null],
     ['planned_at', TZ, true, null],
     ['applied_at', TZ, true, null],
+    ['outcome', 'jsonb', true, null],
   ],
   change_sets: [
     ['id', 'uuid', false, null],
@@ -189,7 +193,7 @@ describe('the rollout tables of 1115_rollouts.sql', () => {
     ]);
   });
 
-  it('have their indexes: one open rollout per template, the list order, targets by wave', async () => {
+  it('have their indexes: one open rollout in waves per template, the list order, targets by wave', async () => {
     const rows = await catalog<{ name: string; def: string }>(
       `select indexname::text as name, regexp_replace(indexdef, '^.* USING ', '') as def
          from pg_indexes
@@ -204,14 +208,14 @@ describe('the rollout tables of 1115_rollouts.sql', () => {
       { name: 'rollout_targets_wave_idx', def: 'btree (rollout_id, wave, state)' },
       { name: 'rollouts_created_idx', def: 'btree (created_at DESC, id DESC)' },
       {
-        name: 'rollouts_open_template_idx',
-        def: "btree (template_id) WHERE (state = ANY (ARRAY['planning'::text, 'ready'::text, 'running'::text, 'paused'::text]))",
+        name: 'rollouts_open_waves_idx',
+        def: "btree (template_id) WHERE ((state = ANY (ARRAY['planning'::text, 'ready'::text, 'running'::text, 'paused'::text])) AND (NOT one_off))",
       },
       { name: 'rollouts_pkey', def: 'btree (id)' },
     ]);
     const [open] = await catalog<{ unique: boolean }>(
       `select indisunique as unique from pg_index
-        where indexrelid = 'platform.rollouts_open_template_idx'::regclass`,
+        where indexrelid = 'platform.rollouts_open_waves_idx'::regclass`,
     );
     expect(open?.unique).toBe(true);
   });

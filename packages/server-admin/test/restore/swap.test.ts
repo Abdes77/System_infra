@@ -134,9 +134,12 @@ const byKind = (kind: TenantTableInfo['restore']) =>
     .map(([name]) => name)
     .sort();
 const RESTORE_TABLES = byKind('restore');
-const KEEP_TABLES = byKind('keep');
+/** Never touched by a run: the kept tables, and the assistant's turns (`transient`, TAS1). */
+const LIVE_TABLES = [...byKind('keep'), 'assistant_turns'];
 /** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
 const GUARD_TABLES = byKind('guard');
+/** Guard tables the swap compares and never writes (`tenant_fn.rule_of_restore`, 3811). */
+const NEVER_WRITTEN = ['storage_state'];
 /** Loaded from the snapshot, then merged to the greater value (design 2.4). */
 const COUNTER_TABLES = byKind('counter');
 /** The configuration's tables get their rows from the configuration store, not the factories. */
@@ -168,6 +171,17 @@ const R_IMPORT = newId();
 
 /** S's one hold at the restore point. */
 let sHold = '';
+/** Writes a payment of one of V's invoices; answers its id. */
+async function paymentOf(c: SqlRunner, invoice: string, entity: string): Promise<string> {
+  const row = { ...tenantRows.invoicing_payments?.(v.tenantId).row, id: newId() };
+  const made = insertSql('invoicing_payments', {
+    ...row,
+    document_id: invoice,
+    legal_entity_id: entity,
+  });
+  await c.query(made.text, made.params);
+  return row.id;
+}
 /** V's posted invoice, there at the restore point, and one before it by id. */
 let vInvoice = '';
 let vFirst = '';
@@ -470,6 +484,9 @@ beforeAll(async () => {
     seedRestoreTenant('s'),
     seedRestoreTenant('v'),
   ]);
+  // The records of these three are written to the old table, so they are in the old layout: a
+  // restore leaves the old tables of a `split` tenant alone (migration 3812).
+  await Promise.all([a, r, t].map((tenant) => setRecordStorage(tenant.tenantId, 'legacy')));
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
 
@@ -477,7 +494,7 @@ beforeAll(async () => {
   // rows in a transaction of its own, the tenants side by side).
   await Promise.all(
     [a, b, r, t, q, u, v].map((tenant) =>
-      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...LIVE_TABLES]),
     ),
   );
   // A: a record, two counters, a configuration with an open draft, a mail event before the point.
@@ -520,6 +537,7 @@ beforeAll(async () => {
     const entity = await newEntity({ query }, v.tenantId);
     const one = await closedInvoice({ query }, v.tenantId, entity);
     const two = await closedInvoice({ query }, v.tenantId, entity);
+    await paymentOf({ query }, two.invoice, entity);
     return [one.invoice, two.invoice].sort() as [string, string];
   });
 
@@ -528,7 +546,7 @@ beforeAll(async () => {
   // After the capture: another row in every restore and kept table of every tenant.
   await Promise.all(
     [a, b, r, t, q, u, v].map((tenant) =>
-      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...LIVE_TABLES]),
     ),
   );
   // A since: R1 removed, R2 added; counters moved; the configuration upgraded to version 2 and
@@ -666,7 +684,7 @@ describe('A real run of A', () => {
       const after = await tenantState(a.tenantId);
       for (const [key, row] of keepBefore) {
         const table = key.split('|')[0] as string;
-        if (!KEEP_TABLES.includes(table)) continue;
+        if (!LIVE_TABLES.includes(table)) continue;
         // Events set aside got their `processed_at`, in whichever of the two outbox tables.
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
@@ -675,7 +693,7 @@ describe('A real run of A', () => {
         if (table === 'portal_links') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
-      for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
+      for (const table of LIVE_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
         const rows = [...keepBefore.keys()].filter((k) => k.startsWith(`${table}|`));
         expect([table, rows.length >= 1]).toEqual([table, true]);
       }
@@ -731,11 +749,19 @@ describe('A real run of A', () => {
         [...RESTORE_TABLES, ...GUARD_TABLES, ...COUNTER_TABLES].sort(),
       );
       for (const table of [...RESTORE_TABLES, ...GUARD_TABLES]) {
+        const compared = NEVER_WRITTEN.includes(table);
         expect([table, swapped[table]]).toEqual([
           table,
-          { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
+          compared
+            ? { deleted: 0, inserted: 0 }
+            : { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
         ]);
       }
+      // The rows of a compared table are the very ones there before: same `xmin`, same content.
+      const comparedRows = (state: typeof after) =>
+        [...state].filter(([key]) => NEVER_WRITTEN.includes(key.split('|')[0] as string));
+      expect(comparedRows(keepBefore).length).toBeGreaterThan(0);
+      expect(comparedRows(after)).toEqual(comparedRows(keepBefore));
       expect(await stagePages(a.tenantId)).toBe(0);
     },
     RUN_CASE_MS,
@@ -1303,12 +1329,19 @@ describe('an invoice written between the check and the end of the swap', () => {
       return Number(row?.n) > 0;
     }, 60_000);
   };
-  /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
+  /**
+   * Writes V's first invoice again, unchanged, until it is stored behind the second one. Every write
+   * takes a free place of the table, which all test files share, and in this one transaction none of
+   * them becomes free again: so it ends after as many writes as there are free places before the
+   * second invoice, and there are never more of those than places (291 rows fit on a page of 8 kB).
+   */
   const storeFirstLast = () =>
     onTenant(v.tenantId, async (qv) => {
-      // Each writing takes a new place, and none is freed before this transaction ends: once the
-      // earlier pages are full, it lies behind. How many that takes depends on their free room.
-      for (let tries = 0; tries < 500; tries += 1) {
+      const [size] = await qv(
+        `select 291 * (1 + pg_relation_size('tenant.rt_invoice')
+                           / current_setting('block_size')::int)::int as places`,
+      );
+      for (let tries = 0; tries <= Number(size?.places); tries += 1) {
         await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
         const rows = await qv(
           'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
@@ -1319,7 +1352,7 @@ describe('an invoice written between the check and the end of the swap', () => {
       throw new Error('the first invoice is still stored before the second one');
     });
   const invoicesOf = (state: Awaited<ReturnType<typeof tenantState>>) =>
-    [...state].filter(([key]) => /^(rt_invoice|document_renders)/.test(key));
+    [...state].filter(([key]) => /^(rt_invoice|document_renders|invoicing_payments)/.test(key));
 
   it.each([
     {
@@ -1429,10 +1462,75 @@ describe('an invoice written between the check and the end of the swap', () => {
     },
     RUN_CASE_MS,
   );
+
+  it(
+    'V: a payment written after the check refuses the swap, and stays',
+    async () => {
+      const runId = await realRun(v);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const before = invoicesOf(await tenantState(v.tenantId));
+      let payment = '';
+      try {
+        await asClient(async (c) => {
+          const [row] = await c.query<{ id: string }>(
+            'select legal_entity_id::text as id from tenant.invoicing_payments',
+          );
+          payment = await paymentOf(c, vInvoice, String(row?.id));
+        });
+        const ended = await runToEnd(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'changed_since:invoicing_payments',
+          null,
+        ]);
+        const after = new Map(invoicesOf(await tenantState(v.tenantId)));
+        expect(before.map(([key]) => [key, after.get(key)])).toEqual(before);
+        expect([...after.keys()].filter((key) => key.includes(payment))).toHaveLength(1);
+        expect(after.size).toBe(before.length + 1);
+      } finally {
+        // As at the restore point again, for the next case.
+        await onTenant(v.tenantId, (qv) =>
+          qv('delete from tenant.invoicing_payments where id = $1::uuid', [payment]),
+        );
+      }
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'V: a run with the invoices as they were ends done, and not one row of them is written',
+    async () => {
+      const files = async () => {
+        const [row] = await onTenant(v.tenantId, (qv) =>
+          qv('select count(*)::int as n from tenant.files'),
+        );
+        return Number(row?.n);
+      };
+      await onTenant(v.tenantId, (qv) => qv('delete from tenant.files'));
+      expect(await files()).toBe(0);
+      const before = invoicesOf(await tenantState(v.tenantId));
+      expect(before.map(([key]) => key.split('|')[0])).toEqual(
+        expect.arrayContaining([
+          'rt_invoice',
+          'rt_invoice_line',
+          'rt_invoice_tax',
+          'invoicing_payments',
+        ]),
+      );
+      const runId = await realRun(v);
+      const ended = await runToEnd(runId);
+      expect([ended.state, ended.errorCode]).toEqual(['done', null]);
+      // Control: the run did put V back.
+      expect(await files()).toBeGreaterThan(0);
+      // The same rows, `xmin` included.
+      expect(invoicesOf(await tenantState(v.tenantId))).toEqual(before);
+    },
+    RUN_CASE_MS,
+  );
 });
 
 describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
-  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
+  it('restore_swap leaves a placement and its column rows as they are', async () => {
     const tenantId = t.tenantId;
     const typeId = newId();
     const fieldId = newId();
@@ -1487,6 +1585,23 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
         [tenantId, other, newId()],
       );
     });
+    // The rows with the version of each (`xmin`): what a write would change.
+    const versions = () =>
+      onTenant(tenantId, async (qt) => {
+        const out: unknown[] = [];
+        for (const name of [PLACEMENTS, COLUMNS]) {
+          out.push(
+            await qt(
+              `select x.xmin::text as version, to_jsonb(x) as row from tenant.${name} x
+                where x.tenant_id = $1::uuid order by to_jsonb(x)::text`,
+              [tenantId],
+            ),
+          );
+        }
+        return out;
+      });
+    const live = await versions();
+    expect(live.map((rows) => (rows as unknown[]).length)).toEqual([2, 1]);
     // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
     const runId = newId();
     for (const [name, rows] of [
@@ -1508,15 +1623,11 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
       return row?.result;
     });
     expect(result).toEqual({
-      [COLUMNS]: { deleted: 1, inserted: 1 },
-      [PLACEMENTS]: { deleted: 2, inserted: 1 },
+      [COLUMNS]: { deleted: 0, inserted: 0 },
+      [PLACEMENTS]: { deleted: 0, inserted: 0 },
     });
-    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
-    const after = await onTenant(tenantId, async (qt) => ({
-      placements: await rowsOf(qt, PLACEMENTS),
-      columns: await rowsOf(qt, COLUMNS),
-    }));
-    expect(after).toEqual(snapshot);
+    // Neither the snapshot's rows nor an empty table: the live rows, not written; the stage is gone.
+    expect(await versions()).toEqual(live);
     expect(await stagePages(tenantId, runId)).toBe(0);
     // Test cleanup: the rows go again (the migrator may delete a placement in any state).
     await onTenant(tenantId, async (qt) => {

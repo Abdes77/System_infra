@@ -11,8 +11,19 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { newId } from '../../../packages/db/src/id.ts';
+import { commitChange, getTenantDb } from '../../../packages/db/src/index.ts';
+import { connect } from '../../../packages/db/src/migrate.ts';
+import { flipToOps } from '../../../packages/db/src/ops-reach.ts';
 import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../packages/db/test/regions/two-regions.ts';
+import { root as repoRoot } from '../../db/lib.mjs';
+import { localUrl } from '../../db/regions-target.mjs';
 import { parseRebuildArgs } from '../../jobs/rebuild.ts';
 import { afterEnv, afterStage, parseAfterSwitch } from '../after-switch.mjs';
 import { checkTargets, healthStage, prepareHosting, readTargets } from '../hosting.mjs';
@@ -60,6 +71,8 @@ function env(overrides: Record<string, string | undefined> = {}) {
     STANDBY_REPLICATOR_URLS: map('erp_replicator', 2),
     ...switchValues('CLIENT', 'erp_client'),
     ...switchValues('ADMIN', 'erp_admin'),
+    // The addresses of erp_ops have their own cases below.
+    SWITCH_ADMIN_OPS: 'none',
     VERCEL_TOKEN: TOKEN,
     VERCEL_ORG_ID: 'team_test',
     VERCEL_CLIENT_PROJECT_ID: 'prj_client',
@@ -96,7 +109,7 @@ const DONE: Record<string, unknown> = {
   'final-beat': { seq: '3', dataUpTo: '2026-12-18T10:00:01.000Z', arrivedAfterSeconds: 0.1 },
   detach: { result: 'detached', slotLeft: 'erp_standby_x' },
   sequences: { owned: 0, unowned: 0, margin: 1000 },
-  open: { result: 'opened', checked: ['erp_client', 'erp_admin'] },
+  open: { result: 'opened', checked: ['erp_client', 'erp_admin', 'erp_ops'] },
 };
 
 /** A state file in `cwd` whose stages 1 to 6 of `mode` are done. */
@@ -177,6 +190,8 @@ async function run(
       },
     ]),
   );
+  // Both sides of every pair are in one state (reach.slow.test.ts).
+  refusing.states = async () => undefined;
   const code = await runSwitch({
     argv,
     env: o.env ?? env(),
@@ -933,4 +948,387 @@ describe('the health stage', () => {
       await new Promise((done) => server.close(done));
     }
   });
+});
+
+// T12HS15c: the addresses of erp_ops go along with a switch, all or none of them.
+describe('the addresses of erp_ops (opsVariables of admin)', () => {
+  const OPS = ['OPS_PLATFORM_DATABASE_URL', 'OPS_TENANT_DATABASE_URL', 'OPS_TENANT_DATABASE_URL_B'];
+  const SWITCH_OPS = OPS.map((name) => `SWITCH_ADMIN_${name}`);
+  const values = Object.fromEntries(
+    OPS.map((name, i) => [`SWITCH_ADMIN_${name}`, newUrl('erp_ops', ['sp', 'st', 'sb'][i] ?? '')]),
+  );
+  /** Every other value set; of erp_ops what `more` says. */
+  const envOps = (more: Record<string, string | undefined> = {}) =>
+    env({ SWITCH_ADMIN_OPS: undefined, ...more });
+  const adminOf = (e: ReturnType<typeof env>, mode?: 'planned' | 'disaster') => {
+    const lines: string[] = [];
+    const prepared = prepareHosting(readTargets(), e, {
+      mode,
+      log: (l: string) => lines.push(l),
+    });
+    const admin = prepared.targets.find((t: { name: string }) => t.name === 'admin');
+    return { prepared, variables: admin?.variables as Record<string, string>, lines };
+  };
+  const refusal = (e: ReturnType<typeof env>, mode?: 'planned' | 'disaster') => {
+    let message = '';
+    try {
+      adminOf(e, mode);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    assertNoValue(message, 'the refusal');
+    return message;
+  };
+
+  it('only admin lists them, in a second list; a target that does otherwise is refused', () => {
+    const lists = readTargets().map((t: { name: string; opsVariables?: string[] }) => [
+      t.name,
+      t.opsVariables,
+    ]);
+    const expected = [OPS[0], OPS[1], 'OPS_TENANT_DATABASE_URL_*'];
+    expect(lists).toEqual([
+      ['client', undefined],
+      ['admin', expected],
+      ['client-na', undefined],
+    ]);
+    const [client, admin] = readTargets();
+    for (const [target, why] of [
+      [{ ...client, opsVariables: expected }, /"client" has opsVariables; only "admin" may/],
+      [{ ...client, variables: [OPS[1]] }, /"client" lists OPS_TENANT_DATABASE_URL outside/],
+      [{ ...admin, variables: ['OPS_TENANT_DATABASE_URL_*'] }, /outside opsVariables/],
+      [{ ...admin, opsVariables: [] }, /are not a list of OPS_ address variables/],
+      [{ ...admin, opsVariables: ['TENANT_DATABASE_URL'] }, /are not a list of OPS_/],
+    ] as const) {
+      expect(() => prepareHosting([target], envOps(values))).toThrow(why);
+    }
+  });
+
+  it('all there: written with the others, in a planned and in a disaster switch', () => {
+    for (const mode of ['planned', 'disaster'] as const) {
+      const { prepared, variables } = adminOf(envOps(values), mode);
+      expect(Object.keys(variables)).toEqual([...VARIABLES, ...OPS]);
+      expect(variables.OPS_TENANT_DATABASE_URL_B).toBe(newUrl('erp_ops', 'sb'));
+      expect(Object.keys(prepared.targets[0].variables)).toEqual(VARIABLES);
+      expect(prepared.opsLeft).toEqual({});
+    }
+  });
+
+  it('some there: refused in both modes, the missing ones named and no other', () => {
+    const some = envOps({
+      ...values,
+      [SWITCH_OPS[0] as string]: undefined,
+      [SWITCH_OPS[2] as string]: '',
+    });
+    for (const mode of ['planned', 'disaster'] as const) {
+      const message = refusal(some, mode);
+      expect(message).toContain(`not set: ${SWITCH_OPS[0]}, ${SWITCH_OPS[2]};`);
+      expect(message).not.toContain(`${SWITCH_OPS[1]},`);
+    }
+  });
+
+  it('none there: a planned switch is refused with their names, unless SWITCH_ADMIN_OPS=none', () => {
+    for (const message of [refusal(envOps(), 'planned'), refusal(envOps())]) {
+      expect(message).toContain(`not set: ${SWITCH_OPS.join(', ')} (`);
+      expect(message).toContain('set SWITCH_ADMIN_OPS=none');
+    }
+    const none = adminOf(envOps({ SWITCH_ADMIN_OPS: 'none' }), 'planned');
+    expect(Object.keys(none.variables)).toEqual(VARIABLES);
+    expect(none.prepared.opsLeft).toEqual({});
+    // Beside a value, or with another word, it says nothing clear.
+    for (const mode of ['planned', 'disaster'] as const) {
+      expect(refusal(envOps({ ...values, SWITCH_ADMIN_OPS: 'none' }), mode)).toContain(
+        `SWITCH_ADMIN_OPS is "none", but ${SWITCH_OPS.join(', ')} is set`,
+      );
+      expect(refusal(envOps({ SWITCH_ADMIN_OPS: NEW_PW }), mode)).toContain(
+        'SWITCH_ADMIN_OPS is neither empty nor "none"',
+      );
+    }
+  });
+
+  it('none there: a disaster switch goes on; its report and its last line name them', async () => {
+    const cwd = folder();
+    const r = await run(['--disaster', '--confirm', NAMES.join(','), '--driver', 'local'], {
+      cwd,
+      env: envOps(),
+      pass: true,
+      hosting: { local: async () => {} },
+    });
+    expect(r.code, r.text).toBe(0);
+    assertNoValue(r.text, 'the lines');
+    const report = r.text.slice(r.text.indexOf('standby:switch report:'));
+    expect(report).toContain(`  admin: ${OPS.join(', ')} got no new value`);
+    expect(r.lines.at(-1)).toMatch(
+      new RegExp(`is done .*; still leading to the old primary: admin: ${OPS.join(', ')}$`),
+    );
+    expect(stageOf(cwd, 'hosting')).toMatchObject({ opsLeft: { admin: OPS } });
+    // With `none` nothing is left to name.
+    const none = await run(['--disaster', '--confirm', NAMES.join(','), '--driver', 'local'], {
+      cwd: folder(),
+      pass: true,
+      hosting: { local: async () => {} },
+    });
+    expect(none.code, none.text).toBe(0);
+    expect(none.text).not.toContain('old primary: admin');
+    expect(none.lines.at(-1)).toMatch(/is done \([^)]*\)$/);
+  });
+
+  it('refuses an address of erp_ops that connects as anybody else, however the name is written', () => {
+    const at = SWITCH_OPS[1] as string;
+    const ops = newUrl('erp_ops', 'st');
+    for (const value of [
+      newUrl('erp_admin', 'st'),
+      newUrl('ERP_OPS', 'st'),
+      `${ops}?user=erp_admin`,
+      `${ops}?user=erp_ops&user=erp_admin`,
+      ops.replace('erp_ops:', ':'),
+      ops.replace('postgres://', 'https://'),
+      `erp_ops:${NEW_PW}@standby.example.test/st`,
+    ]) {
+      for (const mode of ['planned', 'disaster'] as const) {
+        expect(refusal(envOps({ ...values, [at]: value }), mode), value).toContain(
+          `${at} does not connect as erp_ops; nothing was changed`,
+        );
+      }
+    }
+    const escaped = envOps({ ...values, [at]: `${newUrl('erp%5Fops', 'st')}?sslmode=require` });
+    expect(adminOf(escaped).variables).toHaveProperty(OPS[1] as string);
+  });
+
+  it('refuses a plain address of any target that connects as erp_ops', () => {
+    for (const target of ['ADMIN', 'CLIENT']) {
+      const at = `SWITCH_${target}_TENANT_DATABASE_URL`;
+      for (const value of [
+        newUrl('erp_ops', 'st'),
+        newUrl('erp%5Fops', 'st'),
+        `${newUrl('erp_admin', 'st')}?user=erp_ops`,
+        `${newUrl('erp_admin', 'st')}?user=erp_admin&user=erp_ops`,
+        // What `new URL` refuses and the driver takes: several hosts with their ports, a `#`.
+        `postgres://erp%5Fops:${NEW_PW}@one.example.test:5432,two.example.test:5432/st`,
+        `postgres://erp_admin:${NEW_PW}@one.example.test:5432,two.example.test:5432/st?user=erp_ops`,
+        `postgres://erp%5Fops:${NEW_PW}#x@one.example.test/st`,
+      ]) {
+        for (const ops of [values, { SWITCH_ADMIN_OPS: 'none' }]) {
+          expect(refusal(envOps({ ...ops, [at]: value })), value).toContain(
+            `${at} connects as erp_ops, which only the OPS_ addresses do`,
+          );
+        }
+      }
+    }
+  });
+
+  it('the redeployed host leads to the new primary (driver local), and no value is printed', async () => {
+    const cwd = folder();
+    const host: Record<string, string> = Object.fromEntries(
+      OPS.map((name) => [name, url('erp_ops', 1, 'old')]),
+    );
+    const got: Record<string, string[]> = {};
+    const r = await run(['--planned', '--confirm', NAMES.join(','), '--driver', 'local'], {
+      cwd,
+      pass: true,
+      env: envOps({
+        ...values,
+        STANDBY_SOURCE_URLS: NAMES.map((n) => `${n}=${url('erp_replicator', 1, n)}`).join(','),
+      }),
+      hosting: {
+        local: async (target: { name: string }, variables: Record<string, string>) => {
+          got[target.name] = Object.keys(variables);
+          if (target.name === 'admin') Object.assign(host, variables);
+        },
+      },
+    });
+    expect(r.code, r.text).toBe(0);
+    for (const name of OPS) expect(host[name], name).toBe(values[`SWITCH_ADMIN_${name}`]);
+    expect(got.client).toEqual(VARIABLES);
+    assertNoValue(r.text, 'the lines');
+    assertNoValue(readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8'), 'the state file');
+    // By hand the operator reads the names to set, and no value.
+    const manual = folder();
+    stagesDone(manual);
+    const m = await run([...RESUME, '--driver', 'manual'], { cwd: manual, env: envOps(values) });
+    expect(m.text).toMatch(
+      new RegExp(`hosting admin \\(manual\\): set .*${OPS.join(', ')} on its`),
+    );
+    assertNoValue(m.text, 'the lines of the driver manual');
+  });
+
+  it('the after-commands get the new ones under their own names, and none of the operator’s shell', async () => {
+    const OLD = 'old-primary-pw-9903';
+    const old = (db: string) => `postgres://erp_ops:${OLD}@old.example.test:5432/${db}`;
+    const shell = {
+      ...Object.fromEntries([...OPS, 'OPS_TENANT_DATABASE_URL_GONE'].map((n) => [n, old('t')])),
+      OPS_DIR: '/var/ops',
+      STANDBY_AFTER_SWITCH: 'jobs:rebuild,jobs:rebuild --staff,feed:reset -- --all',
+    };
+    const root = folder({ 'jobs:rebuild': 'true', 'feed:reset': 'true' });
+    const admin = adminOf(envOps(values)).variables;
+    const targets = [
+      { name: 'client', region: 'eu', variables: { PLATFORM_DATABASE_URL: 'postgres://c@n/p' } },
+      { name: 'admin', region: 'eu', variables: admin },
+      {
+        name: 'client-na',
+        region: 'na',
+        variables: { PLATFORM_DATABASE_URL: 'postgres://c@n/na' },
+      },
+    ];
+    const after = async (prepared: unknown[], code: (r: Ran) => number) => {
+      const cmd = runner(code);
+      const options = { env: { ...shell, ...values }, root, run: cmd.run, log: () => {} };
+      const result = (await afterStage(prepared, options)) as Record<string, { byHand?: string }>;
+      return { ran: cmd.ran, result };
+    };
+    const staff = (c: Ran) => c.args.includes('--staff');
+    const { ran, result } = await after(targets, (c) =>
+      staff(c) ? 75 : c.env?.APP_REGION === 'na' ? 3 : 0,
+    );
+    expect(ran.map((c) => [c.args[0], c.env?.APP_REGION])).toEqual([
+      ['jobs:rebuild', 'eu'],
+      ['jobs:rebuild', 'eu'],
+      ['feed:reset', 'eu'],
+      ['jobs:rebuild', 'na'],
+    ]);
+    for (const c of ran) {
+      expect(JSON.stringify(c.env)).not.toContain(OLD);
+      expect(c.env?.OPS_DIR).toBe('/var/ops');
+    }
+    for (const c of ran.slice(0, 3)) {
+      for (const name of OPS) expect(c.env?.[name], name).toBe(admin[name]);
+      expect(c.env).not.toHaveProperty('OPS_TENANT_DATABASE_URL_GONE');
+    }
+    const na = ran.at(-1)?.env ?? {};
+    expect(Object.keys(na).filter((n) => /OPS_.*DATABASE_URL/.test(n))).toEqual([]);
+    expect(JSON.stringify(na)).not.toContain('erp_ops');
+    // By hand: the names, never a value; what the shell holds of the old primary is taken away.
+    const byHand = result['jobs:rebuild --staff']?.byHand ?? '';
+    expect(byHand).toMatch(/^env -u OPS_TENANT_DATABASE_URL_GONE ADMIN_PLATFORM_DATABASE_URL=/);
+    for (const name of OPS) expect(byHand).toContain(` ${name}="$SWITCH_ADMIN_${name}"`);
+    expect(byHand).not.toContain('ADMIN_OPS_PLATFORM_DATABASE_URL=');
+    assertNoValue(byHand, 'the command by hand');
+    const naByHand = result['jobs:rebuild (na)']?.byHand ?? '';
+    for (const name of OPS) expect(naByHand).toContain(`-u ${name} `);
+    // Without new ones the commands get none at all, and a failed staff run says so.
+    const plain = { ...targets[1], variables: { PLATFORM_DATABASE_URL: 'postgres://a@n/p' } };
+    const without = await after([targets[0], plain], () => 0);
+    for (const c of without.ran) {
+      expect(JSON.stringify(c.env)).not.toMatch(/"OPS_[A-Z_]*DATABASE_URL/);
+    }
+    await expect(after([targets[0], plain], (c) => (staff(c) ? 1 : 0))).rejects.toThrow(
+      /--staff exited with 1 \(it got no address of erp_ops/,
+    );
+  });
+});
+
+/** The stage `after` with the real command, on two regions whose databases are in state B. */
+describe('the stage after where erp_ops holds the staff rights', () => {
+  let db: TwoRegions;
+  let tenant: { tenantId: string };
+  const OLD = 'old-primary-pw-9903';
+
+  beforeAll(async () => {
+    db = await twoRegions();
+    await db.createTenant('na');
+    tenant = await db.createTenant('eu');
+    for (const [name, value] of Object.entries(db.stub('eu'))) vi.stubEnv(name, value);
+    try {
+      await commitChange(getTenantDb(tenant.tenantId, 'admin'), {
+        actor: { userId: null, staffId: newId(), requestId: 'after-switch' },
+        action: 'afterswitch.write',
+        object: { kind: 'test', id: newId() },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => null,
+        audit: () => ({}),
+        events: () => [{ topic: 'job.staff.afterswitch', payload: {} }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await closeConnections();
+    }
+    for (const [name, id] of [
+      [db.euDatabase, 'main'],
+      [db.naDatabase, 'na1'],
+    ] as const) {
+      const sql = connect(localUrl('migrator', name));
+      try {
+        await flipToOps(sql, id);
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    }
+  }, 2 * SCRATCH_TIMEOUT_MS);
+  afterAll(async () => {
+    await db?.drop();
+  }, SCRATCH_TIMEOUT_MS);
+
+  /** The stage with `jobs:rebuild --staff` alone; `change` of the new values (undefined: left out). */
+  async function stage(change: Record<string, string | undefined> = {}) {
+    const oldUrl = `postgres://erp_ops:${OLD}@127.0.0.1:1/old?connect_timeout=2`;
+    const variables: Record<string, string> = {
+      PLATFORM_DATABASE_URL: localUrl('admin', db.euDatabase),
+      TENANT_DATABASE_URL: localUrl('admin', db.euDatabase),
+      TENANT_DATABASE_URL_NA1: localUrl('admin', db.naDatabase),
+      OPS_PLATFORM_DATABASE_URL: localUrl('ops', db.euDatabase),
+      OPS_TENANT_DATABASE_URL: localUrl('ops', db.euDatabase),
+      OPS_TENANT_DATABASE_URL_NA1: localUrl('ops', db.naDatabase),
+    };
+    const planted = Object.fromEntries(
+      Object.keys(variables)
+        .filter((name) => name.startsWith('OPS_'))
+        .map((name) => [name, oldUrl]),
+    );
+    for (const [name, value] of Object.entries(change)) {
+      if (value === undefined) delete variables[name];
+      else variables[name] = value;
+    }
+    const shell = Object.fromEntries(
+      Object.entries({ ...process.env, ...db.stub('eu') }).filter(
+        ([name]) => !/^(ADMIN|OPS)_.*DATABASE_URL/.test(name),
+      ),
+    );
+    const lines: string[] = [];
+    const result = (await afterStage([{ name: 'admin', region: 'eu', variables }], {
+      env: { ...shell, ...planted, STANDBY_AFTER_SWITCH: 'jobs:rebuild --staff' },
+      root: repoRoot,
+      log: (l: string) => lines.push(l),
+    }).catch((error: Error) => ({ error: error.message }))) as Record<string, unknown>;
+    expect(lines.join('\n')).not.toContain(OLD);
+    return { result, lines, text: lines.join('\n') };
+  }
+
+  it('writes the staff pointers on the new primary as erp_ops', async () => {
+    const r = await stage();
+    expect(r.result, r.text).toMatchObject({ 'jobs:rebuild --staff': { result: 'ran' } });
+    expect(r.text).toContain(`jobs:rebuild tenant ${tenant.tenantId}: 1 pointer(s)`);
+    await db.sql('eu', `select set_config('app.tenant_id', $1, false)`, [tenant.tenantId]);
+    const rows = await db.sql(
+      'eu',
+      `select payload from (select tenant_id, topic, payload from tenant.outbox_v2
+                            union all select tenant_id, topic, payload from tenant.outbox) o
+        where tenant_id = $1::uuid and topic = 'jobs.rebuilt'`,
+      [tenant.tenantId],
+    );
+    expect(rows).toEqual([{ payload: { pointers: 1, role: 'ops', topics: 'staff' } }]);
+  }, 60_000);
+
+  it('a database of na that is off is reported with the command, and the stage goes on', async () => {
+    // Its address leads to another database, so this process does not open it.
+    const r = await stage({ OPS_TENANT_DATABASE_URL_NA1: localUrl('ops', db.euDatabase) });
+    expect(r.text).toContain('database na1 (region na) left out: TENANT_REACH_OFF');
+    expect(r.result['jobs:rebuild --staff']).toMatchObject({
+      result: 'failed',
+      byHand: expect.stringContaining(
+        'OPS_TENANT_DATABASE_URL="$SWITCH_ADMIN_OPS_TENANT_DATABASE_URL"',
+      ),
+    });
+  }, 60_000);
+
+  it('the database of the EU that is off ends the stage, and the message says what is missing', async () => {
+    const r = await stage({
+      OPS_PLATFORM_DATABASE_URL: undefined,
+      OPS_TENANT_DATABASE_URL: undefined,
+      OPS_TENANT_DATABASE_URL_NA1: undefined,
+    });
+    expect(r.result.error, r.text).toMatch(
+      /^pnpm jobs:rebuild --staff exited with 1 \(it got no address of erp_ops/,
+    );
+  }, 60_000);
 });

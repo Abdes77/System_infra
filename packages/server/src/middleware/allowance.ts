@@ -1,7 +1,7 @@
 // What the billing state of a tenant (`platform_api.billing_state`, docs/design/part-06.md 2.13
-// and 4.3) does to the features and limits the request path holds: a trial loses its offer's
-// features and takes its offer's limits; a read-only tenant under a policy with
-// `readonly_features` keeps only those, and every feature a lock-exempt procedure needs.
+// and 4.3) does to the features and limits the request path holds: a trial, and a company on an offer
+// without an end, loses its offer's features and takes its offer's limits; a read-only tenant under a
+// policy with `readonly_features` keeps only those, and every feature a lock-exempt procedure needs.
 // Neither ever takes `signin.network` away (`ALWAYS_KEPT`).
 // It lives in `middleware/`, not `billing/`, because tenant mail (`email/`), which the portal
 // bundle loads, reads it too and the portal loads nothing of `billing/` (design part 20, 5.4);
@@ -10,6 +10,7 @@ import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
 import { withTrialGuards } from '@erp/config';
 import {
   type BillingState,
+  offerInForce,
   type PlatformApi,
   platformApi,
   storedMap,
@@ -45,34 +46,40 @@ export interface FeaturesAndLimits {
 }
 
 /**
- * The limits a trial lays over the workspace's own: none without an offer. An offer whose stored
+ * The limits the offer in force lays over the workspace's own. An offer whose stored
  * limits are no map (one JSON string, as the staff API wrote them before migration 5984, or a JSON
  * `null`) is a fault: it is logged and the trial gets the guards against abuse, with what the string
  * says over them. Spread as it is, such a value would lay nothing over the plan. Both columns of an
  * offer are never null, so features that are named mean that there is an offer.
  */
-function trialLimitsOf(
-  billing: Pick<BillingState, 'trialFeaturesOff' | 'trialLimits'>,
-): Record<string, number> {
-  if (billing.trialLimits === null && billing.trialFeaturesOff === null) return {};
+function trialLimitsOf(billing: Pick<BillingState, 'trialLimits'>): Record<string, number> {
   const { map, sound } = storedMap<number>(billing.trialLimits, 'trial_offers.limits');
-  return sound && map ? map : withTrialGuards(map ?? {});
+  return sound && map ? { ...map } : withTrialGuards(map ?? {});
 }
 
 /**
- * In state `trialing`: the offer's `trialFeaturesOff` are removed from the features and its
- * `trialLimits` laid over the limits (a trial limit key wins, seats included). Other states, and
- * a trial without an offer, keep both as they are; `signin.network` stays whatever the offer says.
+ * While an offer is in force (`offerInForce`: a running trial's, or one without an end): its
+ * `trialFeaturesOff` are removed from the features and its `trialLimits` laid over the limits (a
+ * limit key of the offer wins, seats included). Without one both stay as they are; `signin.network`
+ * stays whatever the offer says.
+ *
+ * `bought`: the seats of the company's current subscription; null: it has none, or they are not known to
+ * the caller, who then asks for no number of users. An offer that runs beside a subscription is one with
+ * a card, and it is sold with the seats it allows: never more users than were bought, also when the
+ * company takes fewer seats while it runs.
  */
 export function applyTrial(
   current: FeaturesAndLimits,
-  billing: Pick<BillingState, 'state' | 'trialFeaturesOff' | 'trialLimits'>,
+  billing: Pick<BillingState, 'trialFeaturesOff' | 'trialLimits'>,
+  bought: number | null = null,
 ): FeaturesAndLimits {
-  if (billing.state !== 'trialing') return current;
+  if (!offerInForce(billing)) return current;
   const off = new Set(billing.trialFeaturesOff ?? []);
+  const own = trialLimitsOf(billing);
+  if (bought !== null && typeof own.seats === 'number') own.seats = Math.min(own.seats, bought);
   return {
     features: current.features.filter((key) => key === ALWAYS_KEPT || !off.has(key)),
-    limits: { ...current.limits, ...trialLimitsOf(billing) },
+    limits: { ...current.limits, ...own },
   };
 }
 
@@ -93,10 +100,14 @@ export function applyReadOnly(
 
 /**
  * What the billing state does to the features and limits, in the request path's order: the
- * trial first (`applyTrial`), then the read-only policy (`applyReadOnly`).
+ * trial first (`applyTrial`, with the seats `bought`), then the read-only policy (`applyReadOnly`).
  */
-export function allowanceIn(current: FeaturesAndLimits, billing: BillingState): FeaturesAndLimits {
-  const trial = applyTrial(current, billing);
+export function allowanceIn(
+  current: FeaturesAndLimits,
+  billing: BillingState,
+  bought: number | null = null,
+): FeaturesAndLimits {
+  const trial = applyTrial(current, billing, bought);
   return { features: applyReadOnly(trial.features, billing), limits: trial.limits };
 }
 
@@ -104,7 +115,8 @@ export function allowanceIn(current: FeaturesAndLimits, billing: BillingState): 
  * The features and limits of a tenant for work outside the request path (mail, jobs): those of
  * its `tenant_runtime` row with its billing state applied as the request path applies it, so a
  * trial has its offer's limits (`email.external` 0 by default) there too (T06BS11, F-37). The
- * seats of the subscription are not read: the request path adds them (`tenantLimits`).
+ * seats of the subscription are not read, so its number of users is not the one in force: the request
+ * path and `seatsInForce` add them.
  */
 export async function tenantAllowance(
   tenantId: string,

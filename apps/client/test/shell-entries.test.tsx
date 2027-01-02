@@ -2,7 +2,7 @@
 // locked module, `/p/<id>` of one, the gate of the pages found by file. The real client router of
 // `src/router.tsx` with the real shell; the API is a fake that counts its calls, the host a flag.
 import { readFileSync } from 'node:fs';
-import { act, createElement } from 'react';
+import { createElement, act as reactAct } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileAppFirst } from './compile-app.ts';
@@ -22,6 +22,10 @@ const fake = vi.hoisted(() => ({
   pages: [] as unknown[],
   navigation: [] as unknown[],
   counts: {} as Record<string, number>,
+  /** The error code the next `ai.converse` fails with. */
+  converseError: undefined as string | undefined,
+  /** The titles of the kept conversations, newest first. */
+  conversations: [] as string[],
 }));
 
 function fakeApi(): unknown {
@@ -57,6 +61,28 @@ function fakeApi(): unknown {
         return fake.moduleError ? fail(fake.moduleError) : structuredClone(fake.module);
       case 'ai.ask':
         return { answer: 'There are 12 deals.', stopped: 'done' };
+      case 'ai.converse':
+        if (fake.converseError) return fail(fake.converseError);
+        return {
+          conversationId: 'c1',
+          title: 'How many deals?',
+          message: {
+            seq: 2,
+            parts: [{ kind: 'text', text: 'There are 12 deals.' }],
+            stopped: 'done',
+            createdAt: '2026-12-01T10:00:00.000Z',
+          },
+        };
+      case 'ai.conversationList':
+        return {
+          items: fake.conversations.map((title, n) => ({
+            id: `c${fake.conversations.length - n}`,
+            title,
+            updatedAt: '2026-12-01T10:00:00.000Z',
+            closed: false,
+          })),
+          nextCursor: null,
+        };
       case 'connections.list':
         return { rows: [], nextCursor: null };
       case 'connections.types':
@@ -163,9 +189,36 @@ const moduleOf = (over: Record<string, unknown> = {}) => ({
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
   shell: { domain: { about: string }; modules: Record<string, string> };
+  records: { chat: { history: { notSaved: string } } };
 };
 
 let mounted: { root: Root; host: HTMLElement } | null = null;
+
+/** Counts the tests of the file; one that ran out of time is over, though its code still waits. */
+let turn = 0;
+/**
+ * Waits for `work`, and throws when the test that asked is over by then: it would go on in the
+ * page of the next one, and two `act` at once leave React's `act` drawing nothing any more, so
+ * every later test would run out of time as well.
+ */
+async function ours<T>(work: Promise<T>): Promise<T> {
+  const asked = turn;
+  const got = await work;
+  if (asked !== turn) throw new Error('the test that waited for this is over');
+  return got;
+}
+
+/** The last `act`, for `afterEach`: the next one begins when it has ended. */
+let acting: Promise<unknown> = Promise.resolve();
+function act(work: () => unknown): Promise<void> {
+  const done = (async () => {
+    await reactAct(async () => {
+      await work();
+    });
+  })();
+  acting = done.catch(() => {});
+  return ours(done);
+}
 
 async function settle(n = 15): Promise<void> {
   for (let k = 0; k < n; k++) {
@@ -177,13 +230,13 @@ async function settle(n = 15): Promise<void> {
 
 async function mountApp(path: string) {
   window.history.replaceState(null, '', path);
-  const { I18nextProvider, initI18n } = await import('@erp/i18n');
-  const { QueryClientProvider } = await import('@tanstack/react-query');
-  const { RouterProvider } = await import('@tanstack/react-router');
-  const { createRoot } = await import('react-dom/client');
-  const { queryClient } = await import('../src/api.ts');
-  const { router } = await import('../src/router.tsx');
-  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+  const { I18nextProvider, initI18n } = await ours(import('@erp/i18n'));
+  const { QueryClientProvider } = await ours(import('@tanstack/react-query'));
+  const { RouterProvider } = await ours(import('@tanstack/react-router'));
+  const { createRoot } = await ours(import('react-dom/client'));
+  const { queryClient } = await ours(import('../src/api.ts'));
+  const { router } = await ours(import('../src/router.tsx'));
+  const i18n = await ours(initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) }));
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -214,7 +267,7 @@ async function mountApp(path: string) {
 }
 
 /** Waits (the chunks are real and load when first asked for) until `check` holds. */
-const until = (check: () => void) => vi.waitFor(check, { timeout: 5000 });
+const until = (check: () => void) => ours(vi.waitFor(check, { timeout: 5000 }));
 
 /** Opens the user menu with the keyboard and returns the labels of its lines. */
 async function userMenu(host: HTMLElement): Promise<string[]> {
@@ -227,12 +280,13 @@ async function userMenu(host: HTMLElement): Promise<string[]> {
   return [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent ?? '');
 }
 
-// The app and the pages that are chunks.
+// The app, the pages that are chunks and the block of the page `deal`.
 compileAppFirst(
   () => import('../src/screens/settings.tsx'),
   () => import('../src/screens/settings.connections.tsx'),
   () => import('../src/screens/settings.staff-access.tsx'),
   () => import('../src/views/module.tsx'),
+  () => import('../../../packages/blocks/src/blocks/text/Component.tsx'),
 );
 
 beforeEach(() => {
@@ -246,6 +300,8 @@ beforeEach(() => {
   fake.pages = [];
   fake.navigation = [];
   fake.counts = {};
+  fake.converseError = undefined;
+  fake.conversations = ['How many deals?'];
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   vi.stubGlobal(
@@ -255,6 +311,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  turn += 1;
+  await acting;
   if (mounted) {
     const { root, host } = mounted;
     await act(async () => root.unmount());
@@ -285,6 +343,52 @@ describe('the user menu', () => {
     expect(await userMenu(app.host)).toEqual(['Sign out']);
   });
 
+  const SECURITY = 'http://app.localhost/account';
+  const signIn = (accountUrl: string | null) => ({
+    methods: ['email-code'],
+    authenticatedAt: '2026-12-30T00:00:00.000Z',
+    accountUrl,
+  });
+
+  it('has "Account security", a link in the same tab to the address the answer names', async () => {
+    fake.me = meOf({ signIn: signIn(SECURITY) });
+    const app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Customize', 'Account security', 'Sign out']);
+    const assign = vi.fn();
+    const { location } = window;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: Object.assign(new URL(location.href), { assign }),
+    });
+    try {
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (i) => i.textContent === 'Account security',
+      );
+      await act(async () => item?.click());
+      expect(assign).toHaveBeenCalledWith(SECURITY);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: location });
+    }
+  });
+
+  it('has no "Account security" without an address for it, nor in a support session', async () => {
+    fake.me = meOf({ signIn: signIn(null) });
+    let app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Customize', 'Sign out']);
+    await act(async () => mounted?.root.unmount());
+    document.body.replaceChildren();
+    mounted = null;
+    vi.resetModules();
+    fake.me = meOf({
+      signIn: signIn(SECURITY),
+      support: { staffName: 'Sam', reason: 'help', expiresAt: '2026-12-31T00:00:00.000Z' },
+    });
+    app = await mountApp('/');
+    const inSupport = await userMenu(app.host);
+    expect(inSupport).toContain('Sign out');
+    expect(inSupport).not.toContain('Account security');
+  });
+
   it('opening the shell sends no request that main does not send', async () => {
     await mountApp('/');
     // Counted on the code before this step: the second `me.get` is the welcome page's, which
@@ -301,12 +405,22 @@ describe('the "Ask" button', () => {
   const panel = () => document.querySelector<HTMLElement>('[data-ask-panel]');
   const input = () => panel()?.querySelector('input') ?? null;
   const press = async (el: HTMLElement | null | undefined) => {
-    await act(async () => el?.click());
+    if (!el) throw new Error('there is nothing to press');
+    await act(async () => el.click());
     await settle();
+  };
+  /**
+   * Presses "Ask" once it is there: the shell is drawn when the code of the blocks of the page the
+   * user lands on has arrived, however long that takes.
+   */
+  const pressAsk = async (host: HTMLElement) => {
+    await until(() => expect(askButton(host)).not.toBeNull());
+    await press(askButton(host));
   };
   /** Watches the load of the chat block of the shell's registry. */
   async function chatLoads() {
-    const { registry } = await import('../src/views/shell.tsx');
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
     const chat = registry.get('chat');
     if (!chat) throw new Error('no chat block');
     return vi.spyOn(chat, 'component');
@@ -333,7 +447,7 @@ describe('the "Ask" button', () => {
     expect(loads).not.toHaveBeenCalled();
     expect(panel()).toBeNull();
 
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     expect(loads).toHaveBeenCalledOnce();
     expect(panel()?.querySelector('[data-slot="sheet-title"]')?.textContent).toBe('Ask');
@@ -375,7 +489,7 @@ describe('the "Ask" button', () => {
     // Another page of the shell, then open again: the same conversation, the input at once.
     await app.go('/settings');
     await until(() => expect(app.at()).toBe('/settings'));
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     expect(said()).toEqual(conversation);
     await until(() => expect(document.activeElement).toBe(input()));
     expect(fake.counts['ai.ask']).toBe(1);
@@ -384,7 +498,7 @@ describe('the "Ask" button', () => {
   it('leaves the focus in the input when the shell is drawn again', async () => {
     fake.me = withAsk();
     const app = await mountApp('/');
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     await until(() => expect(document.activeElement).toBe(input()));
     const typing = input();
@@ -413,19 +527,243 @@ describe('the "Ask" button', () => {
     seen.disconnect();
   });
 
+  it.each([
+    ['takes no more questions', 'CONVERSATION_FULL', 3],
+    ['is closed', 'CONVERSATION_CLOSED', 0],
+  ])('keeps a conversation that %s, with the way on in focus', async (_name, code, left) => {
+    fake.me = meOf({
+      features: ['core', 'connectors.core', 'ai.chat', 'ai.history'],
+      shell: shellOf({ ask: true }),
+    });
+    const app = await mountApp('/');
+    const block = () => panel()?.querySelector('[data-slot="chat-block"]');
+    const said = () =>
+      [...(panel()?.querySelectorAll('[data-role]') ?? [])].map((m) => m.textContent);
+    const question = async (text: string) => {
+      await act(async () => {
+        const field = input() as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          field,
+          text,
+        );
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await press(panel()?.querySelector<HTMLButtonElement>('button[type="submit"]'));
+    };
+    const openAgain = async () => {
+      const buttons = [...(panel()?.querySelectorAll('button') ?? [])];
+      await press(buttons.find((b) => b.textContent === 'Close'));
+      expect(panel()).toBeNull();
+      await pressAsk(app.host);
+    };
+    await pressAsk(app.host);
+    await until(() => expect(input()).not.toBeNull());
+    await question('How many deals?');
+    await until(() => expect(said()).toHaveLength(2));
+    const drawn = block();
+    const answered = said();
+
+    // With the list of conversations open beside it.
+    const toggle = () => block()?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    await press(toggle());
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+    await openAgain();
+    expect(block()).toBe(drawn);
+    expect(said()).toEqual(answered);
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+    await until(() => expect(document.activeElement).toBe(input()));
+
+    // Then without an input.
+    fake.converseError = code;
+    await question('And now?');
+    await until(() => expect(input()).toBeNull());
+    expect(said()).toHaveLength(left);
+    const ended = panel()?.textContent;
+    await openAgain();
+    expect(block()).toBe(drawn);
+    expect(panel()?.textContent).toBe(ended);
+    const wayOn = panel()?.querySelector('[data-slot="chat-way-on"] button');
+    expect(wayOn?.textContent).toBe('New conversation');
+    await until(() => expect(document.activeElement).toBe(wayOn));
+    expect(fake.counts['ai.converse']).toBe(2);
+
+    // From there on as at the start.
+    await press(wayOn as HTMLElement);
+    await until(() => expect(document.activeElement).toBe(input()));
+    expect(input()).not.toBeNull();
+  });
+
+  describe('as the chat behaves on its page', () => {
+    const block = () => panel()?.querySelector<HTMLElement>('[data-slot="chat-block"]');
+    const toggle = () => block()?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    const isListed = () => toggle()?.getAttribute('aria-expanded') === 'true';
+    const question = () =>
+      document.querySelector<HTMLElement>('[data-slot="conversation-delete-dialog"]');
+    const named = (name: string, root: ParentNode | null | undefined = panel()) =>
+      [...(root?.querySelectorAll('button') ?? [])].find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
+      );
+    const titles = () => [...(block()?.querySelectorAll('li bdi') ?? [])].map((b) => b.textContent);
+    const focusOn = (el: HTMLElement | null | undefined) => act(async () => el?.focus());
+    const pressEscape = async () => {
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      });
+      await settle();
+    };
+    /** The open panel of somebody whose conversations are kept, or are not. */
+    async function openPanel(kept = true) {
+      fake.me = meOf({
+        features: ['core', 'connectors.core', 'ai.chat', ...(kept ? ['ai.history'] : [])],
+        shell: shellOf({ ask: true }),
+      });
+      const app = await mountApp('/');
+      await pressAsk(app.host);
+      await until(() => expect(input()).not.toBeNull());
+      await until(() => expect(document.activeElement).toBe(input()));
+      return app;
+    }
+
+    it.each([
+      ['the question', () => input()],
+      ['an entry', () => named('How many deals?', block())],
+      ['the close button', () => named('Close')],
+    ])('Escape on %s closes the open list only, the next one the panel', async (_name, from) => {
+      const app = await openPanel();
+      await press(toggle());
+      expect(isListed()).toBe(true);
+      await focusOn(from());
+      expect(document.activeElement).toBe(from());
+      await pressEscape();
+      expect(panel()).not.toBeNull();
+      expect(isListed()).toBe(false);
+      expect(document.activeElement).toBe(toggle());
+      await pressEscape();
+      expect(panel()).toBeNull();
+      await until(() => expect(document.activeElement).toBe(askButton(app.host)));
+    });
+
+    it('Escape on the question before a delete closes that only, then the list, then the panel', async () => {
+      await openPanel();
+      await press(toggle());
+      const opener = named('Delete: How many deals?');
+      await focusOn(opener);
+      await press(opener);
+      expect(question()).not.toBeNull();
+      await pressEscape();
+      expect(question()).toBeNull();
+      expect(isListed()).toBe(true);
+      await until(() => expect(document.activeElement).toBe(opener));
+      await pressEscape();
+      expect(panel()).not.toBeNull();
+      expect(isListed()).toBe(false);
+      await pressEscape();
+      expect(panel()).toBeNull();
+    });
+
+    it('a record opened over the panel closes alone, and the panel has the focus where it was', async () => {
+      fake.pages = [
+        {
+          id: 'deal',
+          key: 'deal',
+          title: { en: 'Deal' },
+          params: [],
+          vars: [],
+          root: { id: 'b1', type: 'text', v: 1, settings: { text: { en: 'A deal' } } },
+        },
+      ];
+      fake.navigation = [
+        { id: 'n1', key: 'deal', label: { en: 'Deal' }, pageId: 'deal', children: [] },
+      ];
+      const app = await openPanel();
+      await press(toggle());
+      const from = named('How many deals?', block());
+      await focusOn(from);
+      await app.go('/settings?drawer=deal');
+      const drawer = () => document.querySelector('[data-slot="drawer-page"]');
+      // `/settings` is a chunk: the drawer comes and goes with its route.
+      await until(() => expect(drawer()).not.toBeNull());
+      await settle();
+      expect(panel()?.contains(document.activeElement)).toBe(false);
+      await pressEscape();
+      await until(() => expect(drawer()).toBeNull());
+      expect(panel()).not.toBeNull();
+      expect(isListed()).toBe(true);
+      await until(() => expect(document.activeElement).toBe(from));
+    });
+
+    it.each([
+      ['is full', 'CONVERSATION_FULL'],
+      ['is closed', 'CONVERSATION_CLOSED'],
+      ['is gone', 'NOT_FOUND'],
+    ])(
+      'a conversation that %s while the panel has the focus gives it to the way on',
+      async (_name, code) => {
+        await openPanel();
+        fake.converseError = code;
+        await act(async () => {
+          const field = input() as HTMLInputElement;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+            field,
+            'A',
+          );
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        // Drawn as in a browser, where what watches the drawer comes before the effects of the chat.
+        const at = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        at.IS_REACT_ACT_ENVIRONMENT = false;
+        try {
+          input()?.form?.requestSubmit();
+          await until(() => expect(input()).toBeNull());
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        } finally {
+          at.IS_REACT_ACT_ENVIRONMENT = true;
+        }
+        const wayOn = panel()?.querySelector('[data-slot="chat-way-on"] button');
+        expect(wayOn?.textContent).toBe('New conversation');
+        expect(document.activeElement).toBe(wayOn);
+      },
+    );
+
+    it('says of a chat that is not kept only what is true here too', async () => {
+      await openPanel(false);
+      expect(block()?.textContent).toContain(en.records.chat.history.notSaved);
+      expect(block()?.textContent).not.toContain('when you leave this page');
+    });
+
+    it('a list opened anew holds what was added elsewhere, by its button or with the panel', async () => {
+      const app = await openPanel();
+      await press(toggle());
+      expect(titles()).toEqual(['How many deals?']);
+      await press(toggle());
+      fake.conversations = ['Asked on the page', 'How many deals?'];
+      await press(toggle());
+      expect(titles()).toEqual(['Asked on the page', 'How many deals?']);
+
+      await press(named('Close'));
+      expect(panel()).toBeNull();
+      fake.conversations = ['Asked later', 'Asked on the page', 'How many deals?'];
+      await pressAsk(app.host);
+      expect(isListed()).toBe(true);
+      expect(titles()).toEqual(['Asked later', 'Asked on the page', 'How many deals?']);
+    });
+  });
+
   it('says when the chat could not be loaded, and tries again with the next press', async () => {
     fake.me = withAsk();
     const app = await mountApp('/');
     const loads = await chatLoads();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     loads.mockRejectedValueOnce(new Error('away')).mockRejectedValueOnce(new Error('away'));
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() =>
       expect(panel()?.querySelector('[data-slot="block-placeholder"]')).not.toBeNull(),
     );
     await press(panel()?.querySelector<HTMLButtonElement>('button'));
     expect(panel()).toBeNull();
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     vi.restoreAllMocks();
   });
@@ -533,7 +871,7 @@ describe('the page of a locked module', () => {
     const app = await mountApp('/module/domain');
     await until(() => expect(app.host.textContent).toContain('Ask your administrator'));
     expect(app.host.textContent).toContain(en.shell.modules.trialNote);
-    expect(app.host.textContent).toContain('Not in the free trial');
+    expect(app.host.textContent).toContain('Not in your present offer');
     // The plan offered is the plan in force: its price is not said twice.
     expect(app.host.textContent).not.toContain('You pay now');
   });

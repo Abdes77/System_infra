@@ -18,8 +18,8 @@
 // read before it (`knownDeletions`) and the links are walked in the process.
 // In the swap (`deletedToKeep` before the rows are replaced, `keepDeleted` after) such a record gets
 // its `deleted_at` back and loses what a deleted record has none of: its own links, unique keys and
-// search row; its files are detached. Its index rows, which the admin role may not write, go in the
-// finishing phase (`dropDeletedIndex`), as the tenant's own role. Stored computed values that count
+// search row; its files are detached. Its index rows, which no role of the staff side may write, go in
+// a job of the tenant's own role that the swap queues (`INDEX_JOB`). Stored computed values that count
 // other records are calculated anew. Ids and counts only, never a value.
 //
 // Two more things a person takes away without deleting a record come back too (F12-20) and are in
@@ -29,7 +29,6 @@
 // off again.
 import type { EffectiveConfig } from '@erp/config';
 import {
-  commitChange,
   getTenantDb,
   type Json,
   type JsonObject,
@@ -49,8 +48,8 @@ export type RecordTable = 'records' | 'records_v2';
 export const DELETED_IDS_MAX = 10_000;
 /** How long before the restore point a deletion may have begun that was saved after it. */
 const BEGAN_BEFORE = "interval '1 hour'";
-/** The entry of the tenant's log when index rows of kept deletions were removed. */
-export const INDEX_DROPPED = 'tenant.restore.deleted_kept';
+/** The job of the tenant's own role that deletes the index rows of the deletions a restore kept. */
+export const INDEX_JOB = 'records.index.fill';
 
 const asObject = (value: Json | undefined): JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
@@ -59,7 +58,7 @@ const texts = (value: Json | undefined): string[] =>
 const count = (value: Json | undefined): number => (typeof value === 'number' ? value : 0);
 
 /** The tenant's own database; the comparison runs in a job phase of the restore only. */
-const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');
+const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId);
 
 const reading = <T>(db: TenantDb, fn: (q: Query) => Promise<T>): Promise<T> =>
   db.read(async (tx) => {
@@ -819,32 +818,4 @@ function refuseFiles(ids: string[]): never {
     'deleted_review_required',
     ids.sort().map((id) => `file:${id}`),
   );
-}
-
-// ---- after the swap ----
-
-/** The index rows of deleted records go, as after every delete; repeatable. */
-export async function dropDeletedIndex(run: RestoreRun): Promise<void> {
-  const db = getTenantDb(run.tenantId);
-  await commitChange(db, {
-    actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
-    action: INDEX_DROPPED,
-    object: { kind: 'tenant_restore_run', id: run.id },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const split = tx.storage.records === 'split';
-      const rows = await tx.query(
-        `delete from tenant.${split ? 'record_index_v2' : 'record_index'} i
-          using tenant.${split ? 'records_v2' : 'records'} r
-          where i.tenant_id = $1::uuid and r.tenant_id = $1::uuid and r.id = i.record_id
-            and r.type_id = i.type_id and r.deleted_at is not null
-          returning 1 as one`,
-        [tx.tenantId],
-      );
-      return rows.length;
-    },
-    audit: (indexRows) => ({ runId: run.id, indexRows }),
-    events: (indexRows) => [{ topic: INDEX_DROPPED, payload: { runId: run.id, indexRows } }],
-  });
 }

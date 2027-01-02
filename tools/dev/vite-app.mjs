@@ -1,4 +1,5 @@
-// Runs the Vite dev server of one app: node tools/dev/vite-app.mjs <client|admin|workspace> <port> <api port>
+// Runs the Vite dev server of one app:
+//   node tools/dev/vite-app.mjs <client|admin|portal|workspace> <port> <api port>
 // The app's own vite.config.ts is used; the port and the `/api` proxy are set here, so the
 // apps need not know the ports of the local stack. The Host header reaches the API unchanged.
 // Every answer carries the Permissions-Policy of the app's vercel.json (tools/build/app-headers.mjs).

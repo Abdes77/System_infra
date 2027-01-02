@@ -123,6 +123,16 @@ export async function callingMember(
 }
 
 /**
+ * The member a request may ask about themselves and change themselves, whatever parts are on; null
+ * for whoever is no member, for every preview and in a support session: a staff member is not asked
+ * for somebody's name and answers nothing in their place.
+ */
+export function selfMember(ctx: RequestContext): TenantContext | null {
+  const member = memberContext(ctx);
+  return member === null || isPreview(member) || isSupport(member) ? null : member;
+}
+
+/**
  * The member whose layer the loader may read and what of it is on; null for whoever is no member,
  * for a preview and when nothing is on (also for a member in `off_for`). A failed read is thrown.
  */

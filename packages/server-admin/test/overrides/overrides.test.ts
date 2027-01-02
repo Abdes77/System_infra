@@ -1,21 +1,17 @@
-// `overrides.*` and `tenantConfig.*` of the staff API (step S074): switching one feature of a
+// `overrides.*` of the staff API (step S074): switching one feature of a
 // tenant off and on again, an override for a key the plan lacks, the grace period (the lock date and
 // the days left are computed by `overrides.get`), plan and limit changes, the permissions, the audit
-// rows, and the tenant's own configuration edited by staff with the staff id in its audit log. A
-// test that looks at the client server moves its clock past the 30 s cache of the tenant state.
+// rows. A test that looks at the client server moves its clock past the 30 s cache of the tenant state.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { ROLES_PER_USER_KEY, rolesPerUserLimit } from '@erp/permissions';
 import { DEFAULT_WORKFLOW_LIMITS, workflowLimitsOf } from '@erp/server';
 import { testApp } from '@erp/server/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   ADMIN_ROLE,
-  auditRows,
-  COMPANY,
-  COMPANY_FIELDS,
   crmWorkspace,
   ensureFeatures,
   SALES_ROLE,
@@ -202,6 +198,60 @@ describe('plan and limits', () => {
     expect(JSON.stringify(bad.data)).toContain('unknown_plan');
   });
 
+  it('puts no workspace on a retired plan, also one retired at that moment; one on it may stay', async () => {
+    const retired = `ret_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const sql = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const planOf = async () =>
+      (await sql('select plan_key from platform.tenants where id = $1::uuid', [ws.tenantId]))[0]
+        ?.plan_key as string;
+    const before = await planOf();
+    const set = (planKey: string) => call('overrides.setPlan', { tenantId: ws.tenantId, planKey });
+    const refused = async (answer: ReturnType<typeof set>) => {
+      const res = await answer;
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: 'planKey', code: 'plan_retired' }] },
+      });
+      expect(await planOf()).toBe(before);
+    };
+    await sql(`insert into platform.plans (key, name, status) values ($1, 'Old', 'retired')`, [
+      retired,
+    ]);
+    try {
+      await refused(set(retired));
+      // Retired while the change is under way: it waits for that and finds the plan retired.
+      await sql(`update platform.plans set status = 'active' where key = $1`, [retired]);
+      let asked: ReturnType<typeof set> | undefined;
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        await c.query(`update platform.plans set status = 'retired' where key = $1`, [retired]);
+        asked = set(retired);
+        await vi.waitFor(async () => {
+          const waiting = await c.query(
+            'select 1 from pg_stat_activity a where pg_backend_pid() = any(pg_blocking_pids(a.pid))',
+          );
+          expect(waiting.length).toBeGreaterThan(0);
+        }, 5_000);
+        await c.query('commit');
+      });
+      await refused(asked as ReturnType<typeof set>);
+      // On it already: saying so again changes nothing and is no fault.
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        retired,
+      ]);
+      expect((await set(retired)).status).toBe(200);
+    } finally {
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        before,
+      ]);
+      await sql('delete from platform.plans where key = $1', [retired]);
+    }
+    // Longer than the wait for the lock, so that a failure still cleans up.
+  }, 15_000);
+
   it('sets and removes a limit', async () => {
     const key = 'projects';
     const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 7 });
@@ -311,6 +361,22 @@ describe('plan and limits', () => {
       callsPerMonth: 9_000,
       emailsPerDay: 400,
       active: 75,
+    });
+    // 0 is a value, not "unset": it allows none, for staff and for the server alike.
+    for (const key of Object.keys(values)) {
+      const none = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 0 });
+      expect(none.status, JSON.stringify(none.data)).toBe(200);
+      expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+        override: 0,
+        effective: 0,
+      });
+    }
+    const zero = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(workflowLimitsOf(zero?.limits ?? {})).toEqual({
+      runsPerMonth: 0,
+      callsPerMonth: 0,
+      emailsPerDay: 0,
+      active: 0,
     });
     for (const key of Object.keys(values)) {
       expect(
@@ -658,232 +724,5 @@ describe('permissions and audit', () => {
     await call('overrides.get', { tenantId: ws.tenantId });
     await call('overrides.setFeature', { tenantId: ws.tenantId, key: 'nope', enabled: true });
     expect(await staffAuditRows(owner.staffId, target)).toHaveLength(2);
-  });
-});
-
-describe('the tenant configuration edited by staff', () => {
-  let ws: Workspace;
-  beforeAll(async () => {
-    ws = await crmWorkspace();
-  });
-
-  const field = (key: string) => ({
-    op: 'add' as const,
-    object: {
-      id: newId(),
-      kind: 'field' as const,
-      key,
-      body: { typeId: COMPANY, type: 'text', name: { en: key }, order: 900 },
-    },
-  });
-
-  it('edits, publishes and rolls back, with the staff id in the tenant audit log', async () => {
-    const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
-      draft: { rev: number; baseVersion: number; open: boolean };
-      layers: unknown[];
-    };
-    expect(start.layers.length).toBeGreaterThan(0);
-    const applied = await call('tenantConfig.draftApply', {
-      tenantId: ws.tenantId,
-      expectedRev: start.draft.rev,
-      ops: [field('x_staff_note')],
-    });
-    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
-    const view = applied.data as { rev: number; open: boolean };
-    expect(view.open).toBe(true);
-
-    const stale = await call('tenantConfig.draftApply', {
-      tenantId: ws.tenantId,
-      expectedRev: start.draft.rev,
-      ops: [field('x_other')],
-    });
-    expect(stale.status).toBe(409);
-
-    const published = await call('tenantConfig.publish', {
-      tenantId: ws.tenantId,
-      baseVersion: start.draft.baseVersion,
-      expectedRev: view.rev,
-      note: 'by staff',
-    });
-    expect(published.status, JSON.stringify(published.data)).toBe(200);
-    const version = (published.data as { version: number }).version;
-
-    const versions = (await call('tenantConfig.versions', { tenantId: ws.tenantId })).data as {
-      versions: { version: number; source: string }[];
-    };
-    expect(versions.versions[0]).toMatchObject({ version, source: 'publish' });
-    const back = await call('tenantConfig.rollback', { tenantId: ws.tenantId, toVersion: 1 });
-    expect(back.status, JSON.stringify(back.data)).toBe(200);
-
-    const rows = await auditRows(
-      ws.tenantId,
-      `object_kind = 'config' and action in ('config.publish', 'config.rollback')`,
-    );
-    expect(rows.map((r) => r.action)).toEqual(['config.publish', 'config.rollback']);
-    for (const row of rows) {
-      expect(row.staff_id).toBe(owner.staffId);
-      expect(row.user_id).toBeNull();
-    }
-    const staffRows = await staffAuditRows(owner.staffId, `tenant:${ws.tenantId}`);
-    expect(staffRows.map((r) => r.action)).toEqual([
-      'tenantConfig.draftApply',
-      'tenantConfig.publish',
-      'tenantConfig.rollback',
-    ]);
-
-    // A draft that is opened and then dropped.
-    const open = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
-      draft: { rev: number };
-    };
-    const second = await call('tenantConfig.draftApply', {
-      tenantId: ws.tenantId,
-      expectedRev: open.draft.rev,
-      ops: [field('x_dropped')],
-    });
-    const discard = await call('tenantConfig.draftDiscard', {
-      tenantId: ws.tenantId,
-      expectedRev: (second.data as { rev: number }).rev,
-    });
-    expect(discard.status, JSON.stringify(discard.data)).toBe(200);
-    expect((discard.data as { open: boolean }).open).toBe(false);
-  });
-
-  it('lets staff change objects of every kind, which the tenant handler judges by grant', async () => {
-    const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
-      draft: { rev: number };
-    };
-    const id = () => newId();
-    const ops = [
-      field('x_staff_kinds'),
-      {
-        op: 'add',
-        object: {
-          id: id(),
-          kind: 'record_type',
-          key: 'x_staff_type',
-          body: { name: { en: 'T' }, pluralName: { en: 'Ts' }, storage: 'json' },
-        },
-      },
-      {
-        op: 'add',
-        object: {
-          id: id(),
-          kind: 'nav_item',
-          key: 'x_staff_nav',
-          body: { label: { en: 'N' }, order: 1 },
-        },
-      },
-      {
-        op: 'add',
-        object: {
-          id: id(),
-          kind: 'page',
-          key: 'x_staff_page',
-          body: {
-            title: { en: 'P' },
-            params: [],
-            vars: [],
-            root: { id: id(), type: 'text', v: 1, settings: {} },
-          },
-        },
-      },
-      {
-        op: 'add',
-        object: {
-          id: id(),
-          kind: 'role',
-          key: 'x_staff_role',
-          body: { name: { en: 'R' }, grants: {}, rules: {} },
-        },
-      },
-    ];
-    const applied = await call('tenantConfig.draftApply', {
-      tenantId: ws.tenantId,
-      expectedRev: start.draft.rev,
-      ops,
-    });
-    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
-    const discard = await call('tenantConfig.draftDiscard', {
-      tenantId: ws.tenantId,
-      expectedRev: (applied.data as { rev: number }).rev,
-    });
-    expect(discard.status, JSON.stringify(discard.data)).toBe(200);
-  });
-
-  it("judges a workflow by the tenant's own features, though staff hold every grant (part 8, 2.29)", async () => {
-    const workflow = (trigger: Record<string, unknown>) => {
-      const step = newId();
-      const objectId = newId();
-      return {
-        op: 'add' as const,
-        object: {
-          id: objectId,
-          kind: 'workflow' as const,
-          key: `x_staff_wf_${objectId.slice(-8)}`,
-          body: {
-            name: { en: 'W' },
-            enabled: true,
-            start: step,
-            trigger,
-            runAs: { kind: 'role', roleId: ADMIN_ROLE },
-            steps: [{ id: step, type: 'notify', to: { roles: [ADMIN_ROLE] }, title: { en: 'T' } }],
-          },
-        },
-      };
-    };
-    const record = { kind: 'record', typeId: COMPANY, on: ['created'] };
-    const schedule = { kind: 'schedule', every: 'hour', minute: 5, timeZone: 'UTC' };
-    const apply = async (ops: unknown[]) => {
-      const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
-        draft: { rev: number };
-      };
-      return call('tenantConfig.draftApply', {
-        tenantId: ws.tenantId,
-        expectedRev: start.draft.rev,
-        ops,
-      });
-    };
-    /** Refused at one operation; the issue names the key it needs, which staff may switch on. */
-    const featureOffAt = (res: { status: number; data: unknown }, index: number, key: string) => {
-      expect(res.status, JSON.stringify(res.data)).toBe(422);
-      expect(res.data).toMatchObject({
-        data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: key }] },
-      });
-    };
-    try {
-      // The plan holds no workflow key.
-      featureOffAt(
-        await apply([field('x_staff_before_wf'), workflow(record)]),
-        1,
-        'workflows.core',
-      );
-      expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
-      // `workflows.core` alone: a schedule trigger still needs its own key.
-      featureOffAt(await apply([workflow(schedule)]), 0, 'workflows.schedule');
-      const applied = await apply([workflow(record)]);
-      expect(applied.status, JSON.stringify(applied.data)).toBe(200);
-      const discard = await call('tenantConfig.draftDiscard', {
-        tenantId: ws.tenantId,
-        expectedRev: (applied.data as { rev: number }).rev,
-      });
-      expect(discard.status, JSON.stringify(discard.data)).toBe(200);
-    } finally {
-      await setFeature(ws.tenantId, 'workflows.core', null);
-    }
-  });
-
-  it('works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant', async () => {
-    await setFeature(ws.tenantId, 'builder', false);
-    const draft = await call('tenantConfig.draftGet', { tenantId: ws.tenantId });
-    expect(draft.status).toBe(200);
-    const bad = await call('tenantConfig.draftApply', {
-      tenantId: ws.tenantId,
-      expectedRev: 0,
-      ops: [{ op: 'remove', id: newId() }],
-    });
-    expect([409, 422]).toContain(bad.status);
-    expect((await call('tenantConfig.draftGet', { tenantId: newId() })).status).toBe(404);
-    expect((await call('tenantConfig.draftGet', { tenantId: 'x' })).status).toBe(422);
-    expect(COMPANY_FIELDS.name).toBeTruthy();
   });
 });

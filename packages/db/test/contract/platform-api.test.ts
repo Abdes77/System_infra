@@ -23,7 +23,8 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   billing_set_past_due revenue_put handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
-  signup_set_offer signup_mark_trial billing_subscription_attach meter_open meter_due
+  signup_set_offer signup_mark_trial billing_subscription_attach experiment_policy
+  experiment_touch_counts experiment_touch meter_open meter_due
   meter_subscribed meter_item_noted meter_claim meter_reported
   experiments_open experiment_unit_note experiment_index_put experiment_off`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
@@ -155,8 +156,12 @@ describe('platform_api (§3, R30)', () => {
   describe('the functions and their grants (§3, §1.2)', () => {
     it('each exists once, SECURITY DEFINER, owned by erp_migrator, search_path fixed', async () => {
       const rows = (await sql(CATALOG)).filter((r) => FUNCTIONS.includes(String(r.name)));
+      // Of these erp_ops holds the two the openers of a tenant database call (§1.7).
+      const ops = ['sweep_tenants', 'tenant_runtime'];
       const grantees = (n: string) =>
-        n === 'signup_create_staff' || n === 'branding_set' ? 'erp_admin' : 'erp_admin,erp_client';
+        n === 'signup_create_staff' || n === 'branding_set'
+          ? 'erp_admin'
+          : `erp_admin,erp_client${ops.includes(n) ? ',erp_ops' : ''}`;
       // pg_temp last (migration 0121, T01AS23): a temporary type of the caller shadows nothing.
       const config = 'search_path=pg_catalog,platform,pg_temp';
       const want = (name: string) => ({ name, definer: true, owner: 'erp_migrator', config });

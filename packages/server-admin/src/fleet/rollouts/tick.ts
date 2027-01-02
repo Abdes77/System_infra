@@ -11,9 +11,17 @@
 // with an `applying` target the recheck only), and the lease is released by its holder only. A lease another process holds is skipped,
 // never waited for; a lease past its time is taken over, and the old holder can then write nothing
 // (every write of a unit checks the holder). A unit that throws is reported by a code, its lease is
-// released and the tick goes on with the next rollout. No session advisory lock is taken and no
+// released and the tick goes on with the next rollout.
+//
+// The one-off rollouts of `upgrades.apply` (`one-off.ts`) go the same way, with a unit of their own. The passes of
+// the staff tasks take them too, and them alone (`runOneOffs`): with the same leases, so either may be first.
+//
+// Tenants are opened by the reach of their database (T12H; `withTickReach`, set here, once). A target
+// whose database this process does not reach is not taken (`waves.ts`) and a tenant there is not
+// planned yet (`plan.ts`): the rollout waits for them, those of the other databases go on, and
+// `unreached` of the summary names the databases. No session advisory lock is taken and no
 // tenant is set on a pooled connection.
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, type SqlRunner, withTickReach } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -22,8 +30,10 @@ import { ruleSlot } from '../alert-rules.ts';
 import { type AlertDeps, evaluateRules } from '../alerts.ts';
 import { claimSlot } from '../cursors.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode } from '../tick.ts';
+import { type LeftOut, type ReachOf, unreachedIn } from '../unreached.ts';
 import { ROLLOUT_PAUSED_RULE } from './alert.ts';
 import type { GateDeps } from './gate.ts';
+import { applyOneOff, clearOneOffs } from './one-off.ts';
 import { type GateReason, planRolloutPage, type RolloutState } from './plan.ts';
 import { applyRunningRollout, recheckStoppedRollout } from './waves.ts';
 
@@ -44,6 +54,8 @@ export interface RolloutTickDeps {
   apply?: typeof applyUpgrade;
   /** The alert evaluation's mail seams (`ALERT_EMAILS`, the sender). */
   alert?: AlertDeps;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
 }
 
 export interface RolloutTickOptions {
@@ -77,6 +89,8 @@ export interface RolloutTickSummary {
   elapsedMs: number;
   /** Codes only (`<unit>:<code>`), never a message or a tenant value. */
   errors: string[];
+  /** The ids of the tenant databases left out: this process does not reach them. Absent: none. */
+  unreached?: string[];
 }
 
 /** What the units of a tick see. */
@@ -88,12 +102,18 @@ export interface RolloutTickContext {
   holder: string;
   cursorPrefix: string;
   deps: RolloutTickDeps;
+  /** Told each tenant database that was left out because this process does not reach it. */
+  leftOut: LeftOut;
+  /** The tenant databases that gave a one-off no answer in this tick. */
+  silent: Set<string>;
 }
 
 /** A rollout as the lease statement returns it. */
 export interface LeasedRollout {
   id: string;
   state: RolloutState;
+  /** Absent for a rollout in waves. */
+  oneOff?: true;
 }
 
 /** What a unit reports; `stoppedForBudget` when it left work for want of time. */
@@ -127,13 +147,13 @@ export async function leaseRollout(
   holder: string,
   opts: { now: Date; leaseMs: number; states: readonly RolloutState[] },
 ): Promise<LeasedRollout | null> {
-  const [row] = await db().query<{ id: string; state: string }>(
+  const [row] = await db().query<{ id: string; state: string; one_off: boolean }>(
     `update platform.rollouts
         set lease_until = $2::timestamptz + ($3::bigint * interval '1 millisecond'),
             cursor = jsonb_set(cursor, '{holder}', to_jsonb($4::text))
       where id = $1::uuid and state = any($5::text[])
         and (lease_until is null or lease_until < $2::timestamptz)
-      returning id::text as id, state`,
+      returning id::text as id, state, one_off`,
     [
       rolloutId,
       opts.now.toISOString(),
@@ -142,7 +162,13 @@ export async function leaseRollout(
       [...opts.states],
     ],
   );
-  return row ? { id: row.id, state: row.state as RolloutState } : null;
+  return row
+    ? {
+        id: row.id,
+        state: row.state as RolloutState,
+        ...(row.one_off ? { oneOff: true as const } : {}),
+      }
+    : null;
 }
 
 /**
@@ -193,7 +219,13 @@ const planningUnit: RolloutUnit = async (rollout, ctx, report) => {
       report.stoppedForBudget = true;
       return;
     }
-    const page = await planRolloutPage(rollout.id, { now: ctx.now, holder: ctx.holder, left });
+    const page = await planRolloutPage(rollout.id, {
+      now: ctx.now,
+      holder: ctx.holder,
+      left,
+      leftOut: ctx.leftOut,
+      ...(ctx.deps.reachOf ? { reachOf: ctx.deps.reachOf } : {}),
+    });
     report.planned += page.planned;
     if (page.finished) return;
     if (page.planned + page.blocked + page.skipped > 0) continue;
@@ -214,15 +246,21 @@ const waveContext = (ctx: RolloutTickContext) => ({
   holder: ctx.holder,
   left: ctx.left,
   minLeftMs: ROLLOUT_MIN_LEFT_MS,
+  leftOut: ctx.leftOut,
+  silent: ctx.silent,
   deps: {
+    ...(ctx.deps.reachOf ? { reachOf: ctx.deps.reachOf } : {}),
     ...(ctx.deps.apply ? { apply: ctx.deps.apply } : {}),
     ...(ctx.deps.queueOf !== undefined ? { queueOf: ctx.deps.queueOf } : {}),
   },
 });
 
 /** Applying (contract section 4): the recheck, apply batches, wave ends and gates. */
-const runningUnit: RolloutUnit = (rollout, ctx, report) =>
-  applyRunningRollout(rollout.id, waveContext(ctx), report);
+const runningUnit: RolloutUnit = async (rollout, ctx, report) => {
+  if (!rollout.oneOff) return applyRunningRollout(rollout.id, waveContext(ctx), report);
+  // Its end lets go of the lease too, so nothing is left to release.
+  if (await applyOneOff(rollout.id, waveContext(ctx), report)) report.state = 'done';
+};
 
 /** A paused or cancelled rollout with an `applying` target: the recheck only. */
 const recheckUnit: RolloutUnit = (rollout, ctx, report) =>
@@ -242,6 +280,13 @@ const WORK_STATES: RolloutState[] = ['planning', 'running'];
 const RECHECK_STATES: RolloutState[] = ['paused', 'cancelled'];
 
 /**
+ * One-offs with a target that was begun and left come after all others: nobody works on them (their lease is
+ * free), and the database of such a target may be away.
+ */
+const LEFT_LAST = `(r.one_off and exists (select 1 from platform.rollout_targets b
+                     where b.rollout_id = r.id and b.state = 'applying'))`;
+
+/**
  * The rollouts with work, oldest first: `planning` and `running` ones, and `paused` or
  * `cancelled` ones with an `applying` target (the recheck); the lease decides again for each.
  */
@@ -254,7 +299,20 @@ select r.id::text as id
                          where t.rollout_id = r.id and t.state = 'applying')))
    and ($2::uuid[] is null or r.id = any($2::uuid[]))
    and (r.lease_until is null or r.lease_until < $3::timestamptz)
- order by r.created_at, r.id`;
+ order by ${LEFT_LAST}, r.created_at, r.id`;
+
+/**
+ * The running one-off rollouts, oldest first. `$1`: only those of these tenants (null: any). Their times and
+ * leases are the platform database's here, as those of everything a pass takes.
+ */
+const ONE_OFFS_SQL = `
+select r.id::text as id
+  from platform.rollouts r
+ where r.one_off and r.state = 'running' and (r.lease_until is null or r.lease_until < now())
+   and ($1::uuid[] is null
+        or not exists (select 1 from platform.rollout_targets t
+                        where t.rollout_id = r.id and not t.tenant_id = any($1::uuid[])))
+ order by ${LEFT_LAST}, r.created_at, r.id`;
 
 const reportRolloutError = (error: unknown, info: { requestId: string }) =>
   Promise.resolve(reportError(error, info)).then(() => undefined);
@@ -274,8 +332,57 @@ function noteError(summary: RolloutTickSummary, unit: string, error: unknown): s
 
 // ---- the tick ----
 
+/** What a pass of the staff tasks may say of the one-offs it takes. */
+export interface OneOffOptions {
+  budgetMs: number;
+  /** Seam: only the rollouts of these tenants. */
+  tenantIds?: readonly string[] | undefined;
+  /** Seam: milliseconds for the budget; default `performance.now`. */
+  clock?: () => number;
+  deps?: Pick<RolloutTickDeps, 'apply' | 'reachOf'>;
+}
+
+/**
+ * Works on the running one-off rollouts, and on nothing of a rollout in waves, and clears what those that
+ * ended 10 minutes ago answered. It never throws.
+ */
+export function runOneOffs(options: OneOffOptions): Promise<RolloutTickSummary> {
+  return withTickReach(() => oneOffs(options));
+}
+
+async function oneOffs({ tenantIds, ...options }: OneOffOptions): Promise<RolloutTickSummary> {
+  const tick = startTick(options);
+  try {
+    await clearOneOffs();
+    const [clock] = await db().query<{ now: string | Date }>('select now() as now');
+    tick.ctx.now = new Date(clock?.now ?? Date.now());
+    const rows = await db().query<{ id: string }>(ONE_OFFS_SQL, [
+      tenantIds ? [...tenantIds] : null,
+    ]);
+    await workOn(
+      tick,
+      rows.map((r) => r.id),
+    );
+  } catch (error) {
+    noteError(tick.summary, 'list', error);
+  }
+  return tick.finish();
+}
+
 /** One tick of `budgetMs`; see the top of this file. It never throws. */
-export async function runRolloutTick(options: RolloutTickOptions): Promise<RolloutTickSummary> {
+export function runRolloutTick(options: RolloutTickOptions): Promise<RolloutTickSummary> {
+  return withTickReach(() => rolloutTick(options));
+}
+
+interface Tick {
+  ctx: RolloutTickContext;
+  budget: number;
+  summary: RolloutTickSummary;
+  finish(): RolloutTickSummary;
+}
+
+function startTick(options: RolloutTickOptions): Tick {
+  const unreached = new Set<string>();
   const clock = options.clock ?? (() => performance.now());
   const started = clock();
   const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
@@ -285,6 +392,8 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
     holder: newId(),
     cursorPrefix: options.cursorPrefix ?? 'rollouts',
     deps: options.deps ?? {},
+    leftOut: (databaseId) => unreached.add(databaseId),
+    silent: new Set(),
   };
   const summary: RolloutTickSummary = {
     rollouts: {},
@@ -294,8 +403,14 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
   };
   const finish = (): RolloutTickSummary => {
     summary.elapsedMs = Math.max(0, clock() - started);
-    return summary;
+    return { ...summary, ...unreachedIn(unreached) };
   };
+  return { ctx, budget, summary, finish };
+}
+
+async function rolloutTick(options: RolloutTickOptions): Promise<RolloutTickSummary> {
+  const tick = startTick(options);
+  const { ctx, summary, finish } = tick;
 
   // The rule slot (contract section 4): `rollout_paused` once per interval of the rule, by the one
   // tick that claims the slot; restricted to `rolloutIds` when given.
@@ -327,7 +442,12 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
     noteError(summary, 'list', error);
     return finish();
   }
+  await workOn(tick, ids);
+  return finish();
+}
 
+/** Leases the rollouts `ids` one after the other, runs the unit of each and lets go of it. */
+async function workOn({ ctx, budget, summary }: Tick, ids: readonly string[]): Promise<void> {
   for (const id of ids) {
     if (ctx.left() < ROLLOUT_MIN_LEFT_MS) {
       summary.stoppedEarly = true;
@@ -377,5 +497,4 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
       ...(report.gate ? { gate: report.gate } : {}),
     };
   }
-  return finish();
 }

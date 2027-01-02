@@ -36,6 +36,7 @@ export type MigrateTarget = (typeof dbTargets)[number];
 const rolePrefix: Record<DbRole, string> = {
   client: 'CLIENT',
   admin: 'ADMIN',
+  ops: 'OPS',
   migrator: 'MIGRATOR',
   dispatch: 'DISPATCH',
 };
@@ -54,10 +55,11 @@ const mainOptional = (role: DbRole, env: Env): boolean =>
  * Reads the URLs one role connects with. `<ROLE>_PLATFORM_DATABASE_URL`,
  * `<ROLE>_TENANT_DATABASE_URL` and `<ROLE>_TENANT_DATABASE_URL_<ID>` win over the plain
  * `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and `TENANT_DATABASE_URL_<ID>`; an empty
- * value counts as unset.
+ * value counts as unset. `dispatch` and `ops` read their own names only.
  * A regional deployment needs no `main` for `client` and `dispatch` (`mainOptional`).
  */
 export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
+  if (role === 'ops') return loadOpsEnv(env);
   if (role === 'dispatch') return loadDispatchEnv(env);
   const prefix = rolePrefix[role];
   const platformUrl =
@@ -98,6 +100,7 @@ export function platformUrlOf(role: DbRole, env: Env = process.env): string {
     }
     return '';
   }
+  if (role === 'ops') return opsAddresses(env).platformUrl;
   return platformAndMain(role, env).platformUrl;
 }
 
@@ -123,6 +126,11 @@ export function tenantUrlOf(
     const own = named ? nonEmpty(env[`DISPATCH_TENANT_DATABASE_URL_${upper}`]) : undefined;
     return own ?? (id === 'main' ? main : undefined);
   }
+  if (role === 'ops') {
+    const { main } = opsAddresses(env);
+    const own = named ? nonEmpty(env[`${OPS_TENANT_URL}_${upper}`]) : undefined;
+    return own ?? (id === 'main' ? main : undefined);
+  }
   const { main } = platformAndMain(role, env);
   const prefix = rolePrefix[role];
   // The role's own form wins over the plain one, as in `loadDbEnv`.
@@ -135,7 +143,7 @@ export function tenantUrlOf(
 
 /** The platform URL and the main tenant URL of an app role, with the errors of `loadDbEnv`. */
 function platformAndMain(
-  role: Exclude<DbRole, 'dispatch'>,
+  role: Exclude<DbRole, 'dispatch' | 'ops'>,
   env: Env,
 ): { platformUrl: string; main: string | undefined } {
   const prefix = rolePrefix[role];
@@ -206,9 +214,52 @@ function loadDispatchEnv(env: Env): DbEnv {
   return { platformUrl: '', tenantUrls };
 }
 
+const OPS_PLATFORM_URL = 'OPS_PLATFORM_DATABASE_URL';
+const OPS_TENANT_URL = 'OPS_TENANT_DATABASE_URL';
+
+/**
+ * Whether the addresses of `erp_ops` are set, else the names of the variables that lack: exactly
+ * when `loadDbEnv('ops', env)` answers. It reads `env` as it is (no local target steps in), never
+ * throws and never holds a value. Other names that start with `OPS_` (the ops store's `OPS_DIR`,
+ * `OPS_S3_*`, `OPS_SIGNING_SECRET`) are no addresses.
+ */
+export function opsConfigured(
+  env: Env = process.env,
+): { ok: true } | { ok: false; missing: string[] } {
+  const missing = [OPS_PLATFORM_URL, OPS_TENANT_URL].filter((name) => !nonEmpty(env[name]));
+  return missing.length === 0 ? { ok: true } : { ok: false, missing };
+}
+
+/** The platform URL and the main tenant URL of `erp_ops`; `DbEnvError` naming what is not set. */
+function opsAddresses(env: Env): { platformUrl: string; main: string } {
+  const platformUrl = nonEmpty(env[OPS_PLATFORM_URL]);
+  const main = nonEmpty(env[OPS_TENANT_URL]);
+  if (!platformUrl || !main) {
+    const state = opsConfigured(env);
+    const missing = state.ok ? [] : state.missing;
+    throw new DbEnvError(missing.map((name) => `${name} is not set`).join('; '));
+  }
+  return { platformUrl, main };
+}
+
+/**
+ * The URLs of `erp_ops` (tenancy.md §4.1): only `OPS_PLATFORM_DATABASE_URL`,
+ * `OPS_TENANT_DATABASE_URL` and `OPS_TENANT_DATABASE_URL_<ID>`. On the staff project the plain
+ * names hold the URL of `erp_admin`, so they are never read: a missing address is an error, not
+ * another role.
+ */
+function loadOpsEnv(env: Env): DbEnv {
+  const { platformUrl, main } = opsAddresses(env);
+  const tenantUrls: Record<string, string> = { main };
+  const re = /^OPS_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  for (const [id, value] of urlsNamed(env, Object.keys(env), re)) tenantUrls[id] = value;
+  return { platformUrl, tenantUrls };
+}
+
 const localPasswords: Record<DbRole, string> = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
+  ops: 'erp_ops_local',
   migrator: 'erp_migrator_local',
   dispatch: 'erp_dispatch_local',
 };
@@ -243,7 +294,7 @@ export function localDbEnv(target: MigrateTarget): Env {
   };
   const db = names[target];
   const out: Env = {};
-  for (const role of ['client', 'admin', 'migrator', 'dispatch'] as const) {
+  for (const role of ['client', 'admin', 'ops', 'migrator', 'dispatch'] as const) {
     const prefix = rolePrefix[role];
     const url = (name: string): string =>
       `postgres://erp_${role}:${localPasswords[role]}@localhost:5432/${name}`;
@@ -264,10 +315,17 @@ export function isMigrateTarget(value: string): value is MigrateTarget {
  * holds URLs, else the `dev` target.
  * A regional deployment that names a platform URL of an app role or a dispatch URL `_<ID>` holds
  * URLs too: it never gets a local `main` instead.
+ * The message of an unknown target repeats what was typed only when it cannot be a URL: many
+ * commands print it as it is, and a URL holds a password, with or without its scheme.
  */
 export function commandEnv(target: string | undefined, env: Env = process.env): Env {
   if (target !== undefined) {
     if (!isMigrateTarget(target)) {
+      if (/[:@]/.test(target)) {
+        throw new DbEnvError(
+          `--target is not the name of a target (its value is not repeated here); use one of ${dbTargets.join(', ')}`,
+        );
+      }
       throw new DbEnvError(`unknown target "${target}"; use one of ${dbTargets.join(', ')}`);
     }
     return localDbEnv(target);
@@ -275,7 +333,9 @@ export function commandEnv(target: string | undefined, env: Env = process.env): 
   const hasUrls =
     nonEmpty(env.MIGRATOR_PLATFORM_DATABASE_URL) ??
     nonEmpty(env.PLATFORM_DATABASE_URL) ??
-    nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
+    nonEmpty(env.DISPATCH_TENANT_DATABASE_URL) ??
+    nonEmpty(env[OPS_PLATFORM_URL]) ??
+    nonEmpty(env[OPS_TENANT_URL]);
   return hasUrls || holdsRegionalUrls(env) ? env : localDbEnv('dev');
 }
 
@@ -289,6 +349,23 @@ function holdsRegionalUrls(env: Env): boolean {
   );
 }
 
+/**
+ * The addresses of a role with more rights than the client's (the staff side has two), of the owner's finder, and those the
+ * operator's shell holds for a switch-over (`SWITCH_<TARGET>_<VARIABLE>`).
+ */
+const FOREIGN_URL =
+  /^(?:ADMIN|OPS|MIGRATOR|DISPATCH|BACKUP|FINDER|SWITCH)_(?:[A-Z0-9]+_)*DATABASE_URL(?:_|$)/;
+
+/**
+ * The names of the database addresses set in `env` that a process of the role `client` has no use
+ * for, sorted. The website server names each in its health answer (@erp/server/sites, `health.ts`):
+ * it answers strangers, so an address of a stronger role has no business in it.
+ */
+export const foreignDbUrls = (env: Env = process.env): string[] =>
+  Object.keys(env)
+    .filter((name) => FOREIGN_URL.test(name) && (env[name] ?? '').trim() !== '')
+    .sort();
+
 /** The value after `--target` in a command line, or undefined. */
 export function targetFromArgs(argv: string[]): string | undefined {
   const i = argv.indexOf('--target');
@@ -299,4 +376,30 @@ export function targetFromArgs(argv: string[]): string | undefined {
   }
   const inline = argv.find((a) => a.startsWith('--target='));
   return inline?.slice('--target='.length);
+}
+
+/** The names of this machine in an address. */
+const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
+
+/** Whether a database URL leads to this machine; false for a text that is no URL. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    return LOOPBACK_NAMES.has(new URL(url).hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where a database URL leads, whoever signs in: server, port and database. The pooled and the direct
+ * name of a Neon endpoint are one server, and so are the names of this machine.
+ */
+export function placeOfUrl(url: string): string {
+  const u = new URL(url);
+  const host = u.hostname.toLowerCase().replace(/^([^.]+)-pooler\./, '$1.');
+  return JSON.stringify([
+    isLoopbackUrl(url) ? 'localhost' : host,
+    u.port || '5432',
+    decodeURIComponent(u.pathname),
+  ]);
 }

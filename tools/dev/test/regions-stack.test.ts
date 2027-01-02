@@ -39,7 +39,7 @@ describe('the options of tools/dev/stack.mjs', () => {
   );
 
   it('parses every other command line as before', () => {
-    const normal = { regions: false, seed: true, target: 'dev', preview: false };
+    const normal = { regions: false, seed: true, target: 'dev', preview: false, portal: true };
     expect(parseStackArgs([])).toEqual(normal);
     expect(parseStackArgs(['--no-seed'])).toEqual({ ...normal, seed: false });
     expect(parseStackArgs(['--client', 'preview'])).toEqual({ ...normal, preview: true });
@@ -49,6 +49,7 @@ describe('the options of tools/dev/stack.mjs', () => {
       seed: false,
       target: 'e2e',
       preview: true,
+      portal: false,
     });
   });
 });
@@ -67,6 +68,14 @@ describe('the environment of each process', () => {
     expect(eu).not.toHaveProperty('APP_REGION');
     expect(eu?.CLIENT_TENANT_DATABASE_URL).toMatch(/\/erp_reg_eu$/);
     expect(Object.values(eu ?? {}).join(' ')).not.toContain('erp_reg_na');
+  });
+
+  it('gives no process an address of erp_ops: the stack has no staff process', () => {
+    for (const [name, vars] of Object.entries(envs()))
+      expect(
+        namesOf(vars).filter((n) => n.startsWith('OPS_')),
+        name,
+      ).toEqual([]);
   });
 
   it('gives both the same secrets, domains and folders, and a port each', () => {

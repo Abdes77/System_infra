@@ -17,6 +17,8 @@
 import {
   appRegionProblem,
   hostChanges,
+  isRegionalDeployment,
+  loadSecretKeys,
   platformApi,
   RESERVED_SUBDOMAINS,
   type ResolveTenantOptions,
@@ -369,6 +371,17 @@ export const AI_TASK_OVERRIDES_INVALID = 'ai-task-overrides-invalid';
 
 /** The reason `/api/health` gives while `appRegionProblem()` is not null. */
 export const APP_REGION_INVALID = 'app-region-invalid';
+
+/** Whether this regional deployment has no key that could open a credential of its databases. */
+export function databaseKeysMissing(): boolean {
+  if (!isRegionalDeployment()) return false;
+  try {
+    return loadSecretKeys().length === 0;
+  } catch {
+    // Malformed: it opens nothing either. The error would name the entry; the reason is enough.
+    return true;
+  }
+}
 
 /**
  * The first unfit setting of the client API, or null: the test hosting mode

@@ -3,12 +3,14 @@
 // need `upgrades.run`. Every handler checks its input first: a malformed id or cursor answers
 // `VALIDATION` with `issues: [{ path, code }]` before anything is looked up; an unknown rollout is
 // `NOT_FOUND`; a refused state change is `CONFLICT` with the reason of its `ConfigConflictError`.
+// `rollback` opens no tenant: each has a staff task (`../staff-tasks/kinds/upgrades.ts`).
 // The three reads change nothing (`READ_ONLY_PROCEDURES`); the six writes leave their
 // `platform.staff_audit` row with target `rollout:<id>` (`create` names the new rollout). The lists
 // page by keyset with the cursor scheme of `fleet/alerts.ts` (base64url JSON). Answers carry ids,
 // names, subdomains, versions, counts and codes, never record data.
 import { ConfigConflictError } from '@erp/config';
 import { type Actor, authDb, ValidationError } from '@erp/db';
+import { withNotices } from '../config/upgrade.ts';
 import {
   cancelRollout,
   createRollout,
@@ -21,11 +23,11 @@ import {
   resumeRollout,
   rollbackRollout,
   rolloutOf,
+  type StoredTargetSummary,
   startRollout,
   type TargetState,
 } from '../fleet/rollouts/index.ts';
 import { MICRO_TIME, microTimeExists } from '../keyset.ts';
-import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Issue = { path: string; code: string };
@@ -125,7 +127,8 @@ export const rolloutsList = impl.rollouts.list.handler(async ({ input, errors })
     refuse(errors, [{ path: 'cursor', code: 'invalid_cursor' }]);
   }
   const limit = input.limit ?? ROLLOUT_DEFAULT_LIMIT;
-  const where: string[] = [];
+  // The one-off rollouts of `upgrades.apply` are in no list; `get` and `targets` know them by their id.
+  const where: string[] = ['not one_off'];
   const params: unknown[] = [];
   if (input.state !== undefined) {
     params.push(input.state);
@@ -140,7 +143,7 @@ export const rolloutsList = impl.rollouts.list.handler(async ({ input, errors })
     `select ${ROLLOUT_COLUMNS},
             to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_key
        from platform.rollouts
-      ${where.length > 0 ? `where ${where.join(' and ')}` : ''}
+      where ${where.join(' and ')}
       order by created_at desc, id desc
       limit $${params.length}`,
     params,
@@ -222,7 +225,7 @@ type TargetRow = {
   wave: number | null;
   state: TargetState;
   from_version: number | null;
-  summary: RolloutTargetSummary | string | null;
+  summary: StoredTargetSummary | string | null;
   issues: unknown[] | string | null;
   error_code: string | null;
   error_message: string | null;
@@ -231,6 +234,18 @@ type TargetRow = {
 
 const jsonOf = <T>(value: T | string | null): T | null =>
   typeof value === 'string' ? (JSON.parse(value) as T) : value;
+
+/**
+ * The counts and the notices a target's `summary` holds. A `failed` target was not upgraded, so
+ * those it was planned with say nothing of it.
+ */
+function summaryParts(r: TargetRow) {
+  const { notices = [], ...counts } = jsonOf(r.summary) ?? {};
+  return {
+    summary: Object.keys(counts).length > 0 ? (counts as RolloutTargetSummary) : null,
+    ...withNotices(r.state === 'failed' ? [] : notices),
+  };
+}
 
 export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, errors }) => {
   const cursor = input.cursor === undefined ? null : targetCursor(input.cursor);
@@ -278,7 +293,7 @@ export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, err
       wave: r.wave === null ? null : Number(r.wave),
       state: r.state,
       fromVersion: r.from_version === null ? null : Number(r.from_version),
-      summary: jsonOf(r.summary),
+      ...summaryParts(r),
       issues: (jsonOf(r.issues) ?? []) as { path: string; code: string; message?: string }[],
       errorCode: r.error_code,
       errorMessage: r.error_message,
@@ -320,11 +335,9 @@ export const rolloutsRollback = impl.rollouts.rollback.handler(
   async ({ input, context, errors }) => {
     checkId(errors, input.rolloutId);
     return guarded(errors, () =>
-      rollbackRollout(input.rolloutId, actorOf(context), {
+      rollbackRollout(context, input.rolloutId, {
         ...(input.wave !== undefined ? { wave: input.wave } : {}),
         ...(input.tenantIds !== undefined ? { tenantIds: input.tenantIds } : {}),
-        // Each tenant's own log names the staff member before its versions are read.
-        open: (tenantId) => staffTenantDb(context, tenantId, 'upgrade', staffProcessRole()),
       }),
     );
   },

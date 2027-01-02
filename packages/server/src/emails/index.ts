@@ -50,6 +50,13 @@ import {
   portalInvitationSubject,
 } from './portal-invitation.tsx';
 import {
+  type MailPrice,
+  PriceChangeEmail,
+  type PriceChangeEmailProps,
+  type PriceChangeMailKind,
+  priceChangeSubject,
+} from './price-change.tsx';
+import {
   ScreenShareEmail,
   type ScreenShareEmailProps,
   screenShareSubject,
@@ -81,6 +88,11 @@ import {
   type StaffAccessEmailProps,
   staffAccessSubject,
 } from './staff-access.tsx';
+import {
+  TenantExportedEmail,
+  type TenantExportedEmailProps,
+  tenantExportedSubject,
+} from './tenant-exported.tsx';
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 import {
   WebhookPausedEmail,
@@ -102,6 +114,7 @@ export type {
   DomainNoticeKind,
   DomainNoticeScope,
   InvitationEmailProps,
+  MailPrice,
   NotificationEmailProps,
   PasswordCodeEmailProps,
   PaymentNoticeEmailProps,
@@ -109,6 +122,8 @@ export type {
   PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
+  PriceChangeEmailProps,
+  PriceChangeMailKind,
   ScreenShareEmailProps,
   SecurityNoticeEmailProps,
   SecurityNoticeKind,
@@ -117,6 +132,7 @@ export type {
   SsoDomainUnverifiedEmailProps,
   SsoLinkCodeEmailProps,
   StaffAccessEmailProps,
+  TenantExportedEmailProps,
   TestEmailProps,
   WebhookPausedEmailProps,
 };
@@ -285,6 +301,14 @@ export function testMessage(to: string, props: TestEmailProps): Promise<EmailCon
   return message(to, testSubject(props.tenant, props.lang), createElement(TestEmail, props));
 }
 
+/** The email that staff exported the data of the workspace, ready for `sendEmail`. */
+export function tenantExportedMessage(
+  to: string,
+  props: TenantExportedEmailProps,
+): Promise<EmailContent> {
+  return message(to, tenantExportedSubject(props), createElement(TenantExportedEmail, props));
+}
+
 /** The staff-access email (a staff member signed in as a user), ready for `sendEmail`. */
 export function staffAccessMessage(
   to: string,
@@ -294,8 +318,8 @@ export function staffAccessMessage(
 }
 
 /**
- * The email about a custom domain of the workspace or a portal address (expired, failing,
- * disconnected), ready for `sendEmail`.
+ * The email about a custom domain of the workspace, a portal address or a website address
+ * (expired, failing, disconnected), ready for `sendEmail`.
  */
 export function domainNoticeMessage(
   to: string,
@@ -310,6 +334,14 @@ export function billingNoticeMessage(
   props: BillingNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
+}
+
+/** What a company is told of another price of its plan (Q42.304), ready for `sendEmail`. */
+export function priceChangeMessage(
+  to: string,
+  props: PriceChangeEmailProps,
+): Promise<EmailContent> {
+  return message(to, priceChangeSubject(props), createElement(PriceChangeEmail, props));
 }
 
 /** What an admin has to know of a payment of the tenant's customer, ready for `sendEmail`. */

@@ -1,0 +1,1 @@
+packages/server/src/procedures/records.ts:1: imports @erp/records/erase, which empties a record without asking for a permission (allowed: tools/checks/erase-importers.json)

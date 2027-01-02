@@ -1,15 +1,15 @@
 // Who got which version of a tenant's own test (design part 43, 7.3), noted inside the caller's own
 // `commitChange`: the unit's row stands or falls with what the version did.
 import type { Row, TenantWriteTx } from '@erp/db';
-import type { Draw, VersionKey } from '@erp/experiments';
+import type { Draw, OpenTest, VersionKey } from '@erp/experiments';
 import { ExperimentError } from './errors.ts';
-import { isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
+import { isOpen, isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
 import { checkUnit } from './unit-name.ts';
 
 const MAX_ROWS = 500;
 const HOUR = 3_600_000;
-/** The last moment written as a time a result is due: PostgreSQL reads no ISO year above 9999. */
-const LAST_DUE = Date.UTC(9999, 0);
+/** The last moment that is written as a time: PostgreSQL reads no ISO year above 9999. */
+const LAST_TIME = Date.UTC(9999, 0);
 
 interface UnitInput {
   unit: string;
@@ -19,14 +19,26 @@ interface UnitInput {
   seenAt: string;
 }
 type StoredUnit = { unit: string } & Draw;
+type Intake = Pick<OpenTest, 'state' | 'intakeUntil'>;
+
+/** Before which time the test takes new units, as its state is now; ISO, UTC. Null: it takes none. */
+export function takesUnitsUntil(test: Intake): string | null {
+  if (test.state === 'watching') return new Date(LAST_TIME).toISOString();
+  return test.state === 'running' ? test.intakeUntil : null;
+}
+
+/** Whether the test takes a new unit at `at`, in milliseconds. */
+export function takesNewUnits(test: Intake, at: number): boolean {
+  const until = takesUnitsUntil(test);
+  return until !== null && at < Date.parse(until);
+}
 
 /** Whether the test took new units at `seen`. */
 function tookUnits(test: TestRow, seen: number, now: number): boolean {
-  if (test.startedAt === null || test.intakeUntil === null) return false;
-  if (!(seen >= Date.parse(test.startedAt) && seen <= now)) return false;
-  return (
-    test.state === 'watching' || (test.state === 'running' && seen < Date.parse(test.intakeUntil))
-  );
+  const { state, startedAt, intakeUntil } = test;
+  if (!isOpen(state) || startedAt === null || intakeUntil === null) return false;
+  if (!(seen >= Date.parse(startedAt) && seen <= now)) return false;
+  return takesNewUnits({ state, intakeUntil }, seen);
 }
 
 /** The rows to write: those that hold, the first of each unit, in the order of the units. */
@@ -43,7 +55,7 @@ function rowsToWrite(test: TestRow, rows: readonly UnitInput[], now: number) {
       stage,
       share,
       seen_at: new Date(seen).toISOString(),
-      due_at: new Date(Math.min(seen + firstGoal, LAST_DUE)).toISOString(),
+      due_at: new Date(Math.min(seen + firstGoal, LAST_TIME)).toISOString(),
     });
   }
   // Always in one order, so that two changes with the same units do not wait for each other.

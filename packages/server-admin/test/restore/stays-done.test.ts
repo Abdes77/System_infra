@@ -5,11 +5,12 @@
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_TABLES, restoreStagePut } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { registerRecordIndexFillJob } from '../../../server/src/jobs/records-index-fill.ts';
 import { createExportRunner, EXPORT_RESTORE_WAIT_MS } from '../../src/lifecycle/export.ts';
 import {
   type AdvanceOptions,
@@ -244,6 +245,8 @@ describe('records deleted since the restore point', () => {
         async (tx) => tx.storage.records === 'split',
       );
       const index = split ? 'record_index_v2' : 'record_index';
+      registerRecordIndexFillJob({ schemaOf: async () => schema });
+      await runJobsUntilIdle({ tenantIds: [records.tenantId] });
       for (const table of ['search_index', 'record_unique_keys', index]) {
         const left = await onTenant(records.tenantId, (q) =>
           q(

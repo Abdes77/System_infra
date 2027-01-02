@@ -37,6 +37,7 @@ import { useFileChecks } from '../live/checking.ts';
 import { ATTEMPTS, DRAFT } from '../live/leaving.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
 import { feedNames, orForget, QUIET, useFeedChange } from '../live/newest-page.ts';
+import { askFor } from '../own.ts';
 import { createChanges } from './changes.ts';
 import { createDrafts } from './drafts.ts';
 import { createLayer, INBOX_TIMELINE_PAGE, type InboxTypes, NO_DRAFT } from './layer.ts';
@@ -103,6 +104,8 @@ export function createInboxMembers(
 ): InboxMembers {
   const { api, client, tenantId, userId, inbox } = input;
   const files = api.files;
+  /** What a press or a picture asks for: for this member, and for nobody after them. */
+  const ask = askFor(input.cache);
   const memory = memoryOf(client, tenantId, userId);
   let types = NO_TYPES;
   const useTypes = (): InboxTypes => {
@@ -382,7 +385,7 @@ export function createInboxMembers(
         throw toRefusal(new RuntimeDataError('NOT_FOUND', 'The files of a message are hidden'));
       }
       const { url } = await asked(() =>
-        files.download({ ...input, fileId, ...(inline ? { inline } : {}) }),
+        ask(() => files.download({ ...input, fileId, ...(inline ? { inline } : {}) })),
       );
       return { url };
     },

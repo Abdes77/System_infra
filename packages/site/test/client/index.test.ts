@@ -76,6 +76,7 @@ describe('MODULES', () => {
   it('has a module for every script of a part and every data-module of the frame', () => {
     const named = [...frame.matchAll(/data-module="([^"]+)"/g)].map((m) => m[1] as string);
     expect(named).toContain('menu');
+    expect([...MODULES.keys()]).toEqual(['answers', 'menu', 'visits']);
     for (const part of PARTS) if (part.script !== null) named.push(part.script);
     expect(named.filter((name) => !MODULES.has(name))).toEqual([]);
   });

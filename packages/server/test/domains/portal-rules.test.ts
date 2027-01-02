@@ -1,12 +1,12 @@
 // The periodic check's portal path (T20ES03b, docs/design/part-20.md 2.23 and 3.3; spec Q20.54):
 // T01A's job `domainRecheckJob` applies the same clock rules to the portal's names of a tenant
-// that has `portal.domains`. A pending portal name expires after 7 days, an active one is checked
+// whatever its features are (keeper's repairs 19). A pending portal name expires after 7 days, an active one is checked
 // hourly, the admins are warned at the first failure only (the email speaks of the "portal
 // address"), 48 hours of failure disconnect it; expiry and deactivation end the name's portal
 // sessions (`portal.domain.removed`) and nothing else: B's row with the same `host` string stays.
-// An error of the portal project (its unavailable rule included) records nothing; a tenant without
-// the key is never asked for `portal_domain_due`; a payload with an unknown scope makes the
-// handler throw. The clock: `advance` moves every clock of the tenant's portal rows back by the
+// An error of the portal project (its unavailable rule included) records nothing; for a tenant
+// without `portal.domains` the names still end, but none is activated; a payload with an unknown
+// scope makes the handler throw. The clock: `advance` moves every clock of the tenant's portal rows back by the
 // span (what time passing does to `portal_domain_due` and `domainAction` alike). The portal
 // hosting is a fake that records what it is asked; the job's seams, no fake timers. Tenants and
 // names of this file only.
@@ -240,10 +240,6 @@ function recordingPlatform() {
   const real = platformApi();
   const calls: string[] = [];
   const platform: PortalDomainJobPlatform = {
-    tenant_runtime: (tenantId) => {
-      calls.push('tenant_runtime');
-      return real.tenant_runtime(tenantId);
-    },
     portal_domain_due: (tenantId) => {
       calls.push('portal_domain_due');
       return real.portal_domain_due(tenantId);
@@ -333,29 +329,24 @@ describe('a pending portal name', () => {
     await expectEnded(n, onName, plantedB);
   });
 
-  it('activates when it verifies only with portal.domains; a tenant without it is never asked for portal_domain_due', async () => {
+  it('activates when it verifies only with portal.domains; without it the names still end', async () => {
     // A tenant without the key, with a young pending name that verifies, an expired one and an
-    // active one failing for 49 hours: nothing of them is touched.
+    // active one failing for 7 days: the last two end, the first stays pending.
     const old = await pending(plain, name('pold'));
     const failing = await active(plain, name('pfail'));
     await platformApi().portal_domain_check_record(plain.tenantId, failing, false);
     await advance(plain, 7 * DAY + MIN);
     const young = await pending(plain, name('pyoung'));
-    const before = await rowsOf(plain);
     vi.stubEnv('HOSTING_MOCK_VERIFIED', [young, name('ayoung')].join(','));
     const recorded = recordingPlatform();
     await runJob(plain, { portalPlatform: recorded.platform });
-    expect(recorded.calls).toEqual(['tenant_runtime']);
+    expect(recorded.calls.filter((c) => c !== 'portal_domain_due')).toEqual([
+      'portal_domain_deactivate',
+      'portal_domain_deactivate',
+    ]);
     expect(hosting.checks).toEqual([]);
-    expect(hosting.removed).toEqual([]);
-    expect(await rowsOf(plain)).toEqual(before);
-    expect(before.map((r) => [r.hostname, r.status]).sort()).toEqual(
-      [
-        [young, 'pending'],
-        [old, 'pending'],
-        [failing, 'active'],
-      ].sort(),
-    );
+    expect([...hosting.removed].sort()).toEqual([old, failing].sort());
+    expect((await rowsOf(plain)).map((r) => [r.hostname, r.status])).toEqual([[young, 'pending']]);
 
     // A, with the key: its pending name that verifies becomes active.
     const own = await pending(a, name('ayoung'));

@@ -15,23 +15,30 @@
 // another rule's alert, and reconcile resolves only rows of the evaluated rule (column `rule`),
 // within the restriction of the evaluation.
 //
-// Three alerts are written by the payment events, not by a rule (migrations 5980 and 5981), and end
-// by a person's decision made outside (a refund in Stripe). `resolveAlertByHand` closes those and no
-// other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
+// Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
+// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe),
+// `billing_end_refused` (5994), `billing_price_untold` and `billing_price_refused` (4246: a price staff gave one
+// company that it could not be told of, or that is not on its subscription), which also end by themselves, and
+// `billing_price_differs` (4220), written when
+// nothing was sold because the price at Stripe is not what our line says. `resolveAlertByHand` closes those
+// and no other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
+// `billing_price_differs` is the exception: closed too early, it opens again at the next try to buy.
 //
 // Email: a newly opened `critical` or `warning` alert goes once to each address of `ALERT_EMAILS`
 // as platform mail (`sendEmail`, `platform: true`, never a `tenantId`, so no `emails_sent` row),
 // after its row is committed, with the idempotency key `alert:<alert id>:<address index>`.
 // `notified_at` is set when every address was sent; a failed send leaves it null and the next
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
+// Of the alerts no rule evaluates only those of `MAILED_AS_WRITTEN` are mailed (`mailWrittenAlerts`).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { scrubError, sendEmail } from '@erp/server/adapters';
 import { platformNoticeMessage, plausibleAddress } from '@erp/server/emails';
 import { staffFallbackBaseUrl } from '../auth/instance.ts';
 import { alertEmailText, alertText } from './text.ts';
+import type { LeftOut } from './unreached.ts';
 
 export type AlertSeverity = 'info' | 'warning' | 'critical';
 export type AlertSubjectKind = 'platform' | 'database' | 'tenant' | 'rollout' | 'operation';
@@ -62,7 +69,14 @@ export interface AlertRuleContext {
   workerIds?: readonly string[];
   /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
   rolloutIds?: readonly string[];
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
+  /** Told each tenant database a rule left out because this process does not reach it. */
+  leftOut?: LeftOut;
+  /**
+   * For a rule of subject kind `database` that could not ask this database: its conditions of the
+   * other databases count, and the open alerts of this one are left as they are.
+   */
+  notReached?: (databaseId: string) => void;
 }
 
 export interface AlertRule {
@@ -71,6 +85,18 @@ export interface AlertRule {
   subjectKind: AlertSubjectKind;
   everySeconds: number;
   params: Record<string, AlertParamKind>;
+  /**
+   * For a rule about databases that only some process can judge: the ids this one can speak for now.
+   * The rule is evaluated with `databaseIds` set to them, and reconciles only their alerts.
+   */
+  speaksFor?(ctx: AlertRuleContext): readonly string[] | Promise<readonly string[]>;
+  /**
+   * Marks a rule that needs a tenant database to say something: the ids it is about. The `rules` part
+   * then claims it per database, only those this process reaches, and evaluates it for one at a time
+   * (`databaseIds`). A `platform` rule has one alert still: `databaseIds` is where it looks now, and
+   * what it answers is about all of them.
+   */
+  databases?(ctx: AlertRuleContext): readonly string[] | Promise<readonly string[]>;
   evaluate(ctx: AlertRuleContext): Promise<AlertCondition[]>;
 }
 
@@ -110,7 +136,9 @@ export interface EvaluateRulesOptions {
   rolloutIds?: readonly string[];
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
+  /** Passed on to the rules (`AlertRuleContext.leftOut`). */
+  leftOut?: LeftOut;
   deps?: AlertDeps;
 }
 
@@ -234,6 +262,12 @@ export function defineAlertRule(def: AlertRule): AlertRule {
   if (typeof def.evaluate !== 'function') {
     throw new TypeError(`alerts: rule ${def.code} has no evaluate`);
   }
+  if (def.speaksFor !== undefined && def.subjectKind !== 'database') {
+    throw new TypeError(`alerts: rule ${def.code} speaks for databases but is not about them`);
+  }
+  if (def.databases !== undefined && !['database', 'platform'].includes(def.subjectKind)) {
+    throw new TypeError(`alerts: rule ${def.code} looks at databases but is not about them`);
+  }
   const params: Record<string, AlertParamKind> = {};
   const names = Object.keys(def.params ?? {});
   if (names.length > MAX_PARAMS)
@@ -251,6 +285,8 @@ export function defineAlertRule(def: AlertRule): AlertRule {
     subjectKind: def.subjectKind,
     everySeconds: def.everySeconds,
     params: Object.freeze(params),
+    ...(def.speaksFor ? { speaksFor: def.speaksFor } : {}),
+    ...(def.databases ? { databases: def.databases } : {}),
     evaluate: def.evaluate,
   });
 }
@@ -351,6 +387,13 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_unattached', { rule: 'billing_unattached' }],
   ['billing_unprovisioned', { rule: 'billing_unprovisioned', when: ['reason', 'address_taken'] }],
   ['billing_unmatched', { rule: 'billing_unmatched' }],
+  // It ends by itself too, once Stripe has the end or nobody wishes it any more (migration 5994).
+  ['billing_end_refused', { rule: 'billing_end_refused' }],
+  // Nobody looks at Stripe by itself whether the price is right again (migration 4220).
+  ['billing_price_differs', { rule: 'billing_price_differs' }],
+  // Both end by themselves too, once the company was told, or pays the price or is not due for it (4246).
+  ['billing_price_untold', { rule: 'billing_price_untold' }],
+  ['billing_price_refused', { rule: 'billing_price_refused' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */
@@ -674,21 +717,32 @@ export function alertEmails(env: Record<string, string | undefined> = process.en
 export const alertLink = (id: string): string =>
   `${staffFallbackBaseUrl()}/alerts?id=${encodeURIComponent(id)}`;
 
+/** Where the email of an alert leads: to the page where it is settled, for most the alert itself. */
+function mailLinkOf(alert: Alert): { link: string; to: 'alert' | 'plan' } {
+  const { planKey } = alert.params;
+  if (alert.code === 'billing_price_differs' && typeof planKey === 'string') {
+    return { link: `${staffFallbackBaseUrl()}/plans/${encodeURIComponent(planKey)}`, to: 'plan' };
+  }
+  return { link: alertLink(alert.id), to: 'alert' };
+}
+
 const notifies = (severity: AlertSeverity): boolean =>
   severity === 'critical' || severity === 'warning';
 
 /**
  * Emails one committed alert to every address; `notified_at` is set when every address was
- * sent. Returns the messages sent. A failed send is logged and left for the next evaluation.
+ * sent. Returns the messages sent. A failed send is logged and left for the next evaluation; so is one
+ * that `signal` ends, of which nobody knows whether it went out: the same key sends it once.
  */
 async function notifyAlert(
   alert: Alert,
   addresses: readonly string[],
   send: typeof sendEmail,
   now: Date,
+  signal?: AbortSignal,
 ): Promise<number> {
-  const link = alertLink(alert.id);
-  const { linkLabel, reason } = alertEmailText();
+  const { link, to: page } = mailLinkOf(alert);
+  const { linkLabel, reason } = alertEmailText('en', page);
   let sent = 0;
   let failed = false;
   for (const [index, to] of addresses.entries()) {
@@ -700,7 +754,12 @@ async function notifyAlert(
         linkLabel,
         reason,
       });
-      await send({ ...content, platform: true, idempotencyKey: `alert:${alert.id}:${index}` });
+      await send({
+        ...content,
+        platform: true,
+        idempotencyKey: `alert:${alert.id}:${index}`,
+        ...(signal ? { signal } : {}),
+      });
       sent++;
     } catch (error) {
       failed = true;
@@ -720,6 +779,60 @@ async function notifyAlert(
       // Sent but not marked: the next evaluation sends again under the same keys.
       console.error(`fleet: alert.notified_failed alert ${alert.id} ${scrubError(error)}`);
     }
+  }
+  return sent;
+}
+
+/**
+ * The rules whose alerts are written by a function of the database and mailed all the same. The other
+ * payment alerts are looked at every working day instead (docs/RUNBOOK.md); these cannot wait for that: a plan
+ * is not sold while the first is open, and of the others a price was promised to a company that it is not told
+ * of or does not pay, of which the next bill can come before the next working day.
+ */
+const MAILED_AS_WRITTEN = [
+  'billing_price_differs',
+  'billing_price_untold',
+  'billing_price_refused',
+] as const;
+/** The most one call mails; the next one goes on. */
+const MAILED_AT_ONCE = 20;
+/** One call waits no longer than this for the mail: the rest of the tick has work of its own. */
+const MAIL_MS = 5_000;
+
+/**
+ * Emails the open alerts of `MAILED_AS_WRITTEN` that nobody was told of yet, as `evaluateRules` does with
+ * its own; once each, and again after a failed send. Nothing is opened or closed. The newest come first,
+ * so that some that fail every time hold up no other. Each is read again before its mail, as it may have
+ * been closed, or got another reason, while the ones before it were sent. It ends after `forMs`, at most
+ * `MAIL_MS`: what was not sent by then is left for the next call. Returns the messages sent.
+ */
+export async function mailWrittenAlerts(opts: {
+  now: Date;
+  forMs?: number;
+  deps?: AlertDeps;
+}): Promise<number> {
+  const addresses = alertEmails(opts.deps?.env ?? process.env);
+  if (addresses.length === 0) return 0;
+  const forMs = Math.max(0, Math.floor(Math.min(MAIL_MS, opts.forMs ?? MAIL_MS)));
+  const signal = AbortSignal.timeout(forMs);
+  const open = `resolved_at is null and notified_at is null and severity in ('critical', 'warning')`;
+  const waiting = await db().query<{ id: string }>(
+    `select id::text as id from platform.alerts
+      where ${open} and rule = any($1::text[])
+      order by first_seen_at desc, id
+      limit ${MAILED_AT_ONCE}`,
+    [[...MAILED_AS_WRITTEN]],
+  );
+  let sent = 0;
+  for (const { id } of waiting) {
+    if (signal.aborted) break;
+    const [row] = await db().query<AlertRow>(
+      `select ${COLUMNS} from platform.alerts where id = $1::uuid and ${open}`,
+      [id],
+    );
+    if (!row) continue;
+    const send = opts.deps?.send ?? sendEmail;
+    sent += await notifyAlert(alertOf(row), addresses, send, opts.now, signal);
   }
   return sent;
 }
@@ -761,12 +874,13 @@ function scopeOf(
  * Evaluates `rules` and reconciles their alerts (design 2.21): each condition returned is opened
  * or updated, and the open alerts of the rule (within the restriction) whose key it did not return
  * are resolved. A rule that throws, or returns a condition that does not fit it, writes nothing and
- * resolves nothing. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
+ * resolves nothing; one that names a database it could not ask (`notReached`) resolves nothing of
+ * that database. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
  * `tenant` rule runs only with `tenantIds` and reconciles only alerts about those tenants, a
  * `database` rule only with `databaseIds` and those databases, a `rollout` rule only with
  * `rolloutIds` and those rollouts, a `platform` rule only with `includePlatform`, and any other
- * rule not at all. Then newly opened critical and warning alerts not yet notified are
- * emailed to `ALERT_EMAILS`.
+ * rule not at all. A rule with `speaksFor` is restricted to those databases as well. Then newly
+ * opened critical and warning alerts not yet notified are emailed to `ALERT_EMAILS`.
  */
 export async function evaluateRules(opts: EvaluateRulesOptions): Promise<EvaluateRulesResult> {
   const result: EvaluateRulesResult = { opened: 0, updated: 0, resolved: 0, emailed: 0 };
@@ -778,13 +892,25 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     ...(opts.workerIds !== undefined ? { workerIds: opts.workerIds } : {}),
     ...(opts.rolloutIds !== undefined ? { rolloutIds: opts.rolloutIds } : {}),
     ...(opts.queueOf ? { queueOf: opts.queueOf } : {}),
+    ...(opts.leftOut ? { leftOut: opts.leftOut } : {}),
   };
   for (const rule of opts.rules) {
-    const { runs, subjects } = scopeOf(rule, opts);
+    const { runs, subjects: scope } = scopeOf(rule, opts);
     if (!runs) continue;
+    let subjects = scope;
     let checked: CheckedCondition[];
+    const notReached = new Set<string>();
     try {
-      const conditions = await rule.evaluate(ctx);
+      if (rule.speaksFor) {
+        const own = await rule.speaksFor(ctx);
+        subjects = own.filter((id) => scope === null || scope.includes(id));
+        if (subjects.length === 0) continue;
+      }
+      const conditions = await rule.evaluate({
+        ...ctx,
+        ...(rule.speaksFor && subjects ? { databaseIds: subjects } : {}),
+        notReached: (databaseId) => void notReached.add(databaseId),
+      });
       if (!Array.isArray(conditions)) throw new TypeError('alerts: a rule returns an array');
       const byKey = new Map<string, CheckedCondition>();
       for (const condition of conditions) {
@@ -808,14 +934,18 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
       }
       const keys = checked.map((c) => c.key);
       const params: unknown[] = [rule.code, keys, opts.now.toISOString()];
-      let scope = '';
+      let within = '';
       if (subjects !== null) {
         params.push([...subjects]);
-        scope = 'and subject_id = any($4::text[])';
+        within = 'and subject_id = any($4::text[])';
+      }
+      if (notReached.size > 0) {
+        params.push([...notReached]);
+        within += ` and not (coalesce(subject_id, '') = any($${params.length}::text[]))`;
       }
       const resolved = await db().query(
         `update platform.alerts set resolved_at = $3::timestamptz
-          where rule = $1 and resolved_at is null and not (key = any($2::text[])) ${scope}
+          where rule = $1 and resolved_at is null and not (key = any($2::text[])) ${within}
           returning id`,
         params,
       );

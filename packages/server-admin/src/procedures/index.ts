@@ -19,7 +19,6 @@ import {
   advertisingManagersSetCredential,
 } from './advertising/managers.ts';
 import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
-import { auditList } from './audit.ts';
 import {
   automationsDifferences,
   automationsEvents,
@@ -52,20 +51,29 @@ import {
   creditsSetUptime,
   creditsWaive,
 } from './credits.ts';
+import { databasesList, databasesUpdate } from './databases.ts';
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import {
+  experimentsAppliesList,
   experimentsCreate,
+  experimentsDecide,
   experimentsEvents,
   experimentsForecast,
   experimentsGet,
+  experimentsKindsList,
+  experimentsKindsSetMode,
+  experimentsLimitsGet,
+  experimentsLimitsHistory,
+  experimentsLimitsSave,
   experimentsList,
   experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
   experimentsSwitch,
+  experimentsUndo,
 } from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
@@ -108,6 +116,8 @@ import {
   lifecycleSetRetention,
 } from './lifecycle.ts';
 import { limitsReport } from './limits.ts';
+import { movedAudit, movedTenantConfig } from './moved.ts';
+import { tenantsObjectNames } from './object-names.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -118,6 +128,13 @@ import {
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
+import {
+  plansPriceAdopt,
+  plansPriceMake,
+  plansPriceStop,
+  plansPrices,
+  plansPriceUse,
+} from './plan-prices.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -151,11 +168,26 @@ import {
   settingPresetsSet,
 } from './setting-presets.ts';
 import { signinAuthenticatorRemove } from './signin.ts';
+import {
+  sitesBuild,
+  sitesClear,
+  sitesEndStop,
+  sitesGet,
+  sitesGetSwitch,
+  sitesGiveMainDomain,
+  sitesList,
+  sitesLook,
+  sitesReportsClose,
+  sitesReportsList,
+  sitesStop,
+  sitesSwitch,
+} from './sites.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
   staffUsersAdd,
   staffUsersList,
+  staffUsersOpenEnrolment,
   staffUsersSetDisabled,
   staffUsersSetRole,
 } from './staff-users.ts';
@@ -170,14 +202,7 @@ import {
   templatesVersions,
 } from './templates.ts';
 import { templatesAiPropose } from './templates-ai.ts';
-import {
-  tenantConfigDraftApply,
-  tenantConfigDraftDiscard,
-  tenantConfigDraftGet,
-  tenantConfigPublish,
-  tenantConfigRollback,
-  tenantConfigVersions,
-} from './tenant-config.ts';
+import { tenantsPriceGet, tenantsPriceGive } from './tenant-price.ts';
 import {
   tenantRestoreCancel,
   tenantRestoreGet,
@@ -192,9 +217,17 @@ import {
   totalsRollupsSetEnabled,
   totalsRollupsTenant,
 } from './totals-rollups.ts';
-import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
+import { trialsOffersFigures, trialsRunning } from './trial-figures.ts';
+import {
+  trialsExtend,
+  trialsOffersEnd,
+  trialsOffersList,
+  trialsOffersReoffer,
+  trialsOffersSave,
+} from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
+import { views } from './views/index.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -225,6 +258,19 @@ export const implemented: Tree = {
       rename: intakeProfilesRename,
       retire: intakeProfilesRetire,
     },
+    sites: {
+      list: sitesList,
+      get: sitesGet,
+      look: sitesLook,
+      clear: sitesClear,
+      stop: sitesStop,
+      endStop: sitesEndStop,
+      giveMainDomain: sitesGiveMainDomain,
+      reports: { list: sitesReportsList, close: sitesReportsClose },
+      build: sitesBuild,
+      getSwitch: sitesGetSwitch,
+      switch: sitesSwitch,
+    },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
   staffUsers: {
@@ -232,16 +278,19 @@ export const implemented: Tree = {
     add: staffUsersAdd,
     setRole: staffUsersSetRole,
     setDisabled: staffUsersSetDisabled,
+    openEnrolment: staffUsersOpenEnrolment,
   },
   tenants: {
     list: tenantsList,
     get: tenantsGet,
     plans: tenantsPlans,
+    objectNames: tenantsObjectNames,
     create: tenantsCreate,
     close: tenantsClose,
     reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
+    price: { get: tenantsPriceGet, give: tenantsPriceGive },
   },
   templates: {
     list: templatesList,
@@ -259,14 +308,7 @@ export const implemented: Tree = {
     apply: upgradesApply,
     rollback: upgradesRollback,
   },
-  tenantConfig: {
-    draftGet: tenantConfigDraftGet,
-    draftApply: tenantConfigDraftApply,
-    draftDiscard: tenantConfigDraftDiscard,
-    publish: tenantConfigPublish,
-    versions: tenantConfigVersions,
-    rollback: tenantConfigRollback,
-  },
+  tenantConfig: movedTenantConfig,
   overrides: {
     get: overridesGet,
     setPlan: overridesSetPlan,
@@ -277,7 +319,7 @@ export const implemented: Tree = {
   },
   support: { start: supportStart },
   signin: { authenticatorRemove: signinAuthenticatorRemove },
-  audit: { list: auditList },
+  audit: movedAudit,
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
@@ -334,15 +376,28 @@ export const implemented: Tree = {
     save: plansSave,
     setFeature: plansSetFeature,
     setLimit: plansSetLimit,
+    prices: plansPrices,
+    priceMake: plansPriceMake,
+    priceAdopt: plansPriceAdopt,
+    priceUse: plansPriceUse,
+    priceStop: plansPriceStop,
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
   trials: {
-    offers: { list: trialsOffersList, save: trialsOffersSave, end: trialsOffersEnd },
+    offers: {
+      list: trialsOffersList,
+      save: trialsOffersSave,
+      reoffer: trialsOffersReoffer,
+      end: trialsOffersEnd,
+      figures: trialsOffersFigures,
+    },
+    running: trialsRunning,
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
   alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
+  databases: { list: databasesList, update: databasesUpdate },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   advertisingFunds: {
     fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
@@ -400,7 +455,16 @@ export const implemented: Tree = {
     start: experimentsStart,
     setShares: experimentsSetShares,
     stop: experimentsStop,
+    decide: experimentsDecide,
+    undo: experimentsUndo,
     switch: experimentsSwitch,
+    kinds: { list: experimentsKindsList, setMode: experimentsKindsSetMode },
+    limits: {
+      get: experimentsLimitsGet,
+      save: experimentsLimitsSave,
+      history: experimentsLimitsHistory,
+    },
+    applies: { list: experimentsAppliesList },
   },
   advertisingManagers: {
     list: advertisingManagersList,
@@ -421,6 +485,7 @@ export const implemented: Tree = {
     putBack: automationsPutBack,
     switch: automationsSwitch,
   },
+  views,
 };
 
 type Implementer = {

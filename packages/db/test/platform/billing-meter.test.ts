@@ -1,13 +1,44 @@
 // Migration platform/0670 (step T06DS01a): the meter of the AI use beyond the allowance, against
 // the state table of autobuild/archive/T06D/steps/T06D-contract.md section 3. `meter_open` and `meter_due` see
-// every tenant of the shared test database, so their cases run as the migrator in a transaction
-// that is rolled back and assert only on the tenants planted there. The cases with two connections
-// commit tenants of their own and delete them. The calendar cannot be moved: a month ends in these
+// every tenant of the database and wait for the one lock of the meter, which other test files hold
+// too: the file has a database of its own. Its cases run as the migrator in a transaction that is
+// rolled back and assert only on the tenants planted there. The cases with two connections commit
+// tenants of their own and delete them. The calendar cannot be moved: a month ends in these
 // tests by moving a tenant's rows and use one month back.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MeterDue, SqlRunner } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
-import { newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { closeConnections, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS } from '../dated/scratch.ts';
+import { feedCopies } from '../feed-copy.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+const copies = feedCopies('erp_meter_');
+beforeAll(async () => {
+  const copy = await copies.make();
+  // The cases here roll back what they plant. When autovacuum looks at `tenants` just then, it finds
+  // pages without a row; from then on PostgreSQL takes the statement of the meter for a very expensive
+  // one and compiles it at every call, 0.8 s each time (F-KEEPER55-1). The statistics are made that way
+  // here and kept, so every run meets them. Migration 6192 has the servers' sessions compile nothing
+  // and leaves the migrator out; the sessions of this file stand for the servers', so they do not either.
+  copy.psql(`alter role erp_migrator in database "${copy.name}" set jit = off`);
+  copy.psql(
+    `alter table platform.tenants set (autovacuum_enabled = false);
+     begin;
+     insert into platform.plans (key, name) values ('rolled_back', 'rolled_back');
+     insert into platform.tenants (id, name, subdomain, plan_key, database_id)
+       select gen_random_uuid(), 'BM', 'bm' || n, 'rolled_back', 'main' from generate_series(1, 360) n;
+     rollback;
+     analyze platform.tenants`,
+  );
+  copy.stubOnly();
+}, SCRATCH_TIMEOUT_MS);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BIG = 1_000_000;
 const DAY = 86_400;
@@ -281,6 +312,16 @@ const itemNoted = (c: SqlRunner, id: string, month: string, itemFor: string | nu
 /** The newest stored row's item is noted for the tenant's own subscription and plan. */
 const itemThere = async (c: SqlRunner, id: string, key: string) =>
   itemNoted(c, id, await monthOf(c), `${subOf(id)}:${key}`);
+
+it('the statistics of `tenants` mislead PostgreSQL, and the sessions here compile nothing', async () => {
+  await rolledBack(async (c) => {
+    const [row] = await c.query(
+      `select relpages > 0 as pages, reltuples::int as rows, current_setting('jit') as jit
+         from pg_class where oid = 'platform.tenants'::regclass`,
+    );
+    expect(row).toEqual({ pages: true, rows: 0, jit: 'off' });
+  });
+});
 
 describe('meter_open and meter_due: who is listed (0670)', () => {
   it('only a tenant with ai.overage = 1 and a positive whole ai.tokens_month, the override laid over the plan', async () => {
@@ -2023,7 +2064,7 @@ describe('two connections (0670)', () => {
           const pid = await pidOf(two);
           await one.query('begin');
           const claimed = await claim(one, id, month, 50, 'cus_a');
-          // Only now: another file's `meter_open` must not note it before the row is held.
+          // Only now: no `meter_open` may note it before the row is held.
           await withConn('migrator', 'platform', (c) => use(c, id, 190));
           await two.query('begin');
           const running = open(two);
@@ -2243,7 +2284,7 @@ describe('two connections (0670)', () => {
 
   /**
    * Begins a transaction that holds the lock of `meter_note` and all of `tenant_overrides`. The deletion
-   * needs the first while it holds the second. Other files run at the same time: `meter_open` holds the
+   * needs the first while it holds the second. Other work goes on at the same time: `meter_open` holds the
    * first and reads the table, a writer of an override holds the table and asks for the first. So it
    * never waits for one while it holds the other. No code of the product locks this whole table.
    */

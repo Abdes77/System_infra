@@ -589,7 +589,9 @@ async function main(): Promise<void> {
     },
     onForeignLine: (invoiceId) => say(`FOREIGN ${invoiceId}`),
   });
-  setFundsAlarm(({ code, invoiceId }) => say(`ALARM ${JSON.stringify({ code, invoiceId })}`));
+  setFundsAlarm(({ code, invoiceId }) => {
+    say(`ALARM ${JSON.stringify({ code, invoiceId })}`);
+  });
   say('READY');
   for await (const line of createInterface({ input: process.stdin })) {
     const command = JSON.parse(line) as Command;

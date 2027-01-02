@@ -73,6 +73,8 @@ async function judged(
   held?: ConfigStack,
   /** Whether the log reaches back to the end of `held`; absent: that is not to be asked. */
   known?: boolean,
+  /** The roles that somebody has together; absent: that is not to be asked. */
+  together?: string[],
 ) {
   const asked: string[] = [];
   const input: PublishCheckInput = {
@@ -84,6 +86,9 @@ async function judged(
         if (known !== undefined && sql.includes('as known')) return [{ known }];
         // A tenant without versions: what the check of reused ids (`reusedFieldIssues`) reads.
         if (!sql.includes('as known') && sql.includes('tenant.config_versions')) return [];
+        if (together !== undefined && sql.includes('pg_advisory')) return [];
+        if (together !== undefined && sql.includes('as mapped'))
+          return [{ role_ids: together, mapped: false }];
         if (known === undefined) throw new Error('no such question here');
         return sql.includes('audit_log') ? [] : [{ role_id: ROLE }];
       };
@@ -128,6 +133,27 @@ describe('publishCheck', () => {
     } finally {
       rule.silent = false;
     }
+  });
+
+  it.each([
+    ['the field', { fields: { [SECRET]: 'hidden' } }],
+    ['a tag, for the type', { tags: { pay: 'hidden' } }],
+  ])('asks who has which roles together where a role hides by %s', async (_by, marks) => {
+    const when = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'x' } } };
+    const some = { allow: true, when };
+    const [KEEPS, OPENS] = [id(7), id(8)];
+    const rules = (read: object, more: object = {}) => ({ rules: { [TYPE]: { read, ...more } } });
+    const world = (opens: object) =>
+      stack(
+        field(SECRET, 'x_secret', { tags: ['pay'] }),
+        role({}, rules(some)),
+        { ...role({}, rules({ allow: true }, marks)), id: KEEPS, key: 'x_keeps' },
+        { ...role({}, rules(some, opens)), id: OPENS, key: 'x_opens' },
+      );
+    const both = [KEEPS, OPENS];
+    const open = await judged(world(marks), world({}), undefined, undefined, both);
+    expect(open.issues).toEqual([`objects.${OPENS} field_opened`]);
+    expect((await judged(world({}), world(marks), undefined, undefined, both)).issues).toEqual([]);
   });
 
   it('reads the past only when the write adds a field', async () => {

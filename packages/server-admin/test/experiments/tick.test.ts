@@ -165,13 +165,17 @@ describe('the part', () => {
       'credits',
       'automations',
       'revenue',
+      'sites',
       'health',
       'sweep',
     ]);
     expect(PLATFORM_TICK_STEPS.map(({ name }) => name)).toEqual([
+      'returns',
       'closing',
       'due-units',
       'verdicts',
+      'recheck',
+      'watch',
       'purge-units',
       'upkeep',
       'mend-index',
@@ -346,7 +350,7 @@ describe('closeTenantTests', () => {
     });
 
     expect(await closeTenantTests(t.tenantId, now)).toEqual({ closed: 0 });
-    expect(await eventsOf(t, open)).toEqual([{ event: 'stopped', origin: 'kind' }]);
+    expect(await eventsOf(t, open)).toEqual([{ event: 'stopped', origin: 'watch' }]);
   });
 
   it('two at once, or one that was killed half-way, end each test once', async () => {
@@ -478,6 +482,7 @@ describe('closing', () => {
       );
     });
     const last = await newTenant();
+    const { databaseId } = last;
     const test = await running(last);
     const all = [...page1, last];
     const now = new Date();
@@ -488,7 +493,7 @@ describe('closing', () => {
     expect(first).toEqual({ units: 0, stopped: 'budget' });
     expect(new Set(seam.asked)).toEqual(new Set(page1));
     expect(await stateOf(last, test)).toBe('running');
-    expect(await readCursor(`${prefix}.experiments.closing`)).toEqual({
+    expect(await readCursor(`${prefix}.experiments.closing:${databaseId}`)).toEqual({
       start: now.toISOString(),
       after: page1[99],
       done: false,

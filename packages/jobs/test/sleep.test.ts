@@ -274,17 +274,18 @@ beforeAll(async () => {
     await c.query(`insert into platform.plans (key, name) values ('sleeptest', 'sleeptest')`);
     await c.query(
       `insert into platform.features (key) select unnest($1::text[]) on conflict do nothing`,
-      [['core', 'inbox.core', 'schedule.core']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.core', 'sites.tracking']],
     );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select 'sleeptest', unnest($1::text[])`,
-      [['core', 'inbox.core', 'schedule.core']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.core', 'sites.tracking']],
     );
   });
   await at.register(Y, { kind: 'dedicated', through: toY });
   inY = await testing.createTestTenant({ planKey: 'sleeptest', database: Y });
   await futureHold();
+  await touch.touchesEnded();
 }, 60_000);
 
 /** The jobs and schedules of this file; one case takes the product's instead. */
@@ -327,6 +328,7 @@ afterEach(async () => {
   await Promise.all(workers.splice(0).map((w) => w.stop()));
   Object.assign(seen, { queueOf: null, beforeAsk: null, afterAsk: null, withNote: null });
   seen.refuseClears = 0;
+  await touch.touchesEnded();
   touch.resetTouches();
   await at.inY('delete from jobs.due; delete from jobs.schedules; delete from pgboss.job');
   await onPlatform(`delete from platform.job_cursors where name like 'jobs.s%'`);
@@ -387,6 +389,8 @@ describe('a real queue behind a server that counts', () => {
       `insert into jobs.schedules (name, job, every_seconds, next_run_at)
        values ('sleeptest.wakes', 'sleeptest.run', 2700, now() + interval '45 minutes')`,
     );
+    // The write's touch, which nobody waits for, must not come between the first look and the ten minutes.
+    await touch.touchesEnded();
     await start({ scheduleNames: ['sleeptest.wakes'] });
     await until('y is open', () => opened() === 1);
     await pass(10 * MINUTE);
@@ -537,6 +541,8 @@ describe('a real queue behind a server that counts', () => {
 
   it('sleep-list-fails: while the platform refuses the list it still wakes at the due time, and does not fall asleep', async () => {
     await write(['due'], { runAt: new Date(Date.now() + 30 * MINUTE) });
+    // Its touch, which nobody waits for, must not come between the first look and the ten minutes.
+    await touch.touchesEnded();
     await start({ refreshMs: 30 });
     await until('y is open', () => opened() === 1);
     await looked();
@@ -575,6 +581,7 @@ describe("the product's schedules", () => {
   it('sleep-product-schedules: every schedule that may wait runs once after the opening, then nothing reaches the database', async () => {
     (await import('../src/registry.ts')).clearRegistry();
     server.registerServerJobs();
+    await pageView();
     await start({
       queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
       scheduleNames: undefined,
@@ -584,7 +591,10 @@ describe("the product's schedules", () => {
       .filter((s) => s.mayWait)
       .map((s) => s.job.name)
       .sort();
-    expect(waits).toHaveLength(5);
+    // Two of the eight are of visits. `sites.visits` (TWS3S09) folds what was written to this very
+    // database; `sites.visits-clean` (TWS3S11) deletes by age, and its times have room for a pass that
+    // comes late.
+    expect(waits).toHaveLength(8);
     const jobsIn = async (state: string) =>
       (
         await at.inY<{ job: string }>(`select data->>'job' as job from pgboss.job where ${state}`)
@@ -663,6 +673,26 @@ async function futureHold(): Promise<void> {
   );
   await fillTenantIndexOnce(own, { now: () => new Date(Date.now() + 2 * MINUTE) });
   await at.inY('delete from jobs.due');
+}
+
+/**
+ * A page view nobody made a visit of yet: `sites.visits` runs only for a tenant that has one
+ * (`among`). Of a version the site does not have: it is dropped, and the job ran all the same.
+ */
+async function pageView(): Promise<void> {
+  const [siteId, visitorId] = [newId(), newId()];
+  at.psql(
+    `insert into tenant.sites (tenant_id, id, name)
+     values ('${inY.tenantId}', '${siteId}', 'Example Plumbing');
+     insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing)
+     values ('${inY.tenantId}', '${visitorId}', '${siteId}', repeat('a', 64), 'yes', true, false);
+     insert into tenant.site_beacons
+       (tenant_id, id, site_id, visitor_id, version_id, page_key, events)
+     values ('${inY.tenantId}', '${newId()}', '${siteId}', '${visitorId}', '${newId()}', 'home',
+             '["view"]')`,
+    at.names.y,
+  );
 }
 
 /** The claims of the schedules of every stand-in, and how often one was asked for them. */

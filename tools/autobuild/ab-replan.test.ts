@@ -824,8 +824,9 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
   const track = (
     ahead?: (r: ReturnType<typeof protectedStep>) => void,
     protect: string[] = ['frozen'],
+    extra: Partial<Step> = {},
   ) => {
-    const r = protectedStep(protect);
+    const r = protectedStep(protect, extra);
     const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
     dirs.push(bare);
     r.git('init', '-q', '--bare', '-b', 'trunk', bare);
@@ -1166,6 +1167,121 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
     },
     120_000,
   );
+
+  // Order 1530: the briefs of another run lie beside those of this one in every branch made from main.
+  const OTHERS = 'autobuild/steps/OTHER01.md';
+  const WRITTEN = 'autobuild/steps/WRITTEN.md';
+  const NOTES = 'autobuild/steps/S1-NOTES.md';
+  const brief = (last: string) => `# a brief\n\n1\n2\n3\n4\n5\n6\n7\n8\n${last}\n`;
+  /** Main archives the briefs it had: one of them this branch changed since. */
+  const besides = (
+    protect: string[],
+    meanwhile: (r: ReturnType<typeof track>) => void = () => {},
+    extra: Partial<Step> = {},
+    moved = [OTHERS, WRITTEN, 'autobuild/steps/S1.md'],
+  ) => {
+    const ahead = (x: ReturnType<typeof protectedStep>) => {
+      for (const f of [OTHERS, WRITTEN]) writeFileSync(x.file(f), brief(`of main: ${f}`));
+      x.git('add', '-A');
+      expect(x.git('commit', '-q', '-m', 'another run').status).toBe(0);
+      expect(x.git('push', '-q', 'origin', 'HEAD:trunk').status).toBe(0);
+      writeFileSync(x.file(WRITTEN), brief('of this run'));
+      writeFileSync(x.file(NOTES), 'notes of this run\n');
+    };
+    const r = track(ahead, protect, extra);
+    meanwhile(r);
+    throughMain(r, (file) => {
+      mkdirSync(file('autobuild/archive/OTHER'), { recursive: true });
+      // S2's stays: git moves the notes along where nothing is left of the folder.
+      for (const f of moved) {
+        renameSync(file(f), file(f.replace('steps', 'archive/OTHER')));
+      }
+    });
+    for (const f of moved) expect(existsSync(r.file(f)), f).toBe(false);
+    return r;
+  };
+  const briefsIn = (r: ReturnType<typeof track>) =>
+    r
+      .git('ls-tree', '--name-only', 'HEAD', 'autobuild/steps/')
+      .stdout.split('\n')
+      .filter((f) => f.endsWith('.md'));
+  const OWN = [NOTES, 'autobuild/steps/S1.md', 'autobuild/steps/S2.md', WRITTEN];
+
+  it.each([
+    ['the plan protects other paths', ['frozen']],
+    ['the plan protects the briefs', ['frozen', 'autobuild/steps']],
+  ])(
+    'the brief of another run that main archived stays away, those of this run stay: %s',
+    (_what, protect) => {
+      const r = besides(protect);
+      expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+      expect(briefsIn(r)).toEqual(OWN);
+      expect(existsSync(r.file(OTHERS))).toBe(false);
+      expect(readFileSync(r.file(WRITTEN), 'utf8')).toBe(brief('of this run'));
+    },
+    120_000,
+  );
+
+  it('the same when main archived it during the review; the report names no brief', () => {
+    const r = besides(
+      ['frozen', 'autobuild/steps'],
+      (x) => {
+        expect(x.gate()).toMatchObject({ result: 'pass', next: { action: 'review' } });
+        writeFileSync(x.file('autobuild/reports/S1.review.md'), 'Nothing.\n');
+      },
+      { review: { model: 'opus', effort: 'high' } },
+    );
+    const g = r.gate();
+    expect(g).toMatchObject({ result: 'pass', id: 'S1', done: true });
+    expect(g.review_changed_protected).toBeUndefined();
+    expect(briefsIn(r)).toEqual(OWN);
+  }, 120_000);
+
+  it('a brief of main that the coordinator changed before the issue, not committed, is one of this run', () => {
+    const mine = brief('by the coordinator');
+    const r = protectedStep(['frozen']);
+    const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
+    dirs.push(bare);
+    r.git('init', '-q', '--bare', '-b', 'trunk', bare);
+    r.git('remote', 'add', 'origin', bare);
+    writeFileSync(r.file(OTHERS), brief('of main'));
+    r.git('add', '-A');
+    expect(r.git('commit', '-q', '-m', 'another run').status).toBe(0);
+    r.git('push', '-q', bare, 'main:trunk');
+    writeFileSync(r.file(OTHERS), mine);
+    r.issue();
+    r.agent('S1');
+    expect(r.git('commit', '-q', '-m', 'the brief', '--', OTHERS).status).toBe(0);
+    throughMain({ ...r, bare }, (file) => {
+      mkdirSync(file('autobuild/archive/OTHER'), { recursive: true });
+      renameSync(file(OTHERS), file('autobuild/archive/OTHER/OTHER01.md'));
+    });
+    expect(existsSync(r.file(OTHERS))).toBe(false);
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+    expect(readFileSync(r.file(OTHERS), 'utf8')).toBe(mine);
+  }, 120_000);
+
+  it('an edit of such a brief that the merge carried into the archive is named', () => {
+    const edit = (x: ReturnType<typeof track>) => {
+      writeFileSync(x.file(OTHERS), brief('of the agent'));
+      expect(x.git('commit', '-q', '-m', 'an edit', '--', OTHERS).status).toBe(0);
+    };
+    const r = besides(['frozen'], edit, {}, [OTHERS]);
+    const there = 'autobuild/archive/OTHER/OTHER01.md';
+    expect(readFileSync(r.file(there), 'utf8')).toBe(brief('of the agent'));
+    expect(r.gate()).toMatchObject({ result: 'pass', archive_overwritten: [there] });
+    expect(existsSync(r.file(OTHERS))).toBe(false);
+  }, 120_000);
+
+  it('such a brief put back during the step is taken away again, and named', () => {
+    const r = besides(['frozen']);
+    writeFileSync(r.file(OTHERS), brief(`of main: ${OTHERS}`));
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain(OTHERS);
+    expect(existsSync(r.file(OTHERS))).toBe(false);
+    for (const f of OWN) expect(existsSync(r.file(f)), f).toBe(true);
+  }, 120_000);
 
   it('what stands in the place of a file that main took away is saved, not lost', () => {
     const { r, mine } = archived();

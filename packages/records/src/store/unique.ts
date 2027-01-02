@@ -28,6 +28,7 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import type { FieldDef, FieldValue, RecordTypeDef, SchemaView, Values } from '../contract.ts';
+import type { ErasedFields } from './after-write.ts';
 import { rowColumns, tableOf, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
 
@@ -110,8 +111,9 @@ async function holds(
 ): Promise<boolean> {
   const [raw] = await tx.query<{ vals: Values | null }>(
     `select ${rowColumns(type)} from ${tableOf(type)} r
-     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null`,
-    [type.id, id],
+     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+       and r.tenant_id = $3::uuid`,
+    [type.id, id, tx.tenantId],
   );
   if (!raw) return false;
   return uniqueHash(field, raw.vals?.[field.id]) === hash;
@@ -275,6 +277,27 @@ export async function freeUniqueKeys(
     `delete from tenant.record_unique_keys
      where tenant_id = $1::uuid and record_id = $2::uuid and type_id = $3::uuid`,
     [tx.tenantId, id, type.id],
+  );
+}
+
+/**
+ * Deletes the unique keys of `fields` of record `id` of `type`. It waits for a page that builds keys
+ * of one of them, which may have read the value before it was emptied; the next page reads the row
+ * as this transaction leaves it. So no key of an erased value is written afterwards.
+ */
+export async function freeKeysOf(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  fields: ErasedFields,
+): Promise<void> {
+  const built = type.fields.filter((f) => wantsKeys(f) && fields.ids.includes(f.id));
+  for (const fieldId of built.map((f) => f.id).sort()) await fieldLock(tx, fieldId);
+  await tx.query(
+    `delete from tenant.record_unique_keys
+     where tenant_id = $1::uuid and record_id = $2::uuid and type_id = $3::uuid
+       and (field_id = any($4::uuid[]) or field_id <> all($5::uuid[]))`,
+    [tx.tenantId, id, type.id, fields.ids, fields.known],
   );
 }
 

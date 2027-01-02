@@ -199,7 +199,6 @@ describe('the other sign-in routes', () => {
     ['/two-factor/verify-totp', 10, 60],
     ['/passkey/verify-authentication', 20, 60],
     ['/sign-in/social', 20, 60],
-    ['/sign-out', 100, 60],
     // Beside the webhook: the exemption is its exact path, not `/stripe/*`.
     ['/stripe/other', 100, 60],
   ])('%s takes %i requests of one address in %i s', async (path, max, window) => {
@@ -222,6 +221,21 @@ describe('the other sign-in routes', () => {
     expect(counter).toMatchObject({ path, count: max + 3 });
     expect(counter?.left).toBeGreaterThan(window - 50);
     expect(counter?.left).toBeLessThanOrEqual(window);
+  });
+
+  it('/sign-out has no limit and no count: nobody at an address can stop the others signing out', async () => {
+    const address = freshAddress();
+    const seen = await statuses(103, () =>
+      rig.auth.handler(
+        new Request(WEBHOOK_URL.replace('/stripe/webhook', '/sign-out'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': address },
+          body: '{}',
+        }),
+      ),
+    );
+    expect(seen).toEqual({ 200: 103 });
+    expect(await counterRowsOf(address)).toEqual([]);
   });
 
   it('refuse at their limit, whatever the webhook got from the same address', async () => {

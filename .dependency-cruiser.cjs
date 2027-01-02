@@ -6,6 +6,7 @@ const folders = [
   'apps/client',
   'apps/admin',
   'apps/portal',
+  'apps/site',
   'apps/worker',
   'apps/workspace',
   'packages/ads',
@@ -44,6 +45,7 @@ const folders = [
   'packages/ledger',
   'packages/linkedin-restli',
   'packages/market',
+  'packages/module-registry',
   'packages/money',
   'packages/permissions',
   'packages/posts-wire-google',
@@ -69,7 +71,8 @@ const folders = [
   'packages/workflow',
 ];
 
-const short = (f) => f.split('/')[1];
+// `@erp/site` is the package of the pages, so the app that serves them is `@erp/site-app`.
+const short = (f) => (f === 'apps/site' ? 'site-app' : f.split('/')[1]);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Matches a module of folder `f`, whether unresolved (`@erp/db/id`) or resolved to a file.
@@ -180,6 +183,7 @@ const allowed = {
     // Types only (`import type`, TIMPS1): no parser, phone library or dictionary of the package
     // reaches the contract or the browser bundle.
     T('intake'),
+    T('module-registry'),
   ],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -209,9 +213,11 @@ const allowed = {
     T('tax'),
     T('country-packs'),
     T('ledger'),
+    T('module-registry'),
   ],
   'packages/builder': [
-    T('formula', browserFormula),
+    // The function list of the formula editor, nothing else of the language (TUI04S03b).
+    T('formula', { subs: ['functions'] }),
     T('runtime'),
     T('blocks'),
     T('ui'),
@@ -226,6 +232,7 @@ const allowed = {
     T('tax'),
     T('country-packs'),
     T('ledger'),
+    T('module-registry'),
   ],
   'packages/server': [
     T('db'),
@@ -249,20 +256,22 @@ const allowed = {
     T('knowledge'),
     T('ledger'),
     T('ads-wire-linkedin'),
+    T('ads'),
     T('ads-text'),
     // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
     T('intake-files'),
-    T('experiments'),
     T('experiment-rules'),
+    T('experiments'),
     T('ads-signals'),
     T('site'),
     T('intake'),
     T('units'),
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
+    T('module-registry'),
     T('automations'),
   ],
-  'packages/api-contract-admin': [T('api-contract'), T('config')],
+  'packages/api-contract-admin': [T('api-contract'), T('config'), T('module-registry')],
   'packages/server-admin': [
     T('server'),
     T('db'),
@@ -276,8 +285,10 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiment-rules'),
     T('experiments'),
     T('knowledge'),
+    T('module-registry'),
     T('automations'),
   ],
   // Shared parts of the staff pages (TUI19); of config its types only.
@@ -285,6 +296,9 @@ const allowed = {
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
+  // The views and operations modules name (design part 60, 4.1): pure and browser-safe. The blocks
+  // know no module, so `packages/blocks` may not import it.
+  'packages/module-registry': [T('settings-registry'), T('records', { subs: exprModel })],
   // Tenant websites as data (TWS7S01): pure, and rendered on the server only.
   'packages/site': [
     T('blocks', { subs: ['blocks/text/markdown'] }),
@@ -310,6 +324,8 @@ const allowed = {
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
   'apps/portal': [], // filled below
+  // The server of the tenants' websites (track TWS1): never the member API's contract or a screen.
+  'apps/site': [T('db'), T('server'), T('site')],
 };
 const staff = [
   'packages/blocks-staff',
@@ -323,6 +339,7 @@ const staff = [
 // folder is open to both until it is named.
 const serverOnly = [
   'apps/worker',
+  'apps/site',
   'apps/workspace',
   'packages/egress',
   'packages/einvoice',
@@ -341,11 +358,13 @@ for (const f of folders) {
       .filter((x) => x !== f && !serverOnly.includes(x) && !staff.includes(x))
       .map((x) => [x, any]);
   } else if (f === 'apps/portal') {
-    // The portal API entry (design part 20, 4.7): contract, blocks and runtime for its screens to
-    // come, the database package, the server and the UI kit; no builder, no staff package.
+    // The portal's server and its screens (design part 20, 4.7): contract, blocks and runtime, the
+    // configuration's types and design packs (`portal-config-types` below), the database package,
+    // the server and the UI kit; no builder, no staff package.
     allowed[f] = [
       'packages/api-contract',
       'packages/blocks',
+      'packages/config',
       'packages/db',
       'packages/i18n',
       'packages/runtime',
@@ -383,6 +402,8 @@ for (const f of folders) {
   if (f === 'packages/market') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
+  // @erp/module-registry imports only what `allowed` names above (design part 60, 4.1).
+  if (f === 'packages/module-registry') continue;
   // @erp/posts-wire-meta imports @erp/posts and nothing else of the workspace (TPO10).
   if (f === 'packages/posts-wire-meta') continue;
   // The two packages of LinkedIn's posting import what `allowed` names and nothing else (TPO11).
@@ -391,6 +412,16 @@ for (const f of folders) {
 }
 
 const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
+
+/**
+ * Every module of the folders `closed`. The folder of `apps/site` has the name of another one's
+ * package, so it is named by itself.
+ */
+function closedTo(closed) {
+  const names = closed.map((t) => esc(short(t))).join('|');
+  const site = closed.includes('apps/site') ? '|^apps/site(/|$)' : '';
+  return `^(@erp|apps|packages)/(${names})(/|$)${site}`;
+}
 
 const forbidden = [];
 for (const f of folders) {
@@ -405,7 +436,7 @@ for (const f of folders) {
       comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
       severity: 'error',
       from: { path: fromPattern(f) },
-      to: { path: `^(@erp|apps|packages)/(${closed.map((t) => esc(short(t))).join('|')})(/|$)` },
+      to: { path: closedTo(closed) },
     });
   }
   for (const t of folders) {
@@ -586,6 +617,17 @@ forbidden.push({
   to: { dependencyTypes: ['core'] },
 });
 
+// The names of views and operations are data for browser and server (design part 60, 4.1): of
+// everything outside the workspace only zod, so no React, no contract library, no Node built-in.
+// `import type` counts too. What the workspace packages may be stands in `allowed`.
+forbidden.push({
+  name: 'module-registry-pure',
+  comment: 'packages/module-registry/src imports nothing from outside the workspace but zod',
+  severity: 'error',
+  from: { path: '^packages/module-registry/src/' },
+  to: { pathNot: '^(@erp/|packages/|apps/|zod(/|$)|node_modules/(\\.pnpm/)?zod[@/])' },
+});
+
 // The posts package runs in the browser too (design part 58, 7.1): no Node built-in.
 forbidden.push({
   name: 'posts-core',
@@ -635,6 +677,17 @@ forbidden.push({
   to: { path: '^packages/server/src/(auth|billing|procedures)/' },
 });
 
+// The site app never loads the member path either (docs/design/part-45.md): nothing of
+// `packages/server/src/sites/` imports `auth/`, `billing/` or `procedures/`.
+forbidden.push({
+  name: 'sites-no-member-path',
+  comment:
+    'packages/server/src/sites/ imports nothing of packages/server/src/auth, billing or procedures, so the site app never loads the sign-in library',
+  severity: 'error',
+  from: { path: '^packages/server/src/sites/' },
+  to: { path: '^packages/server/src/(auth|billing|procedures)/' },
+});
+
 // The portal is a third hosting project for people outside the workspace: it reaches no staff
 // package and no builder (design part 20, 4.7).
 forbidden.push({
@@ -643,6 +696,32 @@ forbidden.push({
     'apps/portal may not import blocks-staff, api-contract-admin, server-admin, apps/admin or packages/builder',
   severity: 'error',
   from: { path: '^apps/portal/' },
+  to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The rest of `@erp/config` holds the format's schemas and every feature key with its description,
+// which are no business of a portal's visitor (TUI23, QU23.3).
+forbidden.push({
+  name: 'portal-config-types',
+  comment:
+    'apps/portal takes values of packages/config only from its design entry; everything else as types (import type)',
+  severity: 'error',
+  from: { path: '^apps/portal/' },
+  to: {
+    path: `^${inFolder('packages/config')}`,
+    // The entry itself, not `@erp/config/design/schema`, which would bring zod into the page.
+    pathNot: `^(@erp/config/design$|${esc('packages/config')}/src/design/index[.]ts$)`,
+    dependencyTypesNot: ['type-only'],
+  },
+});
+
+// The website server answers strangers for every tenant at once: the same holds for it.
+forbidden.push({
+  name: 'site-reaches-staff',
+  comment:
+    'apps/site may not import blocks-staff, api-contract-admin, server-admin, apps/admin or packages/builder',
+  severity: 'error',
+  from: { path: '^apps/site/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
 });
 

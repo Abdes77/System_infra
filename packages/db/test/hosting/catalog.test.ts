@@ -148,7 +148,7 @@ describe.each(targets)('schema hosting in the tenant database $label', ({ target
     ]);
   });
 
-  it('EXECUTE on enter for exactly erp_client and erp_admin, on set_state for no app role nor PUBLIC', async () => {
+  it('EXECUTE on enter for exactly erp_client, erp_admin and erp_ops, on set_state for no app role nor PUBLIC', async () => {
     const rows = await read<{ name: string; executors: string[]; public: boolean }>(
       `select p.proname::text as name,
               array(select r.rolname::text from pg_catalog.pg_roles r
@@ -161,7 +161,7 @@ describe.each(targets)('schema hosting in the tenant database $label', ({ target
         order by 1`,
     );
     expect(rows).toEqual([
-      { name: 'enter', executors: ['erp_admin', 'erp_client'], public: false },
+      { name: 'enter', executors: ['erp_admin', 'erp_client', 'erp_ops'], public: false },
       { name: 'set_state', executors: [], public: false },
     ]);
   });

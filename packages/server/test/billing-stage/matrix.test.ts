@@ -10,6 +10,7 @@ import { FEATURE_KEYS } from '@erp/config';
 import { BILLING_STAGES, type BillingStageName, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
+import { MODULE_PARTS } from '@erp/module-registry';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   authRouter,
@@ -136,14 +137,47 @@ describe('the classification of the contract', () => {
     });
   });
 
+  it('of the websites only looking at one and what ends something goes on in every stage (TWS1S09)', () => {
+    const of = all.filter((p) => /^(sites|siteImages|siteDomains|siteVisitors)\./.test(p.name));
+    const answers = Object.fromEntries(
+      of.map((p) => [p.name, (['restricted', 'shut'] as const).map((s) => expected(p.meta, s))]),
+    );
+    const read = [null, 'TENANT_LOCKED'];
+    const change = ['TENANT_READ_ONLY', 'TENANT_LOCKED'];
+    const always = [null, null];
+    expect(answers).toEqual({
+      'sites.list': read,
+      'sites.get': always,
+      'sites.versions': read,
+      'sites.create': change,
+      'sites.rename': change,
+      'sites.previewLink': change,
+      'sites.endPreviewLinks': always,
+      'sites.approve': change,
+      'sites.withdraw': always,
+      'sites.feedback': change,
+      'sites.pause': always,
+      'sites.resume': change,
+      'sites.back': change,
+      'sites.saveVersion': change,
+      'siteImages.add': change,
+      'siteDomains.list': read,
+      'siteDomains.request': change,
+      'siteDomains.verify': change,
+      'siteDomains.remove': change,
+      'siteVisitors.figures': read,
+      'siteVisitors.forget': change,
+    });
+  });
+
   it('classifies the procedures the design names', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
-      branding.get signup.regions signup.status tenants.mine me.get billing.status staffAccess.list
+      branding.get signup.regions signup.status signup.terms tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
-      emailSuppressions.check device.open device.settingsGet assistant.settingsGet offline.settingsGet people.list notifications.list
+      emailSuppressions.check device.open device.settingsGet assistant.settingsGet assistant.turn offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
       approvals.get workflowHooks.list workflows.list workflows.runs workflows.runGet
@@ -158,32 +192,47 @@ describe('the classification of the contract', () => {
       settings.module.list
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
+      inbox.ai.settings.get inbox.leads.settings.get inbox.leads.assessment.get
+      inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
+      knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
+      sites.list sites.get sites.versions siteDomains.list siteVisitors.figures
       signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
-      money.rates.list money.rates.table access.explain audit.list ai.conversationList
+      money.rates.list money.rates.table access.explain access.viewers audit.list ai.conversationList
       ai.conversationGet money.packs.list money.numbering.list
       money.packs.status money.packs.defaults knowledge.playbook.get
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
       screens.check webhooks.events webhooks.list webhooks.deliveries
       intake.projects.list intake.projects.get intake.runs.get intake.tables.get
-      intake.plan.get
+      intake.plan.get intake.preview.get intake.report.get intake.report.skipped
+      intake.setup.get
+      intake.setup.ops
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history
       finance.periods.list
+      invoicing.documents.calculate invoicing.payments.list invoicing.settings.get
       voice.recordingList
       payments.account.get
-      screens.sharedGet screens.sharedList`.split(/\s+/);
+      screens.sharedGet screens.sharedList
+      personal.pages.list personal.pages.get`.split(/\s+/);
+    // Every declared view, a retired one too: by its name, never by the meta judged here.
+    for (const { views } of MODULE_PARTS) {
+      for (const view of views) reads.push(`views.${view.fullName}`);
+    }
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+    // 4.3), taking a cancellation back (it renews), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
       'ai.converse',
+      'assistant.send',
+      'assistant.continue',
       'billing.change',
       'billing.checkout',
+      'billing.resume',
+      'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
       'voice.speak',
@@ -328,6 +377,7 @@ describe('app-scope procedures', () => {
         'signup.regions',
         'signup.start',
         'signup.status',
+        'signup.terms',
         'signup.verify',
         'tenants.handoff',
         'tenants.mine',

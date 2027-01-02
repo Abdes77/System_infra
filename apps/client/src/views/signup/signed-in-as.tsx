@@ -5,12 +5,12 @@ import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useEffect, useRef, useState } from 'react';
 import { signOut } from '../../api';
-import { sessionAccount } from './who';
+import { onOtherTabs, sessionAccount } from './who';
 
 /** Stands in the sentence of the catalog for the address, which is an element of its own. */
 const SLOT = '\uFFFC';
 
-/** Ends this session, for another sign-in. No answer to the sign-out is said; the button stays. */
+/** Ends this session, for another sign-in. A sign-out nobody confirmed covers the page (Root). */
 export function SignOut({
   onSignedOut,
   quiet = false,
@@ -75,8 +75,9 @@ export function SignedInAs({
 }
 
 /**
- * The address of the session, asked again when `asked` changes and when the tab is looked at again
- * or restored; no answer changes nothing. Nothing while `signedOut`, nor of the one before after it.
+ * The address of the session, asked again when `asked` changes, when the tab is looked at again or
+ * restored and when another tab tells of a sign-in or a sign-out; no answer changes nothing.
+ * Nothing while `signedOut`, nor of the one before after it.
  * `onOther` runs in the tick in which the session turns out to be another one's than the last time,
  * so that nothing of the one before is drawn beside the new address.
  */
@@ -117,10 +118,12 @@ export function useSessionEmail(
       if (event.persisted) void ask();
     };
     void ask();
+    const unheard = onOtherTabs(() => void ask());
     document.addEventListener('visibilitychange', look);
     window.addEventListener('pageshow', restored);
     return () => {
       question = 0;
+      unheard();
       document.removeEventListener('visibilitychange', look);
       window.removeEventListener('pageshow', restored);
     };

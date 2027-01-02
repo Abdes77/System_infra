@@ -1,7 +1,7 @@
 // T02AS14: the cron route of the admin API (docs/design/part-02.md sections 2.7 and 5, T02A). It
 // is opened by CRON_SECRET only: 401 without it, with a wrong one, with CRON_SECRET unset and with
 // a valid staff session but no secret; it never reads a session. With the secret it drains queue
-// `staff` only, as `erp_admin`, while no `staff` heartbeat is younger than 30 seconds. The drain
+// `staff` only, each tenant by the reach of its database, while no `staff` heartbeat is younger than 30 seconds. The drain
 // runs on a scratch queue with the test's own tenant and heartbeats (`cronDrainSeams`).
 import { newId } from '@erp/db/id';
 import type { QueueJobData } from '@erp/db/queue';
@@ -19,6 +19,7 @@ import { CRON_BUDGET_MS } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdminDeps,
+  CRON_ASKED_MS,
   createAdminApp,
   lifecycleCronBudgetMs,
   lifecycleDidWork,
@@ -158,6 +159,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -174,6 +176,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -195,6 +198,7 @@ describe('the cron route of the admin API', () => {
       const staff = staffApp({
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -213,6 +217,7 @@ describe('the cron route of the admin API', () => {
         getStaffSession: reader,
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -222,7 +227,7 @@ describe('the cron route of the admin API', () => {
     });
   });
 
-  it('with the secret it drains queue staff only, as the admin role', async () => {
+  it('with the secret it drains queue staff only, each tenant by the reach of its database', async () => {
     const staffId = await send(staffJob);
     await send(clientJob);
     const reader = vi.fn(async () => null);
@@ -230,6 +235,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
@@ -240,13 +246,14 @@ describe('the cron route of the admin API', () => {
       drain: { ran: true, jobs: 1, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     // The fleet tick ran once, after the drain, within the cron route's share.
     expect(ranBeforeTick.at(-1)).toEqual([`staff:${t.tenantId}`]);
     expect(fleetTick.mock.calls.at(-1)?.[0]).toBeLessThanOrEqual(12_000);
-    // The run read its tenant as the admin role.
-    expect(roles).toEqual(['erp_admin']);
+    // The run read its tenant as the role of the ticks.
+    expect(roles).toEqual(['erp_ops']);
     expect(reader).not.toHaveBeenCalled();
     // The client job still waits: the admin drain does not touch the client's queues.
     const [waiting] = await scratch.queue.fetch('interactive', { batchSize: 1 });
@@ -269,6 +276,7 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
@@ -278,6 +286,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([]);
 
@@ -286,6 +295,7 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
@@ -294,6 +304,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: true, jobs: 1, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
@@ -308,6 +319,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
@@ -373,6 +385,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: true, jobs: 1, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     expect(await state()).toEqual([{ state: 'completed' }]);
@@ -411,6 +424,7 @@ describe('the cron route of the admin API', () => {
         fleetTick: fleet,
         rolloutTick,
         lifecycleTick,
+        staffTasks: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
@@ -425,6 +439,34 @@ describe('the cron route of the admin API', () => {
       const budget = lifecycleTick.mock.calls[0]?.[0] ?? -1;
       expect(budget).toBeLessThanOrEqual(CRON_BUDGET_MS);
       expect(budget).toBeGreaterThanOrEqual(Math.max(0, CRON_BUDGET_MS - spent));
+    }, 30_000);
+
+    it('leaves the ticks their time: in the whole route the work staff asked for has a share, alone all of it', async () => {
+      const staffTasks = vi.fn(async (_budgetMs: number, _askedMs?: number) => ({
+        tasks: {},
+        errors: {},
+      }));
+      const app = createAdminApp({
+        getStaffSession: async () => null,
+        fleetTick: false,
+        rolloutTick: false,
+        lifecycleTick: false,
+        staffTasks,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
+      const given = { 'x-cron-secret': SECRET };
+      expect((await app.fetch(cronRequest(given))).status).toBe(200);
+      const whole = cronRequest(given);
+      const alone = new Request(`${whole.url}?only=staff-tasks`, {
+        method: 'POST',
+        headers: given,
+      });
+      expect((await app.fetch(alone)).status).toBe(200);
+      expect(staffTasks.mock.calls.map(([, askedMs]) => askedMs)).toEqual([
+        CRON_ASKED_MS,
+        undefined,
+      ]);
     }, 30_000);
 
     it('the budget is what is left of the cron budget, never below 0; an idle tick adds no key', () => {
@@ -445,6 +487,7 @@ describe('the cron route of the admin API', () => {
         fleetTick,
         rolloutTick: false,
         lifecycleTick: false,
+        staffTasks: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });

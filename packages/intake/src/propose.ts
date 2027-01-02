@@ -251,7 +251,16 @@ function optionFinder(options: Options): (text: string) => OptionRef | null {
   return (text) => (ambiguous.has(text) ? null : findOption(map, text));
 }
 
-/** The entry of every different text, null when there are too many or one is too long. */
+/**
+ * The one text no proposal has as a key of a map: an answer over the network leaves such a key out
+ * without a word, and the plan would lose it with the next save.
+ */
+export const UNSENT = '__proto__';
+
+/**
+ * The entry of every different text, null when there are too many, one is too long or the map without
+ * `UNSENT` would give that text another option than it means.
+ */
 function choiceMap(
   texts: Iterable<string>,
   options: Options | undefined,
@@ -264,8 +273,11 @@ function choiceMap(
     if (text.length > LIMITS.label || entries.size === LIMITS.map) return null;
     entries.set(form, [text, { ...(find(text) ?? { newOption: text }) }]); // each its own
   }
-  // `planSchema` drops a key `__proto__`; `other: 'new'` gives that text the same option.
-  return Object.fromEntries([...entries.values()].filter(([text]) => text !== '__proto__'));
+  const map = Object.fromEntries([...entries.values()].filter(([text]) => text !== UNSENT));
+  const meant = entries.get(UNSENT)?.[1];
+  // As `other: 'new'` answers for it.
+  const given = meant && (findOption(map, UNSENT) ?? { newOption: UNSENT });
+  return JSON.stringify(given) === JSON.stringify(meant) ? map : null;
 }
 
 function choiceTransform(cells: Cells, options: Options | undefined): Transform | null {

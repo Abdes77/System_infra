@@ -8,6 +8,8 @@
 //   the type (the filter `readAccessOrNull(...).values` applies to a row);
 // - an update entry with nothing left is left out before paging: it does not count against
 //   `limit`, and no count, cursor or empty page tells that it existed;
+// - a value that was erased (`eraseRecordValues`, §6.18) is no value: the mark that stands in its
+//   place never leaves this file, and `erased` names the field instead;
 // - the staff id of a write never leaves the database, only whether there was one.
 import {
   AUDIT_LOG_SOURCE,
@@ -32,6 +34,7 @@ import {
 } from '../contract.ts';
 import { invalidCursor } from './cursor.ts';
 import {
+  ofTenant,
   type ReadAccess,
   readAccessOrNull,
   readSettings,
@@ -256,21 +259,25 @@ export interface CommandWrite {
   commandId: string;
   typeId: string;
   recordId: string;
-  userId: string;
+  /** Who sent it; null: a write without a user (the system's, or one of the staff). */
+  userId: string | null;
 }
 
 /**
  * The version each of `writes` gave its record, by command id: the first version of that record
- * that carries the command id and has the user as its actor (docs/design/part-13.md 4.5). A write
- * that was not made, or was made by someone else, is not in it. One statement, on the primary key of
- * `tenant.record_versions`; no value of a record. Unlike the command log, the history is not swept.
+ * that carries the command id and has the user as its actor (docs/design/part-13.md 4.5), or no user
+ * when `userId` is null. A write that was not made, or was made by someone else, is not in it. One
+ * statement, on the primary key of `tenant.record_versions`; no value of a record. Unlike the command
+ * log, the history is not swept; a restore of the tenant takes back both the write and its version.
  */
 export async function versionOfCommand(
   tx: SqlRunner & { readonly tenantId: string },
   writes: readonly CommandWrite[],
 ): Promise<Map<string, number>> {
-  const asked = writes.filter((w) =>
-    [w.commandId, w.typeId, w.recordId, w.userId].every((id) => UUID.test(id)),
+  const asked = writes.filter(
+    (w) =>
+      [w.commandId, w.typeId, w.recordId].every((id) => UUID.test(id)) &&
+      (w.userId === null || UUID.test(w.userId)),
   );
   if (asked.length === 0) return new Map();
   const rows = await tx.query<{ command_id: string; version: number }>(
@@ -279,7 +286,7 @@ export async function versionOfCommand(
               as w("commandId" uuid, "typeId" uuid, "recordId" uuid, "userId" uuid)
        join tenant.record_versions v
          on v.tenant_id = $1::uuid and v.type_id = w."typeId" and v.record_id = w."recordId"
-        and v.command_id = w."commandId" and v.actor_user_id = w."userId"
+        and v.command_id = w."commandId" and v.actor_user_id is not distinct from w."userId"
       group by v.command_id`,
     [tx.tenantId, JSON.stringify(asked)],
   );
@@ -386,12 +393,35 @@ function causeOf(raw: unknown): HistoryCause | undefined {
   return cause;
 }
 
+/** Whether `v` is what stands in the place of an erased value (`ERASED` of erase.ts). */
+const isMark = (v: unknown): boolean =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.hasOwn(v, '$erased');
+
+/**
+ * Stored `changes` as they may leave the store: a field with the mark of an erased value, on either
+ * side, is `[null, null]` and named in `erased`. Given what the reader may see (`ReadAccess.values`),
+ * it names nothing else. Without a mark the answer holds `changes` itself.
+ */
+export function withoutMarks(changes: FieldChanges): { changes: FieldChanges; erased: string[] } {
+  const erased = Object.entries(changes)
+    .filter(([, change]: [string, unknown]) =>
+      Array.isArray(change) ? change.some(isMark) : isMark(change),
+    )
+    .map(([fieldId]) => fieldId);
+  if (erased.length === 0) return { changes, erased };
+  const empty = erased.map((fieldId) => [fieldId, [null, null]]);
+  return { changes: { ...changes, ...Object.fromEntries(empty) }, erased };
+}
+
 /**
  * A stored version as the reader may see it now, or null when it is an update of which nothing
- * is left: its `changes` pass the same filter as the `values` of a row (permissions.md §3.4).
+ * is left: its `changes` pass the same filter as the `values` of a row (permissions.md §3.4), and
+ * only then are erased values looked for, so `erased` names no field the reader may not see.
  */
 function entryOf(raw: VersionRaw, read: ReadAccess): HistoryEntry | null {
-  const changes = read.values((raw.changes ?? {}) as Values) as unknown as FieldChanges;
+  const { changes, erased } = withoutMarks(
+    read.values((raw.changes ?? {}) as Values) as unknown as FieldChanges,
+  );
   if (raw.action === 'update' && Object.keys(changes).length === 0) return null;
   const staff = raw.staff === true;
   const entry: HistoryEntry = {
@@ -401,6 +431,8 @@ function entryOf(raw: VersionRaw, read: ReadAccess): HistoryEntry | null {
     actor: { userId: raw.actor_user_id, staff, system: raw.actor_user_id === null && !staff },
     changes,
   };
+  // Absent, not an empty list: that would say that a field the reader may not see was erased.
+  if (erased.length > 0) entry.erased = erased;
   const cause = causeOf(raw.cause);
   if (cause) entry.cause = cause;
   return entry;
@@ -425,6 +457,7 @@ export async function history(
       'r.type_id = $1::uuid',
       'r.id = $2::uuid',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...read.conditions(params),
     ];
     const found = await tx.query(

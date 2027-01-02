@@ -6,7 +6,8 @@ import type { SqlRunner } from '@erp/db';
 
 /**
  * Which record of a look cannot be written: the tenant's log row of the request (`access`, the row
- * of `staffTenantDb`), the tenant's half of the daily record (`tenant`), or its staff audit row.
+ * the runner of the staff tasks writes), the tenant's half of the daily record (`tenant`), or its staff
+ * audit row (the rows of the task itself are written).
  */
 export const recordFaults = { access: false, tenant: false, staffAudit: false };
 
@@ -14,7 +15,8 @@ export function faultyRecord(real: typeof import('@erp/db')): typeof import('@er
   const failing = (tx: SqlRunner): SqlRunner => ({
     ...tx,
     query: async (text, params) => {
-      if (recordFaults.staffAudit && text.includes('insert into platform.staff_audit')) {
+      const isLook = params?.includes('experiments.staff_read');
+      if (recordFaults.staffAudit && isLook && text.includes('insert into platform.staff_audit')) {
         throw new Error('the staff audit is away');
       }
       return tx.query(text, params);

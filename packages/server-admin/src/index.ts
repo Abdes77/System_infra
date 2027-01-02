@@ -13,6 +13,7 @@ export {
   HEALTH_TTL_MS,
   lifecycleCronBudgetMs,
   rolloutCronBudgetMs,
+  UNSAFE_TTL_MS,
 } from './app.ts';
 export {
   changesSomething,
@@ -255,10 +256,19 @@ export {
   type LifecycleTickOptions,
   type LifecycleTickSummary,
   runLifecycleTick,
+  runLifecycleWorkerTick,
   runOperationInline,
   type SliceOutcome,
 } from './lifecycle/tick.ts';
 export { STAFF_ONLY_MARKER } from './marker';
+export {
+  type DatabaseLook,
+  evidenceFresh,
+  type LookOptions,
+  lookAtDatabases,
+  REACH_RULES,
+  startDatabaseLooks,
+} from './ops/index.ts';
 export {
   type PlaybookTickOptions,
   type PlaybookTickResult,
@@ -280,6 +290,13 @@ export {
   staffCovers,
 } from './staff-rules.ts';
 export {
+  passByCall,
+  runStaffTasks,
+  type StaffTasksSummary,
+  startPassesBy,
+  startStaffTaskLoop,
+} from './staff-tasks/index.ts';
+export {
   STAFF_ACCESS_TOPIC,
   STAFF_TENANT_ACCESS,
   type StaffTenantAccess,
@@ -287,6 +304,5 @@ export {
   type StaffTenantAccessSeam,
   type StaffTenantRole,
   setStaffTenantAccessForTests,
-  staffProcessRole,
   staffTenantDb,
 } from './tenant-access.ts';

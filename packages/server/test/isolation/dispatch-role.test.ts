@@ -4,7 +4,9 @@
 // cron route of the admin API opens with its secret only and reads no session; the client role
 // cannot start a staff job by any path (the pointer, `enqueueJob`, an event, the rebuild).
 import './faults.ts';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { Readable } from 'node:stream';
 import {
   commitChange,
   getTenantDb,
@@ -14,6 +16,7 @@ import {
   writeEvent,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { openQueue } from '@erp/db/queue';
 import {
   createTestTenant,
   newTenantId,
@@ -23,10 +26,13 @@ import {
   tenantDatabases,
   withConn,
 } from '@erp/db/testing';
-import { enqueueJob, jobEvent, rebuildPointers } from '@erp/jobs';
+import { drainOnce, enqueueJob, jobEvent, rebuildPointers } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { main as databasesCommand } from '../../../../tools/db/databases.mjs';
+import { databaseUrl } from '../../../db/src/registry.ts';
 import { createAdminApp } from '../../../server-admin/src/app.ts';
 import { ADMIN_TEST_HOST, adminTestApp } from '../../../server-admin/src/testing.ts';
+import { testApp } from '../../src/testing.ts';
 
 const DENIED = '42501';
 const DBS = tenantDatabases();
@@ -248,6 +254,163 @@ describe('the app roles and the queue', () => {
   }, 60_000);
 });
 
+describe('a client and a staff process on a host with workers (TS6BS14c)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('only-workers: neither a client nor a staff process can become erp_dispatch', async () => {
+    for (const db of DBS) {
+      for (const role of ['client', 'admin'] as const) {
+        for (const text of [
+          'set role erp_dispatch',
+          'set local role erp_dispatch',
+          'set session authorization erp_dispatch',
+          `select set_config('role', 'erp_dispatch', true)`,
+        ]) {
+          expect(
+            await attempt(role, db.target, null, (c) => c.query(text)),
+            `${db.id} ${role}: ${text}`,
+          ).toBe(DENIED);
+        }
+      }
+    }
+    // The environment of a project after go-live; the next case adds a sealed `dispatch` row.
+    const registered = `k1queue_${newId().replaceAll('-', '').slice(-12)}`;
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.databases (id, region, kind, host, state, accepts_new)
+         values ($1, 'eu', 'shared', 'local', 'active', false)`,
+        [registered],
+      ),
+    );
+    try {
+      for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+        vi.stubEnv(name, undefined);
+      }
+      for (const role of ['client', 'admin'] as const) {
+        setDbRole(role);
+        for (const databaseId of ['main', registered]) {
+          await expect(openQueue({ databaseId }), `${role} ${databaseId}`).rejects.toThrow(
+            /^DISPATCH_\w+ is not set$/,
+          );
+        }
+      }
+    } finally {
+      setDbRole('client');
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.databases where id = $1', [registered]),
+      );
+    }
+  });
+});
+
+describe('a sealed dispatch credential and a process without its ring (TS6BS14d)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    setDbRole('client');
+  });
+
+  it('only-workers: with a sealed dispatch row and DATABASE_SECRET_KEYS neither a client nor a staff process can become erp_dispatch', async () => {
+    // A server that counts who comes and answers none: the sealed URL leads there.
+    let connections = 0;
+    const trap = createServer((socket) => {
+      connections++;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => trap.listen(0, '127.0.0.1', resolve));
+    const { port } = trap.address() as { port: number };
+    const ring = () => `k1:${randomBytes(32).toString('base64')}`;
+    const DATABASE_SECRET_KEYS = ring();
+    const operator = {
+      ...process.env,
+      DATABASE_SECRET_KEYS,
+      DATABASE_DISPATCH_SECRET_KEYS: ring(),
+    };
+    const write = () => {};
+    const command = async (args: string[], stdin = '') => {
+      const io = { stdin: Readable.from([stdin]), stdout: { write }, stderr: { write } };
+      expect(await databasesCommand(args, io, operator), args[0]).toBe(0);
+    };
+    for (const level of ['log', 'warn', 'error'] as const) {
+      vi.spyOn(console, level).mockImplementation(() => {});
+    }
+    const ids = { eu: `k1seal_eu_${port}`, na: `k1seal_na_${port}` };
+    try {
+      for (const [region, id] of Object.entries(ids)) {
+        const add = ['add', '--id', id, '--kind', 'shared', '--region', region, '--host', 'local'];
+        await command(add);
+        await command(
+          ['set-credential', '--id', id, '--role', 'dispatch'],
+          `postgres://erp_dispatch:trap@127.0.0.1:${port}/trap`,
+        );
+        await withConn('migrator', 'platform', (c) =>
+          c.query(`update platform.databases set state = 'active' where id = $1`, [id]),
+        );
+      }
+      for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+        vi.stubEnv(name, undefined);
+      }
+      vi.stubEnv('DATABASE_SECRET_KEYS', DATABASE_SECRET_KEYS);
+      vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', undefined);
+      for (const region of ['eu', 'na'] as const) {
+        vi.stubEnv('APP_REGION', region);
+        for (const role of ['client', 'admin'] as const) {
+          setDbRole(role);
+          const where = `${region} ${role}`;
+          for (const databaseId of Object.values(ids)) {
+            await expect(databaseUrl(databaseId, 'dispatch'), where).rejects.toThrow();
+            await expect(openQueue({ databaseId }), where).rejects.toThrow();
+          }
+          const pass = drainOnce({
+            budgetMs: 10_000,
+            role,
+            kind: role === 'client' ? 'worker' : 'staff',
+            queues: [role === 'client' ? 'bulk' : 'staff'],
+            dispatch: false,
+          });
+          // Without any dispatch URL the pass of the control plane is refused before it begins.
+          if (region === 'eu') await expect(pass, where).rejects.toThrow(/is not set$/);
+          else expect(await pass, where).toMatchObject({ ran: false, jobs: 0 });
+          expect(connections, `${where}: connections as erp_dispatch`).toBe(0);
+        }
+      }
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        const all = Object.values(ids);
+        await c.query('delete from platform.database_credentials where database_id = any($1)', [
+          all,
+        ]);
+        await c.query('delete from platform.databases where id = any($1)', [all]);
+      });
+      await new Promise((resolve) => trap.close(resolve));
+    }
+  }, 30_000);
+});
+
+describe('the APIs without the key ring of the queue (TS6BS14d)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('start and answer without it, and with a malformed one', async () => {
+    for (const value of [undefined, 'k1:broken']) {
+      vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', value);
+      const health = await testApp().fetch(new Request(`https://anything.erp.test/api/health`));
+      expect(health.status, `client, ${value}`).toBe(200);
+      const staff = createAdminApp({
+        fleetTick: false,
+        lifecycleTick: false,
+        rolloutTick: false,
+        staffTasks: false,
+      });
+      const answer = await staff.fetch(new Request(`https://${ADMIN_TEST_HOST}/api/health`));
+      expect(answer.status, `staff, ${value}`).toBe(200);
+    }
+  });
+});
+
 describe('the cron route of the admin API', () => {
   const SECRET = 'k1-cron-secret';
   const cron = (headers: Record<string, string> = {}, method = 'POST') =>
@@ -282,6 +445,7 @@ describe('the cron route of the admin API', () => {
       fleetTick: false,
       // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
     });
     const refused = async (request: Request) => {
@@ -318,6 +482,7 @@ describe('the cron route of the admin API', () => {
         drain: { ran: true, jobs: 0, failed: 0 },
         fleet: null,
         rollouts: null,
+        reach: expect.any(Object),
       });
       expect(reader).not.toHaveBeenCalled();
     } finally {

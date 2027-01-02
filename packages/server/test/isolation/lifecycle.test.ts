@@ -72,12 +72,13 @@ import {
   runLifecycleTick,
   runOperationInline,
 } from '../../../server-admin/src/lifecycle/tick.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import {
   inTenant,
   newTenant,
   operationRow,
   plantAudit,
+  plantDocument,
+  plantDocumentFile,
   retainedLines,
   runToEnd,
   setStatus,
@@ -90,7 +91,13 @@ import {
   readArchive,
   runExport,
 } from '../../../server-admin/test/lifecycle/export-support.ts';
-import { createS3Client, objectStore, signLinkToken } from '../../src/adapters/index.ts';
+import { adminTestApp, useOwnWork } from '../../../server-admin/test/staff-tasks/beside.ts';
+import {
+  createLocalObjectStore,
+  createS3Client,
+  objectStore,
+  signLinkToken,
+} from '../../src/adapters/index.ts';
 
 // The database handles the lifecycle code opens, wrapped (not replaced): while `watch.on`, each
 // tenant handle and every row the tenant and platform handles answer are noted (case 8).
@@ -173,6 +180,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const t of [a, b, c]) await purgeTenant(t);
+  for (const { target } of DBS) {
+    await withConn('migrator', target, (conn) =>
+      conn.query('select hosting.set_state($1::uuid, null, null)', [a]),
+    );
+  }
 }, 120_000);
 
 /** The SQLSTATE and message a call failed with, or `accepted`, in a savepoint. */
@@ -204,6 +216,14 @@ describe('K1, the batch deletion of part 11 (T11F)', () => {
       ).toEqual([]);
       const before = await rowCounts(target, a, names);
       const calls = await withConn('admin', target, async (conn) => {
+        // Only a tenant that a deletion closed in this database: A is not yet, B never is.
+        await expect(conn.query(BATCH, [a, 'records', 1])).rejects.toThrow(
+          'not_closed_for_deletion',
+        );
+        await conn.query('select tenant_fn.close_tenant_writes($1::uuid)', [a]);
+        await expect(conn.query(BATCH, [b, 'records', 1])).rejects.toThrow(
+          'not_closed_for_deletion',
+        );
         const order = (await conn.query<{ name: string }>(ORDER)).map((r) => r.name);
         const deleted: Record<string, number> = {};
         for (const table of order) {
@@ -293,6 +313,8 @@ const platform = <T extends Record<string, unknown>>(text: string, params: unkno
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
 
 const written: StaffAuditEntry[] = [];
+// In the shared database of the run, whose every tenant database the cases go over (`DBS`). Its staff member
+// is written there, for the runner of the staff tasks behind the two links asks for the role.
 const staff = adminTestApp({
   session: { staffId: newId(), roleKey: 'owner', secondFactor: true },
   audit: async (entry) => void written.push(entry),
@@ -306,6 +328,7 @@ let A: Subject;
 let B: Subject;
 let kept: Subject;
 let ticked: Subject;
+let posted: Subject;
 /** One tenant for each case on the lifecycle procedures: each runs alone and does one long job. */
 let halted: Subject;
 let asked: Subject;
@@ -415,6 +438,11 @@ async function plantPlatform(t: Subject, both: string): Promise<void> {
       [t.id, `portal.${t.marker}.example.test`],
     );
     await c.query(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
+       values ($2, $1::uuid, $3::uuid, 'custom', 'pending')`,
+      [t.id, `site.${t.marker}.example.test`, newId()],
+    );
+    await c.query(
       `insert into platform.tenant_overrides (tenant_id, features)
        values ($1::uuid, jsonb_build_object($2::text, true))
        on conflict (tenant_id) do update set features = excluded.features`,
@@ -482,22 +510,32 @@ function filesOf(t: Subject): Record<string, string> {
 }
 
 /** A retained file of the tenant with its marker, registered; answers its key and row id. */
-async function plantRetained(t: Subject, name: string): Promise<{ id: string; key: string }> {
+async function plantRetained(
+  t: Subject,
+  name: string,
+  kind = 'audit',
+): Promise<{ id: string; key: string }> {
   const id = newId();
-  const key = retainedKey(t.id, 'audit', name);
+  const key = retainedKey(t.id, kind, name);
   await store().put(key, gzipSync(`{"note":"retained ${t.marker}"}\n`));
-  await registerRetained(id, t.id, key);
+  await registerRetained(id, t.id, key, undefined, kind);
   return { id, key };
 }
 
-const registerRetained = (id: string, tenantId: string, key: string, expires = '2099-01-01') =>
+const registerRetained = (
+  id: string,
+  tenantId: string,
+  key: string,
+  expires = '2099-01-01',
+  kind = 'audit',
+) =>
   platform(
     `insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at)
-     values ($1::uuid, $2::uuid, 'audit', 'archive', $3, '2020-01-01T00:00:00Z',
+     values ($1::uuid, $2::uuid, $5, 'archive', $3, '2020-01-01T00:00:00Z',
              '2020-02-01T00:00:00Z', 1, 1, 'x', $4::timestamptz)`,
-    [id, tenantId, key, expires],
+    [id, tenantId, key, expires, kind],
   );
 
 /** An export file of the tenant with its marker; answers its key. */
@@ -526,11 +564,12 @@ beforeAll(async () => {
       marker: `zq${randomUUID().replaceAll('-', '').slice(0, 16)}`,
     };
   };
-  [A, B, kept, ticked, halted, asked, removed] = await Promise.all([
+  [A, B, kept, ticked, posted, halted, asked, removed] = await Promise.all([
     subject('k1la', 'active'),
     subject('k1lb', 'active'),
     subject('k1lk', 'closed'),
     subject('k1lt', 'closed'),
+    subject('k1lp', 'closed'),
     subject('k1lh', 'active'),
     subject('k1lq', 'active'),
     subject('k1ld', 'active'),
@@ -544,7 +583,7 @@ beforeAll(async () => {
     await plantEveryTable('tenant', t.id);
     await plantPlatform(t, both);
   }
-  for (const t of [A, B, kept, ticked, halted, asked, removed]) await plantRecords(t);
+  for (const t of [A, B, kept, ticked, posted, halted, asked, removed]) await plantRecords(t);
   const idsIn = async (t: Subject) => new Set((await rowsOf(t)).join('\n').match(UUIDS) ?? []);
   const [inA, inB] = [await idsIn(A), await idsIn(B)];
   ofB = [B.subdomain, B.marker, ...[...inB].filter((id) => !inA.has(id))];
@@ -553,7 +592,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  const ids = [A, B, kept, ticked, halted, asked, removed].filter(Boolean).map((t) => t.id);
+  const ids = [A, B, kept, ticked, posted, halted, asked, removed].filter(Boolean).map((t) => t.id);
   for (const id of ids) await deleteTenant(id, undefined, { cancelSubscriptions: false });
   for (const table of ['tenant_operations', 'retained_archives', 'deletion_certificates']) {
     await platform(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
@@ -685,6 +724,7 @@ async function exportOfA(snapshot: 'live' | 'branch', source?: ExportSource): Pr
       'platform/tenants.jsonl',
       'platform/tenant_domains.jsonl',
       'platform/portal_domains.jsonl',
+      'platform/site_domains.jsonl',
       'platform/tenant_overrides.jsonl',
       'platform/usage_daily.jsonl',
       'auth/organization.jsonl',
@@ -949,6 +989,59 @@ describe('K1, the files of a deleted tenant (T11F)', () => {
     expect(await rowsOf(B)).toEqual(theirs.rows);
     expect(await platformRowsOf(B)).toEqual(theirs.platform);
   });
+
+  it("lifecycle: a deletion that keeps posted documents, a lost file given up, writes nothing of B and leaves B's kept files of both kinds alone; erp_client reads neither kind", async () => {
+    const t = posted;
+    const objects = { objectsDir: folder, objects: createLocalObjectStore(folder) };
+    /** Two posted documents of a tenant with a file each that holds its marker; the paths of the files. */
+    const plant = async (of: Subject) => {
+      const paths: string[] = [];
+      for (const day of ['02', '03']) {
+        const id = await plantDocument(of.id, `2026-03-${day}T00:00:00Z`);
+        const file = [of.id, id, 'pdf', `%PDF ${of.marker}`] as const;
+        paths.push((await plantDocumentFile(objects, ...file)).path);
+      }
+      return paths;
+    };
+    const [lost = ''] = await plant(t);
+    rmSync(lost);
+    await plant(B);
+    for (const kind of ['documents', 'documentfiles']) await plantRetained(B, '2026-03-rt', kind);
+    const theirs = { files: filesOf(B), rows: await rowsOf(B), platform: await platformRowsOf(B) };
+
+    const op = await createOperation(t.id, 'delete', {
+      requestedBy: newId(),
+      acceptLostFiles: { reason: 'lost for good', files: 1, by: null },
+    });
+    const runner = createDeleteRunner({ cancelSubscriptions: false });
+    expect((await runToEnd(op.id, { runner })).state).toBe('done');
+
+    const ofBoth = Object.entries(filesOf(t)).filter(([key]) => /\/document(s|files)\//.test(key));
+    expect(ofBoth.map(([key]) => key.split('/')[2]).sort()).toEqual(['documentfiles', 'documents']);
+    const text = ofBoth.map(([, bytes]) => gunzipSync(Buffer.from(bytes, 'base64')).toString());
+    expect(text.join('\n')).toContain(t.marker);
+    expect(text.join('\n')).toContain('pdf.missing.json');
+    for (const theirOwn of [B.id, B.marker]) expect(text.join('\n')).not.toContain(theirOwn);
+
+    expect(filesOf(B)).toEqual(theirs.files);
+    expect(await rowsOf(B)).toEqual(theirs.rows);
+    expect(await platformRowsOf(B)).toEqual(theirs.platform);
+
+    const seen = await withConn('client', 'platform', async (conn) => {
+      await conn.query('begin');
+      const out: string[] = [];
+      for (const kind of ['documents', 'documentfiles']) {
+        for (const whose of [t, B]) {
+          const read =
+            'select 1 from platform.retained_archives where tenant_id = $1 and kind = $2';
+          out.push(await outcome(conn, read, [whose.id, kind]));
+        }
+      }
+      await conn.query('rollback');
+      return out.map((o) => o.split(' ')[0]);
+    });
+    expect(seen).toEqual([DENIED, DENIED, DENIED, DENIED]);
+  });
 });
 
 /** One tick for `tenantIds` with these parts only. */
@@ -1062,6 +1155,7 @@ describe('K1, the lifecycle tick (T11F)', () => {
 
 describe('K1, the lifecycle procedures (T11F)', () => {
   let stopped: Awaited<ReturnType<typeof createOperation>>;
+  useOwnWork(() => [asked.id, removed.id]);
   beforeAll(async () => {
     // An export that stopped inside a table whose key is an address of the tenant.
     // Due from a time in whole milliseconds, as the runner's clock reads it: by the database's own

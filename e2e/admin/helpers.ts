@@ -4,7 +4,8 @@
 // e2e/admin/signin.spec.ts.
 import { createHmac } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
-import { browserFetch } from '../helpers';
+import { watch } from '../a11y/watch';
+import { browserFetch, expectLanded } from '../helpers';
 import { emailedCode, messagesTo } from '../ui';
 
 export const ADMIN = 'admin.localhost:3001';
@@ -40,6 +41,7 @@ export function totpCode(secret: string, at: number = Date.now()): string {
 export async function signInStaff(page: Page, role: StaffRole): Promise<void> {
   const { email, totpSecret } = STAFF[role];
   const before = messagesTo(email).length;
+  await watch(page);
   const sent = await browserFetch(page, ADMIN, '/api/auth/email-otp/send-verification-otp', {
     email,
     type: 'sign-in',
@@ -54,6 +56,23 @@ export async function signInStaff(page: Page, role: StaffRole): Promise<void> {
   if (second.status !== 200) {
     throw new Error(`signInStaff: the authenticator code answered ${second.status}`);
   }
+}
+
+/**
+ * From the open Members tab of a tenant: signs the staff member in to its workspace `host` as the
+ * member `email`, with a reason. Answers the page that opens, with the support banner.
+ */
+export async function supportSignIn(page: Page, email: string, host: string): Promise<Page> {
+  const member = page.locator(`[data-member="${email}"]`);
+  await member.getByRole('button', { name: 'Sign in as' }).click();
+  await page.getByLabel('Reason').fill('E2E: asked by the customer');
+  const [workspace] = await Promise.all([
+    page.context().waitForEvent('page'),
+    page.getByRole('button', { name: 'Open workspace' }).click(),
+  ]);
+  await expectLanded(workspace, host, 30_000);
+  await expect(workspace.locator('[data-slot="support-banner"]')).toBeVisible();
+  return workspace;
 }
 
 /** Fills in the email and the emailed code on the sign-in page; ends on the page after the code. */

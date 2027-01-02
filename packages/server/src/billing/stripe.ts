@@ -124,15 +124,18 @@ export function sameInterval(
 // Each call is a typed method of the installed SDK; the stand-in of tools/stripe-mock answers
 // all of them, so tests need no Stripe account.
 
-/** How Stripe treats the difference of a change: invoiced at once, or left for the next invoice. */
-export type ProrationBehavior = 'always_invoice' | 'create_prorations';
+/**
+ * How Stripe treats the difference of a change: invoiced at once, left for the next invoice, or not reckoned at
+ * all (`none`: a price staff gave, ./price-grant.ts; the next period is the first that is billed at it).
+ */
+export type ProrationBehavior = 'always_invoice' | 'create_prorations' | 'none';
 
 export interface SubscriptionChange {
   subscriptionId: string;
   /** The subscription item that carries the per-seat price. */
   itemId: string;
-  /** The new price (the plan's, by lookup key). */
-  priceId: string;
+  /** The new price; left out when the item keeps the one it has (`changeParams`). */
+  priceId?: string;
   /** The new seat count. */
   quantity: number;
   /** The caller chooses (`prorationOf` in ./change.ts). */
@@ -148,24 +151,32 @@ export interface SubscriptionChange {
 
 /**
  * What Stripe is told of a change. The change and its preview both take it from here, so that they
- * cannot be asked for different things.
+ * cannot be asked for different things. A price that stays is not named: "If you're updating an existing
+ * item without changing its price, omit both" (docs.stripe.com/api/subscription_items/update), and an
+ * archived one, which a company may well hold, "can't be added to new invoices or subscriptions"
+ * (docs.stripe.com/products-prices/manage-prices; both read on 31 December 2026).
  */
 function changeParams(change: Omit<SubscriptionChange, 'subscriptionId' | 'idempotencyKey'>) {
+  const price = change.priceId === undefined ? {} : { price: change.priceId };
   return {
-    items: [{ id: change.itemId, price: change.priceId, quantity: change.quantity }],
+    items: [{ id: change.itemId, ...price, quantity: change.quantity }],
     proration_behavior: change.prorationBehavior,
     ...(change.prorationDate === undefined ? {} : { proration_date: change.prorationDate }),
   };
 }
 
-/** Changes the price and quantity of a subscription's item (`POST /v1/subscriptions/:id`). */
+/**
+ * Changes the quantity, and the price if given, of a subscription's item (`POST /v1/subscriptions/:id`).
+ * `bound`: how long the answer is waited for; default the client's own patience.
+ */
 export async function updateSubscription(
   change: SubscriptionChange,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound?: Stripe.RequestOptions,
 ): Promise<Stripe.Response<Stripe.Subscription>> {
   const stripe = deps.stripe ?? stripeClient();
   const { idempotencyKey } = change;
-  const options = idempotencyKey === undefined ? undefined : { idempotencyKey };
+  const options = idempotencyKey === undefined ? bound : { ...bound, idempotencyKey };
   return stripe.subscriptions.update(change.subscriptionId, changeParams(change), options);
 }
 
@@ -173,7 +184,8 @@ export interface ChangePreviewInput {
   customerId: string;
   subscriptionId: string;
   itemId: string;
-  priceId: string;
+  /** Left out when the price stays, as the change will leave it out (`SubscriptionChange`). */
+  priceId?: string;
   quantity: number;
   /** What the change will send (`SubscriptionChange`); default `always_invoice`. */
   prorationBehavior?: ProrationBehavior;
@@ -223,7 +235,7 @@ const CLOCK_SLACK_SECONDS = 300;
 const PREVIEW_LINES_MAX = 1000;
 
 /** What a line comes to without tax: Stripe gives its discounts beside the amount. */
-const net = (line: Stripe.InvoiceLineItem): number =>
+export const net = (line: Stripe.InvoiceLineItem): number =>
   (line.discount_amounts ?? []).reduce((left, discount) => left - discount.amount, line.amount);
 
 const sum = (lines: Stripe.InvoiceLineItem[]): number =>
@@ -233,7 +245,7 @@ const startOf = (lines: Stripe.InvoiceLineItem[]): number =>
   Math.min(...lines.map((line) => line.period.start));
 
 /** A line for a whole period of the subscription, not a proration and not a separate item. */
-const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
+export const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
   line.parent?.subscription_item_details?.proration === false;
 
 /**
@@ -344,29 +356,82 @@ async function askPreview(
   return { invoice, lines: lines.filter(ours) };
 }
 
+/**
+ * What is asked of the end of a subscription (read on 30 December 2026):
+ * - `with_period`: `cancel_at_period_end` true, "to complete the duration of time the customer has already
+ *   paid for" (docs.stripe.com/billing/subscriptions/cancel, "Cancel at the end of the current billing period");
+ * - `not_with_period`: the same field false, which "only affects subscriptions that haven't reached the end of
+ *   their billing period" (that page, "Stop a pending cancellation");
+ * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
+ *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
+ *   a field, as the type of the installed SDK has it).
+ * - `as_it_is`: nothing of it, for a request that changes only the metadata (./closing.ts).
+ * - `{ day }`: `cancel_at`, a day of its own (seconds). Setting one makes a proration when it cuts a period
+ *   short, unless `proration_behavior` is `none` (docs.stripe.com/api/subscriptions/update).
+ * The two fields are never sent together.
+ */
+const END_PARAMS = {
+  with_period: { cancel_at_period_end: true },
+  not_with_period: { cancel_at_period_end: false },
+  no_day: { cancel_at: '' },
+  as_it_is: {},
+} as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
+export type EndWanted = keyof typeof END_PARAMS | { day: number };
+
+/**
+ * How long somebody who cancels waits for one answer. No retry: what Stripe has is read after a failure, and
+ * all of it has to fit into the 30 s a hosted function may run.
+ */
+export const END_CALL = { timeout: 8_000, maxNetworkRetries: 0 } as const;
+
+/**
+ * Sets a subscription to end, or takes that back (`POST /v1/subscriptions/:id`); nothing else changes but
+ * the keys of `metadata`, in the same request (./closing.ts). `bound`: how long the answer is waited for.
+ */
+export async function setSubscriptionEnd(
+  subscriptionId: string,
+  wanted: EndWanted,
+  idempotencyKey: string,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+  bound: Stripe.RequestOptions = END_CALL,
+  metadata?: Stripe.MetadataParam,
+): Promise<Stripe.Response<Stripe.Subscription>> {
+  const stripe = deps.stripe ?? stripeClient();
+  const params: Stripe.SubscriptionUpdateParams =
+    typeof wanted === 'string'
+      ? END_PARAMS[wanted]
+      : { cancel_at: wanted.day, proration_behavior: 'none' };
+  return stripe.subscriptions.update(subscriptionId, metadata ? { ...params, metadata } : params, {
+    ...bound,
+    idempotencyKey,
+  });
+}
+
 /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */
 export type CancelOutcome = 'cancelled' | 'already_cancelled' | 'not_found';
 
 /**
  * Cancels a subscription at once (`DELETE /v1/subscriptions/:id`). When Stripe refuses the
  * request, the subscription is looked up to tell "already cancelled" (it exists, status
- * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws.
+ * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws. No final
+ * invoice and no proration is made: both are Stripe's default, and nothing here asks for them.
  */
 export async function cancelSubscription(
   subscriptionId: string,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound?: Stripe.RequestOptions,
 ): Promise<CancelOutcome> {
   const stripe = deps.stripe ?? stripeClient();
   const invalid = (error: unknown): error is Stripe.errors.StripeInvalidRequestError =>
     error instanceof stripe.errors.StripeInvalidRequestError;
   try {
-    await stripe.subscriptions.cancel(subscriptionId);
+    await stripe.subscriptions.cancel(subscriptionId, {}, bound);
     return 'cancelled';
   } catch (error) {
     if (!invalid(error)) throw error;
     let found: Stripe.Subscription;
     try {
-      found = await stripe.subscriptions.retrieve(subscriptionId);
+      found = await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
     } catch (lookup) {
       if (invalid(lookup) && lookup.code === 'resource_missing') return 'not_found';
       throw lookup;
@@ -382,6 +447,9 @@ export async function cancelSubscription(
  */
 export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
 
+/** How long the billing sweep waits for one answer (./ask-end.ts). No retry: the next sweep is it. */
+export const SWEEP_READ = { timeout: 5_000, maxNetworkRetries: 0 } as const;
+
 /**
  * A subscription as Stripe has it now, for a payment event; `missing` when Stripe has none of that id.
  * Everything else throws, and the event is not applied: no answer, a failure of Stripe, a key that is
@@ -391,15 +459,17 @@ export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
  * mode, or of another account, gets the same code for a subscription that lives. So the customer is
  * asked for with the same key. Only a key that finds the customer (also one deleted since, which Stripe
  * still answers) looks into the right account and mode. Without a customer to ask for, it throws.
+ * `bound`: how long each of the two questions waits.
  */
 export async function readSubscription(
   subscriptionId: string,
   customerOf: () => Promise<string | null>,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound: Stripe.RequestOptions = EVENT_READ,
 ): Promise<Stripe.Subscription | 'missing'> {
   const stripe = deps.stripe ?? stripeClient();
   try {
-    return await stripe.subscriptions.retrieve(subscriptionId, {}, EVENT_READ);
+    return await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
   } catch (error) {
     const unknown =
       error instanceof stripe.errors.StripeInvalidRequestError &&
@@ -408,12 +478,37 @@ export async function readSubscription(
     const customerId = unknown ? await customerOf() : null;
     if (!customerId) throw error;
     try {
-      await stripe.customers.retrieve(customerId, {}, EVENT_READ);
+      await stripe.customers.retrieve(customerId, {}, bound);
     } catch (other) {
       console.error('billing: neither a subscription nor its customer is found', scrubError(other));
       throw error;
     }
     return 'missing';
+  }
+}
+
+/**
+ * One page of Stripe's subscriptions that are not cancelled, the newest first, after the one named
+ * `after`; `gone` when Stripe has none of that id any more.
+ */
+export async function subscriptionsPage(
+  after: string | null,
+  limit: number,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<{ data: Stripe.Subscription[]; has_more: boolean } | 'gone'> {
+  const stripe = deps.stripe ?? stripeClient();
+  try {
+    return await stripe.subscriptions.list(
+      { limit, ...(after ? { starting_after: after } : {}) },
+      SWEEP_READ,
+    );
+  } catch (error) {
+    const gone =
+      after !== null &&
+      error instanceof stripe.errors.StripeInvalidRequestError &&
+      error.code === 'resource_missing';
+    if (gone) return 'gone';
+    throw error;
   }
 }
 

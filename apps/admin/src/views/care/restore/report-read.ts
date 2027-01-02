@@ -153,16 +153,20 @@ export function accessSaid(report: unknown): 'nobody' | 'all' | 'part' {
   return empty && links === 0 && accessToReview(report).length === 0 ? 'nobody' : 'all';
 }
 
-/** The ids of configuration objects that a report names: worth reading their names for. */
-export function namesConfig(report: unknown): boolean {
+/** What `notConfirmed` names that is no object of the configuration. */
+const NO_CONFIG = new Set(['user', 'member', 'raise', 'record', 'file', 'unit']);
+
+/** The ids of the configuration objects that a report names, each once: what its names are read for. */
+export function configIdsOf(report: unknown): string[] {
   const of = objectOf(report);
   const access = objectOf(of?.access) ?? {};
-  return (
-    [of?.records, of?.changedRecords, objectOf(of?.deleted)?.byType].some(
-      (part) => Object.keys(objectOf(part) ?? {}).length > 0,
-    ) ||
-    changedRoles(access).length > 0 ||
-    changedConfig(access).length > 0 ||
-    (listOf(of?.notConfirmed) ?? []).length > 0
+  const types = [of?.records, of?.changedRecords, objectOf(of?.deleted)?.byType].flatMap((part) =>
+    Object.keys(objectOf(part) ?? {}),
   );
+  const since = (listOf(of?.notConfirmed) ?? []).flatMap((entry) => {
+    const [kind, id] = entry.split(':');
+    return kind && id && !NO_CONFIG.has(kind) ? [id] : [];
+  });
+  const objects = [...changedRoles(access), ...changedConfig(access)].map(({ id }) => id);
+  return [...new Set([...types, ...objects, ...since])].sort();
 }

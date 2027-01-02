@@ -117,6 +117,8 @@ describe('jobs:rebuild command', () => {
 describe('jobs:rebuild --staff and a database of another region that does not answer', () => {
   const PW = 'rebuild-pw-4417';
   const DEAD = `postgres://erp_admin:${PW}@127.0.0.1:1/gone?connect_timeout=2`;
+  /** The database `name` answers neither role of the staff side (T12H: it is opened by its reach). */
+  const dead = (name: string) => ({ [`ADMIN_${name}`]: DEAD, [`OPS_${name}`]: DEAD });
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   let db: TwoRegions;
   let far: TestTenant[];
@@ -155,7 +157,7 @@ describe('jobs:rebuild --staff and a database of another region that does not an
 
   it('goes on past it: one line without a secret, the EU done, and an exit code of its own', async () => {
     await waiting();
-    const run = command({ ADMIN_TENANT_DATABASE_URL_NA1: DEAD });
+    const run = command(dead('TENANT_DATABASE_URL_NA1'));
     expect(run.stderr.trim().split('\n')).toEqual([
       'jobs:rebuild: database na1 (region na) left out: ECONNREFUSED',
     ]);
@@ -168,7 +170,7 @@ describe('jobs:rebuild --staff and a database of another region that does not an
   });
 
   it('ends with 1 when the EU’s own database does not answer, or one tenant is asked for', async () => {
-    const eu = command({ ADMIN_TENANT_DATABASE_URL: DEAD });
+    const eu = command(dead('TENANT_DATABASE_URL'));
     expect([eu.status, eu.stdout]).toEqual([1, '']);
     expect(eu.stderr).toMatch(/^jobs:rebuild: /);
     vi.stubEnv('TENANT_TX_LIMIT_MS', '60000');

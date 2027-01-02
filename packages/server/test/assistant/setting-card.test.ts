@@ -154,6 +154,28 @@ describe('the card of a module setting', () => {
     expect(await setCard({ module: 'personal', key: 'keep_visible' }, [newId()])).toEqual(HIDDEN);
   });
 
+  it('is the same for a setting only staff know of as for one that is not there', async () => {
+    const unpaid = { module: 'sites', key: 'unpaid.website' };
+    await putPreset(PRESET, 'sites', { 'unpaid.website': 'keep' });
+    await assignPreset(t.tenantId, PRESET);
+    // A row of the workspace's own, written past the store, changes nothing.
+    await store(unpaid, 'keep');
+    expect(await setCard(unpaid, 'until_shut')).toEqual(HIDDEN);
+    expect(await setCard(unpaid, 'never')).toEqual(HIDDEN);
+    expect(await resetCard(unpaid)).toEqual(HIDDEN);
+    const none = { module: 'nothing', key: 'unpaid.website' };
+    for (const setting of [unpaid, none]) {
+      expect(JSON.stringify(await setCard(setting, 'keep'))).toBe(JSON.stringify(HIDDEN));
+    }
+    const direct = { module: 'sites', key: 'visits.own_domains_direct' };
+    await putPreset(PRESET, 'sites', { 'visits.own_domains_direct': true });
+    await store(direct, true);
+    for (const value of [false, true, 'never']) {
+      expect(await setCard(direct, value)).toEqual(HIDDEN);
+    }
+    expect(await resetCard(direct)).toEqual(HIDDEN);
+  });
+
   it('is hidden for what the action refuses and for whoever may not read the settings', async () => {
     expect(await setCard(SENDS, 'everything')).toEqual(HIDDEN);
     expect(await setCard({ module: 'knowledge', key: 'ai.nothing' }, 'off')).toEqual(HIDDEN);

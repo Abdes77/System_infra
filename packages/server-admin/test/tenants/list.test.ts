@@ -46,6 +46,24 @@ async function tenant(
   return made.tenantId;
 }
 
+/**
+ * Takes databases a case registered out of the registry again, also when it failed: no connection leads
+ * to them, and every other file of the run reads the list. Their tenants stay as closed ones of `main`.
+ */
+const removeDatabases = (ids: string[]) =>
+  withConn('migrator', 'platform', async (c) => {
+    await c.query('begin');
+    await c.query(
+      `update platform.tenants set database_id = 'main' where database_id = any($1::text[])`,
+      [ids],
+    );
+    await c.query('delete from platform.database_versions where database_id = any($1::text[])', [
+      ids,
+    ]);
+    await c.query('delete from platform.databases where id = any($1::text[])', [ids]);
+    await c.query('commit');
+  });
+
 describe('tenants.list', () => {
   let owner: StaffTestSession;
   const list = async (input: Record<string, unknown>): Promise<Page> => {
@@ -195,32 +213,36 @@ describe('tenants.list', () => {
     const planned = await tenant(`planned ${token}`, undefined, { planKey });
 
     const databaseId = `db${token}`;
-    const inDatabase = await tenant(`database ${token}`, undefined, {
-      database: databaseId,
-      status: 'closed',
-    });
-
     const regionDb = `rg${token}`;
-    const region = `region-${token}`;
-    await sql(`insert into platform.databases (id, region, note) values ($1, $2, 'list test')`, [
-      regionDb,
-      region,
-    ]);
-    const inRegion = await tenant(`region ${token}`, undefined, {
-      database: regionDb,
-      status: 'closed',
-    });
+    try {
+      const inDatabase = await tenant(`database ${token}`, undefined, {
+        database: databaseId,
+        status: 'closed',
+      });
 
-    const ids = async (input: Record<string, unknown>) =>
-      (await list({ search: token, ...input })).tenants.map((t) => t.id).sort();
-    expect(await ids({})).toEqual([plain, closed, planned, inDatabase, inRegion].sort());
-    expect(await ids({ status: 'closed' })).toEqual([closed, inDatabase, inRegion].sort());
-    expect(await ids({ status: 'active' })).toEqual([plain, planned].sort());
-    expect(await ids({ planKey })).toEqual([planned]);
-    expect(await ids({ databaseId })).toEqual([inDatabase]);
-    expect(await ids({ region })).toEqual([inRegion]);
-    expect(await ids({ region, status: 'active' })).toEqual([]);
-    expect((await list({ search: token, status: 'closed' })).total).toBe(3);
+      const region = `region-${token}`;
+      await sql(`insert into platform.databases (id, region, note) values ($1, $2, 'list test')`, [
+        regionDb,
+        region,
+      ]);
+      const inRegion = await tenant(`region ${token}`, undefined, {
+        database: regionDb,
+        status: 'closed',
+      });
+
+      const ids = async (input: Record<string, unknown>) =>
+        (await list({ search: token, ...input })).tenants.map((t) => t.id).sort();
+      expect(await ids({})).toEqual([plain, closed, planned, inDatabase, inRegion].sort());
+      expect(await ids({ status: 'closed' })).toEqual([closed, inDatabase, inRegion].sort());
+      expect(await ids({ status: 'active' })).toEqual([plain, planned].sort());
+      expect(await ids({ planKey })).toEqual([planned]);
+      expect(await ids({ databaseId })).toEqual([inDatabase]);
+      expect(await ids({ region })).toEqual([inRegion]);
+      expect(await ids({ region, status: 'active' })).toEqual([]);
+      expect((await list({ search: token, status: 'closed' })).total).toBe(3);
+    } finally {
+      await removeDatabases([databaseId, regionDb]);
+    }
   });
 
   it('searches by an extra hostname, by the exact id and treats %, _ and \\ literally', async () => {

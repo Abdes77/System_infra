@@ -17,7 +17,7 @@ import {
   connectorRows,
 } from '../datasources/index.ts';
 import { definitionIssues, importTypeOf } from '../import-schedules/definition.ts';
-import { importCells, importColumns } from '../import-schedules/map.ts';
+import { importColumns, importTexts } from '../import-schedules/map.ts';
 import {
   createSchedule,
   ImportScheduleConflictError,
@@ -146,7 +146,7 @@ export const importSchedules = {
     if (!res.ok) throw refused([{ path: 'rows', code: res.code }]);
     return {
       columns: input.mapping.map(({ fieldId, part }) => ({ fieldId, ...(part ? { part } : {}) })),
-      rows: importCells(res.rows, fields),
+      rows: importTexts(res.rows, fields),
       truncated: res.truncated,
     };
   }),

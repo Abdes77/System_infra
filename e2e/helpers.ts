@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import { isAbsolute, join } from 'node:path';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { newestSignInCode } from '../tools/e2e/sign-in-code.mjs';
+import { watch } from './a11y/watch';
 
 const root = join(import.meta.dirname, '..');
 const inboxDir = (): string => {
@@ -30,6 +31,15 @@ export function legacyHost(name: string): string {
 }
 
 /**
+ * The host of a website whose free address is `address` (`sites.create` answers it without a port):
+ * `<name>.sites.localhost:3103`, the port being that of `SITES_DOMAIN` of `.env.e2e`.
+ */
+export function siteHost(address: string): string {
+  const port = (process.env.SITES_DOMAIN || 'sites.localhost:3103').split(':')[1] ?? '80';
+  return `${address}:${port}`;
+}
+
+/**
  * A request made from Node. `acme.ws.localhost` does not resolve in Node (the browser resolves
  * `*.localhost` itself), so the request goes to 127.0.0.1 on the port of `host` with the header
  * `Host: <host>`. `host` is `<name>.ws.localhost:3000` (client) or a bare `localhost:3001` style host.
@@ -41,10 +51,10 @@ export async function api(host: string, path: string, init: RequestInit = {}): P
   const headers = new Headers(init.headers);
   headers.set('host', host);
   if (!headers.has('origin') && method !== 'GET') headers.set('origin', `http://${host}`);
-  if (init.body !== undefined && init.body !== null && typeof init.body !== 'string') {
-    throw new Error('api: the body must be a string');
+  const body = init.body ?? undefined;
+  if (body !== undefined && typeof body !== 'string' && !(body instanceof Uint8Array)) {
+    throw new Error('api: the body must be a string or bytes');
   }
-  const body = (init.body as string | undefined) ?? undefined;
   if (body !== undefined) headers.set('content-length', String(Buffer.byteLength(body)));
   return new Promise<Response>((resolve, reject) => {
     const req = request(
@@ -113,6 +123,7 @@ export async function runCron(host = tenantHost('gallery')): Promise<void> {
 async function pageOn(pageOrContext: Page | BrowserContext, host: string) {
   const isPage = 'context' in pageOrContext && typeof pageOrContext.context === 'function';
   const page = isPage ? (pageOrContext as Page) : await (pageOrContext as BrowserContext).newPage();
+  await watch(page);
   if (new URL(page.url()).host !== host) await page.goto(`http://${host}/api/health`);
   return { page, temporary: !isPage };
 }
@@ -126,35 +137,79 @@ export async function browserFetch(
   host: string,
   path: string,
   body?: unknown,
+  more: Record<string, string> = {},
 ): Promise<{ status: number; body: unknown }> {
   if (new URL(page.url()).host !== host) await page.goto(`http://${host}/api/health`);
   return page.evaluate(
-    async ({ path, body }) => {
+    async ({ path, body, more }) => {
       const res = await fetch(path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        headers: body === undefined ? more : { 'content-type': 'application/json', ...more },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const text = await res.text();
       return { status: res.status, body: text ? JSON.parse(text) : null };
     },
-    { path, body },
+    { path, body, more },
   );
 }
 
-/** Calls a procedure of the tenant API (`me.get` is `me/get`) from the browser. */
 // biome-ignore lint/suspicious/noExplicitAny: the shape of `data` depends on the procedure
 type Any = any;
 
+/** How long a call goes on waiting for the answer of its staff task, and the pause between two calls. */
+const TASK_WAIT_MS = 120_000;
+const TASK_PAUSE_MS = 1_000;
+
+/** The staff task an answer says to wait for (`CONFLICT` `task_pending`). */
+function pendingTask(body: unknown): string | undefined {
+  const { json } = (body ?? {}) as {
+    json?: { code?: unknown; data?: { reason?: unknown; fields?: unknown } } | null;
+  };
+  if (json?.code !== 'CONFLICT' || json.data?.reason !== 'task_pending') return undefined;
+  const id = Array.isArray(json.data.fields) ? json.data.fields[0] : undefined;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/** The body of an answer: what its JSON says, or the text of one that is none (an error page), so that its status is still told. */
+export async function bodyOf(res: Response): Promise<Any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Sends a call of the staff API again until it is answered, as the admin app does (`untilAnswered` of
+ * apps/admin/src/api.ts): while the staff task behind it is not done, the same call with the header
+ * that names the task. Every other answer comes back as it is, after one call.
+ */
+export async function untilAnswered<T extends { status: number; body: unknown }>(
+  send: (headers: Record<string, string>) => Promise<T>,
+): Promise<T> {
+  const until = performance.now() + TASK_WAIT_MS;
+  let answer = await send({});
+  for (;;) {
+    const task = pendingTask(answer.body);
+    if (task === undefined || performance.now() + TASK_PAUSE_MS > until) return answer;
+    await new Promise((done) => setTimeout(done, TASK_PAUSE_MS));
+    answer = await send({ 'x-staff-task': task });
+  }
+}
+
+/** Calls a procedure of the tenant API (`me.get` is `me/get`) or of the staff API from the browser. */
 export async function call(
   page: Page,
   host: string,
   procedure: string,
   input: unknown = {},
 ): Promise<{ status: number; data: Any }> {
-  const r = await browserFetch(page, host, `/api/rpc/${procedure.split('.').join('/')}`, {
-    json: input,
-  });
+  const path = `/api/rpc/${procedure.split('.').join('/')}`;
+  const r = await untilAnswered((headers) =>
+    browserFetch(page, host, path, { json: input }, headers),
+  );
   return { status: r.status, data: (r.body as { json?: unknown } | null)?.json };
 }
 
@@ -227,6 +282,31 @@ export async function apiSignIn(email: string, host: string): Promise<ApiSession
       return { status: res.status, data: body?.json };
     },
   };
+}
+
+/** What the browser refused or did not get on a page of a website, and each file a page brought. */
+export function watchSite(page: Page): { wrong: string[]; files: Set<string> } {
+  const wrong: string[] = [];
+  const files = new Set<string>();
+  page.on('console', (line) => {
+    if (line.type() !== 'error' && !/content security policy/i.test(line.text())) return;
+    const at = line.location().url;
+    // No page names an icon, so the browser asks for this one by itself, and no site has one.
+    if (
+      new URL(at, 'http://none.example.test').pathname === '/favicon.ico' &&
+      / 404 /.test(line.text())
+    ) {
+      return;
+    }
+    wrong.push(`${at}: ${line.text()}`);
+  });
+  page.on('pageerror', (error) => wrong.push(String(error)));
+  page.on('requestfailed', (r) => wrong.push(`${r.url()}: ${r.failure()?.errorText}`));
+  page.on('response', (response) => {
+    if (response.status() >= 400) wrong.push(`${response.url()}: ${response.status()}`);
+    else files.add(response.request().resourceType());
+  });
+  return { wrong, files };
 }
 
 /** The address of a page of the workspace `host`: `/p/<page id>` and nothing after it. */

@@ -7,15 +7,19 @@
 // and the driver's own `CONNECT_TIMEOUT`; the SQLSTATEs `57P01` (terminated by the administrator)
 // and `57P03` (cannot connect now); `42501` and `28000` only with severity `FATAL`, which the
 // server gives them while a connection is being opened (a privilege missing for a statement is an
-// `ERROR` and stays an internal error). Never mapped: any error the transaction helpers marked as
+// `ERROR` and stays an internal error); and this package's own `NoAnswerError` and `PlatformTimeout`,
+// a database that took too long to answer. Never mapped: any error the transaction helpers marked as
 // raised inside a transaction that had started (`markInTransaction`), so a write that may be half
-// done or committed is never presented as "try again later". Only the error itself is looked at,
+// done or committed is never presented as "try again later"; but for a transaction whose caller knows that
+// nothing of it stands and that it did nothing else (`markUndone`). Only the error itself is looked at,
 // never its `cause`: an error a caller wrapped is not this classifier's to judge.
 
 /** Socket errors of Node: the connection was refused, reset or timed out. */
 const SOCKET_CODES: ReadonlySet<string> = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT']);
 /** The driver's own code for a connection not opened within `connect_timeout`. */
 const DRIVER_CONNECT_TIMEOUT = 'CONNECT_TIMEOUT';
+/** The errors of this package for a database that did not answer in time. */
+const NO_ANSWER_CODES: ReadonlySet<string> = new Set(['NO_ANSWER', 'PLATFORM_TIMEOUT']);
 /** SQLSTATEs of a server that ends or refuses connections, whatever their severity. */
 const SERVER_CODES: ReadonlySet<string> = new Set(['57P01', '57P03']);
 /** SQLSTATEs that mean a refused connection only while connecting (severity `FATAL`). */
@@ -48,6 +52,15 @@ export function markInTransaction(error: unknown): void {
   if (isObject(error)) markedErrors().add(error);
 }
 
+/**
+ * Takes the mark of `markInTransaction` away again. Only for who ran the whole transaction as one write, and
+ * only when `error` came before its commit began: the database has undone all of it then, as it would a single
+ * statement, and asking again is right.
+ */
+export function markUndone(error: unknown): void {
+  if (isObject(error)) markedErrors().delete(error);
+}
+
 /** Whether `error` carries the mark of `markInTransaction`. */
 export function raisedInTransaction(error: unknown): boolean {
   return isObject(error) && markedErrors().has(error);
@@ -67,7 +80,7 @@ export function isDbUnavailable(error: unknown): boolean {
   };
   if (typeof code !== 'string') return false;
   if (SOCKET_CODES.has(code)) return typeof syscall === 'string';
-  if (code === DRIVER_CONNECT_TIMEOUT) return true;
+  if (code === DRIVER_CONNECT_TIMEOUT || NO_ANSWER_CODES.has(code)) return true;
   // A SQLSTATE comes from the server, always with a severity.
   if (typeof severity !== 'string') return false;
   if (SERVER_CODES.has(code)) return true;

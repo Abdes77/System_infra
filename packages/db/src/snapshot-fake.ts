@@ -6,10 +6,11 @@
 // the local superuser over the configured local server.
 //
 // Db tags: `p` for the platform database, `t_<id>` per tenant database id; when two ids name one
-// database (the `test` target) one copy serves both and takes the first tag (`p` first).
-// Every capture and copy carries a `comment on database` (JSON): the database it copied and the
-// caller's tag. A caller sees only the captures and copies of its own tag and of the databases
-// the configured admin URLs name, so the captures of parallel test files never mix.
+// database (the `test` target) one copy serves both and takes the first tag (`p` first). Every
+// capture and copy carries a `comment on database` (JSON): the database it copied and the caller's
+// tag. A caller sees only the captures and copies of its own tag and of the databases the
+// configured URLs of the staff side name (`erp_admin`'s, and `erp_ops`'s for a database only that
+// role has one of), so the captures of parallel test files never mix.
 //
 // Refused (`source_unavailable`) when `APP_ENV` is `production` or a configured URL's host is not
 // `localhost`, `127.0.0.1` or `::1`. Every name is checked by a regular expression before it
@@ -18,6 +19,7 @@ import postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
+import { opsAddressed } from './reach.ts';
 import { scrubUrlText } from './url-scrub.ts';
 
 export type FakeSnapshotErrorCode = 'source_unavailable' | 'source_failed';
@@ -136,9 +138,12 @@ function fakeConfig(env: Env = process.env): FakeConfig {
     throw unavailable('the fake restore source is refused in production');
   }
   const { platformUrl, tenantUrls } = loadDbEnv('admin', commandEnv(undefined, env));
+  // The superuser makes the copies, so the two roles' URLs only say where the databases are; which
+  // role reads a copy is asked of its own catalog (snapshot.ts).
+  const opsUrls = opsAddressed(env) ? loadDbEnv('ops', commandEnv(undefined, env)).tenantUrls : {};
   const entries: [string, string][] = [
     [PLATFORM_DATABASE_ID, platformUrl],
-    ...Object.entries(tenantUrls),
+    ...Object.entries({ ...opsUrls, ...tenantUrls }),
   ];
   let server: { host: string; port: number } | null = null;
   const byName = new Map<string, string[]>();
@@ -361,6 +366,21 @@ function captureName(takenAt: Date, dbTag: string): string {
 }
 
 /**
+ * `create database` of a copy, `owner` owning it, without the right to create temporary objects that
+ * PostgreSQL gives PUBLIC on every new database (migration 0095 takes it away in the source, but a copy
+ * has the rights of a new one): with it the staff roles are refused there (`may-create`).
+ */
+async function createCopy(
+  sql: postgres.Sql,
+  name: string,
+  owner: string,
+  template: string,
+): Promise<void> {
+  await sql.unsafe(`create database ${ident(name)} owner ${ident(owner)} template ${template}`);
+  await sql.unsafe(`revoke temporary on database ${ident(name)} from public`);
+}
+
+/**
  * Creates the empty capture database of `dbTag` taken at `takenAt` (from `template0`, with the
  * owner of its source), marked unfinished: `finishFakeCapture` marks it done once it is filled.
  * Answers its name.
@@ -379,7 +399,7 @@ export async function createFakeCapture(opts: {
   if (!db) throw unavailable(`no configured database has the tag "${opts.dbTag}"`);
   return asSuperuser(config, async (sql) => {
     const owner = await ownerOf(sql, db.source);
-    await sql.unsafe(`create database ${ident(name)} owner ${ident(owner)} template template0`);
+    await createCopy(sql, name, owner, 'template0');
     try {
       const comment: Comment = {
         kind: 'capture',
@@ -430,9 +450,7 @@ export async function copyFakeCapture(opts: {
     const from = (await entriesOf(sql, config, tag)).find((e) => e.name === opts.from);
     if (!from?.ready) throw failed(`no finished capture "${opts.from}" of this tag`);
     const owner = await ownerOf(sql, from.name);
-    await sql.unsafe(
-      `create database ${ident(name)} owner ${ident(owner)} template ${ident(from.name)}`,
-    );
+    await createCopy(sql, name, owner, ident(from.name));
     const comment: Comment = {
       kind: 'capture',
       tag,
@@ -492,9 +510,7 @@ export async function openFakeSnapshot(opts: {
         continue;
       }
       const owner = await ownerOf(sql, from.name);
-      await sql.unsafe(
-        `create database ${ident(w.database)} owner ${ident(owner)} template ${ident(from.name)}`,
-      );
+      await createCopy(sql, w.database, owner, ident(from.name));
       const comment: Comment = {
         kind: 'run',
         tag,

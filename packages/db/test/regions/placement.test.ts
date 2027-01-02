@@ -1,6 +1,7 @@
 // Migration platform/3111 (docs/design/part-31.md 2.16, Q31.41): `provision_tenant` gives a tenant
 // the region of the signup it provisions, and the trigger `platform.tenants_place` (3002) finds
-// the database there or refuses with NO_DATABASE; and the region of a database is fixed.
+// the database there or refuses with NO_DATABASE; and the region of a database is fixed. Migration
+// platform/4502 joined it with the names of the websites (4500): both hold for one call.
 //
 // The file has a database of its own (`regionScratch`): it opens `na` and registers databases of
 // it. Those are rows only, nothing connects to them. Before each case every one but `main` stops
@@ -300,6 +301,41 @@ describe('provision_tenant places a tenant in the region of its signup (3111)', 
     expect(await tenantsNamed(s.subdomain)).toBe(2);
   });
 
+  // 3111 (the region) and 4500 (the websites) each replaced the body of 2004, so one undid the
+  // other until 4502 joined them: both halves are asked of one and the same signup here.
+  it.each([
+    ['pending', 'custom', null],
+    ['active', 'custom', 'now'],
+    ['active', 'subdomain', 'now'],
+  ] as const)(
+    "a signup for na whose name is a website's (%s, %s) is SUBDOMAIN_TAKEN and changes nothing; the name let go, the same call lands in na (4502)",
+    async (status, kind, verified) => {
+      const na = await database();
+      const owner = await provision(await signup('paid', 'eu'));
+      const s = await signup('paid', 'na');
+      const hostname = `${s.subdomain}.erp.test`;
+      await db.sql(
+        `insert into platform.site_domains
+           (hostname, tenant_id, site_id, kind, status, verified_at, requested_at)
+         values ($1, $2::uuid, $3::uuid, $4, $5, $6::timestamptz, now())`,
+        [hostname, owner, uuid(), kind, status, verified],
+      );
+      const before = await rowOf(s.id);
+      const tenantId = uuid();
+      expect(await codeOf(provision(s, tenantId))).toBe('SUBDOMAIN_TAKEN');
+      expect(await rowOf(s.id)).toEqual(before);
+      expect(before).toMatchObject({ region: 'na', status: 'paid', tenant_id: null });
+      expect(await tenantsNamed(s.subdomain)).toBe(0);
+      expect(await placeOf(tenantId)).toBeUndefined();
+
+      await db.sql('delete from platform.site_domains where hostname = $1', [hostname]);
+      expect(await provision(s, tenantId)).toBe(tenantId);
+      expect(await placeOf(tenantId)).toEqual(inNa(na));
+      expect(await rowOf(s.id)).toMatchObject({ status: 'provisioned', region: 'na' });
+      expect(await tenantsNamed(s.subdomain)).toBe(2);
+    },
+  );
+
   it('the body in the catalog takes the region of the signup', async () => {
     const [row] = await db.sql<{ body: string }>(
       `select p.prosrc as body from pg_proc p
@@ -361,6 +397,38 @@ describe('the region of a database is fixed (3111)', () => {
       expect(
         await db.sql('select id, region from platform.databases where id like $1', [`${id}%`]),
       ).toEqual([{ id, region: 'na' }]);
+    },
+  );
+
+  it.each(['migrator', 'admin'] as const)(
+    '%s: an id that differs only in case from another one is refused (3115)',
+    async (role) => {
+      const id = await database();
+      const insert = (as: string) =>
+        withConn(role, 'platform', (c) =>
+          c.query(
+            `insert into platform.databases (id, region, state, accepts_new)
+             values ($1, 'eu', 'preparing', false)`,
+            [as],
+          ),
+        );
+      for (const other of [id.toUpperCase(), `D${id.slice(1)}`]) {
+        await expect(insert(other)).rejects.toMatchObject({
+          code: '23514',
+          constraint_name: 'databases_id_check',
+        });
+      }
+      // The verb is this role's: another id in the form of the commands is taken.
+      await expect(insert(`${id}x`)).resolves.toBeDefined();
+      expect(
+        await db.sql(
+          'select id, region from platform.databases where lower(id) like $1 order by id',
+          [`${id}%`],
+        ),
+      ).toEqual([
+        { id, region: 'na' },
+        { id: `${id}x`, region: 'eu' },
+      ]);
     },
   );
 

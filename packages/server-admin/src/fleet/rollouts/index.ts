@@ -5,17 +5,20 @@ export { ROLLOUT_PAUSED_RULE } from './alert.ts';
 export {
   cancelRollout,
   pauseRollout,
-  ROLLBACK_LEASE_SECONDS,
+  ROLLBACK_KIND,
   ROLLBACK_MAX,
   ROLLOUT_PAUSE_REASON_MAX,
+  type RollbackInput,
   type RollbackRefusal,
   type RollbackRolloutOptions,
   type RollbackRolloutResult,
   type RolloutControlOptions,
   resumeRollout,
   rollbackRollout,
+  rollbackTarget,
   STAFF_PAUSE_REASON,
   startRollout,
+  TENANT_GONE,
 } from './control.ts';
 export {
   GATE_REASONS,
@@ -24,6 +27,15 @@ export {
   type GateRollout,
   gateOf,
 } from './gate.ts';
+export {
+  createOneOff,
+  FORBIDDEN,
+  isOneOffOf,
+  type OneOffAsk,
+  type OneOffOutcome,
+  oneOffEnded,
+  oneOffOutcomes,
+} from './one-off.ts';
 export {
   type CreateRolloutInput,
   createRollout,
@@ -48,11 +60,13 @@ export {
   type RolloutTargetSummary,
   rolloutConflict,
   rolloutOf,
+  type StoredTargetSummary,
   type TargetState,
 } from './plan.ts';
 export {
   type LeasedRollout,
   leaseRollout,
+  type OneOffOptions,
   ROLLOUT_CRON_BUDGET_MS,
   ROLLOUT_LEASE_EXTRA_MS,
   ROLLOUT_MIN_LEFT_MS,
@@ -64,6 +78,7 @@ export {
   type RolloutTickReport,
   type RolloutTickSummary,
   releaseRollout,
+  runOneOffs,
   runRolloutTick,
 } from './tick.ts';
 export {

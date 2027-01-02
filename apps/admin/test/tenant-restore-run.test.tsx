@@ -16,14 +16,18 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   gate,
   i18n,
+  later,
+  loadStaff,
   refusal,
   refusalAt,
   renderStaff,
   renderStaffOverFetch,
   settle,
+  slowly,
   staffApi,
   tx,
   type,
@@ -56,7 +60,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -69,6 +73,8 @@ const NAME = 'Globex Holdings';
 const OWNER = ['tenants.read', 'tenants.restore', 'plans.write', 'audit.read'];
 const ADDRESS = `/tenants/${T1}?tab=restore`;
 const OF_RUN = `${ADDRESS}&run=run-1`;
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff(OF_RUN);
 const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -186,7 +192,6 @@ const answersOf = (of: unknown, more: Answers = {}): Answers => ({
   'overrides.get': overrides(true),
   'tenantRestore.list': list(),
   'tenantRestore.get': of,
-  'audit.list': { items: [], nextCursor: null },
   ...more,
 });
 
@@ -217,15 +222,6 @@ async function open(answers: Answers, address = OF_RUN, permissions = OWNER) {
   page = seen;
   await loaded();
   return { staff, router: seen.router, client: seen.client };
-}
-
-/** Time passes for the timers of the queries alone; call `slowly` before the page is drawn. */
-const slowly = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-async function later(ms: number) {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-  await settle();
 }
 
 const featureOff = () => refusal('FORBIDDEN', { reason: 'feature_off' });

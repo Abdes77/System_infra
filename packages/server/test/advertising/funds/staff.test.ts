@@ -896,6 +896,44 @@ describe('funds staff: refund', () => {
     expect(await leftOf(db)).toBe(50_000);
   });
 
+  it('a caller with little time: a part is paid back, the next call the rest, none twice', async () => {
+    const SECOND = 1_000;
+    /** A call that has this time, where each credit note takes two seconds. */
+    const call = (db: TenantDb, options?: { sliceMs?: number }) => {
+      let made = 0;
+      const stripe = withCall(rig.stripe, 'creditNotes.create', (create, args) => {
+        made += 1;
+        return create(...args);
+      });
+      const deps = { ...rig.deps(), stripe, ticks: () => made * 2 * SECOND };
+      return staffRefund(db, staff(), deps, options);
+    };
+    const medias = Array.from({ length: 6 }, () => 10_000);
+    const tenant = await stoppedFor(7, medias);
+    const { db, customer } = tenant;
+    // No time at all: nothing is begun, and nothing is lost.
+    for (const sliceMs of [0, -1]) {
+      expect(await call(db, { sliceMs })).toEqual({ refundMinor: 0 });
+    }
+    expect(await leftOf(db)).toBe(60_000);
+    // Four at a time; then the time is over.
+    expect(await call(db, { sliceMs: 5 * SECOND })).toEqual({ refundMinor: 40_000 });
+    expect(await leftOf(db)).toBe(20_000);
+    expect(await call(db, { sliceMs: 5 * SECOND })).toEqual({ refundMinor: 20_000 });
+    expect(await call(db, { sliceMs: 5 * SECOND })).toEqual({ refundMinor: 0 });
+    expect(await refundRows(db)).toHaveLength(6);
+    expect(moneyBackAt(rig, customer).notes).toHaveLength(6);
+    await expectSettled(tenant);
+
+    // Without it, and with more than the 14 seconds: as before, 8 of 9 (16 seconds).
+    for (const options of [undefined, { sliceMs: 60 * SECOND }]) {
+      const many = await stoppedFor(7, [...medias, ...medias.slice(0, 3)]);
+      expect(await call(many.db, options)).toEqual({ refundMinor: 80_000 });
+      expect(await call(many.db, options)).toEqual({ refundMinor: 10_000 });
+      await expectSettled(many);
+    }
+  }, 60_000);
+
   it('nobody but staff', async () => {
     const tenant = await stoppedFor(7);
     const asked = staffRefund(tenant.db, tenant.actor(), rig.deps());

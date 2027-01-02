@@ -1,0 +1,73 @@
+{
+  "client": [
+    {
+      "module": "members",
+      "views": [
+        {
+          "module": "members",
+          "name": "seats",
+          "fullName": "members.seats",
+          "procedure": "views.members.seats",
+          "kind": "one",
+          "labelKey": "members:views.seats",
+          "columns": {
+            "used": {
+              "type": "number",
+              "labelKey": "members:columns.used"
+            }
+          },
+          "title": "used",
+          "params": {}
+        }
+      ],
+      "operations": [
+        {
+          "module": "members",
+          "name": "remove",
+          "fullName": "members.remove",
+          "procedure": "members.remove",
+          "labelKey": "members:operations.remove",
+          "args": {
+            "userId": {
+              "field": {
+                "description": {
+                  "kind": "text",
+                  "format": "plain",
+                  "multiline": false,
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "labelKey": "members:args.user"
+            }
+          },
+          "row": {
+            "idArg": "userId"
+          },
+          "refresh": [
+            "members.seats"
+          ],
+          "doneKey": "members:done.removed"
+        }
+      ]
+    }
+  ],
+  "staff": [
+    {
+      "module": "tenants",
+      "views": [],
+      "operations": [
+        {
+          "module": "tenants",
+          "name": "suspend",
+          "fullName": "tenants.suspend",
+          "procedure": "tenants.suspend",
+          "labelKey": "tenants:operations.suspend",
+          "args": {},
+          "refresh": [],
+          "doneKey": "tenants:done.suspended"
+        }
+      ]
+    }
+  ]
+}

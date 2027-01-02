@@ -14,7 +14,12 @@
       "project": "VERCEL_ADMIN_PROJECT_ID",
       "region": "eu",
       "healthUrl": "https://admin.<domain>/api/health",
-      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"]
+      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"],
+      "opsVariables": [
+        "OPS_PLATFORM_DATABASE_URL",
+        "OPS_TENANT_DATABASE_URL",
+        "OPS_TENANT_DATABASE_URL_*"
+      ]
     },
     {
       "name": "client-na",

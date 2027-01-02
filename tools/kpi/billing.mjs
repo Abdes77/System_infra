@@ -20,7 +20,9 @@
 //     case. The detail gives the counts per file and K2 as "record matrices <K2> + track rows N/N".
 //  4. KB3 reminders: 200 tenants (`KB3_PAST` of them set before the migration statement, the rest
 //     in waves during the sweeps) spread over the policy's cases (`CASES`: a failed payment 0 to 13
-//     days ago, restricted, shut, card-less trials ending in 7 and 1 days, ended, closed). Before
+//     days ago, restricted, shut, card-less trials ending in 7 and 1 days, ended, closed; a cancelled
+//     subscription: that runs, that is over and held until its customer is told, that is over and open
+//     until a day, that is over and shut). Before
 //     the first sweep the existing-tenant statements of 0641 and 0644 run as the migration ran them
 //     (one transaction: the stored states, then every notice due then inserted as sent). The sweep
 //     runs 50 times (one process, a clock that moves ten minutes per run) while the worker that
@@ -68,8 +70,12 @@ export const CASES = [
   'trial1',
   'trialEnded',
   'closed',
+  'ending',
+  'endedHeld',
+  'endedOpen',
+  'ended',
 ];
-/** Tenants set before the migration statement (two per case); the others come in waves. */
+/** Tenants set before the migration statement (each case at least once); the others come in waves. */
 export const KB3_PAST = 40;
 /** The sweeps that bring a wave of tenants (the rest find what is left). */
 export const WAVES = 40;
@@ -259,6 +265,7 @@ export function billingDbEnv(base = {}) {
   for (const [role, password] of [
     ['client', 'erp_client_local'],
     ['admin', 'erp_admin_local'],
+    ['ops', 'erp_ops_local'],
     ['migrator', 'erp_migrator_local'],
   ]) {
     const url = `postgres://erp_${role}:${password}@localhost:5432/${DATABASE}`;
@@ -715,6 +722,13 @@ async function measureKb3() {
     const a = attributed.get(id);
     mails.push({ tenantId, key: a && a.tenantId === tenantId ? a.key : null, to });
   }
+  const claimedOf = (kind) => notices.filter((n) => n.kind === kind && n.claims > 0).length;
+  const [ending, ended] = [claimedOf('ending'), claimedOf('ended')];
+  if (ending === 0 || ended === 0) {
+    throw new Error(
+      `KB3 claimed ${ending} notices \`ending\` and ${ended} \`ended\`: both are measured`,
+    );
+  }
   return kb3Reading({
     tenants: tenants.length,
     sweeps: sweeps.filter((s) => s.ran).length,
@@ -722,6 +736,7 @@ async function measureKb3() {
     notices,
     recipients,
     mails,
+    extra: `; of a cancelled subscription ${ending} \`ending\` and ${ended} \`ended\``,
   });
 }
 

@@ -8,29 +8,40 @@
 // The cursor `<prefix>.automations.results` holds the pass, the last tenant queued, and when the
 // last page was claimed. A page is claimed before it is sent and the position moves after it, so a
 // process that dies in between leaves its page to the next minute: a tenant may be queued twice
-// then (the queue keeps one waiting job per tenant, and a second run finds nothing), never missed.
+// then (a second run finds nothing), never missed.
 //
-// The jobs are the client worker's, whose lane of a dedicated database may sleep, and `send` is no
-// write that touches: so each database that got one is touched (`touchDatabase`, which does nothing
-// for a shared one). Without it the job would lie there for up to an hour.
-import { type AuthDb, authDb, type BillingStageName, touchDatabase } from '@erp/db';
-import { dispatchConfigured, type Queue, type QueueJobData } from '@erp/db/queue';
-import { accountOpen } from '@erp/jobs';
+// The job is queued as an event of the tenant (`jobEvent`), written by the reach of its database (T12H;
+// the tick's scope, `withTickReach`): this code runs
+// inside the staff project's scheduled call too, and only a worker's lane or a drain opens the queue
+// with its login (docs/contracts/tenancy.md 5.5, TS6BS14c). The worker of the tenant's own region
+// dispatches it, and the write touches a dedicated database that sleeps, as every write does. A
+// tenant whose last such event still waits gets no second one, so a worker that is away finds one a
+// tenant, not one an hour; after a day a new one is written all the same. The tenants of a database that
+// this process does not reach are passed over and the database is named (`leftOut`): a pass of a host
+// that reaches it queues them, and the job's daily schedule in any case.
+import {
+  type Actor,
+  type AuthDb,
+  authDb,
+  type BillingStageName,
+  commitChange,
+  getTenantDb,
+  OUTBOX_TABLES,
+  TenantReachOffError,
+} from '@erp/db';
+import { accountOpen, jobEvent } from '@erp/jobs';
 import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
-import { fleetErrorCode } from '../fleet/budget.ts';
+import { answerOf, fleetErrorCode } from '../fleet/budget.ts';
 import { type CursorDbOption, updateCursor } from '../fleet/cursors.ts';
 import type { FleetContext } from '../fleet/tick.ts';
-import { jobsQueueOf } from '../procedures/jobs.ts';
 
 export const RESULTS_PAGE = 200;
 const MINUTE_MS = 60_000;
 const PASS_EVERY_MS = 3_600_000;
 
 export interface QueueResultsDeps extends CursorDbOption {
-  /** Default: the staff process's one opener. */
-  queueOf?: (databaseId: string) => Promise<Pick<Queue, 'send'>>;
-  /** Default: `touchDatabase`, which logs its own failure and never rejects. */
-  touch?: (databaseId: string) => Promise<void>;
+  /** Queues the job of a tenant; false when one waits already. Default: `queueJob`. */
+  queue?: (tenantId: string) => Promise<boolean>;
 }
 
 interface PassState extends Record<string, unknown> {
@@ -96,39 +107,65 @@ const dueTenants = (
     [now.toISOString(), after, tenantIds ? [...tenantIds] : null, RESULTS_PAGE],
   );
 
+const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'automations.results' };
+const TOPIC = `job.${AUTOMATIONS_RESULTS_JOB}`;
+/** Whether an event of the job, due within the last day, still waits in the tenant's outbox. */
+const WAITS = `select ${OUTBOX_TABLES.map(
+  (table) => `exists (select 1 from ${table} o
+     where o.tenant_id = $1::uuid and o.topic = $2 and o.processed_at is null
+       and o.available_at > now() - interval '1 day')`,
+).join(' or ')} as waits`;
+
+async function queueJob(tenantId: string): Promise<boolean> {
+  const db = getTenantDb(tenantId);
+  const [row] = await db.read((tx) => tx.query<{ waits: boolean }>(WAITS, [tx.tenantId, TOPIC]));
+  if (row?.waits) return false;
+  await commitChange(db, {
+    actor: SYSTEM,
+    action: 'automations.results.queue',
+    object: { kind: 'tenant', id: tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => {},
+    audit: () => ({}),
+    events: () => [jobEvent(AUTOMATIONS_RESULTS_JOB, {})],
+  });
+  return true;
+}
+
 /**
  * Queues the next page when one is due, as long as `left` says that there is time. A tenant whose
- * queue cannot be reached is counted and passed over: it has the next pass and the daily run.
+ * database cannot be reached, or does not answer in 5 seconds (`answerOf`: the tick has other parts),
+ * is counted and passed over: it has the next pass and the daily run.
  */
 export async function queueResults(
-  ctx: Pick<FleetContext, 'now' | 'cursorPrefix' | 'tenantIds'>,
+  ctx: Pick<FleetContext, 'now' | 'cursorPrefix' | 'tenantIds' | 'leftOut'>,
   left: () => number,
   deps: QueueResultsDeps = {},
 ): Promise<{ queued: number; failed: number }> {
   const counts = { queued: 0, failed: 0 };
-  if (left() <= 0 || !dispatchConfigured()) return counts;
+  if (left() <= 0) return counts;
   const name = `${ctx.cursorPrefix}.automations.results`;
   const claim = await updateCursor(name, (old) => nextPage(stateOf(old), ctx.now), deps);
   if (!claim) return counts;
   const { value: page } = claim;
   const db = deps.db ?? authDb('admin');
-  const queueOf = deps.queueOf ?? jobsQueueOf;
+  const queue = deps.queue ?? queueJob;
   const unreachable = new Set<string>();
-  const reached = new Set<string>();
   const send = async (tenantId: string, databaseId: string): Promise<void> => {
     if (unreachable.has(databaseId)) {
       counts.failed += 1;
       return;
     }
-    const data: QueueJobData = { v: 1, job: AUTOMATIONS_RESULTS_JOB, tenantId, ref: null, n: 0 };
     try {
-      await (await queueOf(databaseId)).send('bulk', data);
-      counts.queued += 1;
-      reached.add(databaseId);
+      if (await answerOf(queue(tenantId))) counts.queued += 1;
     } catch (error) {
+      if (error instanceof TenantReachOffError) ctx.leftOut?.(error.databaseId);
+      const code = fleetErrorCode(error);
       counts.failed += 1;
-      unreachable.add(databaseId);
-      console.error(`automations.results: not queued ${fleetErrorCode(error)}`);
+      // One tenant that is gone or being moved says nothing about the others of its database.
+      if (!code.startsWith('TENANT_')) unreachable.add(databaseId);
+      console.error(`automations.results: not queued ${code}`);
     }
   };
   let { after } = page;
@@ -152,8 +189,6 @@ export async function queueResults(
     }
     done = passed === tenants.length && tenants.length < RESULTS_PAGE;
   }
-  // Not waited for: the tick has other parts.
-  for (const databaseId of reached) void (deps.touch ?? touchDatabase)(databaseId);
   // Another process may have claimed the page again when this one took more than a minute.
   await updateCursor<PassState>(
     name,

@@ -3,19 +3,21 @@
 // when there is one). Without a token a mock answers from fixtures, so tests and a local run need
 // no account. Certificates are the host's business.
 //
-// Two projects (docs/design/part-20.md 2.23): `client`, the workspaces' own names
-// (HOSTING_PROJECT_ID), and `portal`, the portals' own names (HOSTING_PORTAL_PROJECT_ID, never
-// HOSTING_PROJECT_ID in its place). Every call takes the project, `client` by default. The portal
-// project is unavailable while HOSTING_PORTAL_PROJECT_ID is unset and either production applies
-// (`refusalApplies`) or HOSTING_API_TOKEN is set: every call for it then throws
-// `HostingUnavailableError`, never an answer such as "not verified" (`hostingAvailable`).
+// Three projects (docs/design/part-20.md 2.23, part-45.md): `client`, the workspaces' own names
+// (HOSTING_PROJECT_ID), `portal`, the portals' own names (HOSTING_PORTAL_PROJECT_ID), and `site`,
+// the websites' own names (HOSTING_SITE_PROJECT_ID). Each project has its own id, never another's
+// in its place. Every call takes the project, `client` by default. The portal and the site project
+// are unavailable while their id is unset and either production applies (`refusalApplies`) or
+// HOSTING_API_TOKEN is set: every call for it then throws `HostingUnavailableError`, never an
+// answer such as "not verified" (`hostingAvailable`).
 //
-// Regions (docs/design/part-31.md 2.17): every region with a deployment of its own has its own two
-// projects, HOSTING_PROJECT_ID_<REGION> and HOSTING_PORTAL_PROJECT_ID_<REGION>; `hostingFor` reaches
-// them. The names without a region stand for this deployment's region (`appRegion`) only, never for
-// another one: a region without its own id, or with the id of one of this deployment's own projects,
-// is unavailable there, as above. `addDomain`, `checkDomain`, `removeDomain` and `hostingAvailable`
-// mean this deployment's region. A request to the provider ends after 10 s.
+// Regions (docs/design/part-31.md 2.17): every region with a deployment of its own has its own
+// projects, HOSTING_PROJECT_ID_<REGION>, HOSTING_PORTAL_PROJECT_ID_<REGION> and
+// HOSTING_SITE_PROJECT_ID_<REGION>; `hostingFor` reaches them. The names without a region stand for
+// this deployment's region (`appRegion`) only, never for another one: a region without its own id,
+// or with the id of one of this deployment's own projects, is unavailable there, as above.
+// `addDomain`, `checkDomain`, `removeDomain` and `hostingAvailable` mean this deployment's region.
+// A request to the provider ends after 10 s.
 //
 // `checkDomain` says which DNS record the tenant must create and whether the domain verifies
 // now; the caller activates the domain in `platform.tenant_domains` (or `portal_domains`) only
@@ -23,8 +25,8 @@
 import { appRegion } from '@erp/db';
 import { refusalApplies } from '../domain.ts';
 
-/** The hosting project a name is added to: the workspaces' (`client`) or the portals' (`portal`). */
-export type HostingProject = 'client' | 'portal';
+/** The hosting project a name is added to: the workspaces', the portals' or the websites'. */
+export type HostingProject = 'client' | 'portal' | 'site';
 
 export interface DnsRecord {
   type: 'CNAME' | 'A' | 'TXT';
@@ -63,6 +65,13 @@ export class HostingUnavailableError extends Error {
   }
 }
 
+/** The variable that holds the id of each project; with `_<REGION>` behind it, the region's own. */
+const PROJECT_ID_VARIABLE = {
+  client: 'HOSTING_PROJECT_ID',
+  portal: 'HOSTING_PORTAL_PROJECT_ID',
+  site: 'HOSTING_SITE_PROJECT_ID',
+} as const satisfies Record<HostingProject, string>;
+
 /** The hosting project of one region, as `hostingFor` gives it. */
 export interface ProjectHosting {
   /** Whether the project can be used; when not, every other call throws `HostingUnavailableError`. */
@@ -82,31 +91,30 @@ export interface ProjectHosting {
  * deployment's, the variable without a region. Empty: none.
  */
 function namedProjectId(region: string, project: HostingProject): string {
-  const name = project === 'portal' ? 'HOSTING_PORTAL_PROJECT_ID' : 'HOSTING_PROJECT_ID';
+  const name = PROJECT_ID_VARIABLE[project];
   const own = (process.env[`${name}_${region.toUpperCase()}`] ?? '').trim();
   if (own !== '' || region !== appRegion()) return own;
-  const plain =
-    project === 'portal' ? process.env.HOSTING_PORTAL_PROJECT_ID : process.env.HOSTING_PROJECT_ID;
-  return (plain ?? '').trim();
+  return (process.env[name] ?? '').trim();
 }
 
 /**
  * The project's id at the provider. Empty: none. An id given for another region that is one of this
- * deployment's own two projects is a mistake in the settings and counts as none: that region's names
+ * deployment's own projects is a mistake in the settings and counts as none: that region's names
  * would land on, and be removed from, this region's project.
  */
 function projectId(region: string, project: HostingProject): string {
   const id = namedProjectId(region, project);
   const here = appRegion();
   if (region === here) return id;
-  return id === namedProjectId(here, 'client') || id === namedProjectId(here, 'portal') ? '' : id;
+  const own: HostingProject[] = ['client', 'portal', 'site'];
+  return own.some((one) => id === namedProjectId(here, one)) ? '' : id;
 }
 
 /**
  * This deployment's client project always can be used (without a token the mock answers); its
- * portal project cannot without an id while production applies (`refusalApplies`: APP_ENV or
- * VERCEL_ENV is production) or HOSTING_API_TOKEN is set: the portals' names are never added to the
- * client project, nor to a mock in production. A project of another region needs its id as soon as
+ * portal and its site project cannot without an id while production applies (`refusalApplies`: APP_ENV
+ * or VERCEL_ENV is production) or HOSTING_API_TOKEN is set: their names are never added to another
+ * project, nor to a mock in production. A project of another region needs its id as soon as
  * a token is set or production applies, and in production a token too: a mock there would report a
  * name as added to a project nothing asked.
  */
@@ -145,7 +153,7 @@ const MOCK_TARGET = 'cname.mock-hosting.test';
 let fixtures: MockDomains = {};
 /**
  * What the mock hosting has been given with `addDomain` and not yet `removeDomain`, per project of
- * a region. A name one of them holds is refused to every other, as the provider answers 409.
+ * a region. A name one of them holds is refused to all, itself included, as the provider answers 409.
  */
 const added = new Map<string, Set<string>>();
 
@@ -314,7 +322,8 @@ export function hostingFor(region: string, project: HostingProject = 'client'): 
       if (!cfg) {
         const own = heldBy(project, region);
         const elsewhere = [...added.values()].some((set) => set !== own && set.has(hostname));
-        if (fixtures[hostname]?.taken === true || elsewhere) {
+        // A name this very project holds too: the provider's documentation has 409 for both.
+        if (fixtures[hostname]?.taken === true || elsewhere || own.has(hostname)) {
           throw new HostingConflictError(hostname);
         }
         own.add(hostname);

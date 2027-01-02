@@ -19,6 +19,14 @@
       "reason": "the AI chat; part 46 decides whether it is versioned"
     },
     {
+      "file": "packages/server/src/assistant/turns/call.ts",
+      "reason": "a turn of the assistant: a person asks and reads each answer; not versioned, as the AI chat"
+    },
+    {
+      "file": "packages/server/src/assistant/turns/permit.ts",
+      "reason": "the permit of a turn: the server's own rules read the model's answer and can only refuse; not versioned"
+    },
+    {
       "file": "packages/server/src/ai/builder-help.ts",
       "reason": "builder help for both apps: a person looks at each proposal"
     },
@@ -34,6 +42,11 @@
     {
       "file": "packages/server/src/inbox/ai/reply/generate.ts",
       "reason": "replies in the inbox; their track registers them",
+      "track": "TSI5"
+    },
+    {
+      "file": "packages/server/src/inbox/leads/fields.ts",
+      "reason": "the facts of a lead read out of its conversations; the track of the inbox's automations registers it",
       "track": "TSI5"
     },
     {
@@ -64,6 +77,7 @@
         "files.sweep",
         "import_schedules.arm",
         "ai.conversations.expire",
+        "assistant.turns.expire",
         "notifications.digest",
         "notifications.cleanup",
         "assistant.files.sweep",
@@ -93,7 +107,12 @@
         "voice.recordings.sweep",
         "payments.daily",
         "screens.share.expire",
-        "personal.sweep"
+        "personal.sweep",
+        "sites.clean",
+        "sites.look",
+        "sites.states",
+        "sites.visits",
+        "sites.visits-clean"
       ]
     },
     {

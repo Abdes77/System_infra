@@ -251,7 +251,7 @@ export async function openDoor(
     const data = { kind: 'plain', door: rule.name, place, command } as const;
     return confirm(newTicket(keys, site, data, at), place, body);
   }
-  if (ticket.young) {
+  if (ticket.young && rule.young !== true) {
     // The same id and issue time: a second click passes, and is still one ticket.
     const { young: _young, ...same } = ticket;
     return confirm(signTicket(keys, site, { ...same, kind: 'plain' }), ticket.place, body);

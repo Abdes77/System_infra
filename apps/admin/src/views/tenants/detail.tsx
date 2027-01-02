@@ -1,19 +1,20 @@
-// `/tenants/<id>`: the tenant with tabs: overview, members, configuration (the builder on this
-// tenant's draft), plan and features, billing (the non-payment clock), audit and usage (shown to
-// staff holding `audit.read` and `usage.read`), and the tabs of `careTenantTabs`. The open tab
+// `/tenants/<id>`: the tenant with tabs: overview, members, configuration and audit (both say that
+// they are in the workspace itself, `in-workspace.tsx`), plan and features, billing (the non-payment
+// clock), usage (audit and usage are shown to staff holding `audit.read` and `usage.read`), and the
+// tabs of `careTenantTabs`. The open tab
 // stands in the address (`?tab=<key>`), so it can be linked and survives a reload; a key that the
 // reader may not open shows the overview.
 import { useTranslation } from '@erp/i18n';
 import { Button, cn, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { errorCode, meQuery, tenantQuery } from '../../api';
 import { careTenantTabs } from '../care/tenant-tabs';
 import { TOUCH } from '../touch';
-import { AuditTab } from './audit';
 import { BillingTab } from './billing';
 import { ConfigurationTab } from './configuration';
+import { InWorkspace } from './in-workspace';
 import { StatusBadge } from './list';
 import { MembersTab } from './members';
 import { OverviewTab } from './overview';
@@ -35,6 +36,12 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: string |
   // The clicked tab is drawn at once; the address follows, and a new address wins.
   const [shown, setShown] = useState({ address: tab, tab });
   if (shown.address !== tab) setShown({ address: tab, tab });
+  // The button of `InWorkspace` goes with the tab it stands on: the focus goes on to the Members tab.
+  const membersTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (shown.tab !== 'members') return;
+    if (document.activeElement?.closest('[data-slot="in-workspace"]')) membersTab.current?.focus();
+  }, [shown.tab]);
   const data = tenant.data;
   const code = tenant.isError ? errorCode(tenant.error) : undefined;
   // Every change on a tab reads the tenant again: a read that merely failed takes nothing away.
@@ -97,7 +104,7 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: string |
         {/* The tabs do not fit a phone in one line: they wrap, each high enough to touch (`TOUCH`). */}
         <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
           {allowed.map((key) => (
-            <TabsTrigger key={key} value={key}>
+            <TabsTrigger key={key} value={key} ref={key === 'members' ? membersTab : undefined}>
               {t(`tenant.tabs.${key}`)}
             </TabsTrigger>
           ))}
@@ -127,6 +134,7 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: string |
             tenantId={data.id}
             canEdit={permissions.includes('config.edit')}
             canUpgrade={permissions.includes('upgrades.run') && data.status === 'active'}
+            onMembers={() => choose('members')}
           />
         </TabsContent>
         <TabsContent value="plan">
@@ -136,7 +144,7 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: string |
           <BillingTab tenantId={data.id} canWrite={permissions.includes('billing.override')} />
         </TabsContent>
         <TabsContent value="audit">
-          <AuditTab tenantId={data.id} />
+          <InWorkspace what="audit" onMembers={() => choose('members')} />
         </TabsContent>
         <TabsContent value="usage">
           <UsageTab tenantId={data.id} />

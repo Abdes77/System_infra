@@ -32,7 +32,8 @@ import {
   contractToJson,
   STAFF_ROLES,
 } from '../../../api-contract-admin/src/index.ts';
-import { adminTestApp, staffApp } from '../../../server-admin/src/testing.ts';
+import { staffApp } from '../../../server-admin/src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { type FundsAlarm, setFundsAlarm } from '../../src/advertising/funds/alarm.ts';
 import { beginRefunds } from '../../src/advertising/funds/refund.ts';
 import { setBudget } from '../../src/advertising/funds/set-budget.ts';
@@ -60,6 +61,9 @@ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
 vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
+
+// Beside the runner of the staff tasks, which does what the staff ask for (T12HS08c).
+useOwnDatabase();
 
 /** A tenant with two paid charges, the older one first, and a refund that waits at Stripe. */
 interface Funded extends FundsTenant {

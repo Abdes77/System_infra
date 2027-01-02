@@ -33,6 +33,7 @@
 import {
   type Actor,
   commitChange,
+  ForbiddenError,
   getTenantDb,
   type TenantDb,
   type TenantReadTx,
@@ -42,6 +43,7 @@ import { newId } from '@erp/db/id';
 import type { RecordStore, ValuesPatch } from '@erp/records';
 import { plainLine } from '@erp/scheduling';
 import { z } from 'zod';
+import { askForRecords, needRecordRoom } from '../limits/record-room.ts';
 import { verifyWebhookSignature } from '../workflows/hook-signature.ts';
 import type { ScheduleBindings } from './binding.ts';
 import { cancelBooking } from './book.ts';
@@ -176,6 +178,8 @@ interface Scope {
   db: TenantDb;
   store: RecordStore;
   bindings: ScheduleBindings;
+  /** Whether the tenant's offer has bookings (`ScheduleRecords.offered`). */
+  offered: boolean;
   /** Runs first in the transaction of the store's next write; set only by `writeRecord`. */
   guard: { check: ((tx: TenantWriteTx) => Promise<void>) | null };
 }
@@ -241,6 +245,7 @@ async function writeRecord(
   const typeId = scope.bindings.schedule_booking.typeId;
   scope.guard.check = liveHold(hold.bookingId);
   try {
+    await askForRecords(scope.db.tenantId, hold.commandId);
     await scope.store.create(typeId, {
       id: hold.bookingId,
       values: bookingValues(scope.bindings, invitee, hold),
@@ -400,6 +405,11 @@ async function created(scope: Scope, invitee: CalendlyInvitee): Promise<Calendly
 
   const first = await holdOfInvitee(scope.db, invitee.uri);
   if (first) return repeat(scope, invitee, first);
+  // The offer has no bookings: refused before a hold takes the time. Calendly sends it again for a
+  // day, so a tenant that has them by then gets the booking.
+  if (!scope.offered) throw new ForbiddenError();
+  // No room for another record: the same. `writeRecord` asks again, and counts.
+  await needRecordRoom(scope.db.tenantId);
 
   const typeId = scope.bindings.schedule_booking.typeId;
   const hold: HoldRow = {
@@ -523,11 +533,11 @@ export async function applyCalendlyDelivery(
 ): Promise<CalendlyOutcome> {
   if (delivery.kind === 'ignored') return 'ignored';
   const guard: Scope['guard'] = { check: null };
-  const { store, bindings } = await scheduleRecords(tenantId, {
+  const { store, bindings, offered } = await scheduleRecords(tenantId, {
     ...options,
     beforeWrite: async (tx) => guard.check?.(tx),
   });
-  const scope: Scope = { db: getTenantDb(tenantId), store, bindings, guard };
+  const scope: Scope = { db: getTenantDb(tenantId), store, bindings, offered, guard };
   return delivery.event === 'invitee.created'
     ? created(scope, delivery.invitee)
     : canceled(scope, delivery.invitee);

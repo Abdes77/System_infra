@@ -16,6 +16,11 @@ export interface AdminContext {
    * after a successful answer.
    */
   audit: StaffAuditScope;
+  /**
+   * The header `x-staff-task` of a repeated call: the id of the staff task whose answer it waits for
+   * (`../staff-tasks/request.ts`). Unchecked text of the caller.
+   */
+  staffTask?: string;
 }
 
 export const impl = implement(adminContract).$context<AdminContext>();

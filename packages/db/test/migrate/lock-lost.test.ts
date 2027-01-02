@@ -1,13 +1,15 @@
 // A run whose connection is cut at an exact place, between two statements: the driver opens a new
 // one without an error, and the advisory lock is gone. The driver is wrapped, so a case names the
-// statement after which the session ends; the run goes on once the driver has seen it.
-import type postgres from 'postgres';
+// statement after which the session ends; the run goes on once the driver has seen it. What a run writes
+// of the rights of erp_ops (ops-reach.ts) is held to the same lock.
+import postgres from 'postgres';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep } from '../../src/contract.ts';
-import { LockLostError, migrate } from '../../src/migrate.ts';
+import { ensureMetaTables, LockLostError, migrate } from '../../src/migrate.ts';
 import { runOnline } from '../../src/online.ts';
+import { flipToOps, giveBack, reachPass, reachState, readyInStateB } from '../../src/ops-reach.ts';
 import { closeConnections } from '../../src/testing.ts';
-import { cutHolder, dbEnv, ownDatabase, scratch } from './support.ts';
+import { cutHolder, dbEnv, dbUrl, ownDatabase, scratch } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -122,6 +124,112 @@ describe('a migration run that is cut between two statements', () => {
     await expect(migrate({ ...files, retries: 2 })).rejects.toBeInstanceOf(LockLostError);
     expect(lost()).toBe(2);
     expect(cut.times).toBe(17);
+  });
+
+  it('records what a database has only with the lock, also when it was cut during its dated parts', async () => {
+    const { s, lost, files } = make('migrate', "to_regclass('lifecycle.dated_tables')");
+    s.write('tenant', '0001_schema.sql', 'create schema $S;');
+    expect((await migrate({ ...files, all: true })).failed).toEqual([]);
+    expect(lost()).toBe(1);
+    const [row] = await s.sql.unsafe(
+      `select applied, latest from platform.database_versions where database_id = 'main'`,
+    );
+    expect({ ...row }).toEqual({ applied: 1, latest: '0001_schema.sql' });
+  });
+
+  it('waits for the lock within one limit, however often it loses it', async () => {
+    const { s, lost, files } = make('migrate', RECORDED, 2);
+    s.write('platform', '0001_schema.sql', 'create schema $S;');
+    // Each time another run takes the lock at once and holds it for three quarters of the limit.
+    const other = postgres(dbUrl(), { max: 1, onnotice: () => {} });
+    const key = 'hashtextextended($1, 0)';
+    const lock = `erp:migrate:${s.meta}`;
+    const freed: Promise<unknown>[] = [];
+    const end = cut.end;
+    cut.end = async () => {
+      await end();
+      await other.unsafe(`select pg_advisory_lock(${key})`, [lock]);
+      freed.push(
+        new Promise((r) => setTimeout(r, 1500)).then(() =>
+          other.unsafe(`select pg_advisory_unlock(${key})`, [lock]),
+        ),
+      );
+    };
+    try {
+      await expect(migrate({ ...files, all: true, lockWaitMs: 2000 })).rejects.toThrow(
+        'another run held its migration lock too long',
+      );
+      expect(lost()).toBe(2);
+    } finally {
+      await Promise.all(freed);
+      await other.end({ timeout: 5 });
+    }
+  }, 15_000);
+});
+
+/** What `pg_backend_pid()` answers on no connection: the lock is another backend's. */
+const NOBODY = 0;
+const TAKE = 'revoke insert on tenant.records from erp_ops';
+const GIVE = 'grant insert on tenant.records to erp_ops';
+
+describe('what a run writes of the rights of erp_ops', () => {
+  const holds = async (s: ReturnType<typeof scratch>) => {
+    const [row] = await s.sql.unsafe(
+      `select has_table_privilege('erp_ops', 'tenant.records', 'INSERT') as held`,
+    );
+    return row?.held;
+  };
+
+  it('is written after a cut only once the lock was taken again: the pass and the flip', async () => {
+    // The look before the dated parts, the last statement of the run's own before the pass.
+    const { s, lines, lost, files } = make('migrate', 'lifecycle.dated_tables');
+    s.write('tenant', '0001_schema.sql', 'create schema $S;');
+    cut.times = 0;
+    await migrate(files);
+    // No file is left, whose transaction would mend the right; the run is cut before the pass.
+    await s.sql.unsafe(TAKE);
+    cut.times = 1;
+    vi.stubEnv('OPS_REACH_GATE', 'open');
+    try {
+      await migrate(files);
+      expect(lost()).toBe(1);
+      const at = (text: string) => lines.findIndex((l) => l.includes(text));
+      expect(at('1 right(s) given')).toBeGreaterThan(at('was lost'));
+      expect(at('erp_ops holds the rights now')).toBeGreaterThan(at('1 right(s) given'));
+      expect(await reachState(s.sql)).toBe('B');
+    } finally {
+      vi.unstubAllEnvs();
+      if ((await reachState(s.sql)) === 'B') await giveBack(s.sql, 'main');
+      await s.sql.unsafe(GIVE);
+    }
+  });
+
+  it('is not written on another connection than the one that holds the lock', async () => {
+    const { s } = make('migrate', '', 0);
+    await s.sql.unsafe(TAKE);
+    try {
+      await expect(reachPass(s.sql, { lockHolder: NOBODY })).rejects.toBeInstanceOf(LockLostError);
+      expect(await holds(s)).toBe(false);
+      await expect(ensureMetaTables(s.sql, s.meta, NOBODY)).rejects.toBeInstanceOf(LockLostError);
+      const [made] = await s.sql.unsafe('select to_regnamespace($1) is not null as made', [s.meta]);
+      expect(made?.made).toBe(false);
+    } finally {
+      await s.sql.unsafe(GIVE);
+    }
+
+    // State B: a role that was made anew gets its list only under the lock.
+    await flipToOps(s.sql, 'main');
+    try {
+      await s.sql.unsafe(`update staff_reach.record set ops_oid = 1`);
+      await s.sql.unsafe(TAKE);
+      const ready = (lockHolder?: number) => readyInStateB(s.sql, { pending: true, lockHolder });
+      await expect(ready(NOBODY)).rejects.toBeInstanceOf(LockLostError);
+      expect(await holds(s)).toBe(false);
+      await ready();
+      expect(await holds(s)).toBe(true);
+    } finally {
+      await giveBack(s.sql, 'main');
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 // T11DS03: the words of the fleet (contract section 5). Alert titles and bodies, health reasons and
 // the alert email's words come only from `fleet/locales/en.json` through `catalogText`; `{{name}}`
 // is filled from the params; a code without text gets the generic text naming the code.
+import type { PriceDiffersReason } from '@erp/db';
 import { catalogText } from '@erp/server/emails';
 import { describe, expect, it } from 'vitest';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
@@ -57,11 +58,34 @@ const RULES: Record<string, Record<string, string | number>> = {
     invoiceId: 'in_strange',
     reason: 'other_reference',
   },
+  // The press that cancels and the billing sweep, for an older subscription (TUI26S03a, migration 5994).
+  billing_end_refused: {
+    tenantId: TENANT,
+    subscriptionId: 'sub_older',
+    reason: 'refused',
+    code: 'invalid_request_error',
+  },
+  // The server of the clients, when a price is not charged (TOF2S02, migration 4220).
+  billing_price_differs: { planKey: 'standard', reason: 'archived' },
+  // The billing sweep and its mail, for a price staff gave one company (TOF3S07, migration 4246).
+  billing_price_untold: { tenantId: TENANT, code: 'nobody' },
+  billing_price_refused: { tenantId: TENANT, code: 'resource_missing' },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
+  billing_closed_charged: { tenantId: TENANT, subscriptions: 2 },
+  billing_end_left: { tenantId: TENANT },
   signin_rule_unmet: { count: 3 },
+  staff_not_enrolled: { staffId: TENANT },
   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },
   experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
+  experiment_waits: { test: TENANT },
+  experiment_applied: { test: TENANT },
+  experiment_returned: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
+  experiment_worse: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
+  experiment_undo_blocked: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
+  experiment_undo_blocked_no_test: { apply: CHECK, at: '2026-12-17T10:00:00.000Z' },
+  experiment_none_allowed: { test: TENANT, count: 4, at: '2026-12-17T10:00:00.000Z' },
+  experiment_watch_silent: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
 };
 
 describe('alertText', () => {
@@ -91,6 +115,68 @@ describe('alertText', () => {
     expect(textOf('billing_duplicate_late')).not.toContain('refund the invoice');
     expect(textOf('billing_duplicate')).not.toContain('owed');
     expect(textOf('billing_duplicate')).toContain('refund the invoice by hand');
+  });
+
+  it('says for each reason what is wrong with the end of an older subscription, and what to do', () => {
+    const { body } = alertText('billing_end_refused', RULES.billing_end_refused);
+    const about = (from: string, to: string) => body.slice(body.indexOf(from), body.indexOf(to));
+    const missing = about('refused (Stripe answered no)', 'back_refused or');
+    expect(missing).toContain('no_answer');
+    expect(missing).toContain('set it to cancel on a day after the last paid day');
+    // The opposite: an end that staff set there is never taken back by us, so the debt would go with it.
+    const back = about('back_refused or back_no_answer', 'ends_too_early');
+    expect(back).toContain('remove the planned cancellation, and set no other day');
+    expect(about('ends_too_early', 'Never cancel')).toContain('move it at Stripe to a day after');
+  });
+
+  it('says for each reason what to do about a price that is not ours at Stripe, and where', () => {
+    // Typed as a whole: a reason that is added in the code does not compile here.
+    const todo: Record<PriceDiffersReason, string> = {
+      archived: 'activate it there again',
+      differs: 'take away at Stripe what was added',
+      missing: 'check first that the payment key of this server is the one of the right account',
+    };
+    for (const [reason, words] of Object.entries(todo)) {
+      const { title, body } = alertText('billing_price_differs', { planKey: 'pro', reason });
+      expect(title).toContain('The plan pro is not sold');
+      expect(body).toContain(`(${reason})`);
+      const from = body.indexOf(`${reason}: `);
+      expect(body.slice(from, body.indexOf('.', from)), reason).toContain(words);
+      expect(body).toContain('/plans/pro)');
+      expect(body).toContain('close this alert with a note');
+    }
+  });
+
+  it('says for each code what to do about a price given to one company, and that nobody paid a wrong amount', () => {
+    const todo: Record<string, Record<string, string>> = {
+      billing_price_untold: {
+        nobody: 'have the workspace name a person for payment',
+        mail_failed: 'look at the logs of the server and at the mail service',
+      },
+      billing_price_refused: {
+        billed_before: 'give it back the difference in Stripe',
+        free_now: 'end that subscription in Stripe and then give the price again',
+        other_terms: 'give it a price that fits, or take this one back',
+        other_plan: 'put the plan right first',
+        price_moved: 'give the price again, so that it is told as a higher one',
+        other_mode: 'give a price of the right mode',
+        taken_back_late: 'give the price of before if it is to come back',
+      },
+    };
+    for (const [rule, codes] of Object.entries(todo)) {
+      for (const [code, words] of Object.entries(codes)) {
+        const { body } = alertText(rule, { tenantId: TENANT, code });
+        const from = body.indexOf(`${code}: `);
+        expect(from, code).toBeGreaterThan(0);
+        expect(body.slice(from, body.indexOf('.', from)), code).toContain(words);
+      }
+    }
+    expect(alertText('billing_price_untold', RULES.billing_price_untold).body).toContain(
+      'Nothing changes at Stripe before the company was told',
+    );
+    expect(alertText('billing_price_refused', RULES.billing_price_refused).body).toContain(
+      'the company pays what it paid before',
+    );
   });
 
   it('tells staff what to do when nobody can sign up', () => {
@@ -148,5 +234,9 @@ describe('reasonText', () => {
 describe('alertEmailText', () => {
   it('has the link label and the footer reason', () => {
     expect(alertEmailText()).toEqual({ linkLabel: en.email.linkLabel, reason: en.email.reason });
+    expect(alertEmailText('en', 'plan')).toEqual({
+      linkLabel: 'Open the plan',
+      reason: en.email.reason,
+    });
   });
 });

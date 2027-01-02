@@ -230,13 +230,15 @@ describe('platform_api.billing_advance (migration 0644)', () => {
 });
 
 describe('platform_api.billing_notices_claim and billing_notice_sent (migration 0644)', () => {
-  it('names the five kinds', () => {
+  it('names the seven kinds', () => {
     expect(BILLING_NOTICE_KINDS).toEqual([
       'payment_failed',
       'trial_ending',
       'restricted',
       'shut',
       'closed',
+      'ending',
+      'ended',
     ]);
   });
 

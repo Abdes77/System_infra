@@ -12,6 +12,12 @@ import type { DefinerInputs } from './types.ts';
 /** The tenant and run of the restore functions' calls: no row of either exists anywhere. */
 const NOBODY = newTenantId();
 const RUN = newId();
+/** The tenant of the deletion functions, without a row in any table; closed first, as they ask for that. */
+const CLOSED = newTenantId();
+const first = {
+  sql: 'select tenant_fn.close_tenant_writes($1::pg_catalog.uuid)',
+  params: [CLOSED],
+};
 
 const signupCreate = functions.signup_create;
 if (!signupCreate) throw new Error('platform-api.ts has no entry for signup_create');
@@ -37,19 +43,62 @@ export const definers: DefinerInputs = {
     ],
   },
   'platform_api.revenue_workspaces_of': { args: [{ type: 'uuid[]', value: (t) => [t.ownerId] }] },
+  // The staff's functions of price lines, erp_admin only (migration 4220): a new line of the world's
+  // plan; the others name no line and are refused (PRICE_NOT_FOUND). Every session is rolled back.
+  'platform_api.plan_price_add': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => 'us' },
+      { type: 'boolean', value: () => false },
+      { type: 'text', value: () => 'EUR' },
+      { type: 'bigint', value: () => 900 },
+      { type: 'text', value: () => 'month' },
+      { type: 'text', value: () => 'exclusive' },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  'platform_api.plan_price_ready': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'price_k1' },
+    ],
+  },
+  'platform_api.plan_price_use': { args: [{ type: 'uuid', value: () => newId() }] },
+  'platform_api.plan_price_stop': { args: [{ type: 'uuid', value: () => newId() }] },
+  'platform_api.plan_price_hold_started': { args: [{ type: 'uuid', value: () => newId() }] },
+  // erp_admin only (migration 4567): takes a name no website has from a site nobody has.
+  'platform_api.site_domain_give_main': {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId },
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'main.example.test' },
+      { type: 'boolean', value: () => false },
+    ],
+  },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
-  'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  'tenant_fn.purge_tenant': { first, args: [{ type: 'uuid', value: () => CLOSED }] },
   // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
   // database: the order reads only the catalog; the batch names a tenant with no row anywhere, a
   // real table and a limit of 1, so nothing is deleted.
   'tenant_fn.purge_order': { args: [] },
   'tenant_fn.purge_tenant_batch': {
+    first,
     args: [
-      { type: 'uuid', value: () => newTenantId() },
+      { type: 'uuid', value: () => CLOSED },
       { type: 'text', value: () => 'records' },
       { type: 'int', value: () => 1 },
     ],
   },
+  // The record of which role holds the staff rights (T12HS01b, tenant migration 0000), erp_admin only,
+  // in every tenant database: no argument, it reads one row.
+  'staff_reach.state': { args: [] },
+  // Which role worked on which database (T12HS01b, migration 1202), erp_admin only: it writes the
+  // caller's own row in the case's rolled-back transaction.
+  'platform_api.staff_reach_seen': { args: [{ type: 'text', value: () => 'isolation' }] },
+  // The clean-up of the staff tasks (T12HS07a, migration 1207), erp_admin only: no argument; what it
+  // ends and deletes comes back with the case's rolled-back transaction.
+  'platform_api.staff_tasks_clean': { args: [] },
   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
   // row anywhere and a run of nothing. The page is of that tenant, so the put stores it; the swap
   // names no table, so it changes nothing; every session of the case is rolled back.
@@ -147,4 +196,38 @@ export const definers: DefinerInputs = {
   // tenant_fn.close_tenant_writes of migration 1136 (chain F, repairs 22), erp_admin only, in every tenant
   // database: a tenant with no row anywhere; every session of the case is rolled back.
   'tenant_fn.close_tenant_writes': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  // The figures of the job queue (track TS6B, migration 3011), in every tenant database: the first
+  // erp_client only, the others erp_admin only. They read; the one write names a failure that
+  // exists nowhere.
+  'jobs.readiness_figures': { args: [] },
+  'jobs.staff_queue_figures': { args: [] },
+  'jobs.staff_workers': {
+    args: [
+      { type: 'float8', value: () => 60 },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  'jobs.staff_open_failures': {
+    args: [
+      { type: 'uuid[]', value: () => [NOBODY] },
+      { type: 'timestamptz[]', value: () => ['2026-01-01T00:00:00Z'] },
+    ],
+  },
+  'jobs.staff_failures': {
+    args: [
+      { type: 'text', value: () => 'open' },
+      { type: 'uuid', value: () => NOBODY },
+      { type: 'timestamptz', value: () => null },
+      { type: 'uuid', value: () => null },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  'jobs.staff_failure': { args: [{ type: 'uuid', value: () => newId() }] },
+  'jobs.staff_failure_resolve': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'discarded' },
+      { type: 'uuid', value: () => NOBODY },
+    ],
+  },
 };

@@ -8,6 +8,14 @@
 // The known case (docs/DECISIONS.md, TAS8S03): the value of a link field is the id of another
 // record whose type the output does not say. Such an id may stay unnamed only there, in a record
 // that is named itself; the last case prints how many it found.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { subscribe as listen, unsubscribe as unlisten } from 'node:diagnostics_channel';
+import dns from 'node:dns';
+import { Resolver } from 'node:dns/promises';
+import { once } from 'node:events';
+import http from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
+import net from 'node:net';
 import { applyDraftOps, publish } from '@erp/config/server';
 import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -57,7 +65,16 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     lists: ['templates'],
     why: 'the conversation is none of WhatsApp; the list holds templates, and the row is `overflow`',
   },
+  'inbox.leads.assessment.get': {
+    lists: ['unconfirmed'],
+    why: 'no fact of the lead comes from an email; the list holds keys, and the row is `overflow`',
+  },
+  'inbox.leads.settings.get': { lists: ['issues'], why: 'the stored settings are valid' },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
+  'invoicing.documents.calculate': {
+    lists: ['issues'],
+    why: 'the draft can be posted; one with an issue has no tax rows, and the row is `overflow`',
+  },
   'knowledge.playbook.get': {
     lists: ['overriddenSections'],
     why: 'no playbook of the trade is published here; the list holds names of sections',
@@ -71,6 +88,17 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     lists: ['issues', 'features'],
     why: 'the workflow is right and needs no further feature; both lists hold codes and keys',
   },
+  ...Object.fromEntries(
+    ['inbox.leads', 'members.all', 'members.invitations', 'members.seats', 'people.all'].map(
+      (view) => [
+        `views.${view}`,
+        {
+          lists: ['hidden'],
+          why: 'no column is hidden from the owner; the list holds column names',
+        },
+      ],
+    ),
+  ),
 };
 
 /** Inputs besides the registry's: answers that hold ids or values of records in another place. */
@@ -85,14 +113,7 @@ const MORE: Record<string, (w: World) => unknown[]> = {
   'inbox.leads.list': ({ a }) => [{ filter: { unreadOnly: true, assignee: a.ids.ownerId } }],
 };
 
-/** The plan the seed sells: the registry's plan of `billing.preview` is not for sale here. */
-let planKey = '';
-/** The first input of a row where the registry's is refused in this world. */
-const INSTEAD: Record<string, () => unknown> = {
-  'billing.preview': () => ({ planKey, seats: 100 }),
-};
-const inputOf = (path: string): unknown =>
-  INSTEAD[path] ? INSTEAD[path]() : entryOf(path)?.input(w.a.ids);
+const inputOf = (path: string): unknown => entryOf(path)?.input(w.a.ids);
 
 type ReadRule = Extract<ActionRule, { class: 'read' }>;
 const isRead = (rule: ActionRule | undefined): rule is ReadRule => rule?.class === 'read';
@@ -158,12 +179,12 @@ async function row(table: string, values: JsonObject = {}): Promise<void> {
   await asTableOwner(tenantId, text, params);
 }
 
-/** A subscription of A at the Stripe stand-in, which `billing.preview` changes. */
+/** A subscription of A at the Stripe stand-in, which `billing.status` and `.plans` tell of. */
 async function subscribe(mock: Awaited<ReturnType<typeof startStripeMock>>): Promise<void> {
   const { tenantId, subscriptionId } = w.a.ids;
   const customer = `cus_${newId()}`;
   const id = `sub_${newId()}`;
-  planKey = await testPlan({ mock }, 'grounds', { unitAmount: 3000 });
+  await testPlan({ mock }, 'grounds', { unitAmount: 3000 });
   const made = structuredClone(fixture('customer.subscription.created').data.object);
   mock.state.customers.set(customer, { id: customer, object: 'customer', balance: 0 });
   // In the middle of its period, for a change is charged from now to the period's end.
@@ -278,6 +299,16 @@ async function seed(): Promise<void> {
   await row('tax_vat_checks', { country: 'DE', number: '123456788' });
   // A closed month of the company, so that `finance.periods.list` has a lock to answer.
   await call('finance.periods.lock');
+  // What `invoicing.settings.get` answers besides numbers and switches.
+  await call('invoicing.settings.set', {
+    legalEntityId: ids.entityId,
+    patch: { accounts: [{ kind: 'bankgiro', account: '5050-1055' }], footer: { en: 'Thank you' } },
+  });
+  // The payment of the posted invoice, voided: every text `invoicing.payments.list` can answer.
+  await call('invoicing.payments.void', {
+    id: ids.invoicePaymentId,
+    reason: `${w.a.sentinel} void`,
+  });
   // A currency with the world's manual rate and one that has no rate anywhere.
   await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
   await asTableOwner(
@@ -315,8 +346,14 @@ async function seed(): Promise<void> {
 async function readRecords(): Promise<void> {
   const { tenantId } = w.a.ids;
   schema = await publishedSchema(tenantId);
-  // Every type of the world and of the CRM template keeps its records in the one record table.
-  expect(schema.types.filter((t) => t.storage !== 'json').map((t) => t.key)).toEqual([]);
+  // Every type of the world and of the CRM template keeps its records in the one record table, but
+  // for the invoice types, which have tables of their own.
+  const typed = schema.types.filter((t) => t.storage !== 'json');
+  expect(typed.map((t) => t.table).sort()).toEqual([
+    'rt_invoice',
+    'rt_invoice_line',
+    'rt_invoice_tax',
+  ]);
   const { records: table } = await recordTablesOf(w.a.db);
   const rows = await asTableOwner(
     tenantId,
@@ -325,6 +362,17 @@ async function readRecords(): Promise<void> {
   for (const r of rows) {
     const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
     records.set(r.id as string, { typeId: r.type_id as string, texts });
+  }
+  for (const { id: typeId, table: own } of typed) {
+    const typedRows = await asTableOwner(
+      tenantId,
+      `select id::text as id, to_jsonb(t) as data from tenant.${own} t where tenant_id = $1::uuid`,
+      [tenantId],
+    );
+    for (const r of typedRows) {
+      const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
+      records.set(r.id as string, { typeId, texts });
+    }
   }
 }
 
@@ -506,6 +554,150 @@ describe('every read row only reads', () => {
   });
 });
 
+/**
+ * Notes every name that is asked of the DNS, which needs no socket of ours, and answers none but those of
+ * the databases: a name can carry a value out too. Gives back what undoes it.
+ */
+function watchDns(databases: ReadonlySet<string>, note: (what: string) => void): () => void {
+  type Asks = Record<string, unknown>;
+  const undo: (() => void)[] = [];
+  for (const [of, isPromise] of [
+    [dns, false],
+    [dns.promises, true],
+    [dns.Resolver.prototype, false],
+    [dns.promises.Resolver.prototype, true],
+  ] as const) {
+    const asks = of as unknown as Asks;
+    for (const [name, real] of Object.entries(asks)) {
+      if (!/^(lookup|resolve|reverse)/.test(name) || typeof real !== 'function') continue;
+      asks[name] = function (this: unknown, host: string, ...more: unknown[]) {
+        if (databases.has(host)) return Reflect.apply(real, this, [host, ...more]);
+        note(`dns ${host}`);
+        const failure = Object.assign(new Error('no network'), { code: 'ENOTFOUND' });
+        if (isPromise) return Promise.reject(failure);
+        const done = more.at(-1) as (error: Error) => void;
+        return void setImmediate(() => done(failure));
+      };
+      undo.push(() => {
+        asks[name] = real;
+      });
+    }
+  }
+  // What a module imported by name follows.
+  syncBuiltinESMExports();
+  return () => {
+    for (const each of undo) each();
+    syncBuiltinESMExports();
+  };
+}
+
+describe('every read row against a network that lets nothing out', () => {
+  // A `read` runs unasked, so a planted text could send values out through one that hands its input to
+  // an outside system (TAS1S05). Such a procedure is `always` or `never`.
+  it('asks nobody; only the two of `billing`, which take no input, ask the payment provider', async () => {
+    // Connection URLs only: `PGUSER=postgres` and the like are none.
+    const urls = Object.values(process.env)
+      .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
+      .map((value) => new URL(value as string));
+    const databases = new Set(urls.map(({ port }) => port || '5432'));
+    // Of the row that began it, not of the one that runs by then: `billing.plans` asks for the price of
+    // each plan side by side and ends with the first failure, while the other questions still set out.
+    const began = new AsyncLocalStorage<string>();
+    const asked: { row: string; what: string; stack: string }[] = [];
+    const note = (what: string) => {
+      const row = began.getStore() ?? 'outside every row';
+      const frames = (new Error().stack ?? '').split('\n').slice(2);
+      asked.push({ row, what, stack: frames.filter((f) => !f.includes('node:')).join('\n') });
+    };
+    const askedBy = (row: string) => asked.filter((a) => a.row === row).map((a) => a.what);
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      note(`fetch ${new URL(input instanceof Request ? input.url : input).host}`);
+      throw new TypeError('fetch failed');
+    });
+    // A request over a connection that is open already opens none.
+    const overHttp = (message: unknown) => {
+      const { request } = message as { request: http.ClientRequest };
+      note(`http ${request.getHeader('host')}`);
+    };
+    listen('http.client.request.created', overHttp);
+    // Every client that is not `fetch` opens its connections through this one method.
+    const connect = net.Socket.prototype.connect;
+    const spy = vi.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (
+      this: net.Socket,
+      ...args: unknown[]
+    ) {
+      const [first] = args.flat() as { host?: string; port?: number }[];
+      if (databases.has(String(first?.port))) {
+        return (connect as (...a: unknown[]) => net.Socket).apply(this, args);
+      }
+      note(`connect ${first?.host}:${first?.port}`);
+      // As a real one fails: later. At once, an HTTP client does not listen yet and waits for ever.
+      setImmediate(() => this.destroy(new Error('no network')));
+      return this;
+    } as never);
+    const ofDatabases = new Set(urls.map(({ hostname }) => hostname));
+    const unwatch = watchDns(ofDatabases, note);
+    const refusedRows: string[] = [];
+    try {
+      const ctx = await contextOf(w.a.owner, w.a.ids.host);
+      // The stand-in sees every way out, and refuses all but a connection that is open already.
+      await began.run('itself', async () => {
+        await expect(fetch('https://example.com/')).rejects.toThrow('fetch failed');
+        await expect(once(net.connect(443, 'example.com'), 'connect')).rejects.toThrow(
+          'no network',
+        );
+        await expect(once(http.get('http://example.com/'), 'response')).rejects.toThrow(
+          'Socket is closed',
+        );
+        await expect(dns.promises.resolveTxt('example.com')).rejects.toThrow('no network');
+        await expect(new Resolver().resolveMx('example.com')).rejects.toThrow('no network');
+      });
+      // One that is over before its request sets out: the request is still its own.
+      let setOut = () => {};
+      const gate = new Promise<void>((resolve) => {
+        setOut = resolve;
+      });
+      const late = began.run('one that is over', () =>
+        gate.then(() => fetch('https://late.example.com/')).catch(() => {}),
+      );
+      for (const { path } of READS) {
+        const report = () => {};
+        const result = await began.run(path, async () => {
+          setOut();
+          await late;
+          return runAction(ctx, path, inputOf(path), 'none', { report });
+        });
+        if (!result.ok) refusedRows.push(path);
+      }
+    } finally {
+      unlisten('http.client.request.created', overHttp);
+      unwatch();
+      spy.mockRestore();
+      watchRequests();
+    }
+    expect(askedBy('itself')).toEqual([
+      'fetch example.com',
+      'connect example.com:443',
+      'connect example.com:80',
+      'http example.com',
+      'dns example.com',
+      'dns example.com',
+    ]);
+    expect(askedBy('one that is over')).toEqual(['fetch late.example.com']);
+    const billing = ['billing.plans', 'billing.status'];
+    const known = ['itself', 'one that is over', ...billing];
+    // Each with where it came from, for whoever reads a red run.
+    const others = asked.filter(({ row }) => !known.includes(row));
+    expect(others.map(({ row, what, stack }) => `${row}: ${what}\n${stack}`)).toEqual([]);
+    // Every other one reached its end without a network.
+    expect(refusedRows.filter((path) => !billing.includes(path))).toEqual([]);
+    for (const path of billing) expect(offeredAction(path)?.input ?? null, path).toBeNull();
+    for (const path of ['billing.preview', 'dataSources.rows']) {
+      expect(READS.map((row) => row.path)).not.toContain(path);
+    }
+  }, 60_000);
+});
+
 describe('the grounds of every read row', () => {
   it('ran every read row of the registry', () => {
     const offered = tenantProcedures.filter(({ path }) => isRead(allRules().get(path)));
@@ -514,7 +706,7 @@ describe('the grounds of every read row', () => {
     const answered = [...runs].filter(([, answers]) => answers.every((run) => run.result.ok));
     expect(answered).toHaveLength(READS.length);
     const reads = new Set(READS.map((r) => r.path));
-    for (const listed of [EMPTY, MORE, INSTEAD]) {
+    for (const listed of [EMPTY, MORE]) {
       expect(Object.keys(listed).filter((path) => !reads.has(path))).toEqual([]);
     }
   });
@@ -540,7 +732,7 @@ describe('the grounds of every read row', () => {
     const wrong = behind.filter(({ path }) => groundsOf(path).some((g) => g !== 'overflow'));
     expect(wrong.map(({ path }) => path)).toEqual([]);
     // The handlers of `billing` ask for the billing user themselves.
-    for (const path of ['billing.status', 'billing.plans', 'billing.preview']) {
+    for (const path of ['billing.status', 'billing.plans']) {
       expect(new Set(groundsOf(path)), path).toEqual(new Set(['overflow']));
     }
   });
@@ -552,7 +744,8 @@ describe('the grounds of every read row', () => {
     expect(JSON.stringify(outputs('records.history'))).toContain('"cause":{"kind":"link"');
     const page = outputs('inbox.leads.list').at(-1) as { items: unknown[]; nextCursor: string };
     expect(page.items).toEqual([]);
-    expect(recordsIn(page.nextCursor)).toEqual([w.a.ids.inboxLeadId]);
+    // The one read last: of the world's two leads the one who wrote first.
+    expect(recordsIn(page.nextCursor)).toEqual([w.a.ids.inboxOtherLeadId]);
   });
 
   it('leaves a linked record unnamed only as the value of a link field of a named one', () => {

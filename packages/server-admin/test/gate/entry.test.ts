@@ -8,6 +8,9 @@ import { unsafeDbEnv } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminTestApp } from '../../src/testing.ts';
 
+/** How many databases the last look of the process found in which state (T12HS04b). */
+const COUNTS = { A: expect.any(Number), B: expect.any(Number), unknown: expect.any(Number) };
+
 // A test that starts an entry with `spawnSync` gives the child 60 s: a cold `tsx` start on a busy
 // runner can take longer than vitest's 5 s. The test waits a little longer than its child, so the
 // child's own limit ends a slow start (the 19 December 2026 decision in docs/DECISIONS.md).
@@ -22,7 +25,7 @@ describe('health', () => {
   it('answers 200 with the safe role', async () => {
     const res = await adminTestApp({ session: null }).get('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, staffReach: COUNTS });
   });
 
   it("answers 503 with the reason under unsafeDbEnv('superuser')", async () => {
@@ -40,7 +43,7 @@ describe('health with a ping', () => {
     for (let i = 0; i < 3; i++) {
       const res = await app.get('/api/health');
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ ok: true });
+      expect(await res.json()).toEqual({ ok: true, staffReach: COUNTS });
     }
     expect(ping).toHaveBeenCalledTimes(3);
   });
@@ -79,7 +82,7 @@ describe('health with a ping', () => {
     fail = false;
     const up = await app.get('/api/health');
     expect(up.status).toBe(200);
-    expect(await up.json()).toEqual({ ok: true });
+    expect(await up.json()).toEqual({ ok: true, staffReach: COUNTS });
   });
 
   it("under unsafeDbEnv('superuser') it answers 503 superuser and makes no ping", async () => {
@@ -167,7 +170,7 @@ describe('the entry', () => {
     () => {
       const { answers } = hosted({ TENANT_SECRETS_KEYS: '' });
       expect(answers[0]).toMatchObject({ path: '/api/health', status: 200 });
-      expect(JSON.parse(String(answers[0]?.body))).toEqual({ ok: true });
+      expect(JSON.parse(String(answers[0]?.body))).toEqual({ ok: true, staffReach: COUNTS });
       // The gate, not the refusal, answers a call without a staff session.
       expect(answers[1]?.status).toBe(401);
     },

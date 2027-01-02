@@ -8,8 +8,14 @@
 // - A lead and a visitor act through the schedule's system store (`scheduleRecords`) and hold one
 //   future booking; a user acts only through their own store and actor, so never gets more than
 //   their own rights.
+// - A lead that was merged into another while its call ran books nothing (`gone`, asked under the
+//   booking lock): its bookings are the other lead's by then, and so is the next call.
 // - Only a slot offered to that same caller (offers.ts) and free at that moment is booked; a lead
-//   or visitor cancels only the bookings the system made for them (`callerBookings`).
+//   or visitor cancels only the bookings the system made for them (`callerBookings`), and the one they
+//   name when they have several (after a merge of two leads): none is cancelled for the other's sake.
+// - A lead only a website chat knows (`visitor`, TINB4S08f) is booked for when a name and an email
+//   address or phone number were given, and within the limits of holds.ts (`visitorLimit`): so many a
+//   day for all of them, and one ahead per address or number. Past them a person has to confirm.
 // - A refusal is an answer (`refused` and a code), the same for "unknown" and "not yours". What
 //   the record store refuses is thrown unchanged. No answer, audit row, event or error holds a
 //   token, its hash, a lead's id or a caller's key.
@@ -21,6 +27,7 @@
 // slot must have been offered to the caller; the search, the booking and the cancel are slots.ts
 // and book.ts; a second booking is refused, not a move; codes instead of text for a model; no
 // Calendly link, lead gate or change cutoff.
+import { createHash } from 'node:crypto';
 import { type Actor, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { ConflictError, type RecordRow, type RecordStore } from '@erp/records';
@@ -35,7 +42,9 @@ import {
   slotIdOf,
   weekdayOf,
 } from '@erp/scheduling';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { z } from 'zod';
+import { isRecordsFull } from '../limits/record-room.ts';
 import { isPortalToken, newPortalToken, portalTokenHash } from '../portal/session.ts';
 import { readScheduleBinding, type ScheduleBindings } from './binding.ts';
 import {
@@ -47,7 +56,7 @@ import {
   ScheduleSlotTakenError,
 } from './book.ts';
 import { readCalendarBusy } from './calendars/busy.ts';
-import type { HoldCaller } from './holds.ts';
+import { type HoldCaller, visitorLimit } from './holds.ts';
 import { isOffered, keepOffers, type OfferCaller } from './offers.ts';
 import { ScheduleBindingError, scheduleRecords } from './records.ts';
 import { readScheduleSettings, type ScheduleSettings } from './settings.ts';
@@ -60,6 +69,13 @@ export type BookingCaller =
       features: readonly string[];
       leadId: string;
       conversationId: string;
+      /** Whether the lead is part of another by now (`HoldCaller.gone`): the inbox knows. */
+      gone: NonNullable<HoldCaller['gone']>;
+      /**
+       * Nothing but a website chat says who the lead is (no proven identity): a booking needs a name and
+       * a contact detail, and has the limits of `visitorLimit`.
+       */
+      visitor?: boolean;
     }
   | { kind: 'website_visitor'; db: TenantDb; features: readonly string[]; visitorToken: string }
   | {
@@ -78,6 +94,11 @@ export type BookingRefusal =
   | 'schedule_slot_unavailable'
   | 'schedule_day_full'
   | 'schedule_caller_booked'
+  | 'schedule_several_bookings'
+  /** A website visitor gave no name, or neither an email address nor a phone number. */
+  | 'schedule_contact_missing'
+  /** The AI books nothing more for such a visitor now: a person has to confirm the time. */
+  | 'schedule_visitor_limit'
   | 'schedule_nothing_to_cancel';
 
 /** One of the caller's own bookings; the times are null when the caller may not read them. */
@@ -93,6 +114,8 @@ export interface Refused {
   code: BookingRefusal;
   /** With `schedule_caller_booked`: the booking the caller has, when its record can be read. */
   booking?: CallerBooking;
+  /** Beside `booking`: the caller's other live bookings, when a merge left them more than one. */
+  others?: CallerBooking[];
 }
 
 export interface OfferTimesInput {
@@ -107,6 +130,8 @@ export interface Offered {
   status: 'offered';
   timeZone: string;
   matchedPreference: boolean;
+  /** For a website visitor: the AI would book none of them now (`visitorLimit`), a person confirms. */
+  teamConfirms?: true;
   slots: { id: string; label: string; startsAt: string; endsAt: string }[];
 }
 
@@ -131,8 +156,10 @@ export interface Cancelled {
 }
 export interface Live {
   status: 'live';
-  /** The caller's live future booking (they hold at most one); null without one. */
+  /** The caller's next live future booking (more than one only after a merge); null without one. */
   booking: CallerBooking | null;
+  /** Their other live future bookings, by start; absent without any. */
+  others?: CallerBooking[];
 }
 
 const SCHEDULE_FEATURE = 'schedule.core';
@@ -187,6 +214,72 @@ function checked<T>(schema: z.ZodType<T>, input: unknown): T {
   );
 }
 
+/** What is no part of an address as people type or paste one ("<a@b.com>," or "mailto:a@b.com"). */
+const EMAIL = /^([^\s@<>()[\]\\,;:"]+)@([\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}\p{N}-]+)$/u;
+const AROUND_EMAIL = /^[<("'[]+|[>)"'\].,;:]+$/g;
+/** What follows a phone number and is no part of it ("ext. 5"). */
+const EXTENSION = /(?:ext|x|#|;|,).*$/i;
+
+/** A contact detail of a website visitor: as the booking's record takes it, and what tells it apart. */
+interface Detail {
+  value: string;
+  same: string;
+}
+
+/** What a visitor typed without what cannot be seen: another form of a letter, a mark of no width. */
+const written = (value: string): string =>
+  value
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .trim();
+
+/** An email address, and the mailbox without what does not make it another one; null when it is none. */
+function emailDetail(typed: string): Detail | null {
+  const bare = (text: string) => text.replace(AROUND_EMAIL, '').trim();
+  const value = bare(bare(written(typed).toLowerCase()).replace(/^mailto:\s*/, ''));
+  const [, local = '', domain = ''] = EMAIL.exec(value) ?? [];
+  if (domain === '' || value.length > 254) return null;
+  const plain = local.replace(/(?!^)\+.*$/, '');
+  const google = domain === 'gmail.com' || domain === 'googlemail.com';
+  return { value, same: google ? `${plain.replaceAll('.', '')}@gmail.com` : `${plain}@${domain}` };
+}
+
+/**
+ * A phone number, and its last eight digits, which are the same however it is written: with the country
+ * code, with a zero or with neither. Two numbers may share them; the second visitor waits for a person.
+ */
+function phoneDetail(typed: string): Detail | null {
+  const text = written(typed).replace(/^00/, '+');
+  // The country only says how to read a number written without one, not whose it is.
+  const parsed = parsePhoneNumberFromString(text, 'US');
+  const digits = text.replace(EXTENSION, '').replace(/\D/g, '');
+  const national = parsed?.nationalNumber ?? digits;
+  if (national.length < 7 || digits.length < 7 || digits.length > 15) return null;
+  return { value: text.startsWith('+') ? `+${digits}` : digits, same: national.slice(-8) };
+}
+
+/** What is booked for a website visitor: their contact details, and the keys of them. */
+interface VisitorDetails extends Pick<BookingCustomer, 'email' | 'phone'> {
+  /** For `HoldCaller.visitorKeys`: hashes, so that a hold holds no address or number. */
+  keys: string[];
+}
+
+/** The contact details among what the visitor gave; null without a name, or without any detail. */
+function visitorDetails(tenantId: string, given: BookingCustomer): VisitorDetails | null {
+  const email = given.email === undefined ? null : emailDetail(given.email);
+  const phone = given.phone === undefined ? null : phoneDetail(given.phone);
+  if (given.name.trim() === '' || (email === null && phone === null)) return null;
+  const keyOf = (kind: string, detail: Detail | null) =>
+    detail === null
+      ? []
+      : [createHash('sha256').update(`${tenantId}\0${kind}\0${detail.same}`).digest('hex')];
+  return {
+    keys: [...keyOf('email', email), ...keyOf('phone', phone)],
+    ...(email === null ? {} : { email: email.value }),
+    ...(phone === null ? {} : { phone: phone.value }),
+  };
+}
+
 // ---------- the caller ----------
 
 /** A caller whose proof was checked. */
@@ -203,11 +296,13 @@ function proofOf(caller: BookingCaller): Proof {
     throw new ForbiddenError();
   };
   switch (caller.kind) {
-    case 'inbox_lead':
+    case 'inbox_lead': {
+      const key = id(caller.leadId);
       return {
         offers: { kind: 'inbox_lead', key: id(caller.conversationId) },
-        holder: { kind: 'inbox_lead', key: id(caller.leadId) },
+        holder: { kind: 'inbox_lead', key, gone: caller.gone },
       };
+    }
     case 'website_visitor': {
       if (!isPortalToken(caller.visitorToken)) throw new ForbiddenError();
       const key = portalTokenHash(caller.visitorToken);
@@ -222,6 +317,10 @@ function proofOf(caller: BookingCaller): Proof {
       throw new ForbiddenError();
   }
 }
+
+/** Whether nothing but a website chat says who the caller is. */
+const isVisitor = (caller: BookingCaller): boolean =>
+  caller.kind === 'inbox_lead' && caller.visitor === true;
 
 /** What a call works with: the caller's own reach, nothing wider. */
 interface Reach extends Proof {
@@ -262,10 +361,14 @@ async function reachOf(caller: BookingCaller): Promise<Reach | null> {
 
 // ---------- answers ----------
 
-const refused = (code: BookingRefusal, booking?: CallerBooking): Refused => ({
+const refused = (
+  code: BookingRefusal,
+  [booking, ...others]: readonly CallerBooking[] = [],
+): Refused => ({
   status: 'refused',
   code,
   ...(booking ? { booking } : {}),
+  ...(others.length > 0 ? { others } : {}),
 });
 
 /** What an answered booking is read with. */
@@ -332,8 +435,13 @@ export async function offerTimes(
   if (reach === null) return refused('schedule_unavailable');
   const { count, preference, from, days } = checked(OfferInput, input);
   const { db, store, bindings, settings } = reach;
-  const [own] = await ownBookings(reach, now);
-  if (own) return refused('schedule_caller_booked', bookingOf(reach, own));
+  const own = await ownBookings(reach, now);
+  if (own.length > 0) {
+    return refused(
+      'schedule_caller_booked',
+      own.map((record) => bookingOf(reach, record)),
+    );
+  }
 
   const { timeZone } = settings.rules;
   const free = await scheduleSlots({
@@ -361,10 +469,12 @@ export async function offerTimes(
     offers.map((slot) => slot.id),
     now,
   );
+  const teamConfirms = isVisitor(caller) && (await db.read((tx) => visitorLimit(tx, [])));
   return {
     status: 'offered',
     timeZone,
     matchedPreference,
+    ...(teamConfirms ? { teamConfirms } : {}),
     slots: offers.map((slot) => ({
       id: slot.id,
       label: labelOf(reach, new Date(slot.start)),
@@ -380,14 +490,20 @@ const BOOK_REFUSALS: readonly string[] = [
   'schedule_slot_unavailable',
   'schedule_day_full',
   'schedule_caller_booked',
+  'schedule_visitor_limit',
 ] satisfies BookingRefusal[];
 
 /** The code of a refusal of `bookSlot`; null for the store's refusals and every other error. */
 function refusalOf(error: unknown): BookingRefusal | null {
   if (error instanceof ScheduleSlotTakenError) return error.reason;
   if (error instanceof ScheduleBindingError) return 'schedule_unavailable';
+  // How many records a company keeps is nothing a lead, a visitor or the assistant learns.
+  if (isRecordsFull(error)) return 'schedule_unavailable';
   if (!(error instanceof ValidationError)) return null;
   const [issue] = error.issues;
+  if (issue?.path === 'slotId' && issue.code === 'schedule_caller_gone') {
+    return 'schedule_unavailable';
+  }
   return issue?.path === 'slotId' && BOOK_REFUSALS.includes(issue.code)
     ? (issue.code as BookingRefusal)
     : null;
@@ -433,8 +549,11 @@ function answerOf(
     return span !== null && slotIdOf(span.start) === slotId;
   });
   if (same) return { status: 'booked', repeated: true, booking: bookingOf(reach, same) };
-  const [other] = own;
-  return other ? refused('schedule_caller_booked', bookingOf(reach, other)) : null;
+  if (own.length === 0) return null;
+  return refused(
+    'schedule_caller_booked',
+    own.map((record) => bookingOf(reach, record)),
+  );
 }
 
 /**
@@ -460,7 +579,8 @@ async function writtenBy(reach: Reach, commandId: string, now: Date): Promise<Re
  * the second of two calls at once; one with another booking `schedule_caller_booked`, without a
  * `booking` while its record cannot be read as live (a member cancelled the record alone: the
  * sweep ends its hold). An unexpected error after their record was written is answered `booked`, so
- * the caller knows of it and can cancel it. A user's `commandId` sent again answers the first
+ * the caller knows of it and can cancel it. A website visitor of whom no name, or neither an address nor
+ * a number, is known gets `schedule_contact_missing`; past a limit `schedule_visitor_limit`. A user's `commandId` sent again answers the first
  * booking, or `schedule_slot_unavailable` when that one was cancelled since.
  */
 export async function bookOffered(
@@ -470,8 +590,15 @@ export async function bookOffered(
 ): Promise<Booked | Refused> {
   const reach = await reachOf(caller);
   if (reach === null) return refused('schedule_unavailable');
-  const { slotId, customer, title, location, notes } = checked(BookInput, input);
-  const { db, store, bindings, settings, actor, holder } = reach;
+  const visitor = isVisitor(caller) ? visitorDetails(reach.db.tenantId, input.customer) : null;
+  if (isVisitor(caller) && visitor === null) return refused('schedule_contact_missing');
+  const { slotId, customer: given, title, location, notes } = checked(BookInput, input);
+  const { db, store, bindings, settings, actor } = reach;
+  const customer: BookingCustomer = visitor
+    ? { name: given.name, email: visitor.email, phone: visitor.phone }
+    : given;
+  const holder =
+    reach.holder && visitor ? { ...reach.holder, visitorKeys: visitor.keys } : reach.holder;
   // `bookSlot` finds a command of the system by its id alone, so an id a lead or visitor sends
   // could answer another caller's booking: only a user's is used.
   const sent = holder === null ? checked(CommandId, input).commandId : undefined;
@@ -549,9 +676,11 @@ async function cancelOwn(reach: Reach, bookingId: string): Promise<RecordRow> {
 }
 
 /**
- * Cancels: for a lead or visitor their live future bookings, `bookingId` only narrowing them (an
- * unknown id and another's are the same `schedule_nothing_to_cancel`); for a user the booking
- * `bookingId`, as far as their own store lets them read and update it.
+ * Cancels: for a lead or visitor their live future booking, or of several the one `bookingId` names
+ * (an unknown id and another's are the same `schedule_nothing_to_cancel`); for a user the booking
+ * `bookingId`, as far as their own store lets them read and update it. A lead or visitor with several
+ * who names none cancels nothing (`schedule_several_bookings`, with all of them): they may mean one,
+ * and "another time" is a cancel first.
  */
 export async function cancelBookings(
   caller: BookingCaller,
@@ -573,6 +702,12 @@ export async function cancelBookings(
     (record) => bookingId === undefined || record.id === bookingId,
   );
   if (own.length === 0) return refused('schedule_nothing_to_cancel');
+  if (own.length > 1) {
+    return refused(
+      'schedule_several_bookings',
+      own.map((record) => bookingOf(reach, record)),
+    );
+  }
   const bookings: CallerBooking[] = [];
   for (const { id } of own) bookings.push(bookingOf(reach, await cancelOwn(reach, id)));
   return { status: 'cancelled', bookings };
@@ -591,19 +726,22 @@ const isOver = ({ endsAt }: CallerBooking, now: Date): boolean =>
 export async function liveBooking(caller: BookingCaller, now: Date): Promise<Live | Refused> {
   const reach = await reachOf(caller);
   if (reach === null) return refused('schedule_unavailable');
-  const [own] = await ownBookings(reach, now);
-  return { status: 'live', booking: own ? bookingOf(reach, own) : null };
+  const own = await ownBookings(reach, now);
+  const [booking = null, ...others] = own.map((record) => bookingOf(reach, record));
+  return { status: 'live', booking, ...(others.length > 0 ? { others } : {}) };
 }
 
 /**
  * The booking `bookingId` as `store`, a member's own, gives it now: null when they may not read it
- * or its status, when it is cancelled or over, or without a bound schedule.
+ * or its status, when it is cancelled (with `cancelled`: when it is not) or over, or without a bound
+ * schedule.
  */
 export async function bookingSeenBy(
   db: TenantDb,
   store: RecordStore,
   bookingId: string,
   now: Date,
+  cancelled = false,
 ): Promise<CallerBooking | null> {
   if (!UUID.test(bookingId)) return null;
   const { bindings } = await readScheduleBinding(db);
@@ -611,7 +749,8 @@ export async function bookingSeenBy(
   const { typeId, fields } = bindings.schedule_booking;
   const [record] = await store.getMany(typeId, [bookingId]);
   const status = record?.values[fields.status];
-  if (!record || !(BUSY_STATUSES as readonly unknown[]).includes(status)) return null;
+  const wanted: readonly unknown[] = cancelled ? ['cancelled'] : BUSY_STATUSES;
+  if (!record || !wanted.includes(status)) return null;
   const booking = bookingOf({ bindings, settings: await readScheduleSettings(db) }, record);
   return isOver(booking, now) ? null : booking;
 }

@@ -1,7 +1,8 @@
 // Isolation inputs of `billing.*`: no input carries an id; the tenant comes from the host, and the
-// subscription of `preview` and `change` is the one the server finds for that tenant, and the
+// subscription of `preview`, `change`, `cancel` and `resume` is the one the server finds for that tenant, and the
 // tenant of `checkout` the one its session names (the input schemas are strict: a body naming a
 // subscription or a tenant is refused).
+import { newId } from '@erp/db/id';
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -25,4 +26,13 @@ export const procedures: ProcedureInputs = {
     swap: {},
     valid: [422],
   },
+  // The same row: `no_subscription`, after the guard, before any Stripe call is made.
+  'billing.cancel': {
+    input: () => ({ endsAt: '2027-01-31T00:00:00.000Z' }),
+    swap: {},
+    valid: [422],
+  },
+  'billing.resume': { input: () => undefined, swap: {}, valid: [422] },
+  // The same row: `has_subscription`, after the guard; an offer's id names no tenant.
+  'billing.takeOffer': { input: () => ({ offerId: newId() }), swap: {}, valid: [422] },
 };

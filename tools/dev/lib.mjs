@@ -9,20 +9,24 @@ import { parseEnv } from 'node:util';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
- * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
- * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock), the
- * router by region (tools/dev/region-router.mjs) and the North American client API behind it;
- * the staff workspace's app and API are started by tools/dev/workspace.mjs, not by the stack
+ * client app, admin app, portal app, client API, admin API, portal API, the websites (apps/site),
+ * the Stripe stand-in (tools/stripe-mock), the PDF renderer stand-in (tools/print/renderer.mjs),
+ * the identity provider stand-in (tools/idp-mock), the Neon stand-in (tools/neon-mock), the router by region
+ * (tools/dev/region-router.mjs) and the North American client API behind it; the staff workspace's
+ * app and API are started by tools/dev/workspace.mjs, not by the stack
  */
 export const PORTS = {
   clientApp: 3000,
   adminApp: 3001,
+  portalApp: 3002,
   clientApi: 3100,
   adminApi: 3101,
   portalApi: 3102,
+  siteApp: 3103,
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,
+  neonMock: 12113,
   workspaceApp: 5175,
   workspaceApi: 3005,
   regionRouter: 3200,
@@ -44,7 +48,9 @@ export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDE
 
 /**
  * The options of `tools/dev/stack.mjs`: `{ regions, seed }` with `--regions`, which stands alone or
- * beside `--no-seed` (anything else throws), else `{ regions, seed, target, preview }`.
+ * beside `--no-seed` (anything else throws), else `{ regions, seed, target, preview, portal }`:
+ * `portal` is whether the portal app starts, for the target `dev` always and for `e2e` only with
+ * `--portal`, so that no suite but `pnpm test:portal` waits for it.
  */
 export function parseStackArgs(argv) {
   const seed = !argv.includes('--no-seed');
@@ -54,11 +60,13 @@ export function parseStackArgs(argv) {
     return { regions: true, seed };
   }
   const at = argv.indexOf('--target');
+  const target = at >= 0 ? argv[at + 1] : 'dev';
   return {
     regions: false,
     seed,
-    target: at >= 0 ? argv[at + 1] : 'dev',
+    target,
     preview: argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview',
+    portal: target === 'dev' || argv.includes('--portal'),
   };
 }
 
@@ -81,6 +89,58 @@ export function secretsEnv(name, env = process.env) {
  * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
  */
 export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
+
+/**
+ * `env` cut in two: `staff`, the addresses of erp_ops (`OPS_PLATFORM_DATABASE_URL`,
+ * `OPS_TENANT_DATABASE_URL[_<ID>]`), and `shared`, everything else. On a host only the staff side
+ * holds these addresses, so a local stack hands them to its staff processes alone.
+ */
+export function splitOpsUrls(env) {
+  const isOps = ([name]) => /^OPS_(PLATFORM|TENANT)_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name);
+  const entries = Object.entries(env);
+  return {
+    staff: Object.fromEntries(entries.filter(isOps)),
+    shared: Object.fromEntries(entries.filter((e) => !isOps(e))),
+  };
+}
+
+/** The domain of the websites of a local stack; its names are `<name>.sites.localhost`. */
+export const LOCAL_SITES_DOMAIN = `sites.localhost:${PORTS.siteApp}`;
+
+/** What a local stack signs the tickets of public forms with when it is unset. Not a secret. */
+export const LOCAL_SITES_SIGNING_KEY = 'local-only-sites-signing-key-0123456789abcdef';
+
+/**
+ * The header a local stack takes a visitor's country from, as if the hosting network had written it: a
+ * test sends it, nobody else does, and without it the country is unknown and everybody is asked.
+ */
+export const LOCAL_COUNTRY_HEADER = 'x-test-country';
+
+const siteSecrets = join(root, 'packages', 'server', 'src', 'sites', 'secrets.json');
+/**
+ * What apps/site gets of `env`: no secret that does not belong there, for its health answer is a 503
+ * for each (packages/server/src/sites/health.ts) and a stack waits for a good one; of the database
+ * addresses only the client's, under their plain names as on the hosted project. Without a plain
+ * one and the migrator's a process takes the database of the target `dev` (`commandEnv` of @erp/db).
+ * The address of a second tenant database goes too, and `tell` is told its name: the tenants there
+ * have no website on a local stack. The country comes from `LOCAL_COUNTRY_HEADER`, whatever the shell
+ * names: no hosting network stands before a local stack.
+ */
+export function siteEnv(env, tell = console.warn) {
+  const { refused } = JSON.parse(readFileSync(siteSecrets, 'utf8'));
+  const addresses = Object.keys(env).filter((name) => /_DATABASE_URL(_|$)/.test(name));
+  const none = [...Object.values(refused).flat(), ...addresses];
+  for (const name of addresses) {
+    if (!/^(CLIENT_)?TENANT_DATABASE_URL_/.test(name) || !(env[name] ?? '').trim()) continue;
+    tell(`dev:stack: the site app gets no ${name}: the tenants of that database have no website`);
+  }
+  return {
+    ...Object.fromEntries(none.map((name) => [name, ''])),
+    PLATFORM_DATABASE_URL: env.CLIENT_PLATFORM_DATABASE_URL,
+    TENANT_DATABASE_URL: env.CLIENT_TENANT_DATABASE_URL,
+    CLIENT_COUNTRY_HEADER: LOCAL_COUNTRY_HEADER,
+  };
+}
 
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
@@ -126,6 +186,7 @@ export async function freePorts(ports) {
 const PASSWORDS = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
+  ops: 'erp_ops_local',
   migrator: 'erp_migrator_local',
 };
 

@@ -9,10 +9,13 @@
 // CRON_SECRET 200, the session route below 500; and for the admin once more with
 // TENANT_SECRETS_KEYS set, `/api/health` 503. An app without crons (the portal, T20AS05) is
 // asked for the cron route too and must not answer 200 (404). The portal's metafile inputs must
-// hold no file of the sign-in library or of the member path (design part 20, 5.4). The staff
-// workspace (apps/workspace, docs/design/part-19.md 2.35) is started with its two names: `/api/health`
-// is 200 at its own host and 404 at any other, and its metafile inputs hold no file of the four
-// staff packages. Fixtures pass a folder as the first argument.
+// hold no file of the sign-in library or of the member path (design part 20, 5.4), and neither may
+// those of the websites (`site`, TWS1S08b), which has calls of its own (`checkSite`): a website put
+// in the scratch database answers with its page, style, script and font, an unknown host is a 404
+// also on the cron address, and a secret that does not belong there turns `/api/health` to 503. The
+// staff workspace (apps/workspace, docs/design/part-19.md 2.35) is started with its two names:
+// `/api/health` is 200 at its own host and 404 at any other, and its metafile inputs hold no file of
+// the four staff packages. Fixtures pass a folder as the first argument.
 // The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
 // as the local superuser, migrated with the repository's migrator and dropped at the end of the
 // run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
@@ -68,8 +71,8 @@ const BUNDLE_WARNING_TEXT =
 /** Warning texts allowed by a `- TDEPS02:` reason line in docs/DECISIONS.md. None so far. */
 const ALLOWED_WARNINGS = Object.freeze([]);
 /**
- * Files the portal function must never bundle (design part 20, 5.4): the sign-in library and the
- * member API's sign-in, billing and procedure code. The metafile input paths are relative to the
+ * Files the functions of the portal (design part 20, 5.4) and of the websites must never bundle:
+ * the sign-in library and the member API's sign-in, billing and procedure code. The metafile input paths are relative to the
  * repository root (`packages/...`) or to `node_modules`.
  */
 export const PORTAL_FORBIDDEN_INPUT =
@@ -83,6 +86,7 @@ export const WORKSPACE_FORBIDDEN_INPUT =
 /** What an app's bundle may not hold: the files, and what the finding calls them. */
 const FORBIDDEN_INPUTS = Object.freeze({
   portal: [PORTAL_FORBIDDEN_INPUT, 'the sign-in library or the member path'],
+  site: [PORTAL_FORBIDDEN_INPUT, 'the sign-in library or the member path'],
   workspace: [WORKSPACE_FORBIDDEN_INPUT, 'a staff package'],
 });
 const TS_SPECIFIER = /\.(ts|tsx|mts|cts)(\?.*)?$/;
@@ -360,6 +364,119 @@ const isOkBody = (body) => {
   }
 };
 
+/** Puts one website online in the database of `env` with the helpers of the tests; its host. */
+const SEED_SITE = `
+  const { closeConnections } = await import('@erp/db/testing');
+  const support = await import('./test/sites/serve-support.ts');
+  process.env.SITES_DOMAIN = support.SITES;
+  const { host } = await support.onlineSite(support.example('craftsman'));
+  console.log('seeded ' + JSON.stringify({ host, domain: support.SITES }));
+  await closeConnections();
+`;
+function seedSite(env) {
+  const r = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--input-type=module', '--eval', SEED_SITE],
+    {
+      cwd: join(repoRoot, 'packages', 'server'),
+      env: { ...env, TSX_TSCONFIG_PATH: join(repoRoot, 'tools', 'dev', 'tsconfig.json') },
+      encoding: 'utf8',
+      timeout: 60_000,
+    },
+  );
+  const seeded = /^seeded (.*)$/m.exec(r.stdout ?? '');
+  if (r.status !== 0 || !seeded) {
+    const why = r.error?.message ?? firstErrorLine(r.stderr ?? '');
+    throw new Error(`the website for the check could not be made: ${why}`);
+  }
+  return JSON.parse(seeded[1]);
+}
+
+/** The websites (apps/site): the calls of a function every address of every host goes to. */
+async function checkSite({ env: all, detail, ...run }) {
+  const app = 'site';
+  let seeded = null;
+  try {
+    if (!noDatabase) seeded = seedSite(all);
+  } catch (error) {
+    return [`apps/${app}: ${error instanceof Error ? error.message : String(error)}`];
+  }
+  // Every secret this project must not hold: its health answer says so and its log names each.
+  const list = join(repoRoot, 'packages', 'server', 'src', 'sites', 'secrets.json');
+  const foreign = Object.values(JSON.parse(readFileSync(list, 'utf8')).refused).flat();
+  const env = { ...all };
+  for (const name of Object.keys(env)) {
+    if (foreign.includes(name) || isDbUrlName(name)) delete env[name];
+  }
+  Object.assign(env, {
+    // The plain names, as on the hosted project (.env.example, "Database connections").
+    PLATFORM_DATABASE_URL: all.CLIENT_PLATFORM_DATABASE_URL,
+    TENANT_DATABASE_URL: all.CLIENT_TENANT_DATABASE_URL,
+    SITES_DOMAIN: seeded?.domain ?? 'sites.example.test',
+    SITES_SIGNING_KEY: randomBytes(32).toString('hex'),
+  });
+  const unknown = `nobody.${env.SITES_DOMAIN}`;
+  const t0 = Date.now();
+  const found = await serve({
+    ...run,
+    app,
+    env,
+    calls: async (port, stderr) => {
+      const problems = [];
+      const expectOf = async (path, host, what, ok) => {
+        const answer = await call(port, path, { host });
+        problems.push(...expectCall(app, `GET ${path} (${what})`, answer, ok, stderr));
+        return answer;
+      };
+      const whole = (r) => {
+        if (r.status !== 200 || !isOkBody(r.body)) return false;
+        const { door, assets } = JSON.parse(r.body);
+        return door === 'open' && assets.missing.length === 0;
+      };
+      await expectOf('/api/health', unknown, 'the door open, no file missing', whole);
+      detail.msToAnswer = Date.now() - t0;
+      const none = (r) => r.status === 404;
+      await expectOf('/', unknown, 'an unknown host', none);
+      await expectOf('/api/internal/cron', unknown, 'the app has no cron', none);
+      if (seeded === null) return problems;
+      const there = (r) => r.status === 200 && r.body.length > 0;
+      const page = await expectOf('/', seeded.host, 'a website', there);
+      /** The file the answer `from` at `path` names, asked for as a browser does. */
+      const fileIn = async (from, path, ending) => {
+        const named = new RegExp(`["'(]((?:/_s/|fonts/)[^"')]+\\${ending})["')]`).exec(from.body);
+        if (named === null) {
+          problems.push(`apps/${app}: ${path} of the website names no ${ending} file`);
+          return null;
+        }
+        const at = new URL(named[1], `http://${seeded.host}${path}`).pathname;
+        return { at, answer: await expectOf(at, seeded.host, 'a file of the website', there) };
+      };
+      await fileIn(page, '/', '.js');
+      const style = await fileIn(page, '/', '.css');
+      if (style !== null) await fileIn(style.answer, style.at, '.woff2');
+      return problems;
+    },
+  });
+  const refused = await serve({
+    ...run,
+    app,
+    env: { ...env, STRIPE_SECRET_KEY: 'made-up' },
+    calls: async (port, stderr) =>
+      expectCall(
+        app,
+        'GET /api/health with STRIPE_SECRET_KEY set',
+        await call(port, '/api/health', { host: unknown }),
+        (r) =>
+          r.status === 503 &&
+          r.body.includes('"foreign_key"') &&
+          stderr().includes('STRIPE_SECRET_KEY does not belong here') &&
+          !/STRIPE_SECRET_KEY|made-up/.test(r.body),
+        stderr,
+      ),
+  });
+  return [...found, ...refused];
+}
+
 const errors = [];
 if (noDatabase && realpathSync(root) === realpathSync(repoRoot)) {
   finish(NAME, ['--no-database is for the fixtures: the functions of the repository need one'], '');
@@ -438,6 +555,10 @@ try {
         CRON_SECRET: cronSecret,
       };
       delete env.DISPATCH_TENANT_DATABASE_URL;
+      if (app === 'site') {
+        errors.push(...(await checkSite({ funcCopy, harness, cwd: runDir, env, detail })));
+        continue;
+      }
       if (app === 'admin') delete env.TENANT_SECRETS_KEYS;
       const host = `${{ admin: 'admin', workspace: 'work' }[app] ?? 'app'}.${domain}`;
       if (app === 'workspace') {

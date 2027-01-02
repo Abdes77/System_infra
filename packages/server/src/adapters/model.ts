@@ -10,7 +10,9 @@
 // `apac.` inference profile, with the endpoint, the region and the credentials given explicitly so
 // no AWS_* variable is ever read. An `eu` call never falls back to the default route. Without any
 // of those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so
-// tests and a local run need no account.
+// tests and a local run need no account. The fixtures come from `setMockFixtures` (tests of this
+// process) and, only where APP_ENV is `development` or `test`, from the JSON file AI_STAND_IN_FILE
+// names, read anew at each turn: so a browser test scripts the server that runs beside it.
 //
 // A turn the model declines (stop `refusal`) is asked once more, same input and route, of the
 // fallback model when the route has one (design part 13, 2.17): `AI_FALLBACK_MODEL` on the default
@@ -46,6 +48,17 @@
 // gives each step as a `ModelTurn` with the prompt it was sent to `onStep` and to the test step
 // listener, and its stand-in is the same replay as `askModel`'s (`scriptedStep`, `mockTurn`), tool
 // calls included, read from the SDK's prompt. Without a task it is unchanged.
+//
+// The assistant's turns (TAS1S02a) need more of the SDK's loop, each an option that sends nothing when
+// absent: a time per step, tools of a step one after another, an asynchronous `stopWhen`, a refusal
+// given back instead of run again, a run that begins on the fallback model, and the prompt of a step
+// that was cut off. `isTimeout` tells a time limit from every other end.
+//
+// A user message of `askModel` may carry pictures (`files`, TIMPU3S01; `model-files.ts`): they are
+// checked before the first ask, on the stand-in too, and go out before the text as the AI SDK's
+// file parts, the same on both routes. What such a turn throws is made anew without the request,
+// and the test listener sees the files without their bytes. Without files nothing is different.
+import { readFileSync } from 'node:fs';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -66,6 +79,9 @@ import {
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import { type AiTask, type AiTaskSettings, taskSettings } from '../ai/tasks.ts';
+import { checkFiles, cleanError, fileTokens, type ModelFile, TOO_LARGE } from './model-files.ts';
+
+export type { ModelFile } from './model-files.ts';
 
 /** A tool the model may call: its description and the Zod schema of its input. */
 export interface ModelToolSpec {
@@ -89,7 +105,12 @@ export interface ModelToolResult {
 
 /** The conversation as the caller keeps it, independent of the provider. */
 export type ModelMessage =
-  | { role: 'user'; content: string }
+  | {
+      role: 'user';
+      content: string;
+      /** Pictures shown before the text (`askModel` only): at most `MAX_FILES`, checked by `checkFiles`. */
+      files?: readonly ModelFile[];
+    }
   | { role: 'assistant'; content: string; toolCalls?: ModelToolCall[] }
   | { role: 'tool'; results: ModelToolResult[] };
 
@@ -226,14 +247,6 @@ export function usageBefore(error: unknown): ModelUsage | undefined {
 }
 
 /**
- * What the providers say when the conversation does not fit the model (Anthropic, and it on Bedrock).
- * Only these sentences: a tool schema that is "too large" or a name that is "too long" is our fault,
- * and stays an error that staff see.
- */
-const TOO_LARGE =
-  /(?<![\w.])(prompt is too long|input is too long for (the )?requested model|exceeds? (the )?context (limit|window|length))\b/i;
-
-/**
  * Why the provider refused a request for what it is, so that the same request would fail again:
  * `too_large`, or `refused` for any other 4xx except a timeout, a conflict or a rate limit. Null for
  * every other error (an overloaded provider is `ModelUnavailableError`).
@@ -279,6 +292,13 @@ function turnSettings(task: AiTask | undefined): AiTaskSettings {
   return task === undefined ? UNTASKED_SETTINGS : taskSettings(task);
 }
 
+/** The files of a message; none for every message but a user's. */
+const filesOf = (message: ModelMessage): readonly ModelFile[] =>
+  message.role === 'user' ? (message.files ?? []) : [];
+
+const hasFiles = (messages: readonly ModelMessage[]): boolean =>
+  messages.some((message) => filesOf(message).length > 0);
+
 // ---------- stand-in ----------
 
 /**
@@ -307,7 +327,57 @@ export function setMockFixtures(list: readonly MockFixture[]): void {
   fixtures = list;
 }
 
+/** The environments that run only on a developer's machine or in CI (as `adapters/fx.ts`). */
+const LOCAL_ENVS = new Set(['development', 'test']);
+
+const fixtureFileSchema: z.ZodType<MockFixture[]> = z.array(
+  z.strictObject({
+    match: z.string(),
+    steps: z.array(
+      z.strictObject({
+        text: z.string().optional(),
+        toolCalls: z.array(z.strictObject({ name: z.string(), input: z.unknown() })).optional(),
+        refusal: z.union([z.boolean(), z.literal('primary')]).optional(),
+        object: z.unknown().optional(),
+      }),
+    ),
+  }),
+);
+
+/**
+ * The fixtures of the file AI_STAND_IN_FILE (relative to the working directory), read at each turn:
+ * a test writes it while the server runs. Ignored outside `LOCAL_ENVS`, without a word, so that
+ * nothing stops a hosted app; a missing file is no fixtures, any other one that cannot be used is
+ * named in a warning, never with its content.
+ */
+function fileFixtures(): readonly MockFixture[] {
+  const file = process.env.AI_STAND_IN_FILE;
+  if (!file || !LOCAL_ENVS.has((process.env.APP_ENV ?? '').trim().toLowerCase())) return [];
+  try {
+    return fixtureFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`model: the stand-in file ${file} is not an array of fixtures; it is ignored`);
+    }
+    return [];
+  }
+}
+
+/** The fixture of a question: one of `setMockFixtures` first, then one of the file. */
+function fixtureFor(question: string): MockFixture | undefined {
+  const asked = question.toLowerCase();
+  const matches = (f: MockFixture) => asked.includes(f.match.toLowerCase());
+  return fixtures.find(matches) ?? fileFixtures().find(matches);
+}
+
 const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
+
+/** The stand-in's tokens of a message: its text form without the files, and each file by its size. */
+function messageTokens(message: ModelMessage): number {
+  if (message.role !== 'user') return estimateTokens(JSON.stringify(message));
+  const { files = [], ...rest } = message;
+  return files.reduce((n, file) => n + fileTokens(file), estimateTokens(JSON.stringify(rest)));
+}
 
 /** The tool messages after the last user message: how many mock steps were already replayed. */
 function stepIndex(messages: readonly ModelMessage[]): number {
@@ -357,7 +427,7 @@ function defaultStep(messages: readonly ModelMessage[], step: number): MockStep 
 /** The scripted step of a turn: the fixture's next one, else the default conversation. */
 function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } {
   const user = lastUserText(input.messages);
-  const fixture = fixtures.find((f) => user.toLowerCase().includes(f.match.toLowerCase()));
+  const fixture = fixtureFor(user);
   if (input.textOnly) {
     // One text answer: the fixture's first step without its tool calls, else an echo.
     const first = fixture?.steps[0];
@@ -398,9 +468,7 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
       }));
   const object = input.output && !refused ? scripted.object : undefined;
   const usage: ModelUsage = {
-    input:
-      estimateTokens(input.system) +
-      input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0),
+    input: estimateTokens(input.system) + input.messages.reduce((n, m) => n + messageTokens(m), 0),
     output:
       estimateTokens(text) +
       estimateTokens(JSON.stringify(toolCalls)) +
@@ -422,9 +490,23 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
 // ---------- real model ----------
 
 /** The messages in the form the AI SDK takes. */
-function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
+export function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   return messages.map((m): SdkMessage => {
-    if (m.role === 'user') return { role: 'user', content: m.content };
+    if (m.role === 'user') {
+      const files = filesOf(m);
+      if (files.length === 0) return { role: 'user', content: m.content };
+      return {
+        role: 'user',
+        content: [
+          ...files.map((file) => ({
+            type: 'file' as const,
+            mediaType: file.mediaType,
+            data: { type: 'data' as const, data: file.bytes },
+          })),
+          ...(m.content ? [{ type: 'text' as const, text: m.content }] : []),
+        ],
+      };
+    }
     if (m.role === 'assistant') {
       return {
         role: 'assistant',
@@ -498,7 +580,7 @@ function toSdkTools(tools: ModelTools): ToolSet | undefined {
  * provider that reports no `outputTokens` but a `totalTokens` has the rest of the total counted as
  * output, so the turn is never counted cheaper than the total it reported.
  */
-function usageOf(usage: LanguageModelUsage): ModelUsage {
+export function usageOf(usage: LanguageModelUsage): ModelUsage {
   const input = usage.inputTokens ?? 0;
   return {
     input,
@@ -558,6 +640,23 @@ function providerFailure(error: unknown): unknown {
 }
 
 /**
+ * Whether a call ended at a time limit: `stepTimeoutMs` or `timeoutMs`, as the `DOMException` named
+ * `TimeoutError` or as the `cause` of what the AI SDK throws. A caller's own abort, a
+ * `ModelUnavailableError` and every other error are none; a caller's signal that is itself
+ * `AbortSignal.timeout` cannot be told from a limit and is one.
+ */
+export function isTimeout(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let at = error;
+  while (at instanceof Error && !(at instanceof ModelUnavailableError) && !seen.has(at)) {
+    if (at instanceof DOMException && at.name === 'TimeoutError') return true;
+    seen.add(at);
+    at = at.cause;
+  }
+  return false;
+}
+
+/**
  * A structured turn the model declined after writing some text. The AI SDK parses any text of a
  * reply that did not end in tool calls, so such a refusal rejects with `NoObjectGeneratedError`
  * (finish reason `content-filter`, which the Anthropic and Bedrock providers give only for stop
@@ -579,11 +678,26 @@ function declinedStructured(input: TurnRequest, error: unknown): ModelTurn | nul
 }
 
 /**
+ * One live turn (`generatedTurn`). With files, whatever it throws, also while the result is read,
+ * is made anew without the request (`cleanError`) before anybody sees it; without files every error
+ * stays what it is.
+ */
+async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
+  if (!hasFiles(input.messages)) return generatedTurn(input, model);
+  try {
+    return await generatedTurn(input, model);
+  } catch (error) {
+    // The adapter's own error names a status or a kind only, and has no cause.
+    throw error instanceof ModelUnavailableError ? error : cleanError(error);
+  }
+}
+
+/**
  * One live turn through `generateText` with the route's provider model: the task's effort and
  * output limit, the system text and the last tool marked for caching. Both routes take the
  * Anthropic provider options (the Bedrock provider speaks the same Messages API).
  */
-async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
+async function generatedTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
   const settings = turnSettings(input.task);
   const system: SystemModelMessage = {
     role: 'system',
@@ -769,9 +883,9 @@ function liveMode(): boolean {
  * The model a declined turn is asked of once more: `AI_FALLBACK_MODEL` on the default route,
  * `AI_BEDROCK_FALLBACK_MODEL` on eu (so the fallback stays on Bedrock; `AI_FALLBACK_MODEL` never
  * serves eu). Not the API's server-side `fallbacks`: Bedrock has none, and one rule serves both
- * routes.
+ * routes. Undefined when the route has none: `runModelSteps` with `attempt: 'fallback'` refuses then.
  */
-function fallbackModel(route: AiRoute): string | undefined {
+export function fallbackModel(route: AiRoute): string | undefined {
   const model =
     route === 'eu' ? process.env.AI_BEDROCK_FALLBACK_MODEL : process.env.AI_FALLBACK_MODEL;
   return model || undefined;
@@ -804,6 +918,9 @@ async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
       : { ...asked, deadline: AbortSignal.timeout(asked.timeoutMs) };
   // Read on every turn, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
   turnSettings(input.task);
+  // Before the first ask, and with no `await` before the stand-in's answer: the evaluation sets its
+  // fixture and calls `askModel` in the same tick for turns side by side.
+  for (const message of input.messages) checkFiles(filesOf(message));
   const first = await askOnce(input, route, 'primary');
   if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
   try {
@@ -837,11 +954,22 @@ export function setModelTurnListenerForTests(listener: ModelTurnListener | null)
   turnListener = listener;
 }
 
+/** The input as the listener sees it: the files without their bytes, else the very same object. */
+function withoutBytes(input: AskModelInput): AskModelInput {
+  if (!hasFiles(input.messages)) return input;
+  const messages = input.messages.map((message): ModelMessage => {
+    if (message.role !== 'user' || !message.files) return message;
+    const files = message.files.map((file) => ({ ...file, bytes: new Uint8Array(0) }));
+    return { ...message, files };
+  });
+  return { ...input, messages };
+}
+
 /** One model turn of a task, with tools. */
 export async function askModel(input: AskModelInput): Promise<ModelTurn> {
   const started = performance.now();
   const turn = await runTurn({ ...input, textOnly: false });
-  turnListener?.(input, turn, performance.now() - started);
+  turnListener?.(withoutBytes(input), turn, performance.now() - started);
   return turn;
 }
 
@@ -907,8 +1035,19 @@ export interface ModelStepsInput {
   tools: ToolSet | (() => ToolSet);
   /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
   maxSteps: number;
-  /** Checked after each step that called tools, besides `maxSteps`: true ends the run. */
-  stopWhen?: () => boolean;
+  /**
+   * As `askModel`: forces the model to call this one tool (structured output). The run is then one
+   * step, whatever `maxSteps` says, and that step carries the choice instead of the last-step note.
+   * An answer without that call is the SDK's `ToolChoiceViolationError` (its tokens in `spent`).
+   * To a model that takes no forced choice the provider sends `auto`, so the caller's prompt has to
+   * ask for the tool too.
+   */
+  toolChoice?: { tool: string };
+  /**
+   * Checked after each step that called tools, besides `maxSteps`: true ends the run. A promise is
+   * waited for before the next request.
+   */
+  stopWhen?: () => boolean | Promise<boolean>;
   /** Replaces `LAST_STEP_NOTE` in the instructions of the last step. */
   lastStepNote?: string;
   /** Called after each step with the step as a turn (its own usage) and the prompt it was sent. */
@@ -923,6 +1062,33 @@ export interface ModelStepsInput {
   signal?: AbortSignal;
   /** Bounds the whole turn, a fallback run included. */
   timeoutMs?: number;
+  /**
+   * The most time one step may take, in the first and in the fallback run: the request, the SDK's
+   * retries with their waits and the tools of the step. A step over it ends the run with an error
+   * `isTimeout` knows. It does not stop a running tool: the SDK waits for it, and a `stopWhen` that
+   * is true then still ends the run without an error. No limit per step when absent.
+   */
+  stepTimeoutMs?: number;
+  /** How many tools of one step may run beside each other (1: in their order); all when absent. */
+  toolCallConcurrency?: number;
+  /**
+   * What a refusal does in a run with a task: `fallback` (when absent) runs once more from the start
+   * on the route's fallback model; `return` gives the result back with `stop: 'refusal'`, for a run
+   * whose tools have saved something and must not run twice.
+   */
+  onRefusal?: 'fallback' | 'return';
+  /**
+   * The model a run with a task begins on: the task's (`primary`, when absent) or the route's
+   * fallback model, which is then the only one asked. Without a task, or on a route without a
+   * fallback model (`fallbackModel`), `fallback` is `ModelUnavailableError('route')`.
+   */
+  attempt?: Attempt;
+  /**
+   * Called once with the prompt of the step under way when the run ends by an error: such a step
+   * never reaches `onStep`, so its tokens are in no usage. Not called when no step was under way (no
+   * model to ask, or a time limit noticed after the step had reached `onStep`).
+   */
+  onCutStep?: (prompt: StepPrompt) => void;
   /** As `askModel`: retries of the AI SDK on a failed call; the SDK's default when absent. */
   maxRetries?: number;
   /** Tokens spent so far, added to after every step, so a failed call still reports them. */
@@ -1114,8 +1280,7 @@ function standInModel(scripted?: { route: AiRoute; attempt: Attempt }): Language
 
 /** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
 function standInAnswer(question: string): string {
-  const lower = question.toLowerCase();
-  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
+  const fixture = fixtureFor(question);
   if (!fixture) return STAND_IN_TEXT;
   const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
   return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');
@@ -1213,6 +1378,23 @@ function stepTurn(step: StepsStep): ModelTurn {
 }
 
 /**
+ * The error of a run with `stepTimeoutMs`, as the time limit when one ended it. The SDK throws the
+ * limit itself except while it waits before a retry: there any abort is one bare `AbortError`, which
+ * reads like the caller's own. When no signal of the caller is aborted it was a limit.
+ */
+function limitOf(
+  error: unknown,
+  input: ModelStepsInput,
+  deadline: AbortSignal | undefined,
+): unknown {
+  if (input.stepTimeoutMs === undefined) return error;
+  if (!(error instanceof DOMException) || error.name !== 'AbortError') return error;
+  if (input.abortSignal?.aborted || input.signal?.aborted) return error;
+  if (deadline?.aborted) return deadline.reason;
+  return new DOMException(`Step timeout of ${input.stepTimeoutMs}ms exceeded`, 'TimeoutError');
+}
+
+/**
  * One `generateText` run of `runModelSteps`: the SDK's loop, tool calls and retries, at most
  * `maxSteps` steps. With a task, a failure of the provider is `ModelUnavailableError('provider')`
  * carrying the usage of `before` (a declined first run) and of the steps this run spent.
@@ -1230,6 +1412,8 @@ async function stepsRun(
   const spentBefore = spent.tokens;
   const turns: ModelTurn[] = [];
   const prompts: StepPrompt[] = [];
+  const forced = input.toolChoice;
+  const maxSteps = forced ? 1 : input.maxSteps;
   const lastSystem = `${input.system}\n\n${input.lastStepNote ?? LAST_STEP_NOTE}`;
   // A task's system text carries the cache mark, as `sdkTurn`'s; a run without one sends it plain.
   const instructions = (content: string): string | SystemModelMessage =>
@@ -1237,15 +1421,16 @@ async function stepsRun(
   try {
     const model = await stepsModel(route, tasked ? { settings, attempt } : undefined);
     const tools = typeof input.tools === 'function' ? input.tools() : input.tools;
-    const stopWhen = input.stopWhen;
+    const { stopWhen, onCutStep } = input;
+    const promptOf = (stepNumber: number): StepPrompt =>
+      prompts[stepNumber] ?? { system: input.system, messages: [...input.messages] };
     const result = await generateText({
       model,
       instructions: instructions(input.system),
       messages: input.messages,
       tools,
-      stopWhen: stopWhen
-        ? [stepCountIs(input.maxSteps), () => stopWhen()]
-        : stepCountIs(input.maxSteps),
+      stopWhen: stopWhen ? [stepCountIs(maxSteps), () => stopWhen()] : stepCountIs(maxSteps),
+      ...(forced ? { toolChoice: { type: 'tool', toolName: forced.tool } } : {}),
       maxOutputTokens: outputCap(input.maxOutputTokens, settings.maxOutputTokens),
       // The provider sends it as `output_config.effort`, as for an `askModel` turn of a task.
       ...(tasked ? { providerOptions: { anthropic: { effort: settings.effort } } } : {}),
@@ -1255,19 +1440,30 @@ async function stepsRun(
         ...(deadline ? { deadline } : {}),
       }),
       ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
+      ...(input.stepTimeoutMs === undefined ? {} : { timeout: { stepMs: input.stepTimeoutMs } }),
+      ...(input.toolCallConcurrency === undefined
+        ? {}
+        : { toolCallConcurrency: input.toolCallConcurrency }),
+      ...(onCutStep ? { onStepError: (step) => onCutStep(promptOf(step.stepNumber)) } : {}),
       prepareStep: ({ stepNumber, messages }) => {
-        const last = stepNumber >= input.maxSteps - 1;
+        const last = !forced && stepNumber >= maxSteps - 1;
         prompts[stepNumber] = { system: last ? lastSystem : input.system, messages: [...messages] };
         return last ? { toolChoice: 'none', instructions: instructions(lastSystem) } : undefined;
       },
+      // An answer without the forced call throws before its step ends (`ToolChoiceViolationError`),
+      // so the tokens of a forced step are counted when the call returns.
+      ...(forced
+        ? {
+            onLanguageModelCallEnd: (call) => {
+              spent.tokens += call.usage.totalTokens ?? 0;
+            },
+          }
+        : {}),
       onStepEnd: (step) => {
         const turn = stepTurn(step);
         turns.push(turn);
-        spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
-        const prompt = prompts[step.stepNumber] ?? {
-          system: input.system,
-          messages: [...input.messages],
-        };
+        if (!forced) spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
+        const prompt = promptOf(step.stepNumber);
         input.onStep?.(turn, prompt);
         stepListener?.(turn, prompt, input.task);
       },
@@ -1285,7 +1481,8 @@ async function stepsRun(
       usage,
       stop: lastTurn?.stop ?? 'end',
     };
-  } catch (error) {
+  } catch (thrown) {
+    const error = limitOf(thrown, input, deadline);
     if (!tasked) throw error;
     const failure = providerFailure(error);
     if (failure instanceof ModelUnavailableError) {
@@ -1305,17 +1502,25 @@ async function stepsRun(
  * One model turn of several steps: the SDK's loop, tool calls and retries, at most `maxSteps`. With
  * a task, a run whose last step the model declined runs once more from the start on the route's
  * fallback model when it has one (`fallbackModel`, as `runTurn`), with a fresh tools object from
- * the factory; the usage of both runs is counted, the rest is the fallback run's.
+ * the factory; the usage of both runs is counted, the rest is the fallback run's. `onRefusal:
+ * 'return'` leaves that second run out, `attempt: 'fallback'` the first.
  */
 export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsResult> {
   const route = input.route ?? 'default';
   // `timeoutMs` bounds the whole turn, a fallback run included.
   const deadline = input.timeoutMs === undefined ? undefined : AbortSignal.timeout(input.timeoutMs);
-  if (input.task === undefined) return stepsRun(input, route, 'primary', deadline, NO_USAGE);
+  const attempt = input.attempt ?? 'primary';
   // Read before any request, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
   turnSettings(input.task);
-  const first = await stepsRun(input, route, 'primary', deadline, NO_USAGE);
-  if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
+  // Never the primary model in the place of the fallback the caller asked for.
+  if (attempt === 'fallback' && (input.task === undefined || !fallbackModel(route))) {
+    throw new ModelUnavailableError('route', 'model: there is no fallback model to begin on');
+  }
+  const first = await stepsRun(input, route, attempt, deadline, NO_USAGE);
+  if (input.task === undefined || attempt === 'fallback') return first;
+  if (first.stop !== 'refusal' || input.onRefusal === 'return' || !fallbackModel(route)) {
+    return first;
+  }
   const second = await stepsRun(input, route, 'fallback', deadline, first.usage);
   const usage = addUsage(first.usage, second.usage);
   return { ...second, usage, tokens: usage.input + usage.output };

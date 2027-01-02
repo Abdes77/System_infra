@@ -1,12 +1,15 @@
 // The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
-// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
+// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to. A call
+// whose work a staff task still does (track T12H) is repeated here until it is answered: a page just
+// stays loading.
 import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
+import { askSignOut, signOutOf, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
-import { followStaff, forgetStaff } from './staff-session';
+import { followStaff, forgetStaff, knownStaffId } from './staff-session';
 
 const events = new EventTarget();
 
@@ -40,16 +43,62 @@ export interface CallContext {
    * for each id is sent again with the id of the press before it.
    */
   requestId?: string;
+  /** The staff task a repeated call waits for. Only the link sets it. */
+  staffTask?: string;
+}
+
+/** How long a call goes on waiting for the answer of its staff task, and the pause between two calls. */
+const TASK_WAIT_MS = 120_000;
+const TASK_PAUSE_MS = 1_000;
+
+/** The staff task whose answer an error says to wait for (`CONFLICT` `task_pending`). */
+function pendingTask(error: unknown): string | undefined {
+  if (errorCode(error) !== 'CONFLICT') return undefined;
+  const { data } = error as { data?: { reason?: unknown; fields?: unknown } };
+  const id = data?.reason === 'task_pending' && Array.isArray(data.fields) ? data.fields[0] : null;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/**
+ * Asks until the staff API has the answer. Work in a tenant's data is a staff task; while it is not
+ * done the API answers `task_pending`, and the same call with the id of the task goes on waiting for
+ * it without doing anything twice; it keeps the request id the page gave. No repeat begins later than
+ * `TASK_WAIT_MS` after the first call: then the page gets that `CONFLICT`. The error of a repeat holds
+ * the id of its task as `staffTask`: the work had been asked for, whatever refused the repeat.
+ */
+async function untilAnswered<T>(
+  given: CallContext,
+  ask: (context: CallContext) => Promise<T>,
+): Promise<T> {
+  const until = performance.now() + TASK_WAIT_MS;
+  let context = given;
+  for (;;) {
+    try {
+      return await ask(context);
+    } catch (error) {
+      const staffTask = pendingTask(error);
+      if (context.staffTask !== undefined && error instanceof Error) {
+        Object.assign(error, { staffTask: context.staffTask });
+      }
+      if (staffTask === undefined || performance.now() + TASK_PAUSE_MS > until) throw error;
+      context = { ...given, staffTask };
+      await new Promise((done) => setTimeout(done, TASK_PAUSE_MS));
+    }
+  }
 }
 
 const link = new RPCLink<CallContext>({
   url: () => `${window.location.origin}/api/rpc`,
-  headers: ({ context }) =>
-    context.requestId === undefined ? {} : { 'x-request-id': context.requestId },
+  headers: ({ context }) => ({
+    ...(context.requestId === undefined ? {} : { 'x-request-id': context.requestId }),
+    ...(context.staffTask === undefined ? {} : { 'x-staff-task': context.staffTask }),
+  }),
   interceptors: [
-    async ({ next }) => {
+    async ({ next, ...call }) => {
+      // The person wanted to go: nothing is read for them under the cover.
+      if (stillSignedIn()) throw new Error('signing out');
       try {
-        return await next();
+        return await untilAnswered(call.context, (context) => next({ ...call, context }));
       } catch (error) {
         if (errorCode(error) === 'UNAUTHENTICATED') emitUnauthenticated();
         throw error;
@@ -128,10 +177,16 @@ export const plansQuery = () =>
 
 // ---------- sign-in (the routes of the staff instance) ----------
 
-async function post(path: string, body: unknown): Promise<Response> {
+export async function post(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<Response> {
   return fetch(path, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -143,15 +198,19 @@ export async function sendCode(email: string): Promise<boolean> {
 
 /**
  * Signs in with the emailed code. `authenticator`: the account has an authenticator, whose code
- * comes next. `enrol`: it has none yet and must set one up. `refused`: the code was not accepted.
+ * comes next. `enrol`: it has none yet and must set one up. `closed`: it has none and the time to set
+ * one up is over. `refused`: the code was not accepted.
  */
 export async function verifyEmailCode(
   email: string,
   otp: string,
-): Promise<'authenticator' | 'enrol' | 'refused'> {
+): Promise<'authenticator' | 'enrol' | 'closed' | 'refused'> {
   const res = await post('/api/auth/sign-in/email-otp', { email, otp });
-  if (!res.ok) return 'refused';
-  const body = (await res.json().catch(() => null)) as { twoFactorRedirect?: boolean } | null;
+  const body = (await res.json().catch(() => null)) as {
+    twoFactorRedirect?: boolean;
+    code?: unknown;
+  } | null;
+  if (!res.ok) return body?.code === 'ENROLMENT_CLOSED' ? 'closed' : 'refused';
   return body?.twoFactorRedirect === true ? 'authenticator' : 'enrol';
 }
 
@@ -168,11 +227,62 @@ export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
   return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
 }
 
-/** Ends the session and forgets everything fetched while it lasted (`forgetSession`). */
+// ---------- the passkeys of the signed-in staff member ----------
+
+export interface Passkey {
+  id: string;
+  name?: string | null;
+  createdAt: string;
+  /** Kept in a password manager or a cloud account, so it is on more than this device. */
+  backedUp: boolean;
+}
+
+/**
+ * A call of a passkey route that works inside the session: the good answer, or why there is none.
+ * `old`: the sign-in is older than the server takes for adding or removing a passkey. A 401 ends
+ * the session, as an `UNAUTHENTICATED` of the API does.
+ */
+export async function passkeyCall(
+  path: string,
+  body?: unknown,
+): Promise<{ res: Response } | 'old' | 'failed'> {
+  const res = await (body === undefined
+    ? fetch(path, { cache: 'no-store' })
+    : post(path, body)
+  ).catch(() => null);
+  if (!res) return 'failed';
+  if (res.ok) return { res };
+  const refused = (await res.json().catch(() => null)) as { code?: unknown } | null;
+  if (res.status === 403 && refused?.code === 'SIGNIN_REQUIRED') return 'old';
+  if (res.status === 401) emitUnauthenticated();
+  return 'failed';
+}
+
+export async function listPasskeys(): Promise<Passkey[]> {
+  const out = await passkeyCall('/api/auth/passkey/list-user-passkeys');
+  if (typeof out === 'string') throw new Error('the passkeys could not be read');
+  const list = (await out.res.json()) as unknown;
+  if (!Array.isArray(list)) throw new Error('the passkeys could not be read');
+  return list as Passkey[];
+}
+
+export async function removePasskey(id: string): Promise<'ok' | 'old' | 'failed'> {
+  const out = await passkeyCall('/api/auth/passkey/delete-passkey', { id });
+  return typeof out === 'string' ? out : 'ok';
+}
+
+/**
+ * Ends the session and forgets everything fetched while it lasted (`forgetSession`). Resolves only
+ * once the server has said that the session ended: until then `SignOutGuard` (Root) stands in the
+ * place of the page and says that the person is still signed in, and this asks again. Never resolves when
+ * the browser holds another sign-in: that one stays, and the page is loaded anew.
+ */
 export async function signOut(): Promise<void> {
-  try {
-    await post('/api/auth/sign-out', {});
-  } finally {
-    forgetSession();
-  }
+  const which = signOutOf(knownStaffId());
+  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal, which()));
+  const answer = await ask();
+  // First the cover, so that no page of the person asks anew for what is dropped.
+  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, forgetSession);
+  forgetSession();
+  await left;
 }

@@ -99,6 +99,9 @@ catalogs:
     '@react-pdf/renderer':
       specifier: 4.9.2
       version: 4.9.2
+    '@simplewebauthn/browser':
+      specifier: 13.3.0
+      version: 13.3.0
     '@simplewebauthn/server':
       specifier: 13.3.3
       version: 13.3.3
@@ -539,6 +542,9 @@ importers:
       '@erp/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../../packages/module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money
@@ -560,6 +566,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@simplewebauthn/browser':
+        specifier: 'catalog:'
+        version: 13.3.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -624,6 +633,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../../packages/module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money
@@ -651,6 +663,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@simplewebauthn/browser':
+        specifier: 'catalog:'
+        version: 13.3.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -702,6 +717,82 @@ importers:
         version: 2.0.0(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))(workbox-window@7.4.1)
 
   apps/portal:
+    dependencies:
+      '@erp/api-contract':
+        specifier: workspace:*
+        version: link:../../packages/api-contract
+      '@erp/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@erp/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      '@erp/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@erp/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@erp/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      '@tanstack/react-router':
+        specifier: 'catalog:'
+        version: 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      hono:
+        specifier: 'catalog:'
+        version: 4.13.23
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 6.3.1(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1)
+
+  apps/site:
     dependencies:
       '@erp/db':
         specifier: workspace:*
@@ -981,6 +1072,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -1006,6 +1100,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
@@ -1040,6 +1137,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
@@ -1049,6 +1149,9 @@ importers:
       '@erp/money':
         specifier: workspace:*
         version: link:../money
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1080,6 +1183,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -1132,6 +1238,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1153,6 +1262,12 @@ importers:
       '@puckeditor/core':
         specifier: 'catalog:'
         version: 0.24.2(@floating-ui/dom@1.8.0)(@types/node@26.6.11)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1197,6 +1312,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1600,6 +1718,22 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/module-registry:
+    dependencies:
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../records
+      '@erp/settings-registry':
+        specifier: workspace:*
+        version: link:../settings-registry
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/money:
     devDependencies:
       typescript:
@@ -1817,6 +1951,12 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1839,6 +1979,9 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -1922,6 +2065,9 @@ importers:
       '@better-auth/stripe':
         specifier: 'catalog:'
         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5))(better-auth@1.7.29(patch_hash=c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5)(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.11))
+      '@erp/ads':
+        specifier: workspace:*
+        version: link:../ads
       '@erp/ads-signals':
         specifier: workspace:*
         version: link:../ads-signals
@@ -1976,6 +2122,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../money
@@ -1994,6 +2143,9 @@ importers:
       '@erp/settings-registry':
         specifier: workspace:*
         version: link:../settings-registry
+      '@erp/site':
+        specifier: workspace:*
+        version: link:../site
       '@erp/tax':
         specifier: workspace:*
         version: link:../tax
@@ -2088,9 +2240,21 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.1
+      '@erp/ads-wire-meta':
+        specifier: workspace:*
+        version: link:../ads-wire-meta
+      '@erp/ads-wire-tiktok':
+        specifier: workspace:*
+        version: link:../ads-wire-tiktok
+      '@erp/ai-evals':
+        specifier: workspace:*
+        version: link:../ai-evals
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
+      '@erp/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
@@ -2151,6 +2315,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/experiment-rules':
+        specifier: workspace:*
+        version: link:../experiment-rules
       '@erp/experiments':
         specifier: workspace:*
         version: link:../experiments
@@ -2160,6 +2327,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -2194,9 +2364,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
-      '@erp/experiment-rules':
-        specifier: workspace:*
-        version: link:../experiment-rules
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

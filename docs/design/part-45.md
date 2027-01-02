@@ -164,7 +164,7 @@ A deleted record: a job on `record.deleted` empties `record_id`, or the pair of 
 4. **Page.** `renderPage`, kept in memory by tenant, version, page, language and the parts switched on; with a loader for at most 60 seconds. A part whose key is off is left out of a live page.
 5. **Answer.** `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`, `Cache-Control: public, max-age=0, must-revalidate` with an `ETag` (`private` or `no-cache` there would stop the network from keeping the page), no `Set-Cookie`. A page with live data (free times, stock) or in a test is `no-store`. With the database out of reach the network goes on serving known pages for ten minutes.
 
-**Headers**: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, HSTS without `includeSubDomains` on custom domains, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. The shop page adds the tenant's workspace host and Stripe's payment page to `form-action`, the chat page the app's API to `connect-src`; nothing else is ever added.
+**Headers**: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, HSTS for 30 days and without `includeSubDomains` on custom domains (a year with it under `SITES_DOMAIN`), `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. The shop page adds the tenant's workspace host and Stripe's payment page to `form-action`, the chat page the app's API to `connect-src`; nothing else is ever added.
 
 **Addresses of ours** on every site start with `/_s/`; no page may use that path. Each passes the same order as a page (points 1 and 2) before its own code runs. A track adds its routes with one line in `apps/site/server/routes/index.ts`.
 
@@ -283,7 +283,7 @@ As part 43 section 10.4 asks: kinds `site.page` and `site`, `family: 'site'`, `s
 
 **The first page view.** Consent comes while the first page is already on the screen. A draw then would show a visitor two versions. So the consent message also says whether the visitor has already scrolled past the first screen or typed. If so, that page is never counted for that visitor. If not, the visitor is drawn and counted at that moment, and only then the page is loaded again if the other version was drawn. The condition is fixed before the draw, so it does not tilt the comparison.
 
-A winner goes live with the yes it got before the test (purpose `test`); undo puts the earlier approval back. A yes can be withdrawn; the picker then shows the version in use within 10 seconds. Drawing begins 90 seconds after a test opens, when no kept copy is left.
+A winner goes live only with a person's yes to going live (purpose `go_live`), given before the test or after it; a yes for a test (purpose `test`) is not enough; undo puts the earlier approval back. A yes can be withdrawn; the picker then shows the version in use within 10 seconds. Drawing begins 90 seconds after a test opens, when no kept copy is left.
 
 The owner's company is an ordinary tenant with one more part, `plans`: it shows the plans and offers of part 42, asks `armFor` for the version of each, and puts `visitorToken` into the link to signup, so that the price seen is the price charged (TAB5).
 
@@ -304,6 +304,8 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | A job killed half-way or run twice | Entries, outcomes, payments and builds have an id fixed before the work and are finished in one transaction with their effect | KWS8, KWS12, KWS20, KWS21, KWS25: 0 lost, 0 doubled in 1,000 histories each |
 | Cost to the app's normal pages | Another hosting project, at most 5 database connections per instance, 2 s statement limit; no import of `@erp/site` in `apps/client` | KWS7: `records.list` and the home page p95 at most 1.05 times as slow under full load on sites; 0 bytes more at first load |
 | Switched off without a deployment | One tenant: feature `sites.core`, or one site by staff. All: `platform.site_switch`. Each part and the automation have a key of their own | KWS6: 0 pages later than 90 s, for one and for all |
+
+"0 bytes more" of KWS7 is judged without the feature keys a track registers and without the text catalogs, whose growth is told beside it: `docs/DECISIONS.md`, TWS1S11b, "decided by the chain session".
 
 **The app's data under attack from outside.** The site app has the same database rights as the portal's (D20): row security per tenant, one key of ours that signs only the sites' own tickets, baskets and pay addresses, a fixed list of loaders and routes. The review of TWS1 reads that list.
 
@@ -432,7 +434,7 @@ In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-8, each with the default that is bui
 
 **Not proven yet, and by whom it will be** (nobody has checked these in practice; each has a place where it is):
 
-- The hosting network: that it keeps pages with these headers, a wildcard domain, and thousands of own domains, which the present Hobby plan may not carry: the confirmation of 12.TWS1-2, before the first site goes live.
+- The hosting network: that it keeps pages with these headers, a wildcard domain, and thousands of own domains, none of it tried yet on the account's Pro plan (`docs/ACCOUNTS.md`): the confirmation of 12.TWS1-2, before the first site goes live.
 - Stripe: connected accounts of companies in the EU under a platform account registered in the United States: the live check of 12.TWS9-1; until it passes `payments.tenant` stays off.
 - The references to Swedish law: the lawyer of 12.TWS3-1 and 12.TWS10-1.
 - TADC's `customerOf` and its way in for a paid sale: step S01 of TWS13.

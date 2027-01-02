@@ -27,6 +27,7 @@ export {
   type DrainOptions,
   type DrainResult,
   drainOnce,
+  servesNoteFresh,
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
 export { FAILED_HOOK_MS, type FailedJob, runFailedHook } from './failed.ts';
@@ -39,7 +40,12 @@ export {
   type ServingKind,
   servesCursor,
 } from './lane.ts';
-export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
+export {
+  type RebuildOptions,
+  type RebuildResult,
+  type RebuildTopics,
+  rebuildPointers,
+} from './rebuild.ts';
 export {
   accountOf,
   configureJobs,
@@ -58,6 +64,7 @@ export {
   registeredJobs,
   registeredSchedules,
   registerOutboxHandlers,
+  type ScheduleAmong,
   type ScheduleDef,
   scrubMessage,
   subscribersOf,
@@ -89,6 +96,7 @@ export {
   MIN_SLEEP_MS,
   mayAsk,
   mayWaitDue,
+  parseDrainWatch,
   parseSleepNote,
   parseSleepSwitch,
   readSleepNote,

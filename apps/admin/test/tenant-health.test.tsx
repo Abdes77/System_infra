@@ -9,8 +9,10 @@ import {
   after,
   button,
   click,
+  endCase,
   gate,
   i18n,
+  loadStaff,
   refusal,
   renderStaff,
   settle,
@@ -23,8 +25,11 @@ vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
 
 let page: Awaited<ReturnType<typeof renderStaff>> | null = null;
 
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff('/tenants/t1?tab=health');
+
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
 });
 
@@ -105,8 +110,6 @@ async function open(address: string, permissions = ALL, answers: Answers = {}) {
       'overrides.get': new Error('not asked about'),
       'fleet.health': { snapshot: snapshot(), series: SERIES },
       'jobs.failures': { rows: [failure('f1'), failure('f2')], nextCursor: null },
-      'tenantConfig.get': new Error('not asked about'),
-      'audit.list': { entries: [], nextCursor: null },
       'alerts.list': { items: [], nextCursor: null },
       ...answers,
     },

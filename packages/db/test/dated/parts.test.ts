@@ -152,7 +152,7 @@ describe.each(DBS)('the dated parts of tenant database $id', ({ id, target }) =>
     }
   });
 
-  it('has no function dated_parts_maintain; dated_parts_status is definer, owned by erp_migrator, with the path and lock timeout of design 3.1, executable by erp_admin alone', async () => {
+  it('has no function dated_parts_maintain; dated_parts_status is definer, owned by erp_migrator, with the path and lock timeout of design 3.1, executable by erp_admin and erp_ops alone', async () => {
     const maintain = await catalog<{ n: number }>(
       `select count(*)::int as n from pg_proc where proname = 'dated_parts_maintain'`,
     );
@@ -180,7 +180,8 @@ describe.each(DBS)('the dated parts of tenant database $id', ({ id, target }) =>
       expect(f.definer, f.name).toBe(true);
       expect(f.owner, f.name).toBe('erp_migrator');
       expect(f.config, f.name).toEqual(['search_path=pg_catalog, pg_temp', 'lock_timeout=500ms']);
-      expect(f.executors, f.name).toEqual(['erp_admin']);
+      // erp_ops holds what erp_admin holds in state A (T12HS02a).
+      expect(f.executors, f.name).toEqual(['erp_admin', 'erp_ops']);
       expect(f.public, f.name).toBe(false);
     }
   });

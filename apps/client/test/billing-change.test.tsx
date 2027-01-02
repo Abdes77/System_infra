@@ -173,6 +173,8 @@ const type = async (value: string) => {
     set?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  // What was said of the old text goes with `checkout.reset()`, which the queries report a turn later.
+  await settle();
 };
 const confirm = () => buttonIn(dialog(), words.confirm as string);
 const cancel = () => buttonIn(dialog(), en.billing.page.cancel);
@@ -663,6 +665,24 @@ describe('the confirm step', () => {
       expect(assign).not.toHaveBeenCalled();
     },
   );
+
+  it('sends back the price it was shown, also of figures that were renewed', async () => {
+    const priced = (unitAmount: number) => ({
+      ...PREVIEW,
+      price: { unitAmount, currency: 'eur', interval: 'month', tax: 'exclusive' },
+    });
+    stub['billing.preview'].mockResolvedValueOnce(priced(1200)).mockResolvedValueOnce(priced(1500));
+    stub['billing.change'].mockRejectedValueOnce(invalid('amount_changed'));
+    await open();
+    await toConfirm();
+    await click(confirm());
+    await click(confirm());
+    expect(calls('billing.change')).toMatchObject([
+      { price: priced(1200).price },
+      { price: priced(1500).price },
+    ]);
+    expect(statuses()).toContain(words.done);
+  });
 
   it('invalid_proration_date: new figures, said, and confirmed again with them', async () => {
     const renewed = {
@@ -1377,11 +1397,18 @@ describe('amounts', () => {
       expect(found(sample)).toBe(true);
     }
     const folder = join(process.cwd(), 'apps/client/src/views/billing');
+    // The one exception (TOF2S09): before a payment, the total beside "Pay" follows the number of
+    // seats in the field. It is allowed as written, once and in this file alone.
+    const total = { file: 'plan-cards.tsx', expression: 'unitAmount * seats' };
     for (const file of readdirSync(folder)) {
-      const code = readFileSync(join(folder, file), 'utf8').replace(
+      let code = readFileSync(join(folder, file), 'utf8').replace(
         /\/\*[\s\S]*?\*\/|\/\/.*$|'[^'\n]*'/gm,
         '',
       );
+      if (file === total.file) {
+        expect(code.split(total.expression)).toHaveLength(2);
+        code = code.replace(total.expression, '');
+      }
       expect(found(code), file).toBe(false);
     }
   });

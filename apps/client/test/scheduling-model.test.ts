@@ -314,6 +314,9 @@ describe('refusals', () => {
   it('has a text for each', () => {
     expect(refusalTextKey('FORBIDDEN')).toBe('settings.forbidden');
     expect(refusalTextKey('UNAUTHENTICATED')).toBe('error.SIGNIN_REQUIRED');
+    // Behind the window to sign in again, and after it: not "sign in again".
+    expect(refusalTextKey('SIGNIN_REQUIRED')).toBe('settings.signInOld');
+    expect(en.meetings.settings.signInOld).toBeTypeOf('string');
     expect(refusalTextKey('RATE_LIMITED')).toBe('error.RATE_LIMITED');
     for (const code of ['TENANT_LOCKED', 'NETWORK_NOT_ALLOWED', 'REFRESH_REQUIRED']) {
       expect(refusalTextKey(code)).toBe(`error.${code}`);

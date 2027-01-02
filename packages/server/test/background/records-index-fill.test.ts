@@ -17,6 +17,7 @@ import {
   subscribersOf,
 } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import {
@@ -69,7 +70,7 @@ const outcomesOf = (ran: Awaited<ReturnType<typeof runJobsUntilIdle>>) =>
   ran.filter((r) => r.job === RECORD_INDEX_FILL_JOB).map((r) => r.outcome);
 
 /** Starts the job for the tenant with the event `job.records.index.fill`. */
-async function startFill(db: TenantDb): Promise<void> {
+async function startFill(db: TenantDb, payload: { restoreRun?: string } = {}): Promise<void> {
   await commitChange(db, {
     actor: { userId: null, staffId: null, requestId: newId() },
     action: 'rif.enqueue',
@@ -78,7 +79,7 @@ async function startFill(db: TenantDb): Promise<void> {
     validate: async () => {},
     apply: async () => null,
     audit: () => ({}),
-    events: () => [jobEvent(RECORD_INDEX_FILL_JOB, {})],
+    events: () => [jobEvent(RECORD_INDEX_FILL_JOB, payload)],
   });
 }
 
@@ -176,6 +177,74 @@ describe('records.index.fill', () => {
     expect(outcomesOf(later)).toEqual(['done']);
     await expectFilled(t, t.fields.n2);
   }, 60_000);
+
+  it('the event of a restore that kept deletions: their entries go, and the log says so once, however often the event runs', async () => {
+    const t = await make();
+    const ids = await insertRecords(t, 2_500);
+    offset.ms = 61_000;
+    await flagIndexed(t, [t.fields.n1]);
+    await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+    await expectFilled(t, t.fields.n1);
+    // What the swap of a restore leaves: records that are deleted, with the entries of the restore point.
+    const gone = ids.slice(1, 4);
+    await asRole(
+      'migrator',
+      t.tenantId,
+      `update ${testRecordTable()} set deleted_at = now()
+        where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      [t.tenantId, gone],
+    );
+    const entriesOfGone = async () =>
+      (
+        await asRole<{ n: number }>(
+          'admin',
+          t.tenantId,
+          `select count(*)::int as n from ${testIndexTable()}
+            where tenant_id = $1::uuid and record_id = any($2::uuid[])`,
+          [t.tenantId, gone],
+        )
+      )[0]?.n;
+    expect(await entriesOfGone()).toBe(3);
+    // A second field waits to be filled, so the event of the restore runs more than once.
+    offset.ms = 0;
+    await flagIndexed(t, [t.fields.n2]);
+    expect(outcomesOf(await runJobsUntilIdle({ tenantIds: [t.tenantId] }))).toEqual(['again']);
+    offset.ms = 61_000;
+    seams.runMs = 0;
+    const restoreRun = newId();
+    try {
+      await startFill(t.db, { restoreRun });
+      const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+      expect(outcomesOf(ran).filter((o) => o === 'again').length).toBeGreaterThan(0);
+      expect(outcomesOf(ran).at(-1)).toBe('done');
+    } finally {
+      delete seams.runMs;
+    }
+    expect(await entriesOfGone()).toBe(0);
+    await expectFilled(t, t.fields.n1);
+    await expectFilled(t, t.fields.n2);
+    // One entry of the tenant's log and one event, of the run that deleted them; none of the later runs.
+    const said = await asRole<{ object_id: string; detail: unknown }>(
+      'admin',
+      t.tenantId,
+      `select object_id, detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'tenant.restore.deleted_kept'`,
+      [t.tenantId],
+    );
+    expect(said).toEqual([{ object_id: restoreRun, detail: { runId: restoreRun, indexRows: 3 } }]);
+
+    // The same event started again finds nothing and writes nothing.
+    await startFill(t.db, { restoreRun });
+    expect(outcomesOf(await runJobsUntilIdle({ tenantIds: [t.tenantId] }))).toEqual(['done']);
+    const again = await asRole<{ n: number }>(
+      'admin',
+      t.tenantId,
+      `select count(*)::int as n from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'tenant.restore.deleted_kept'`,
+      [t.tenantId],
+    );
+    expect(again).toEqual([{ n: 1 }]);
+  }, 120_000);
 
   it('records created, updated and deleted by the store between two runs end with the right entries', async () => {
     const t = await make();

@@ -60,7 +60,6 @@ import {
   putPlatformTotals,
 } from '../../../server-admin/src/experiments/index.ts';
 import { deleteTenant } from '../../../server-admin/src/procedures/delete.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import type { PlannedUnit } from '../../../server-admin/test/experiments/figure-stories/home.ts';
 import {
   deleteFigures,
@@ -68,6 +67,11 @@ import {
   totalsOf,
 } from '../../../server-admin/test/experiments/figures-platform-home.ts';
 import { revenueRig } from '../../../server-admin/test/revenue/rig.ts';
+import {
+  adminTestApp,
+  clearTasks,
+  useOwnDatabase,
+} from '../../../server-admin/test/staff-tasks/beside.ts';
 import { putInvoiceRevenue } from '../../src/billing/revenue.ts';
 import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { registerServerJobs } from '../../src/index.ts';
@@ -127,6 +131,8 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
 
+useOwnDatabase();
+
 type Json = Record<string, unknown>;
 type Handed = PutTotals['rows'][number];
 const RUN = newId().replaceAll('-', '').slice(-12);
@@ -184,12 +190,21 @@ const inShort = (rows: readonly (Handed & { source: string })[]) =>
   rows.map(({ version, source, n, hits }) => [version, source, n, hits]);
 
 /** Runs `attack` and expects that nothing of these tenants changed. */
-async function untouched<T>(attack: () => Promise<T>, ...of: Tenant[]): Promise<T> {
+const untouched = <T>(attack: () => Promise<T>, ...of: Tenant[]): Promise<T> =>
+  changesOnly([], attack, ...of);
+/** Runs `attack` and expects that of each of these tenants exactly the tables `tables` changed. */
+async function changesOnly<T>(
+  tables: readonly string[],
+  attack: () => Promise<T>,
+  ...of: Tenant[]
+): Promise<T> {
   const before = await Promise.all(of.map(fingerprint));
   const answer = await attack();
   const after = await Promise.all(of.map(fingerprint));
   for (const [i, t] of of.entries()) {
-    expect(changed(before[i] ?? {}, after[i] ?? {}), `what of ${t.sentinel} changed`).toEqual([]);
+    expect(changed(before[i] ?? {}, after[i] ?? {}), `what of ${t.sentinel} changed`).toEqual(
+      tables,
+    );
   }
   return answer;
 }
@@ -1241,6 +1256,8 @@ describe('attack 7, a mark in A', () => {
       expect(reports.join('\n'), code).toContain(code);
     }
 
+    // The staff tasks held what they answered until now.
+    await clearTasks();
     const { found, looked } = await placesOf(needles, b);
     expect(looked).toEqual(
       expect.arrayContaining([
@@ -1249,6 +1266,7 @@ describe('attack 7, a mark in A', () => {
         'platform.experiment_units',
         'platform.experiment_events',
         'platform.staff_audit',
+        'platform.staff_tenant_tasks',
         'jobs.due',
         'jobs.failures',
       ]),

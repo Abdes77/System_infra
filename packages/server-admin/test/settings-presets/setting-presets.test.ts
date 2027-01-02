@@ -473,6 +473,95 @@ describe('set refuses before it writes', () => {
   });
 });
 
+describe("the websites' choice for a company that does not pay (TWS1S08d)", () => {
+  const setting = { module: 'sites', key: 'unpaid.website' };
+  const preset = `sites-${RUN}`;
+  afterAll(() =>
+    sql('delete from platform.module_setting_presets where preset = any($1::text[])', [
+      [preset, `plan:${PLAN}`],
+    ]),
+  );
+
+  it('staff set each of the three for a plan and for one company, and no other value', async () => {
+    const stored = async (name: string) =>
+      (
+        await sql<{ value: unknown }>(
+          'select value from platform.module_setting_presets where preset = $1 and module = $2 and key = $3',
+          [name, setting.module, setting.key],
+        )
+      )[0]?.value;
+    for (const name of [`plan:${PLAN}`, preset]) {
+      for (const value of ['until_restricted', 'keep', 'until_shut', 'keep']) {
+        const res = await call('staff.settingPresets.set', { preset: name, ...setting, value });
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        expect(await stored(name)).toBe(value);
+      }
+      for (const value of ['never', 'KEEP', '', null, true, ['keep'], { keep: true }]) {
+        const res = await call('staff.settingPresets.set', { preset: name, ...setting, value });
+        expect(res.status, JSON.stringify(value)).toBe(422);
+        expect(JSON.stringify(issuesOf(res.data))).toContain('"path":"value"');
+      }
+      expect(await stored(name)).toBe('keep');
+    }
+    const tenant = await createTestTenant({ planKey: PLAN });
+    const given = await call('staff.settingPresets.assign', { tenantId: tenant.tenantId, preset });
+    expect(given.status, JSON.stringify(given.data)).toBe(200);
+    // `plans.write`: support has none, and nothing is written.
+    const refused = await call(
+      'staff.settingPresets.set',
+      { preset, ...setting, value: 'until_shut' },
+      () => support,
+    );
+    expect(refused.status).toBe(403);
+    expect(await stored(preset)).toBe('keep');
+  });
+
+  it('the staff audit names the preset and the setting, and not the value', async () => {
+    const rows = await sql<{ detail: string }>(
+      `select detail::text as detail from platform.staff_audit
+        where staff_id = $1 and target = $2 and action = 'staff.settingPresets.set'`,
+      [owner.staffId, `preset:${preset}`],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const { detail } of rows) {
+      expect((JSON.parse(detail) as { input: unknown }).input).toEqual({
+        preset,
+        ...setting,
+        value: REDACTED,
+      });
+    }
+  });
+});
+
+describe("whether a company's own domains reach us directly (TWS3S04)", () => {
+  const setting = { module: 'sites', key: 'visits.own_domains_direct' };
+  const preset = `direct-${RUN}`;
+  afterAll(() => sql('delete from platform.module_setting_presets where preset = $1', [preset]));
+
+  it('staff say yes or no, and nothing else; who may not write plans says nothing', async () => {
+    const stored = async () =>
+      (
+        await sql<{ value: unknown }>(
+          'select value from platform.module_setting_presets where preset = $1 and module = $2 and key = $3',
+          [preset, setting.module, setting.key],
+        )
+      )[0]?.value;
+    for (const value of [true, false, true]) {
+      const res = await call('staff.settingPresets.set', { preset, ...setting, value });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(await stored()).toBe(value);
+    }
+    for (const value of ['true', 1, null, [true]]) {
+      const res = await call('staff.settingPresets.set', { preset, ...setting, value });
+      expect(res.status, JSON.stringify(value)).toBe(422);
+    }
+    const input = { preset, ...setting, value: false };
+    const refused = await call('staff.settingPresets.set', input, () => support);
+    expect(refused.status).toBe(403);
+    expect(await stored()).toBe(true);
+  });
+});
+
 describe('permissions and audit', () => {
   it('support may list but not write', async () => {
     expect((await call('staff.settingPresets.list', { preset: NAMED }, () => support)).status).toBe(

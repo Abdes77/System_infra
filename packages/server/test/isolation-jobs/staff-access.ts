@@ -14,6 +14,8 @@
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import type { JobCaseIds, JobInputs } from './types.ts';
 
+const EXPORTED_AT = '2026-12-30T08:15:00.000Z';
+
 /** When the current case wrote its events (`events` is called right before the run). */
 let since = '';
 /** Marks the start of a case; returns its argument, so an `events` function can wrap its list. */
@@ -70,5 +72,34 @@ export const jobs: JobInputs = {
       return mail;
     },
     outcomes: ['done', 'again', 'failed'],
+  },
+  // The mail of a staff export (T12HS13): the payload holds no id the handler may follow, so what it names of B
+  // and C must change nothing. Control: A's owner gets one mail for each of the three events.
+  'on.tenant.exported': {
+    events: ({ a, b, c }) =>
+      markStart([
+        { topic: 'tenant.exported', payload: { operationId: a.ownerId, exportedAt: EXPORTED_AT } },
+        {
+          topic: 'tenant.exported',
+          payload: { operationId: b.ownerId, exportedAt: EXPORTED_AT, tenantId: b.tenantId },
+        },
+        {
+          topic: 'tenant.exported',
+          payload: { operationId: c.invitationId, exportedAt: EXPORTED_AT, tenantId: c.tenantId },
+        },
+      ]),
+    produced: async (ids) => {
+      const mail = await adminMail(ids);
+      const own = mail.filter(
+        (m) =>
+          m.to.toLowerCase() === ids.a.ownerEmail.toLowerCase() &&
+          m.sentAt >= since &&
+          m.text.includes('2026-12-30 08:15 UTC'),
+      );
+      if (own.length !== 3) {
+        throw new Error(`on.tenant.exported: A's owner got ${own.length} mails, not 3`);
+      }
+      return mail;
+    },
   },
 };

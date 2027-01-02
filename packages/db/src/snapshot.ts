@@ -1,9 +1,12 @@
-// Snapshot reads (docs/design/part-38.md §2.3, §4.3; track TRST1): a copy of the databases as
-// they were at a past moment, read through the admin role, read only. A restore source
-// (`packages/server-admin/src/restore/source.ts`) names the copy by an override of the configured
-// admin URL: another host (a Neon branch's endpoint) and/or another database (the fake source's
-// local copy). The URL is composed here and never leaves this file: handles, errors and return
-// values hold no URL and no password.
+// Snapshot reads (docs/design/part-38.md §2.3, §4.3; track TRST1): a copy of the databases as they
+// were at a past moment, read only: the platform as `erp_admin`, a tenant database as the role its
+// own catalog had granted then (track T12H): `erp_ops` when that has usage on schema `tenant` in
+// the copy, else `erp_admin`, for a moment before the grant or before the role. The second is for a
+// copy only: where the override leads to the configured database itself it is refused. A restore
+// source (`packages/server-admin/src/restore/source.ts`) names the copy by an override of the
+// configured admin URL: another host (a Neon branch's endpoint) and/or another database (the fake
+// source's local copy). The URL is composed here and never leaves this file: handles, errors and
+// return values hold no URL and no password.
 //
 // Host rule: an override `host` is refused, before any connection, unless it is the host of the
 // configured URL it replaces or ends with a suffix registered by `registerSnapshotHostSuffix`.
@@ -16,8 +19,9 @@ import type {
   TenantReadTx,
   TenantStorage,
 } from './contract.ts';
-import { commandEnv, loadDbEnv } from './env.ts';
+import { commandEnv, loadDbEnv, placeOfUrl } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
+import { opsAddressed } from './reach.ts';
 import { databaseIdOf, type Sql } from './tenant-db.ts';
 import { scrubUrlError as scrubbed } from './url-scrub.ts';
 
@@ -30,7 +34,8 @@ export interface SnapshotOverride {
 export type SnapshotErrorCode =
   | 'snapshot_invalid_override'
   | 'snapshot_host_refused'
-  | 'snapshot_no_database';
+  | 'snapshot_no_database'
+  | 'snapshot_live_refused';
 
 /** A refusal of a snapshot handle; its message names no URL and no password. */
 export class SnapshotError extends Error {
@@ -128,6 +133,11 @@ function adminUrls(): { platformUrl: string; tenantUrls: Record<string, string> 
   return loadDbEnv('admin', commandEnv(undefined));
 }
 
+/** The tenant databases the environment names for `erp_ops`, by id; none without addresses. */
+function opsUrls(): Record<string, string> {
+  return opsAddressed() ? loadDbEnv('ops', commandEnv(undefined)).tenantUrls : {};
+}
+
 /** `url` with the override applied; refuses a host the rule does not allow. */
 function withOverride(url: string, override: SnapshotOverride): string {
   const u = new URL(url);
@@ -143,7 +153,9 @@ function withOverride(url: string, override: SnapshotOverride): string {
 function assertHostPossible(override: SnapshotOverride): void {
   if (override.host === undefined) return;
   const { platformUrl, tenantUrls } = adminUrls();
-  const hosts = [platformUrl, ...Object.values(tenantUrls)].map((url) => new URL(url).hostname);
+  const hosts = [platformUrl, ...Object.values(tenantUrls), ...Object.values(opsUrls())].map(
+    (url) => new URL(url).hostname,
+  );
   if (!hosts.some((configured) => hostAllowed(override.host as string, configured))) {
     throw refusedHost();
   }
@@ -176,6 +188,89 @@ function poolFor(override: SnapshotOverride, url: string): Sql {
     byUrl.set(url, sql);
   }
   return sql;
+}
+
+/** Whether `url` leads to a tenant database that is in use: one an address of a role names. */
+const isLive = (url: string): boolean =>
+  [...Object.values(adminUrls().tenantUrls), ...Object.values(opsUrls())].some(
+    (live) => placeOfUrl(live) === placeOfUrl(url),
+  );
+
+/**
+ * SQLSTATE invalid_password, invalid_authorization_specification and insufficient_privilege: the
+ * role was not there yet at the moment of the snapshot, had another password, or may not connect.
+ */
+const NOT_LET_IN = new Set(['28P01', '28000', '42501']);
+
+/**
+ * Per override and composed URL whether `erp_ops` may read there. The answer of a copy never changes
+ * and is kept until `closeSnapshot`; that of a live database only while it is being asked for.
+ */
+const granted = new Map<string, Map<string, Promise<boolean>>>();
+
+/** Whether the catalog at `url` gives `erp_ops`, who signs in there, usage on schema `tenant`. */
+function opsMayRead(override: SnapshotOverride, url: string): Promise<boolean> {
+  const key = keyOf(override);
+  const byUrl = granted.get(key) ?? new Map<string, Promise<boolean>>();
+  granted.set(key, byUrl);
+  const known = byUrl.get(url);
+  if (known) return known;
+  const asked = askGrant(override, url);
+  byUrl.set(url, asked);
+  const forget = (): void => {
+    if (byUrl.get(url) === asked) byUrl.delete(url);
+  };
+  asked.then(() => isLive(url) && forget(), forget);
+  return asked;
+}
+
+async function askGrant(override: SnapshotOverride, url: string): Promise<boolean> {
+  const sql = poolFor(override, url);
+  let held = false;
+  try {
+    const [row] = await sql.unsafe(
+      `select current_user = 'erp_ops'
+              and exists (select from pg_catalog.pg_namespace n
+                           where n.nspname = 'tenant'
+                             and pg_catalog.has_schema_privilege('erp_ops', n.oid, 'USAGE')) as held`,
+    );
+    held = row?.held === true;
+  } catch (error) {
+    if (!NOT_LET_IN.has(String((error as { code?: unknown } | null)?.code))) {
+      throw scrubbed(error, url);
+    }
+  }
+  if (!held) {
+    // Nothing is read as erp_ops there: its connection is not kept beside those of erp_admin.
+    pools.get(keyOf(override))?.delete(url);
+    await sql.end({ timeout: 5 });
+  }
+  return held;
+}
+
+/** The URL a tenant database is read at under `override`: `erp_ops`, else on a copy `erp_admin`. */
+async function tenantUrlIn(databaseId: string, override: SnapshotOverride): Promise<string> {
+  const id = databaseId.toLowerCase();
+  const own = opsUrls()[id];
+  if (own) {
+    const url = withOverride(own, override);
+    if (await opsMayRead(override, url)) return url;
+  }
+  const configured = adminUrls().tenantUrls[id];
+  if (!configured) {
+    throw new SnapshotError(
+      'snapshot_no_database',
+      `no tenant database "${databaseId}" is configured`,
+    );
+  }
+  const url = withOverride(configured, override);
+  if (isLive(url)) {
+    throw new SnapshotError(
+      'snapshot_live_refused',
+      `the override of tenant database "${databaseId}" leads to a live one that does not let erp_ops in`,
+    );
+  }
+  return url;
 }
 
 /**
@@ -244,10 +339,12 @@ async function snapshotStorage(
 }
 
 /**
- * The tenant's data in a snapshot: `read(fn)` runs one read-only transaction with
- * `app.tenant_id` set, as `getTenantDb` does, as `erp_admin`, on the admin URL of the tenant's
- * `database_id` (read from the live platform) with `override` applied. Its own pool, at most 2
- * connections per override; `closeSnapshot(override)` ends it.
+ * The tenant's data in a snapshot: `read(fn)` runs one read-only transaction with `app.tenant_id`
+ * set, as `getTenantDb` does, on the URL of the tenant's `database_id` (read from the live platform
+ * as `erp_admin`) with `override` applied. The snapshot's own catalog decides the role, not the
+ * live database's state: `erp_ops` when it has usage on schema `tenant` there, else `erp_admin`,
+ * and that only on a copy (`snapshot_live_refused`). Its own pools, at most 2 connections per
+ * override and role; `closeSnapshot(override)` ends them.
  */
 export function snapshotTenantDb(tenantId: string, override: SnapshotOverride): TenantDb {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
@@ -259,14 +356,7 @@ export function snapshotTenantDb(tenantId: string, override: SnapshotOverride): 
     tenantId,
     async read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
       const databaseId = await databaseIdOf(tenantId, 'admin');
-      const configured = adminUrls().tenantUrls[databaseId.toLowerCase()];
-      if (!configured) {
-        throw new SnapshotError(
-          'snapshot_no_database',
-          `no tenant database "${databaseId}" is configured`,
-        );
-      }
-      const url = withOverride(configured, o);
+      const url = await tenantUrlIn(databaseId, o);
       try {
         return await readTransaction(poolFor(o, url), tenantId, async (query) =>
           fn({ tenantId, query, storage: await snapshotStorage(query, tenantId) }),
@@ -299,6 +389,7 @@ export function snapshotPlatformDb(override: SnapshotOverride): SqlRunner {
 /** Ends the pools of one override (before its snapshot is removed); safe to call twice. */
 export async function closeSnapshot(override: SnapshotOverride): Promise<void> {
   const key = keyOf(checkedOverride(override));
+  granted.delete(key);
   const byUrl = pools.get(key);
   if (!byUrl) return;
   pools.delete(key);

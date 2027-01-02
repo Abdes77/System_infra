@@ -25,6 +25,7 @@ import {
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { addOrganizationMember, findOrCreateUser, provisionOrganization } from '@erp/server/auth';
@@ -33,6 +34,7 @@ import { main } from '../../../../tools/tenant-restore/cli.ts';
 import { registerTenantRestoreJob, setRestoreRuntime } from '../../src/jobs/tenant-restore.ts';
 import { loadRestoreRun, type RestoreRun } from '../../src/restore/engine.ts';
 import { OUTSIDE_TENANT_COLUMNS } from '../../src/restore/outside.ts';
+import { passHere, runStaffTasks, startPassesBy } from '../../src/staff-tasks/index.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import {
   createScratchLayout,
@@ -422,6 +424,9 @@ beforeAll(async () => {
   // A first: its seeding makes the plan B's tenant row names. Then the staff member, B and the
   // shared user, which are independent of each other: made side by side.
   a = await seedRestoreTenant('a');
+  // A's records are written to the old table, so A is in the old layout: a restore leaves the old
+  // tables of a `split` tenant alone (migration 3812).
+  await setRecordStorage(a.tenantId, 'legacy');
   [staff, b, sharedId] = await Promise.all([
     restoreStaffOwner(),
     seedTenantB(),
@@ -467,6 +472,9 @@ beforeAll(async () => {
   });
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   setRestoreRuntime({ source: kit.source });
+  // The pass of a request without its look at the databases, which notes what this host reaches: no part of
+  // a restore, and the comparison of every row stays exact.
+  startPassesBy(() => void runStaffTasks({ budgetMs: 20_000 }));
   // The admin process's role: the staff job's event is queued from staff code only.
   setDbRole('admin');
   resetJobs();
@@ -476,6 +484,7 @@ beforeAll(async () => {
 }, HOOK_MS);
 
 afterAll(async () => {
+  startPassesBy(passHere);
   setRestoreRuntime({});
   setDbRole('client');
   resetJobs();

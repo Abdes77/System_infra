@@ -2,7 +2,9 @@
 // conditions that name a role variable, link rules (`via`) and fields of type `orgUnit` with their
 // option `orgUnitDefault`. The builder's `draftApply` compares these units of a body with those of
 // the object before the call, as it does for `roleAppUnits`; the store applies what is published
-// whatever the key. Pure and browser-safe; it reads any value, also one that is not a valid body.
+// whatever the key. `accessTagUnits` is the same for the feature `access.tags` (part 12, 2.12): the
+// tags of a field and the tag rules of a role. Pure and browser-safe; both read any value, also one
+// that is not a valid body.
 import { RULE_ACTIONS, usesRoleVars } from '@erp/permissions';
 
 /**
@@ -63,6 +65,54 @@ export function accessRuleUnits(kind: string, body: unknown): AccessRuleUnits {
         if (def !== undefined) units.orgUnitDefault = def;
       }
       return units;
+    }
+    default:
+      return {};
+  }
+}
+
+/**
+ * What of a body `access.tags` governs, compared by deep equality as `AccessRuleUnits` are:
+ * - `field`: `{ tags }`, sorted, for their order means nothing; `{}` for a field without any;
+ * - `role`: `tagRules` as the body has them (absent without any), and in `types` one
+ *   `[type id, tags]` pair per type rule that has tag rules, sorted by type id;
+ * - every other kind: `{}`.
+ * An empty list or map holds no tag and no rule, so it counts as absent. A value of another shape
+ * is given as it is: it is a change, and the store refuses it.
+ */
+export type AccessTagUnits =
+  | { tags: unknown }
+  | { tagRules?: unknown; types: [typeId: string, tags: unknown][] }
+  | Record<string, never>;
+
+/** A list or map without an entry. */
+const isEmpty = (v: unknown): boolean =>
+  Array.isArray(v) ? v.length === 0 : isObject(v) && Object.keys(v).length === 0;
+
+/** The units of a body of `kind` that need `access.tags`; `{}` for a kind without any. */
+export function accessTagUnits(kind: string, body: unknown): AccessTagUnits {
+  /** The member `key` of `o` unless it is absent or empty. */
+  const held = (o: unknown, key: string): unknown => {
+    const v = isObject(o) ? own(o, key) : undefined;
+    return isEmpty(v) ? undefined : v;
+  };
+  switch (kind) {
+    case 'field': {
+      const tags = held(body, 'tags');
+      if (tags === undefined) return {};
+      return { tags: Array.isArray(tags) ? [...tags].sort() : tags };
+    }
+    case 'role': {
+      const types: [string, unknown][] = [];
+      const rules = isObject(body) ? own(body, 'rules') : undefined;
+      if (isObject(rules)) {
+        for (const typeId of Object.keys(rules).sort()) {
+          const tags = held(rules[typeId], 'tags');
+          if (tags !== undefined) types.push([typeId, tags]);
+        }
+      }
+      const tagRules = held(body, 'tagRules');
+      return tagRules === undefined ? { types } : { tagRules, types };
     }
     default:
       return {};

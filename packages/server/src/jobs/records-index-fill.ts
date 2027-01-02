@@ -7,6 +7,9 @@
 // 2. fills with `fillRecordIndex` within 5 seconds: pages of at most `FILL_PAGE` records, each its
 //    own `commitChange`, so a run can stop at any moment and the next one continues at the state
 //    row's `fill_after`. A save racing a page keeps its entry (part 1's page locks `for share`).
+// Before both, for the event a tenant restore queued (`{ restoreRun }`; server-admin, restore/swap.ts),
+// it deletes the entries of the records whose deletion the restore kept (`dropDeletedEntries`): only
+// the tenant's own role writes the index.
 // It returns `{ again: { afterSeconds: 60 } }` while part 1's 60-second rule holds every open
 // field, `{ again: {} }` (at once) while fields remain, and nothing once every flagged field is
 // ready. Each run fills at least one page before its time is checked, so the `again` loop always
@@ -23,6 +26,7 @@ import {
   onEvent,
 } from '@erp/jobs';
 import {
+  dropDeletedEntries,
   ensureRecordIndexFields,
   FILL_DELAY_MS,
   type FillBudget,
@@ -106,11 +110,20 @@ export function nextOf(fill: FillResult): JobResult {
   return { again: {} };
 }
 
-/** The handler of `records.index.fill`. The event's payload is not read: the run is the tenant's. */
+/** The restore run whose kept deletions the event is about (`{ restoreRun }`), or null. */
+function restoreRunOf(ctx: JobContext): string | null {
+  if (ctx.event?.topic !== `job.${RECORD_INDEX_FILL_JOB}`) return null;
+  const run = (ctx.event.payload as { restoreRun?: unknown } | null)?.restoreRun;
+  return typeof run === 'string' ? run : null;
+}
+
+/** The handler of `records.index.fill`. Of the event only a restore's `restoreRun` is read. */
 export async function fillRecordIndexJob(
   ctx: JobContext,
   options: RecordIndexFillOptions = {},
 ): Promise<JobResult> {
+  const restoreRun = restoreRunOf(ctx);
+  if (restoreRun !== null) await dropDeletedEntries(ctx.db, restoreRun);
   const run = await fillTenantIndexOnce(ctx.db, options, ctx.signal);
   await options.onRun?.(run);
   return nextOf(run.fill);

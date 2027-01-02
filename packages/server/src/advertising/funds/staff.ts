@@ -383,17 +383,19 @@ export async function adjustFunds(
  * month when it is asked.
  *
  * A request of the staff app ends after 30 seconds. With hundreds of invoices the call ends before
- * that with a part paid back; the next one goes on with the others.
+ * that with a part paid back; the next one goes on with the others. `sliceMs`: a caller with less time
+ * than `REFUND_MS` says so; what is begun by then ends some seconds later.
  */
 export async function staffRefund(
   db: TenantDb,
   actor: Actor,
   deps: FundsDeps = {},
+  { sliceMs = REFUND_MS }: { sliceMs?: number } = {},
 ): Promise<{ refundMinor: number }> {
   refuseOthers(actor);
   const now = nowOf(deps);
   if (await db.read((tx) => isSpendOpen(tx, now))) throw new FundsError('spend_open');
-  const slice = { lanes: REFUND_LANES, goesOn: sliceOf(deps, REFUND_MS) };
+  const slice = { lanes: REFUND_LANES, goesOn: sliceOf(deps, Math.min(sliceMs, REFUND_MS)) };
   const { first, later } = await refundsUnderWay(db);
   // One whose answer was lost goes on first: for a closed tenant a job does it only once a day.
   await followRefunds(db, first, deps, slice);

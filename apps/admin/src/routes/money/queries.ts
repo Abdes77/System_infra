@@ -78,13 +78,30 @@ export function useMoneyAccess() {
 
 /** Codes of a refusal: the call changed nothing, and another answer is not on its way. */
 const REFUSALS = new Set(['VALIDATION', 'CONFLICT', 'NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED']);
-export const isRefusal = (error: unknown): boolean => REFUSALS.has(errorCode(error) ?? '');
+/**
+ * Reasons of a `CONFLICT` that say no such thing: the work is a staff task that was begun and broke off,
+ * or that goes on. It may be done, or still be done.
+ */
+const MAY_BE_DONE: readonly unknown[] = ['task_interrupted', 'task_pending'];
+/**
+ * Codes that say it of a first call only. A call that waits for its staff task is repeated (`api.ts`), and
+ * the repeat may be refused before it reaches the task, or find its answer gone: the work goes on or is done.
+ */
+const OF_THE_REPEAT: readonly string[] = ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED'];
+const reasonOf = (error: unknown): unknown =>
+  (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+export function isRefusal(error: unknown): boolean {
+  const code = errorCode(error) ?? '';
+  if (code === 'CONFLICT' && MAY_BE_DONE.includes(reasonOf(error))) return false;
+  const isRepeat = (error as { staffTask?: unknown } | null)?.staffTask !== undefined;
+  return REFUSALS.has(code) && !(isRepeat && OF_THE_REPEAT.includes(code));
+}
 
 /** The catalog key (namespace `admin`) of what a refused or failed call says. */
 export function refusalKey(error: unknown): string {
   const code = errorCode(error);
   if (code === 'CONFLICT') {
-    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    const reason = reasonOf(error);
     if (reason === 'below_zero') return 'moneyPage.refusal.belowZero';
     if (reason === 'spend_open') return 'moneyPage.refusal.spendOpen';
   }

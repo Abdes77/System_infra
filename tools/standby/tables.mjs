@@ -20,6 +20,11 @@ export const STANDBY_SKIP = Object.freeze([
   },
   { name: 'standby.state', reason: 'each side keeps its own role (primary, standby or none)' },
   {
+    name: 'staff_reach.*',
+    reason:
+      'each side keeps its own record of which role holds the staff rights there: rights are not copied, and the oid of a role is another one on another server',
+  },
+  {
     name: 'pgboss.*',
     reason:
       'the job queue is disposable and rebuilt after a switch (decision 016); pg-boss also makes partitions at run time',

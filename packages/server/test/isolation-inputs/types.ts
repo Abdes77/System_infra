@@ -10,6 +10,18 @@ export interface TenantIds {
   /** `<subdomain>.<APP_DOMAIN>`. */
   host: string;
   subdomain: string;
+  /** The active custom name of `siteId` (`platform.site_domains`); it holds the sentinel. */
+  siteHost: string;
+  /** A website of this tenant alone (TWS1S09), live, with a version before the live one. */
+  siteId: string;
+  /** A version of `siteId` that is neither live nor the one before, approved for a test; it holds the sentinel. */
+  siteVersionId: string;
+  /** The SHA-256 of the content of `siteVersionId`. */
+  siteVersionSha: string;
+  /** Read again before every call: the `rev` of `siteId`. */
+  siteRev: number;
+  /** A `clean` PNG of the owner (kind `attachment`, bytes stored) that no record holds; its name carries the sentinel. */
+  siteFileId: string;
   /** The owner: holds every grant and every right on both record types. */
   ownerId: string;
   /** A member (user id) besides the owner. */
@@ -115,6 +127,10 @@ export interface TenantIds {
   inboxWidgetChannelVersion: number;
   /** The lead record the ingest made for the customer of the tenant's first inbound message. */
   inboxLeadId: string;
+  /** The lead of a second customer who wrote on the test channel. */
+  inboxOtherLeadId: string;
+  /** The open suggestion (`conversation_key`) that `inboxLeadId` and `inboxOtherLeadId` are one. */
+  inboxSuggestionId: string;
   /** The conversation record of that message (the lead's, on the test channel). */
   inboxConversationId: string;
   /** Read again before every call: the `version` of `inboxConversationId`. */
@@ -253,6 +269,10 @@ export interface TenantIds {
   sharedScreenMailId: string;
   /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
   sharedScreenCopyId: string;
+  /** A page the owner made for themselves (`tenant.personal_pages`, part 47); its title and screen carry the sentinel. */
+  personalPageId: string;
+  /** A second such page of the owner, which a call may remove. */
+  sparePersonalPageId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
@@ -293,6 +313,18 @@ export interface TenantIds {
    */
   taxRegistrationId: string;
   /**
+   * A draft invoice of `entityId` with one line, to a person (T15IS04); the buyer's name and the
+   * line's text carry the sentinel. It is calculated once the entity has its country pack.
+   */
+  invoiceId: string;
+  /**
+   * A posted invoice of `entityId` with one line (T15IS09), brought there with plain SQL as the
+   * entity has no country pack; the buyer's name and the line's text carry the sentinel.
+   */
+  postedInvoiceId: string;
+  /** A payment of `postedInvoiceId` (T15IS10); its reference and its note carry the sentinel. */
+  invoicePaymentId: string;
+  /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
@@ -316,6 +348,13 @@ export interface TenantIds {
   aiProposalId: string;
   /** A second one of the same answer, for `ai.actionDismiss`. */
   aiSpareProposalId: string;
+  /**
+   * A turn of the assistant (TAS1S04) of the owner that is done; its answer is the one to
+   * `aiMessageId` in `aiConversationId`, whose id it has, as every ended turn.
+   */
+  assistantTurnId: string;
+  /** A turn of the owner that is `working` and held by no call; its text carries the sentinel. */
+  assistantWorkingTurnId: string;
   /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
   apiKeyId: string;
   /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
@@ -375,6 +414,8 @@ export interface PlatformArg {
     | 'bigint'
     | 'jsonb'
     | 'timestamptz'
+    | 'timestamptz[]'
+    | 'float8'
     | 'boolean'
     | 'date';
   /** The value of a valid call as the tenant whose ids are given. */
@@ -405,5 +446,7 @@ export type PlatformInputs = Record<string, PlatformEntry>;
  */
 export interface DefinerEntry {
   args: PlatformArg[];
+  /** Runs before the calls of the function in the same session, so that the valid one ends well. */
+  first?: { sql: string; params: string[] };
 }
 export type DefinerInputs = Record<string, DefinerEntry>;
