@@ -209,6 +209,7 @@ import {
   tenantConfigRollback,
   tenantConfigVersions,
 } from './tenant-config.ts';
+import { tenantsPriceGet, tenantsPriceGive } from './tenant-price.ts';
 import {
   tenantRestoreCancel,
   tenantRestoreGet,
@@ -223,6 +224,7 @@ import {
   totalsRollupsSetEnabled,
   totalsRollupsTenant,
 } from './totals-rollups.ts';
+import { trialsOffersFigures, trialsRunning } from './trial-figures.ts';
 import {
   trialsExtend,
   trialsOffersEnd,
@@ -294,6 +296,7 @@ export const implemented: Tree = {
     reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
+    price: { get: tenantsPriceGet, give: tenantsPriceGive },
   },
   templates: {
     list: templatesList,
@@ -399,7 +402,9 @@ export const implemented: Tree = {
       save: trialsOffersSave,
       reoffer: trialsOffersReoffer,
       end: trialsOffersEnd,
+      figures: trialsOffersFigures,
     },
+    running: trialsRunning,
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },

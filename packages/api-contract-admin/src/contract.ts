@@ -363,6 +363,91 @@ const connectorTypes = {
   list: adminProcedure('tenants.read').output(z.object({ types: z.array(connectorTypeSchema) })),
 };
 
+// The price of one company (TOF3S06, Q42.304): what it holds, and another price of its plan given by staff
+// (`platform.tenant_prices`, migration 4245).
+
+/** A price per user as the page of a customer says it. */
+export const tenantPriceLineSchema = z.object({
+  /** The line of `plans.prices`; null: a price at Stripe that is no line of ours. */
+  id: z.string().nullable(),
+  /** Per user and interval, in the minor units of `@erp/money`. */
+  amountMinor: z.number().int(),
+  /** Three capital letters. */
+  currency: z.string(),
+  interval: z.enum(['month', 'year']),
+  /** `unspecified`: only of a price that is no line. */
+  tax: z.enum(['exclusive', 'inclusive', 'unspecified']),
+  /** New customers of the plan get it too. */
+  inUse: z.boolean(),
+  /** `amountMinor` is rounded up: only of a price that is no line. */
+  rounded: z.literal(true).optional(),
+});
+export type TenantPriceLine = z.infer<typeof tenantPriceLineSchema>;
+
+/** A price staff gave the company. */
+export const tenantPriceGivenSchema = z.object({
+  id: z.string(),
+  line: tenantPriceLineSchema,
+  /** The plan of the line. One that is open is over (`plan_changed`) as soon as the company is on another. */
+  planKey: z.string(),
+  /**
+   * True: given for the subscription it has, whose price stays what it is until this one is put on it.
+   * False: the company had none, and is shown this price and pays it since `at`.
+   */
+  forSubscription: z.boolean(),
+  reason: z.string(),
+  /** The staff id, and the name when it is known. */
+  by: z.string(),
+  byName: z.string().nullable(),
+  /** ISO times, UTC. */
+  at: z.string(),
+  /** From when it may be put on the subscription; null: with its next bill, or `forSubscription` is false. */
+  notBefore: z.string().nullable(),
+  /** When the company was told by mail. */
+  toldAt: z.string().nullable(),
+  /** When the company was seen to pay it. */
+  appliedAt: z.string().nullable(),
+  /** Null beside `endedWhy` `subscription_over`: the subscription is over and nobody noted it yet. */
+  endedAt: z.string().nullable(),
+  endedWhy: z.enum(['replaced', 'taken_back', 'plan_changed', 'subscription_over']).nullable(),
+});
+export type TenantPriceGiven = z.infer<typeof tenantPriceGivenSchema>;
+
+/** The answer of `tenants.price.get` and `tenants.price.give`. */
+export const tenantPriceSchema = z.object({
+  /** Changes when the company holds another price, or what staff gave it changes. */
+  version: z.string(),
+  /** The mode of this server's key; null: none is set, and nothing is sold or given. */
+  mode: z.object({ livemode: z.boolean(), source: z.enum(['stripe', 'standin']) }).nullable(),
+  /** The plan the company is on. */
+  plan: z.string(),
+  /** What it pays, or would pay if it bought its plan now. Null: no price, or `unread`. */
+  held: tenantPriceLineSchema.nullable(),
+  /**
+   * Where `held` comes from: the price on its subscription; given by staff; that of its offer; that of its
+   * signup; the plan's price for new customers.
+   */
+  heldBy: z.enum(['subscription', 'given', 'offer', 'signup', 'in_use']),
+  /** True: what it pays cannot be read at Stripe at this moment, so `held` is null and nothing can be given. */
+  unread: z.boolean(),
+  /** The price given that is not in effect on its subscription yet, or that it holds without one. */
+  open: tenantPriceGivenSchema.nullable(),
+  /** Those that are over, the newest first. */
+  past: z.array(tenantPriceGivenSchema),
+  /**
+   * What `give` can take: finished prices of the plan in this mode, for a subscription of its currency and
+   * interval. The price it holds is one of them only while one is open: to give it takes that one back. One
+   * that is no line of ours is not among them: `give` takes null for it.
+   */
+  choices: z.array(tenantPriceLineSchema),
+  /**
+   * The day (ISO, midnight UTC) a mail sent now would name for a higher price: it counts from the first billing
+   * period that begins on or after it. The mail goes later than now, so this is the earliest.
+   */
+  higherFrom: z.string(),
+});
+export type TenantPrice = z.infer<typeof tenantPriceSchema>;
+
 const tenants = {
   list: adminProcedure('tenants.read')
     .input(
@@ -494,6 +579,34 @@ const tenants = {
     )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
     .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
+  price: {
+    /** The price of the company, and those staff gave it. Of one with a subscription it asks Stripe. */
+    get: adminProcedure('tenants.read').input(tenantId).output(tenantPriceSchema),
+    /**
+     * Gives the company another price of its plan, with a reason (1 to 500 characters, in the staff's log).
+     * It needs `plans.write` as well (`FORBIDDEN`), so the role `support` reads a price and gives none.
+     * Without a subscription it is shown this price and would pay it from now on. With one nothing is
+     * charged differently yet: it is kept as `open`, with the day from which it may count. An open one
+     * before it ends as `replaced`. The price the company holds already (`held.id`, which is null for one that
+     * is no line of ours): the open one ends as `taken_back`, also when that price is archived at Stripe.
+     * `VALIDATION`, `priceId`: as `trials.offers.save` refuses a price (`invalid_id` to `not_answered`), and
+     * `other_currency`, `other_interval` (than its subscription), `same_price` (it holds it, and none is
+     * open); null while it holds a line of ours is `unknown_price`. `reason`: `required`, `too_long`.
+     * `CONFLICT`, `stale`: another `version` by now. `NOT_FOUND`: also a closed company.
+     */
+    give: adminProcedure('billing.override')
+      .input(
+        z.object({
+          tenantId: z.string(),
+          /** Null: the price it holds, which is no line of ours; so the open one is taken back. */
+          priceId: z.string().nullable(),
+          reason: z.string(),
+          /** The `version` of the answer the decision was made on. */
+          expectedVersion: z.string(),
+        }),
+      )
+      .output(tenantPriceSchema),
+  },
 };
 
 const templateRef = z.object({ templateId: z.string() });
@@ -560,7 +673,13 @@ const templates = {
     .output(aiBuilderProposalSchema),
   versions: adminProcedure('templates.read')
     .input(templateRef)
-    .output(z.object({ versions: z.array(templateVersionSchema) })),
+    .output(
+      z.object({
+        versions: z.array(templateVersionSchema),
+        /** How many active tenants could not be read: they are in no `pinnedBy`. */
+        unread: z.number().int(),
+      }),
+    ),
 };
 
 export type TemplateSummary = z.infer<typeof templateSummarySchema>;
@@ -682,7 +801,13 @@ const upgrades = {
   /** The active tenants that run an older version than `version` of the template. */
   candidates: adminProcedure('upgrades.run')
     .input(z.object({ templateId: z.string(), version: z.number().int() }))
-    .output(z.object({ tenants: z.array(upgradeCandidateSchema) })),
+    .output(
+      z.object({
+        tenants: z.array(upgradeCandidateSchema),
+        /** The active tenants that could not be read: nobody knows which version they run. */
+        unread: z.array(upgradeCandidateSchema.omit({ version: true })),
+      }),
+    ),
   plan: adminProcedure('upgrades.run')
     .input(upgradeInput)
     .output(z.object({ results: z.array(upgradePlanResultSchema) })),
@@ -825,6 +950,19 @@ export const overridesSchema = z.object({
     trialEndsAt: z.string().nullable(),
     subscription: subscriptionEndSchema.optional(),
     keep: keptDataSchema.optional(),
+    /**
+     * Its plan had ended, and it went on by itself with the offer staff named for that plan, which has no end and is
+     * not charged for; a debt of before can still restrict or shut it. Absent: it is on no such offer, or is closed.
+     */
+    offerAfterPlan: z
+      .object({
+        /** The family of the offer. */
+        family: z.string(),
+        code: z.string().nullable(),
+        title: z.record(z.string(), z.string()).nullable(),
+        since: z.string(),
+      })
+      .optional(),
     /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
     policy: z.string().nullable(),
     /** The policy the tenant follows: its override, else its plan's, else `default`. */
@@ -1587,6 +1725,8 @@ export const planSchema = z.object({
   limits: z.record(z.string(), z.number()),
   /** The tenants on the plan, closed ones included. */
   tenantCount: z.number().int(),
+  /** The family of the offer a company can go on with once this plan has ended; null or absent: none. */
+  nextFamily: z.string().nullable().optional(),
   /**
    * Changes exactly when a field `plans.save` writes changes (not the features, limits or
    * `tenantCount`); `plans.save` takes it back as `expectedVersion`.
@@ -1605,6 +1745,13 @@ export const planSaveInputSchema = z.object({
   seatMax: z.number().int().nullable(),
   billingPolicy: z.string().nullable(),
   status: planStatusSchema,
+  /**
+   * The offer a company can go on with once this plan has ended, by its family: one whose offered version has no
+   * end and needs no card. Null: none. Left out: as it is stored, which an older page does. Refused
+   * (`VALIDATION` at `nextFamily`), when it is another one than stored: `unknown_offer`, `offer_not_offered`,
+   * `offer_has_end`, `offer_needs_card`.
+   */
+  nextFamily: z.string().nullable().optional(),
   /**
    * `new` for a plan that must not exist yet (`CONFLICT`, reason `plan_exists`), else the `version`
    * the plan was read with (`CONFLICT`, reason `stale`, when it was changed since). Omitted: the
@@ -1645,6 +1792,8 @@ export const planPriceLineSchema = z.object({
    * one, held from their signup. See `unnoted` for those this cannot count.
    */
   tenantCount: z.number().int(),
+  /** The published offers that name it in the version they offer now; they go on selling it when it is stopped. */
+  offers: z.number().int(),
   /**
    * What Stripe says of its price now. `archived`, `differs`, `missing`: nothing is sold at it.
    * `not_answered`: nothing is known. Null: `making`, or a line of the other mode, which is not asked about.
@@ -1848,6 +1997,22 @@ export const trialOfferSchema = z.object({
   title: z.record(z.string(), z.string()).nullable().optional(),
   /** Its text for a visitor, by language; null: none. */
   description: z.record(z.string(), z.string()).nullable().optional(),
+  /** The line of the plan's prices this version is sold at; null: the plan's price in use. */
+  priceId: z.string().nullable().optional(),
+  /** That line, as a page says it; `inUse`: new customers of the plan get it too. Null without `priceId`. */
+  price: z
+    .object({
+      id: z.string(),
+      /** Per user and interval, in the minor units of `@erp/money`. */
+      amountMinor: z.number().int(),
+      /** Three capital letters. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: z.enum(['exclusive', 'inclusive']),
+      inUse: z.boolean(),
+    })
+    .nullable()
+    .optional(),
   /**
    * Changes exactly when a field an edit writes changes (not `uses`); `trials.offers.save` takes
    * it back as `expectedVersion`.
@@ -1860,7 +2025,7 @@ export const trialOfferSaveInputSchema = z.object({
   /**
    * Absent: a new offer. Of a draft: the draft is changed. Of a published version: with the same
    * content `status`, `maxUses` and `validUntil` are written for the whole offer; with other content
-   * (`days` to `featuresOff`, `limits`, and `recordTypes` to `description`) a new version is made, is
+   * (`days` to `featuresOff`, `limits`, and `recordTypes` to `priceId`) a new version is made, is
    * offered from now on and is the answer. `scope`, `code`, `email` and `planKey` are then fixed
    * (`VALIDATION`, `immutable`).
    */
@@ -1898,6 +2063,15 @@ export const trialOfferSaveInputSchema = z.object({
   /** At most 600 characters a language. */
   description: z.record(z.string(), z.string()).nullable().optional(),
   /**
+   * A price of the plan (`plans.prices`), in use or not; null: the plan's price in use. Omitted: none for a
+   * new offer, unchanged for an edit. Refused (`VALIDATION`, `priceId`): `invalid_id`, `unknown_price`,
+   * `other_plan`, `payments_not_set_up`, `other_mode`, `not_ready`, `price_differs` (not what the line says
+   * at Stripe), `take_over_first` (the plan is still sold by its lookup key) and `not_answered` (Stripe is
+   * silent: the same again can end well). Of a published version that gives what it gave nothing is asked,
+   * unless it had ended and is opened again.
+   */
+  priceId: z.string().nullable().optional(),
+  /**
    * Only with `id`: the `version` the offer was read with; an offer changed since, or a version that
    * is not the offered one any more, is refused (`CONFLICT`, reason `stale`). Omitted: the save
    * overwrites whatever is there.
@@ -1906,8 +2080,65 @@ export const trialOfferSaveInputSchema = z.object({
 });
 export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
 
+/** A company whose trial runs (`billing_state`: `trialing`), as `trials.running` lists it. */
+export const runningTrialSchema = z.object({
+  tenantId: z.string(),
+  name: z.string(),
+  planKey: z.string(),
+  /** The version the company is on; null: a trial whose offer nobody stored. */
+  offer: z
+    .object({
+      id: z.string(),
+      /** What the versions of one offer share. */
+      family: z.string(),
+      code: z.string().nullable(),
+      title: z.record(z.string(), z.string()).nullable(),
+    })
+    .nullable(),
+  /** True: the trial of a subscription; false: a trial without a card. */
+  cardRequired: z.boolean(),
+  /** The moment it ends, ISO; null: the subscription names none. */
+  lastDay: z.string().nullable(),
+});
+export type RunningTrial = z.infer<typeof runningTrialSchema>;
+
+/** What came of a version, or of a whole offer. */
+export const trialFiguresSchema = z.object({
+  /** Signups that were shown it. */
+  signups: z.number().int(),
+  /** Companies that exist and began on it or took it later. */
+  workspaces: z.number().int(),
+  /** Those of them that pay now, or whose payment is overdue. */
+  paying: z.number().int(),
+});
+export const offerFiguresSchema = z.object({
+  family: z.string(),
+  /** Oldest first. */
+  versions: z.array(trialFiguresSchema.extend({ id: z.string() })),
+  /** A company that used two versions counts once. */
+  all: trialFiguresSchema,
+  /**
+   * Places of the offer that are taken and not in `uses` yet: `held` by payment pages that are open, each
+   * for a while, and `waiting`: paid, and the company is not made yet. Zero for an offer without `maxUses`.
+   * For staff only: a visitor is never told such a number.
+   */
+  held: z.number().int(),
+  waiting: z.number().int(),
+});
+export type OfferFigures = z.infer<typeof offerFiguresSchema>;
+
 /** Trial offers and the extension of a card-less trial (Q6.34, Q6.35). */
 const trials = {
+  /** The trials that run, the nearest last day first; 50 in a page, `next` is the next `cursor`. */
+  running: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        cursor: z.string().optional(),
+        offerFamily: z.string().optional(),
+        cardRequired: z.boolean().optional(),
+      }),
+    )
+    .output(z.object({ trials: z.array(runningTrialSchema), next: z.string().nullable() })),
   offers: {
     /** Every version of every offer, newest first; each filter is optional. */
     list: adminProcedure('tenants.read')
@@ -1927,7 +2158,8 @@ const trials = {
     /**
      * Offers this version again, in place of the one of its family that is offered now; it must be
      * `active` (`VALIDATION`, `id`, `not_active`). Nothing is written anew, and for the offered one
-     * nothing changes.
+     * nothing changes. A version with a price of its own is looked at as `save` looks at it: the refusals
+     * of `priceId` stand at `id`, and `CONFLICT`, `stale`: the offer changed meanwhile.
      */
     reoffer: adminProcedure('plans.write')
       .input(z.object({ id: z.string() }))
@@ -1936,6 +2168,10 @@ const trials = {
     end: adminProcedure('plans.write')
       .input(z.object({ id: z.string() }))
       .output(trialOfferSchema),
+    /** Signups, workspaces and paying companies per offer, newest first; an unknown family is left out. */
+    figures: adminProcedure('tenants.read')
+      .input(z.object({ families: z.array(z.string()).optional() }))
+      .output(z.object({ offers: z.array(offerFiguresSchema) })),
   },
   /**
    * Sets the end of a card-less trial that is running or just ended; `reason` is required. `until` is no

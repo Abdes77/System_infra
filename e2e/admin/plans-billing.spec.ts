@@ -1,5 +1,5 @@
-// The staff pages for billing policies, the limits report and a customer's plan and billing, as one
-// journey of the owner (autobuild/archive/TUI08, section 8): one sign-in and one load, then from page
+// The staff pages for billing policies, the limits report, a customer's plan and billing and the running
+// trials, as one journey of the owner (autobuild/archive/TUI08, section 8): one sign-in and one load, then from page
 // to page by the menu and by links, with one real action per page. The plans, trial offers and
 // setting presets are `plans-offers.spec.ts`: two files, because the time limit counts a whole file;
 // neither needs what the other made. Every page is scanned at both widths and in both languages with
@@ -134,5 +134,16 @@ test('the owner works billing policies, the limits report and a trial', async ({
     await expect(page.locator('[data-slot="billing-last-change"]')).toContainText(reason);
     await expect(end).not.toHaveText(before);
     await scanEverywhere(page, 'billing tab of a customer');
+  });
+
+  await part(page, 'running trials', async () => {
+    await openByMenu(page, 'Trials');
+    await page.getByRole('button', { name: 'Running trials', exact: true }).click();
+    const row = page.locator('[data-trial]').filter({ hasText: workspace.name });
+    // The five days it had and the seven that were added.
+    await expect(row).toContainText('12 days left');
+    await scanEverywhere(page, 'running trials');
+    await row.getByRole('link', { name: workspace.name }).click();
+    await expect(page).toHaveURL(new RegExp(`/tenants/${workspace.id}`));
   });
 });

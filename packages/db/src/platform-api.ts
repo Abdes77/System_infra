@@ -53,6 +53,7 @@ import type {
   OAuthState,
   OfferChange,
   OfferedPlan,
+  PaidPrice,
   PaymentAccountRow,
   PlanPrice,
   PlatformApi,
@@ -77,6 +78,9 @@ import type {
   SubscriptionSaved,
   TakenOffer,
   TemplateVersion,
+  TenantPriceDue,
+  TenantPriceMay,
+  TenantPriceRow,
   TenantRef,
   TenantRuntime,
   TenantScript,
@@ -124,12 +128,16 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNUP_PROVISIONED',
   'REGION_CLOSED',
   'OFFER_NOT_VALID',
+  'OFFER_HOLDS_LIMIT',
   'HAS_SUBSCRIPTION',
   'NOT_OPEN',
   'NO_OFFER',
   'OFFER_CHANGED',
   'OFFER_NEEDS_CARD',
   'ALREADY_USED',
+  'NOT_ENDED',
+  'HAS_DEBT',
+  'DELETION_STARTED',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'INVALID_METER',
@@ -593,6 +601,14 @@ const signupOf = (r: Row): Signup => ({
 });
 
 /** A row of the functions of migration 4220 that answer a price. */
+/** What is paid on a subscription, as the arguments `p_amount` to `p_tax` of migration 4246. */
+const paidArgs = (paid: PaidPrice | null): unknown[] => [
+  paid?.amountMinor ?? null,
+  paid?.currency ?? null,
+  paid?.interval ?? null,
+  paid?.tax ?? null,
+];
+
 const planPriceOf = (r: Row): PlanPrice => ({
   id: r.id as string,
   planKey: r.plan_key as string,
@@ -1017,6 +1033,26 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       ]);
       return (r as Row).stored as boolean;
     },
+    async offer_price(offerId) {
+      const r = await first('select * from platform_api.offer_price($1::uuid)', [offerId]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_offer_price(signupId) {
+      const r = await first(
+        `select g.* from platform_api.signup_get($1::uuid) s
+          cross join lateral platform_api.offer_price(s.trial_offer_id) g
+          where g.id = s.price_id`,
+        [signupId],
+      );
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_offer_price(signupId, offerId, priceId) {
+      const r = await first(
+        'select platform_api.signup_set_offer_price($1::uuid, $2::uuid, $3::uuid) as stored',
+        [signupId, offerId, priceId],
+      );
+      return (r as Row).stored as boolean;
+    },
     async tenant_held_price(tenantId, livemode) {
       const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
         tenantId,
@@ -1024,8 +1060,102 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       ]);
       return r ? planPriceOf(r) : null;
     },
+    async tenant_price_next(tenantId, livemode) {
+      const [r] = await rows('select * from platform_api.tenant_price_next($1::uuid, $2::bool)', [
+        tenantId,
+        livemode,
+      ]);
+      if (!r) return null;
+      return {
+        amountMinor: Number(r.amount_minor),
+        currency: r.currency as string,
+        interval: r.interval as PlanPrice['interval'],
+        tax: r.tax as PlanPrice['tax'],
+        notBefore: r.not_before as Date | null,
+      };
+    },
     async tenant_price_note(tenantId, priceId) {
       await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
+    },
+    async tenant_prices_due(region, limit) {
+      const list = await rows('select * from platform_api.tenant_prices_due($1::text, $2::int)', [
+        region,
+        limit,
+      ]);
+      return list.map(
+        (r): TenantPriceDue => ({
+          tenantId: r.tenant_id as string,
+          id: r.id as string,
+          todo: r.todo as TenantPriceDue['todo'],
+          subscriptionId: r.stripe_subscription_id as string | null,
+        }),
+      );
+    },
+    async tenant_price_get(tenantId, id) {
+      const [r] = await rows('select * from platform_api.tenant_price_get($1::uuid, $2::uuid)', [
+        tenantId,
+        id,
+      ]);
+      if (!r) return null;
+      return {
+        subscriptionId: r.stripe_subscription_id as string | null,
+        runsSubscriptionId: r.runs_subscription_id as string | null,
+        priceId: r.price_id as string,
+        wasPriceId: r.was_price_id as string | null,
+        wasNotHigher: r.was_not_higher as boolean,
+        notBefore: r.not_before as Date | null,
+        toldAt: r.told_at as Date | null,
+        applied: r.applied as boolean,
+        endedAt: r.ended_at as Date | null,
+        endedWhy: r.ended_why as TenantPriceRow['endedWhy'],
+        backDue: r.back_due as boolean,
+        replacesToldAt: r.replaces_told_at as Date | null,
+        onItsWay: r.on_its_way as boolean,
+      };
+    },
+    async tenant_price_telling(tenantId, id, subscriptionId, paid) {
+      const [r] = await rows(
+        `select not_before from platform_api.tenant_price_telling(
+           $1::uuid, $2::uuid, $3::text, $4::int8, $5::text, $6::text, $7::text)`,
+        [tenantId, id, subscriptionId, ...paidArgs(paid)],
+      );
+      return r ? { notBefore: r.not_before as Date | null } : null;
+    },
+    async tenant_price_told(tenantId, id, subscriptionId) {
+      const r = await first(
+        'select platform_api.tenant_price_told($1::uuid, $2::uuid, $3::text) as told',
+        [tenantId, id, subscriptionId],
+      );
+      return (r as Row).told as boolean;
+    },
+    async tenant_price_back_told(tenantId, id) {
+      const r = await first(
+        'select platform_api.tenant_price_back_told($1::uuid, $2::uuid) as told',
+        [tenantId, id],
+      );
+      return (r as Row).told as boolean;
+    },
+    async tenant_price_may_change(tenantId, id, subscriptionId, paid, periodEnd) {
+      const r = await first(
+        `select platform_api.tenant_price_may_change(
+           $1::uuid, $2::uuid, $3::text, $4::int8, $5::text, $6::text, $7::text, $8::timestamptz) as may`,
+        [tenantId, id, subscriptionId, ...paidArgs(paid), iso(periodEnd)],
+      );
+      return (r as Row).may as TenantPriceMay;
+    },
+    async tenant_price_applied(tenantId, id, subscriptionId) {
+      const r = await first(
+        'select platform_api.tenant_price_applied($1::uuid, $2::uuid, $3::text) as applied',
+        [tenantId, id, subscriptionId],
+      );
+      return (r as Row).applied as boolean;
+    },
+    async tenant_price_missed(tenantId, id, code) {
+      const r = await first(
+        'select platform_api.tenant_price_missed($1::uuid, $2::uuid, $3::text) as told',
+        [tenantId, id, code],
+      );
+      return (r as Row).told as boolean;
     },
     async billing_price_differs(priceId, reason) {
       await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [
@@ -1316,6 +1446,42 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       ]);
       return signupOf(r as Row);
     },
+    async signup_take_place(signupId, offerId, ipHash) {
+      const r = await first(
+        'select * from platform_api.signup_take_place($1::uuid, $2::uuid, $3::text)',
+        [signupId, offerId, ipHash],
+      );
+      return signupOf(r as Row);
+    },
+    async signup_place_lost(signupId) {
+      const r = await first('select platform_api.signup_place_lost($1::uuid) as lost', [signupId]);
+      return (r as Row).lost as boolean;
+    },
+    async signup_offer_undo(signupId) {
+      const r = await first('select platform_api.signup_offer_undo($1::uuid) as undone', [
+        signupId,
+      ]);
+      return (r as Row).undone as boolean;
+    },
+    async signup_offer_close(signupId) {
+      const r = await first('select platform_api.signup_offer_close($1::uuid) as closed', [
+        signupId,
+      ]);
+      return (r as Row).closed as boolean;
+    },
+    async signup_offer_mine(signupId, offerId) {
+      const found = await rows(
+        'select id from platform_api.signup_offer_mine($1::uuid, $2::uuid) as m (id)',
+        [signupId, offerId],
+      );
+      return found.map((r) => r.id as string);
+    },
+    async signup_offer_release(signupId) {
+      const r = await first('select platform_api.signup_offer_release($1::uuid) as released', [
+        signupId,
+      ]);
+      return (r as Row).released as boolean;
+    },
     async regions_open() {
       const result = await rows('select id from platform_api.regions_open()');
       return result.map((r) => r.id as string);
@@ -1369,6 +1535,19 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
     async tenant_next_offer(tenantId) {
       const r = await first('select platform_api.tenant_next_offer($1::uuid) as offer', [tenantId]);
       return ((r as Row).offer as NextOffer | null) ?? null;
+    },
+    async tenant_offer_after_end(tenantId) {
+      const r = await first('select platform_api.tenant_offer_after_end($1::uuid) as offer', [
+        tenantId,
+      ]);
+      return ((r as Row).offer as NextOffer | null) ?? null;
+    },
+    async subscription_left_behind(tenantId, stripeSubscriptionId) {
+      const r = await first('select platform_api.subscription_left_behind($1::uuid, $2) as is_so', [
+        tenantId,
+        stripeSubscriptionId,
+      ]);
+      return (r as Row).is_so === true;
     },
     async tenant_offer_change(tenantId) {
       const r = await first('select platform_api.tenant_offer_change($1::uuid) as change', [

@@ -119,6 +119,8 @@ describe('trials.offers.save', () => {
       family: offer.id,
       offered: true,
       recordTypes: null,
+      price: null,
+      priceId: null,
       nextFamily: null,
       perPerson: 1,
       title: null,

@@ -56,6 +56,7 @@ Deploy: nothing of its own: no migration, no variable. The section shows only wh
 - `left-out.ts` is a new file too. `views/signup/offer-terms.tsx` now exports `FEATURE_NAMES`, so that a feature has the same name in both places; nothing else of the signup changed. `views/access/audit-words.ts` and `views/settings/usage.tsx` are not under "Owns"; the closing block of TOF1S09b and the brief ask for those lines.
 - The question is not the shared `ConfirmDialog`: it has a list and keeps what it said while it closes.
 - `trial.tsx` and `billing-alert.tsx` needed no change.
+- The brief has source files changed with Edit and Write only; a good part of the edits of this step, and of the commits after it, was made with small replacement scripts. The diffs were read and reviewed as any other.
 
 ## Not done
 

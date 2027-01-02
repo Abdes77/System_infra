@@ -129,6 +129,8 @@ test('the owner works the staff pages for plans, trial offers and presets', asyn
       await expectGone(change);
       await expect(offer).toHaveCount(1);
       await expectSeen(offer.getByRole('cell', { name: '28', exact: true }));
+      // Nobody has signed up with it: the numbers are there, and they are zero.
+      await expect(offer.locator('[data-figure]')).toHaveText(['0', '0', '0']);
       await offer.getByRole('button', { name: `Change the offer ${code}` }).click();
       await expect(change.locator('[data-version]')).toHaveCount(1);
       await expect(change.locator('[data-version]')).toContainText('Days: 21');

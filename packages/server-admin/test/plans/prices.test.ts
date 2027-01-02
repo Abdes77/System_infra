@@ -2,6 +2,7 @@
 // the real functions of migration 4220 and the stand-in of tools/stripe-mock: what staff see of a plan's
 // prices, each write with its answer, its refusals, what Stripe was asked and its row in the log, and who
 // is second. The plans are those of `linedPlan`, which are retired at the end: one with lines stays.
+import type { TrialOffer } from '@erp/api-contract-admin';
 import { type PlanPrice, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -21,7 +22,8 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
-import { issuesOf, sql } from './support.ts';
+import { removeOffers } from '../trials/support.ts';
+import { issuesOf, sql, testKey } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -39,6 +41,7 @@ interface Line {
   usedFrom: string | null;
   usedUntil: string | null;
   tenantCount: number;
+  offers: number;
   check: string | null;
 }
 interface Prices {
@@ -248,6 +251,7 @@ describe('plans.prices', () => {
         usedFrom: null,
         usedUntil: null,
         tenantCount: 0,
+        offers: 0,
         check: 'ok',
       },
       expect.objectContaining({
@@ -919,6 +923,52 @@ describe('every write', () => {
   });
 });
 
+describe('the offers of a price', () => {
+  const made: string[] = [];
+  afterAll(() => removeOffers(made));
+
+  it('each offer once, by the version that is offered; no draft, none that ended, no other price', async () => {
+    const p = await plan();
+    const [used, own] = [await p.sell(), await p.ready({ amountMinor: 500 })];
+    const save = async (over: Record<string, unknown>): Promise<TrialOffer> => {
+      const input = {
+        scope: 'campaign',
+        code: testKey('sells'),
+        planKey: p.key,
+        days: 14,
+        cardRequired: true,
+        ...over,
+      };
+      const res = await call('trials.offers.save', input);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const offer = res.data as TrialOffer;
+      made.push(offer.id);
+      return offer;
+    };
+    const counts = async () => {
+      const prices = await read(p.key);
+      return [lineIn(prices, own.id).offers, lineIn(prices, used.id).offers];
+    };
+    await save({});
+    await save({ priceId: own.id, status: 'draft' });
+    expect(await counts()).toEqual([0, 0]);
+    const first = await save({ priceId: own.id });
+    const second = await save({ priceId: own.id });
+    const { version } = await read(p.key);
+    expect(await counts()).toEqual([2, 0]);
+    // Another version of an offer that names it is no second offer.
+    const longer = await save({ id: first.id, code: first.code, days: 30, priceId: own.id });
+    expect(await counts()).toEqual([2, 0]);
+    // Its earlier versions name the old price for good, and sell to nobody new.
+    await save({ id: longer.id, code: first.code, days: 30, priceId: used.id });
+    expect(await counts()).toEqual([1, 1]);
+    expect((await call('trials.offers.end', { id: second.id })).status).toBe(200);
+    expect(await counts()).toEqual([0, 1]);
+    // An offer is no change of the prices: what staff decided on them still holds.
+    expect(await versionOf(p.key)).toBe(version);
+  });
+});
+
 describe('the companies of a price', () => {
   const subscribe = (tenantId: string, status = 'active') =>
     sql(
@@ -979,6 +1029,75 @@ describe('the companies of a price', () => {
     expect(lineIn(after, line.id)).toMatchObject({ state: 'stopped', tenantCount: 4 });
     expect(lineIn(after, next.id).tenantCount).toBe(1);
   }, 60_000);
+
+  it('a price given by staff (TOF3S06): of whoever pays nothing yet, also a former customer; a payer stays on its own', async () => {
+    const p = await plan();
+    const line = await p.sell();
+    const own = await p.ready({ amountMinor: 500 });
+    const give = (tenantId: string, subscription: string | null = null) =>
+      sql(
+        `insert into platform.tenant_prices
+           (id, tenant_id, price_id, stripe_subscription_id, reason, given_by)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'Given in a test', $1::uuid)`,
+        [newId(), tenantId, own.id, subscription],
+      );
+    await give(await p.trial(line));
+    // Without a price of its signup, and one that left.
+    await give(await p.trial());
+    const left = await p.trial(line);
+    await subscribe(left, 'canceled');
+    await give(left);
+    const paying = await payer(p, line);
+    const [sub] = await sql<{ id: string }>(
+      'select stripe_subscription_id as id from auth.subscription where reference_id = $1::uuid',
+      [paying],
+    );
+    await give(paying, sub?.id);
+    const prices = await read(p.key);
+    expect(lineIn(prices, own.id).tenantCount).toBe(3);
+    expect(lineIn(prices, line.id).tenantCount).toBe(1);
+    expect(prices.unnoted).toBe(0);
+  });
+
+  it('the price of an offer (TOF3S04, S09): of whoever went on with it, in its trial or after its plan, whatever its signup stored', async () => {
+    const p = await plan();
+    const line = await p.sell();
+    const own = await p.ready({ amountMinor: 500 });
+    const offer = newId();
+    await sql(
+      `insert into platform.trial_offers
+         (id, scope, code, plan_key, days, card_required, price_id, created_by)
+       values ($1::uuid, 'campaign', $2, $3, null, false, $4::uuid, $1::uuid)`,
+      [offer, testKey('goes-on'), p.key, own.id],
+    );
+    const goesOn = (tenantId: string, left: string[] | null) =>
+      sql(
+        `insert into platform.tenant_billing
+           (tenant_id, trial_offer_id, offer_taken_at, left_subscriptions)
+         values ($1::uuid, $2::uuid, now(), $3::text[])
+         on conflict (tenant_id) do update
+           set trial_offer_id = excluded.trial_offer_id, offer_taken_at = excluded.offer_taken_at,
+               left_subscriptions = excluded.left_subscriptions`,
+        [tenantId, offer, left],
+      );
+    try {
+      for (const signup of [undefined, line]) {
+        await goesOn(await p.trial(signup), null);
+        const left = await p.trial(signup);
+        await subscribe(left, 'canceled');
+        const [sub] = await sql<{ id: string }>(
+          'select id::text as id from auth.subscription where reference_id = $1::uuid',
+          [left],
+        );
+        await goesOn(left, [String(sub?.id)]);
+      }
+      const prices = await read(p.key);
+      expect(lineIn(prices, own.id).tenantCount).toBe(4);
+      expect(lineIn(prices, line.id).tenantCount).toBe(0);
+    } finally {
+      await removeOffers([offer]);
+    }
+  });
 
   it('each line has its own, also one of the other mode', async () => {
     const p = await plan();

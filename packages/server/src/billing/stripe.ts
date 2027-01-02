@@ -124,8 +124,11 @@ export function sameInterval(
 // Each call is a typed method of the installed SDK; the stand-in of tools/stripe-mock answers
 // all of them, so tests need no Stripe account.
 
-/** How Stripe treats the difference of a change: invoiced at once, or left for the next invoice. */
-export type ProrationBehavior = 'always_invoice' | 'create_prorations';
+/**
+ * How Stripe treats the difference of a change: invoiced at once, left for the next invoice, or not reckoned at
+ * all (`none`: a price staff gave, ./price-grant.ts; the next period is the first that is billed at it).
+ */
+export type ProrationBehavior = 'always_invoice' | 'create_prorations' | 'none';
 
 export interface SubscriptionChange {
   subscriptionId: string;
@@ -162,14 +165,18 @@ function changeParams(change: Omit<SubscriptionChange, 'subscriptionId' | 'idemp
   };
 }
 
-/** Changes the quantity, and the price if given, of a subscription's item (`POST /v1/subscriptions/:id`). */
+/**
+ * Changes the quantity, and the price if given, of a subscription's item (`POST /v1/subscriptions/:id`).
+ * `bound`: how long the answer is waited for; default the client's own patience.
+ */
 export async function updateSubscription(
   change: SubscriptionChange,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound?: Stripe.RequestOptions,
 ): Promise<Stripe.Response<Stripe.Subscription>> {
   const stripe = deps.stripe ?? stripeClient();
   const { idempotencyKey } = change;
-  const options = idempotencyKey === undefined ? undefined : { idempotencyKey };
+  const options = idempotencyKey === undefined ? bound : { ...bound, idempotencyKey };
   return stripe.subscriptions.update(change.subscriptionId, changeParams(change), options);
 }
 

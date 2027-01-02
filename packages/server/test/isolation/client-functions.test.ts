@@ -147,6 +147,17 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the places of an offer, of step TOF3S03 (migration 4242; pg_temp last): the ids of the same
+  // person's other signups that hold a place, and a place given back, both by signup id, which the row
+  // recommends narrowing.
+  signup_offer_mine: at('CF-7'),
+  signup_offer_release: at('CF-7', 'recommended'),
+  // CF-7 too: as many unpaid places as one person and one client address may hold, and whether a signup
+  // lost its place, or is closed while it holds one, of step TOF3S03b (migration 4243; pg_temp last).
+  signup_take_place: at('CF-7', 'recommended'),
+  signup_place_lost: at('CF-7'),
+  signup_offer_close: at('CF-7', 'recommended'),
+  signup_offer_undo: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
   // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
   // since 4201 its own title, text and record types and the title of what follows.
@@ -159,6 +170,8 @@ const SURFACE: Record<string, Surface> = {
   tenant_offer_kinds: at('CF-7'),
   tenant_take_offer: at('CF-7', 'recommended'),
   tenant_next_offer: at('CF-7'),
+  tenant_offer_after_end: at('CF-7'),
+  subscription_left_behind: at('CF-7'),
   tenant_offer_change: at('CF-7'),
   tenant_present_offer: at('CF-7'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
@@ -176,9 +189,27 @@ const SURFACE: Record<string, Surface> = {
   plan_price_get: at('CF-7'),
   plan_price_by_stripe: at('CF-7'),
   signup_set_price: at('CF-7', 'recommended'),
+  // CF-7 too: the price of an offer, of step TOF3S04 (migration 4240; pg_temp last): the line a version
+  // names, by its id, and that line stored on a started signup, which the row recommends narrowing.
+  offer_price: at('CF-7'),
+  signup_set_offer_price: at('CF-7', 'recommended'),
   tenant_held_price: at('CF-7'),
   tenant_price_note: at('CF-7', 'recommended'),
   billing_price_differs: at('CF-7'),
+  // CF-7 too: a price staff gave one company, on its way to the bill (migration 4246; pg_temp last): handed out
+  // per region, and read and noted by the company and the row together. Who knows both can say that it was told
+  // or applied, never write what was given, so the row recommends narrowing it.
+  tenant_prices_due: at('CF-7', 'recommended'),
+  tenant_price_get: at('CF-7'),
+  tenant_price_telling: at('CF-7', 'recommended'),
+  tenant_price_told: at('CF-7', 'recommended'),
+  tenant_price_back_told: at('CF-7', 'recommended'),
+  tenant_price_may_change: at('CF-7'),
+  tenant_price_applied: at('CF-7', 'recommended'),
+  tenant_price_missed: at('CF-7', 'recommended'),
+  // CF-7 too: the price a company was told of and does not pay yet, for its billing page (migration 4249;
+  // pg_temp last): by the tenant id, one amount with its tax and day; it writes nothing.
+  tenant_price_next: at('CF-7'),
   // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
   // those the user is a member of, with id, name, closing time and one of two reasons.
   closed_tenants_of: at('CF-3'),
@@ -687,7 +718,8 @@ describe('the client role’s function surface (CF-1)', () => {
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
     // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the five of price lines
     // (migration 4220), the two readers of what companies paid (migration 4312), the one that gives
-    // the main domain (4567), and the function the triggers of 0670 run, which nobody may call.
+    // the main domain (4567), and the functions the triggers of 0670 and of 6190 run, which nobody
+    // may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -699,6 +731,8 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_database_id',
       'finder_removal_add',
       'finder_removal_take_back',
+      // Run by the triggers of 6190 alone.
+      'left_subscriptions_over',
       'meter_limits_changed',
       'plan_price_add',
       'plan_price_hold_started',
@@ -1432,6 +1466,31 @@ describe('the chain, as erp_client, from no id at all', () => {
       ).toBeNull();
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
+      ).toBe('P0001');
+      // The places of an offer (migration 4242): no other signup of this person holds one, nor does this.
+      expect(await rowsOf(q, 'signup_offer_mine', ['uuid', 'uuid'], [signupId, newId()])).toEqual(
+        [],
+      );
+      expect(await rowsOf(q, 'signup_offer_release', ['uuid'], [signupId])).toEqual([
+        { signup_offer_release: false },
+      ]);
+      expect(await rowsOf(q, 'signup_place_lost', ['uuid'], [signupId])).toEqual([
+        { signup_place_lost: false },
+      ]);
+      expect(await rowsOf(q, 'signup_offer_close', ['uuid'], [signupId])).toEqual([
+        { signup_offer_close: false },
+      ]);
+      expect(await rowsOf(q, 'signup_offer_undo', ['uuid'], [signupId])).toEqual([
+        { signup_offer_undo: false },
+      ]);
+      expect(
+        (
+          await q(callText('signup_take_place', ['uuid', 'uuid', 'text']), [
+            signupId,
+            newId(),
+            'cfip',
+          ])
+        ).code,
       ).toBe('P0001');
       // What a visitor may see of an offer (migration 4200): asked for any id; one that is no offer,
       // here B's signup, is null.

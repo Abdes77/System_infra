@@ -810,7 +810,7 @@ const quoteLiteral = (value: string): string => `'${value.replaceAll("'", "''")}
 
 /**
  * Creates the database `name` (owner erp_migrator) as a copy of the scratch template, with the
- * template's database privileges (a copy does not take them over by itself): the same as creating
+ * template's database privileges and settings (a copy takes neither over by itself): the same as creating
  * it and running every migration, in a fraction of the time. `superuserSql` runs one SQL string
  * as the local superuser in the database `postgres` and answers its unaligned output (the test
  * helpers' own psql; this package starts no process). Answers false, and creates nothing, when
@@ -833,6 +833,14 @@ export function createFromScratchTemplate(
     `update pg_database set datacl =
        (select datacl from pg_database where datname = ${quoteLiteral(template)})
       where datname = ${quoteLiteral(name)}`,
+  );
+  // The settings of the database (`jit`, migration 6192) are no more part of a copy than its privileges.
+  superuserSql(
+    `insert into pg_db_role_setting (setdatabase, setrole, setconfig)
+     select made.oid, s.setrole, s.setconfig
+       from pg_db_role_setting s
+       join pg_database t on t.oid = s.setdatabase and t.datname = ${quoteLiteral(template)}
+       join pg_database made on made.datname = ${quoteLiteral(name)}`,
   );
   return true;
 }

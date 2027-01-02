@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 
 export type Terms = Awaited<ReturnType<typeof api.signup.terms>>;
-export type TermsInput = { planKey?: string; offer?: string; seats: number };
+export type TermsInput = { planKey?: string; offer?: string; seats: number; withoutOffer?: true };
 
 /** How long the entries rest before they are asked about. */
 export const REST_MS = 600;
@@ -23,9 +23,12 @@ export const seenOf = ({ offer, price }: Terms) => ({
   tax: price?.tax ?? null,
 });
 
-/** Whether these terms can be agreed to: whoever has to pay or give a card has read a price. */
-export const mayConfirm = ({ offer, price }: Terms): boolean =>
-  price !== null || (offer !== null && !offer.cardRequired);
+/**
+ * Whether these terms can be agreed to: whoever has to pay or give a card has read a price, and the
+ * offer's own price, if it has one, can be charged.
+ */
+export const mayConfirm = ({ offer, price, unsold }: Terms): boolean =>
+  price !== null || (offer !== null && !offer.cardRequired && !unsold);
 
 /**
  * The terms for `input`, asked while `active`; `input` null: the entries cannot be asked about.

@@ -11,6 +11,7 @@ import {
   getTemplateDraft,
   listTemplateVersions,
   publishTemplateVersion,
+  readEach,
   saveTemplateDraft,
 } from '../config/index.ts';
 import { inStore } from '../config/store-conn.ts';
@@ -148,31 +149,25 @@ export const templatesPublish = impl.templates.publish.handler(
 );
 
 /**
- * How many tenants have each template version pinned in their published configuration. A closed
- * tenant is not counted: it is never upgraded, and a library that scanned every tenant ever made
- * would slow down with each one.
+ * How many tenants have each template version pinned in their published configuration, and how many
+ * could not be read. A closed tenant is not counted: it is never upgraded, and a library that scanned
+ * every tenant ever made would slow down with each one.
  */
-async function pinCounts(templateId: string): Promise<Map<number, number>> {
+async function pinCounts(
+  templateId: string,
+): Promise<{ pins: Map<number, number>; unread: number }> {
   const tenants = await authDb('admin').query<{ id: string }>(
     "select id::text as id from platform.tenants where status = 'active'",
   );
-  const counts = new Map<number, number>();
-  const BATCH = 8;
-  for (let i = 0; i < tenants.length; i += BATCH) {
-    const published = await Promise.all(
-      tenants.slice(i, i + BATCH).map((t) =>
-        // A tenant without a configuration (not provisioned) pins nothing.
-        getPublished(getTenantDb(t.id, 'admin')).catch(() => null),
-      ),
-    );
-    for (const config of published) {
-      for (const pin of config?.pins ?? []) {
-        if (pin.templateId === templateId)
-          counts.set(pin.version, (counts.get(pin.version) ?? 0) + 1);
-      }
-    }
+  const { read, unread } = await readEach('templates.versions', tenants, (t) =>
+    getPublished(getTenantDb(t.id, 'admin')),
+  );
+  const pins = new Map<number, number>();
+  // A tenant without a configuration (not provisioned) pins nothing.
+  for (const pin of read.flatMap(({ value }) => value?.pins ?? [])) {
+    if (pin.templateId === templateId) pins.set(pin.version, (pins.get(pin.version) ?? 0) + 1);
   }
-  return counts;
+  return { pins, unread: unread.length };
 }
 
 export const templatesVersions = impl.templates.versions.handler(async ({ input, errors }) => {
@@ -183,8 +178,9 @@ export const templatesVersions = impl.templates.versions.handler(async ({ input,
     const names = await staffNames(
       published.flatMap((v) => (v.publishedBy ? [v.publishedBy] : [])),
     );
-    const pins = await pinCounts(input.templateId);
+    const { pins, unread } = await pinCounts(input.templateId);
     return {
+      unread,
       versions: published.map((v) => ({
         version: v.version,
         publishedAt: v.publishedAt,

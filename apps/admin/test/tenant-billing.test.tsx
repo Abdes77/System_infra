@@ -76,6 +76,7 @@ let server: {
   card: boolean;
   closed: boolean;
   subscription?: Overrides['billing']['subscription'];
+  offerAfterPlan?: Overrides['billing']['offerAfterPlan'];
   override: Overrides['billing']['override'];
 };
 
@@ -127,6 +128,7 @@ function billing(): Overrides['billing'] {
     billingState: state,
     trialEndsAt: server.trialEndsAt,
     ...(server.subscription ? { subscription: server.subscription } : {}),
+    ...(server.offerAfterPlan ? { offerAfterPlan: server.offerAfterPlan } : {}),
     policy: server.policy,
     effectivePolicy: policyKey,
     override: server.override,
@@ -328,6 +330,23 @@ describe('what the tab says', () => {
     expect(slot('billing-state')).toBe(`Ended on ${moment(at)}`);
     expect(slot('billing-stage')).toBe('Full use');
     expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('on an offer after its plan: which one and since when; any other customer has no such line', async () => {
+    await draw();
+    expect(slot('billing-offer-after-plan')).toBeNull();
+    await page?.unmount();
+    const since = inDays(-30);
+    server.offerAfterPlan = { family: 'f1', code: 'small', title: { en: 'Small one' }, since };
+    await draw();
+    expect(slot('billing-offer-after-plan')).toBe(
+      tx('billingTab.offerAfterPlanSince', { offer: 'Small one (small)', date: moment(since) }),
+    );
+    expect(accessProblems(host())).toEqual([]);
+    await page?.unmount();
+    server.offerAfterPlan = { family: 'f1', code: 'small', title: null, since };
+    await draw();
+    expect(slot('billing-offer-after-plan')).toContain('small, since');
   });
 
   it('one that ended at an unknown time says no date', async () => {

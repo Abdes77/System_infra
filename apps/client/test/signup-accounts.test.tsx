@@ -24,6 +24,8 @@ const fake = vi.hoisted(() => ({
   /** What `signup.status` and `signup.start` answer, by user; without one, "not found". */
   status: {} as Record<string, unknown>,
   start: {} as Record<string, unknown>,
+  /** What `signup.terms` was asked, and by whom. */
+  asked: [] as [user: string, input: unknown][],
   /** Holds every answer of the API back until the test lets it go. */
   held: null as Promise<void> | null,
   /** The status `sendCode` is answered with. */
@@ -52,18 +54,19 @@ vi.mock('@orpc/client/fetch', () => ({
   RPCLink: class {
     constructor(private options: { interceptors: Interceptor[] }) {}
     /** Through the client's own interceptors, which tell the app about a refusal. */
-    call(path: readonly string[]) {
+    call(path: readonly string[], input?: unknown) {
       return this.options.interceptors.reduce<() => Promise<unknown>>(
         (next, interceptor) => () => interceptor({ next }),
-        () => this.answer(path.join('.')),
+        () => this.answer(path.join('.'), input),
       )();
     }
-    async answer(name: string) {
+    async answer(name: string, input: unknown) {
       const { user } = fake;
       await fake.held;
       if (!user || user === fake.again) {
         throw Object.assign(new Error('no'), { code: fake.refusal });
       }
+      if (name === 'signup.terms') fake.asked.push([user, input]);
       const answer =
         name === 'tenants.mine'
           ? { tenants: [{ id: `t-${user}`, name: `Workspace of ${user}`, host: `${user}.test` }] }
@@ -75,6 +78,7 @@ vi.mock('@orpc/client/fetch', () => ({
                 ? terms
                 : undefined;
       if (!answer) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+      if (answer instanceof Error) throw answer;
       return answer;
     }
   },
@@ -123,6 +127,7 @@ beforeEach(() => {
     again: null,
     status: {},
     start: {},
+    asked: [],
     held: null,
     sendStatus: 200,
     auth: [],
@@ -657,6 +662,62 @@ describe('"Signed in as"', () => {
     // What the address of the page asks for is nobody's own; and nothing is wrong here.
     expect(host.querySelector<HTMLInputElement>('#offer')?.value).toBe('spring');
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  describe('/signup without an offer that was refused: it was refused to one person', () => {
+    const KEPT = JSON.stringify({ user: 'u-a', offer: 'spring', plan: 'pro', seats: 3 });
+    /** The trial of A was refused at an offer with a price of its own: `/signup/done` leads on. */
+    async function refusedAnOffer() {
+      fake.user = 'u-a';
+      fake.status['u-a'] = Object.assign(new Error('VALIDATION'), {
+        code: 'VALIDATION',
+        data: { issues: [{ path: 'seen', code: 'terms_changed' }] },
+      });
+      window.sessionStorage.setItem('signup.asked', KEPT);
+      const { host } = await openApp(DONE, words.offerGone);
+      expect(window.location.pathname).toBe('/signup');
+      expect(fake.asked).toEqual([['u-a', { planKey: 'pro', seats: 3, withoutOffer: true }]]);
+      return host;
+    }
+    /** The next one is asked about as anybody: an offer that is for them applies, and nothing was refused. */
+    async function forAnybody(host: HTMLElement) {
+      await until(host, signedInAs('u-b'));
+      expect(fake.asked.at(-1)).toEqual(['u-b', { seats: 1 }]);
+      expect(host.textContent).not.toContain(words.offerGone);
+      // A reload does not bring it back.
+      expect(window.location.search).not.toContain('withoutOffer');
+    }
+
+    it('signed out there and in as another one', async () => {
+      const host = await refusedAnOffer();
+      await click(host, auth.signOut);
+      await signIn(host, 'u-b');
+      await forAnybody(host);
+    });
+
+    it('another tab signed another one in', async () => {
+      const host = await refusedAnOffer();
+      fake.user = 'u-b';
+      await lookAgain();
+      await forAnybody(host);
+    });
+
+    it('the session ended, the page was loaded again, and another one signs in', async () => {
+      await refusedAnOffer();
+      fake.user = null;
+      const { host } = await openApp('/signup?withoutOffer=true', auth.sendCode);
+      await signIn(host, 'u-b');
+      await forAnybody(host);
+    });
+
+    it('the same one signs in again: it stays refused, with the plan and the seats', async () => {
+      await refusedAnOffer();
+      fake.user = null;
+      const { host } = await openApp('/signup?withoutOffer=true', auth.sendCode);
+      await signIn(host, 'u-a');
+      await until(host, words.offerGone);
+      expect(fake.asked.at(-1)).toEqual(['u-a', { planKey: 'pro', seats: 3, withoutOffer: true }]);
+    });
   });
 
   it('/signup: a visitor who is signed out reads no address', async () => {

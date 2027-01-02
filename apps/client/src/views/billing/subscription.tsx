@@ -41,6 +41,7 @@ export function Subscription({
       keptUntil: status.keptUntil,
       trial: status.state === 'trialing',
       debt: status.pastDueSince !== null,
+      next: status.offerAfterEnd && { offer: status.offerAfterEnd, used: status.seats.used },
     });
   };
   const confirm = ({ endsAt }: EndStep) =>

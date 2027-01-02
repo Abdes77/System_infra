@@ -27,6 +27,7 @@ const CALLS = [
   'templates.versions',
   'billingPolicies.list',
   'trials.offers.list',
+  'trials.offers.figures',
   'plans.list',
   'limits.report',
 ] as const;
@@ -208,6 +209,15 @@ const ANSWERS: Record<Call, unknown> = {
       },
     ],
   },
+  'trials.offers.figures': {
+    offers: [
+      {
+        family: 'o1',
+        versions: [{ id: 'o1', signups: 0, workspaces: 0, paying: 0 }],
+        all: { signups: 0, workspaces: 0, paying: 0 },
+      },
+    ],
+  },
   'trials.offers.list': {
     offers: [
       {
@@ -348,7 +358,7 @@ const PAGES: Page[] = [
   {
     name: 'trials',
     path: '/trials',
-    calls: ['trials.offers.list', 'plans.list'],
+    calls: ['trials.offers.list', 'trials.offers.figures', 'plans.list'],
     failing: 'trials.offers.list',
     failedText: tx('trialsPage.failed'),
     hasData: (host) => has(host, 'spring-offer'),
@@ -770,6 +780,8 @@ describe('admin pages load their data before they show', () => {
       });
       const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
       expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
+        // The view: the offers, which the address names by naming none.
+        '',
         'campaign',
         'active',
         'pro',
@@ -860,6 +872,8 @@ describe('admin pages load their data before they show', () => {
       });
       const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
       expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
+        // The view: the offers, which the address names by naming none.
+        '',
         'campaign',
         'active',
         'pro',

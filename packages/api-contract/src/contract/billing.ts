@@ -30,7 +30,8 @@ const priceTaxSchema = z.enum(['exclusive', 'inclusive', 'unspecified']);
 
 /**
  * The offer the company can go on with now, as `billing.takeOffer` would give it; `id` says which version was
- * read. Given only to the billing user, only with the feature `billing.offers`, and only while it can be taken.
+ * read. Given only to the billing user, only with the feature `billing.offers`, and only while it can be taken,
+ * or while the day is known from which it can (`from`).
  */
 export const nextOfferSchema = z.object({
   id: z.string(),
@@ -48,6 +49,11 @@ export const nextOfferSchema = z.object({
   kinds: z.array(z.string()).optional(),
   /** False while more people, open invitations included, are in the workspace than it allows. */
   fits: z.boolean(),
+  /**
+   * The day (ISO) access ends, of a workspace that is cancelled and still open: from then on the offer can be
+   * taken, and until then `billing.takeOffer` refuses it. Absent: it can be taken now.
+   */
+  from: z.string().optional(),
 });
 export type BillingNextOffer = z.infer<typeof nextOfferSchema>;
 
@@ -133,6 +139,13 @@ export const billingStatusSchema = z.object({
   offer: presentOfferSchema.optional(),
   nextOffer: nextOfferSchema.optional(),
   /**
+   * What the company could go on with if `billing.cancel` were called now, with `from`, the day access would then
+   * end (`cancelEndsAt`, or a later day that staff gave): as things stand, for the offer can be ended, used up or
+   * changed before that day. Given as `nextOffer` is, and only while the subscription runs on, uncancelled and with
+   * nothing owed.
+   */
+  offerAfterEnd: nextOfferSchema.optional(),
+  /**
    * What `billing.checkout` would sell now for the plan of the workspace: the price it holds since its
    * signup, else the one of now. Given to the billing user, signed in by themselves, of a workspace
    * without a current subscription; absent when nothing would be sold, or when the price cannot be said
@@ -159,6 +172,23 @@ export const billingStatusSchema = z.object({
    * `toPay` is given, never beside it; absent in every other case, also when the price is only not known now.
    */
   noPrice: z.literal(true).optional(),
+  /**
+   * The price per user the company was told of by mail and does not pay yet on its subscription; only for the
+   * billing user, signed in by themselves. Without a subscription the price stands in `toPay`.
+   * `from` (ISO, midnight UTC): it counts from the first billing period that begins on or after that day.
+   * Null: from the next bill.
+   */
+  nextPrice: z
+    .object({
+      /** In minor units. */
+      unitAmount: z.number().int(),
+      /** Lower case. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema,
+      from: z.string().nullable(),
+    })
+    .optional(),
 });
 
 /**
@@ -237,7 +267,7 @@ export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
  * shows a general text for a code it does not know; codes are only ever added.
  */
 export const BILLING_TAKE_OFFER_REFUSALS = [
-  /** The workspace has, or once had, a subscription. */
+  /** The workspace has a subscription that runs, also one that is cancelled to a day to come. */
   'has_subscription',
   /** It is not in an offer that runs, nor in the read-only time after one. */
   'not_open',
@@ -249,6 +279,12 @@ export const BILLING_TAKE_OFFER_REFUSALS = [
   'already_used',
   /** A payment was made a moment ago and is on its way: ask again in a moment. */
   'payment_processing',
+  /** Its plan is over and it can still be used: from the day access ends. */
+  'not_ended',
+  /** Its plan is over and something is owed: that is paid first, and then it can be taken once access has ended. */
+  'has_debt',
+  /** Its data is being removed. */
+  'deletion_started',
 ] as const;
 export type BillingTakeOfferRefusal = (typeof BILLING_TAKE_OFFER_REFUSALS)[number];
 
@@ -382,7 +418,8 @@ export const billing = {
   resume: procedure({ ...exempt, effect: 'spend' }).output(z.object({})),
   /**
    * Goes on with the offer that follows the present one (`nextOffer` of `billing.status`), while that runs and
-   * in the read-only time after it. Everything in the workspace stays; nothing is charged. `offerId` is the
+   * in the read-only time after it; or, once a plan has ended and access with it, with the offer staff named for
+   * that plan. Everything in the workspace stays; nothing is charged. `offerId` is the
    * version the customer read: the server decides whether it is the one they may take. Taken already: answered
    * as done. Refusals: `SEAT_LIMIT` while more people, open invitations included, are in the workspace than it
    * allows, or `VALIDATION` with a code of `BILLING_TAKE_OFFER_REFUSALS`. Only for the billing user.

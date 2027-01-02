@@ -48,13 +48,10 @@ const signup = (subdomain: string, planKey = 'standard'): SignupInput => ({
   seats: 1,
 });
 
-// The plan of the signups: on a fresh database this file may be the first to need it.
 beforeAll(async () => {
-  await sql(
-    `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict (key) do nothing`,
-  );
+  await sql(`insert into platform.plans (key, name) values ('standard', 'Standard')
+             on conflict do nothing`);
 });
-
 afterAll(async () => {
   await sql('delete from platform.deletion_certificates where tenant_id = any($1::uuid[])', [made]);
 });

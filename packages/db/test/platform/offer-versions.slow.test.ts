@@ -1,22 +1,28 @@
-// Migration platform/4201 on a database that exists (TOF1S06a): every other platform file is there, those
-// of 59xx too, with offers, uses and a company on an offer. Each offer becomes a family of one version and
-// keeps its numbers, the company keeps its offer and its end, and `pnpm db:repair-5984` still repairs. The
-// database is this file's own. Left out of `pnpm verify` (`*.slow.test.ts`); `ERP_SLOW_TESTS=1` collects it.
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+// Migration platform/4201 on a database that exists (TOF1S06a): every platform file before it is there, and
+// those with a higher number that databases had when it came (59xx too), with offers, uses and a company on
+// an offer. Each offer becomes a family of one version and keeps its numbers, the company keeps its offer
+// and its end, and `pnpm db:repair-5984` still repairs. Then every other file is applied, as on a database
+// that goes on: a new migration is among those by itself, so nothing here changes for it. The database is
+// this file's own. Left out of `pnpm verify` (`*.slow.test.ts`); `ERP_SLOW_TESTS=1` collects it.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { authDb, platformApi } from '../../src/index.ts';
-import { defaultMigrationsDir, type MigrateResult, migrate } from '../../src/migrate.ts';
+import { type MigrateResult, migrate } from '../../src/migrate.ts';
 import { repair5984 } from '../../src/repair-5984.ts';
 import { newTenantId as uuid } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
+import {
+  HIGHER_ON_1_JANUARY,
+  type MigrationsFolder,
+  migrationsFolder,
+  platformFiles,
+} from './upgrade-support.ts';
 
 const dbs = scratchDatabases('erp_offers4201_');
 const NEW = /^4201_offers.*\.sql$/;
+const isBefore = (f: string) => f < '4201_' || HIGHER_ON_1_JANUARY.has(f);
 const PLAN = 'standard';
 let db: ScratchDb;
-let before = '';
+let folder: MigrationsFolder;
 let applied: MigrateResult['applied'] = [];
 
 const run = (text: string, params: unknown[] = []) =>
@@ -35,16 +41,10 @@ const stateOf = async () =>
 let was: unknown;
 
 beforeAll(async () => {
-  before = mkdtempSync(join(tmpdir(), 'erp-offers-'));
-  symlinkSync(join(defaultMigrationsDir, 'tenant'), join(before, 'tenant'));
-  mkdirSync(join(before, 'platform'));
-  for (const f of readdirSync(join(defaultMigrationsDir, 'platform'))) {
-    if (f.endsWith('.sql') && !NEW.test(f)) {
-      copyFileSync(join(defaultMigrationsDir, 'platform', f), join(before, 'platform', f));
-    }
-  }
+  folder = migrationsFolder();
+  folder.give(platformFiles.filter(isBefore));
   db = dbs.create();
-  await migrate({ env: db.env, migrationsDir: before, log: () => {} });
+  await migrate({ env: db.env, migrationsDir: folder.dir, log: () => {} });
   await run(`insert into platform.plans (key, name) values ($1, 'S') on conflict do nothing`, [
     PLAN,
   ]);
@@ -75,17 +75,15 @@ beforeAll(async () => {
     [uuid(), ids.campaign, tenantId],
   );
   was = await stateOf();
-  ({ applied } = await migrate({ env: db.env, log: () => {} }));
+  folder.give(platformFiles.filter((f) => NEW.test(f)));
+  ({ applied } = await migrate({ env: db.env, migrationsDir: folder.dir, log: () => {} }));
 }, SCRATCH_TIMEOUT_MS);
-afterAll(() => rmSync(before, { recursive: true, force: true }));
+afterAll(() => folder?.remove());
 
 describe('4201 on a database with offers and the files of 59xx', () => {
   it('applies its files alone, in their order', () => {
-    expect(applied.map((a) => a.name)).toEqual(
-      readdirSync(join(defaultMigrationsDir, 'platform'))
-        .filter((f) => NEW.test(f))
-        .sort(),
-    );
+    for (const f of HIGHER_ON_1_JANUARY) expect(platformFiles).toContain(f);
+    expect(applied.map((a) => a.name)).toEqual(platformFiles.filter((f) => NEW.test(f)));
     expect(applied[0]?.name).toBe('4201_offers.sql');
   });
 
@@ -141,4 +139,21 @@ describe('4201 on a database with offers and the files of 59xx', () => {
     ]);
     expect(row?.limits).toMatchObject({ seats: 5, 'rate.key': 60 });
   });
+
+  it(
+    'every later file goes on from there, in order, and the company keeps its offer and its end',
+    async () => {
+      const rest = await migrate({ env: db.env, log: () => {} });
+      expect(rest.applied.map((a) => a.name)).toEqual(
+        platformFiles.filter((f) => !isBefore(f) && !NEW.test(f)),
+      );
+      expect(await stateOf()).toMatchObject({
+        offer: ids.campaign,
+        state: 'trialing',
+        limits: { seats: 3 },
+        trial_ends_at: (was as { trial_ends_at: unknown }).trial_ends_at,
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
 });
