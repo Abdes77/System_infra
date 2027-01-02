@@ -1026,7 +1026,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S12.review.md ] || for i in TWS3S14 TWS3S15 TWS3S12; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S12.out 2>/dev/null; exit 1; }; done",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S12.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S12.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S12.review.md\"; tail -n 60 .tmp/after-TWS3S12.out 2>/dev/null; exit 1; }",
           "timeout_s": 120
         },
         {
@@ -1102,6 +1102,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S12",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
           "timeout_s": 1800
         },
@@ -1167,7 +1171,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S16.review.md ] || for i in TWS3S13 TWS3S16; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S16.out 2>/dev/null; exit 1; }; done",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S16.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S16.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S16.review.md\"; tail -n 60 .tmp/after-TWS3S16.out 2>/dev/null; exit 1; }",
           "timeout_s": 120
         },
         {
@@ -1246,6 +1250,10 @@
         {
           "cmd": "head -n 1 autobuild/reports/TWS3S17.md | grep -qx 'STATUS: DONE'",
           "timeout_s": 60
+        },
+        {
+          "cmd": "[ ! -e autobuild/reports/TWS3S17.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S16",
+          "timeout_s": 120
         },
         {
           "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S17.review.md ] || grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S17.review.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S17.review.md\"; tail -n 60 .tmp/after-TWS3S17.out 2>/dev/null; exit 1; }",

@@ -40,6 +40,8 @@ From the steps before: from TWS12: write the ONE text for the refusal `rate_limi
 
 ## For the reviewer
 
+The gate of this step also asks GitHub for the whole green run of the steps before it (TWS3S14 TWS3S15 TWS3S12) by autobuild/handoff/TWS3/github-green.sh, in place of a local `pnpm verify` (order 1574). Read that script and autobuild/SPEC.md, "Shared runs": can it ever say green for other code, or for a run that was not whole?
+
 You did not see the work. Would the page mislead somebody: a figure of tracked visitors read as all visitors, a version mixed with another? Open it with no site, one site, a year of data, in the test language and right to left. Is there a piece that `@erp/ui` or a block already has? Rule 17 is yours to apply. Do the words tell a person who knows nothing of the code what to do?
 
 ## Out of scope
@@ -61,7 +63,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): **From 2 January 2027, order 1574:** a whole green run of GitHub on the commit that closes TWS3S16 stands for `pnpm verify` and the package tests; the gate of TWS3S17 asks GitHub for it (autobuild/handoff/TWS3/github-green.sh) and does not close before. Here runs only `KPIS=1 bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, the KPI commands of these steps. Instead of: `bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm test:a11y`
   - `pnpm test packages/i18n packages/ui packages/blocks packages/builder packages/runtime packages/api-contract packages/site packages/server packages/server-admin apps/admin apps/client apps/portal apps/site apps/worker apps/workspace tools`

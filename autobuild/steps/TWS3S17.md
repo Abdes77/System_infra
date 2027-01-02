@@ -17,6 +17,10 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: from the review of the second merge: once visits are kept, the page views (`/_s/v`) water down the shares on which staff are told that websites fail (`sites_failing`, track TWS12), so a real failure is told later; and `sites_refusing` can be raised by one busy website without any robot, because `proof_needed` counts as a refused robot. Repair the first in the smallest way (page views are not counted among the requests of that share), with a case; for the second say with numbers whether our own rules of the door raise it, and repair it if they do.
+
+From the steps before: KWS12 (S16, order 1598): a company waits up to 23.9 s (p95) for its page views to be counted, against a target of 5 s, while the work takes 0.09 s; the wait is the queue of packages/jobs. It stays NOT MET and holds nothing up. Do not tune it here; only say whether a stranger can make it worse for other companies.
+
 From the steps before: from S14: A1 or B3 also tries the field `signal`: can it ever turn a refusal, or an answer nobody gave by hand, into tracking? And repair: on the page `/_s/c` a yes of somebody whose signal only scripts see is taken back by the next page, for that form has no `signal` field. Where scripts run on that page, let the script add it; without scripts nothing sees the signal and nothing takes the yes back.
 
 From the steps before: a company with status `closed` runs neither the fold nor the cleaning, so a page view waiting at that moment outlives the promised 25 hours until the company is deleted (review of the merge of main). Close it in the smallest way that keeps the promise (for instance the cleaning also for closed companies, or their waiting page views deleted when they close), with a case.
@@ -47,6 +51,8 @@ Answer each with a case or a proof, in a table (question, tried how, result, rep
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass; the report has the table. A finding outside this track's files is not repaired in passing: it stands under "For the chain session:" without a recipe (the repository is public).
 
 ## For the reviewer
+
+The gate of this step also asks GitHub for the whole green run of the steps before it (TWS3S13 TWS3S16) by autobuild/handoff/TWS3/github-green.sh, in place of a local `pnpm verify` (order 1574). Read that script and autobuild/SPEC.md, "Shared runs": can it ever say green for other code, or for a run that was not whole?
 
 You are the independent review that docs/REQUIREMENTS.md section 12 asks for (on Opus at high by order 1420; the same questions are owed on Fable). You saw neither the work nor this step's. **Read and judge A1 to A4 only**, and for them do not check the table: ask the questions anew from the code and try what nobody listed. B1 to B5 were answered on Opus and are final. Repair what you find, with a case. Your report lists `docs/contracts/tenancy.md` by its full path and says in one sentence whether the exception of clause 5.1 is as narrow as it claims. If your account's Fable usage is above 70 % for the week, the orchestrator has this done on Opus and writes the line into autobuild/FABLE_OWED.md.
 

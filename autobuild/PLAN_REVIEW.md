@@ -69,3 +69,8 @@ The second and last round, 31 December 2026. Where a line here says otherwise th
 - No agent starts `pnpm verify` itself: the reviewer of S01 spent most of 94 minutes on one the orchestrator runs anyway.
 - The basis `company` is stored as `on_request` (S02, check `no-crm-code`); notes of S02 and its review stand in the briefs of S07, S09, S14, S16 and S17.
 - From the chain session: after S19 the track closes; S20 and S21 become track TWS3B (needs TWS3 and TADI, 2 steps), entered in autobuild/tracks/part-45.json with the closing. TWS12 also changes sites/{pages,register,index}.ts and door/rules.ts, TWS8 adds lines to register.ts, settings.ts, index.ts and door/rules.ts: whoever lands second keeps both.
+
+## Changed after S15 (2 January 2027)
+
+- Order 1574: GitHub's whole run instead of the local verify for two stacks; the check asks GitHub itself and stands in the gate of the next step (S13 for S12, S17 for S16). The reviewers of S13 and S17 read the script.
+- S16 is built by a session of chain F on claude/final-build-tws3-f-2 from f397217596 (orders 1569, 1573); its commits are taken in here.

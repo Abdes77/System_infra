@@ -17,6 +17,8 @@ Ten million page views of 5,000 companies become visits through the real queue, 
 
 ## Interfaces
 
+From the steps before: THIS STEP IS BUILT ALREADY, by a session of chain F (order 1596): f5e0f95ca102c5ee6f3d6077443b0d24e5bb7c35 on origin/claude/final-build-tws3-f-2, reviewed there. The orchestrator has taken its commits in before you start; autobuild/reports/TWS3S16.md and TWS3S16.review.md stand in the tree. Your work: (1) see that it fits the present code: the checks of this step, and `pnpm test tools/kpi/test/sites-visits.test.ts packages/server/test/sites/visits`; repair what the merge of main or S12 changed under it. (2) Ruling of the coordinator (order 1598): the target stays 5 s, the reading stays NOT MET, it holds nothing up; write the cause with its numbers into autobuild/FINDINGS.md (id TWS3-F1, weight low, open, for chain A: the wait lies in the queue of packages/jobs). (3) Add at the end of the report what you ran and found, under "Taken in", keeping its first line. Do not measure 10 million again.
+
 From the steps before: the question which companies have page views (`among`) took about 4 s in a pass of 5,000 companies, every minute (S09), and it may use a quarter of what is left of the cron drain where no worker runs (its review). Measure it beside the fold: how many companies one database can hold before the rest get a job without a question.
 
 From the steps before: Measure after an `analyze` of the tables: without statistics the join of `insertBeacon` read all 200,000 visitors (53 ms), with them it took 0.1 ms (S02).
@@ -57,7 +59,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): **From 2 January 2027, order 1574:** a whole green run of GitHub on the commit that closes TWS3S16 stands for `pnpm verify` and the package tests; the gate of TWS3S17 asks GitHub for it (autobuild/handoff/TWS3/github-green.sh) and does not close before. Here runs only `KPIS=1 bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, the KPI commands of these steps. Instead of: `bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm test tools`
   - `P=HEAD; [ -n "$P" ] && git diff --quiet "$P" -- packages/server/src/sites/visits packages/jobs/src tools/kpi/sites && [ -z "$(git ls-files -o --exclude-standard -- packages/server/src/sites/visits packages/jobs/src tools/kpi/sites)" ] || KWS_STEP=TWS3S16 node tools/kpi/sites.mjs --only KWS12`
