@@ -11,7 +11,15 @@
 import { createHash } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContext,
+  chromium,
+  expect,
+  type LaunchOptions,
+  type Page,
+  test,
+} from '@playwright/test';
 import { EXAMPLE_SITES } from '../packages/site/src/examples/index.ts';
 import { LOCAL_COUNTRY_HEADER } from '../tools/dev/lib.mjs';
 import { browserUse } from '../tools/e2e/browser.mjs';
@@ -20,12 +28,35 @@ import { removeSite, setFeatureOverride, type VisitRow, visitRows } from './db';
 import { siteHost, tenantHost, unique, watchSite } from './helpers';
 import { adminOfGallery } from './journey';
 
-// Playwright switches off the browser's memory of the pages behind "Back"; people have it.
+/**
+ * Chromium asks a server of Google's what the fields of a form are for, on any page that has one.
+ * Switched off, so that what leaves the browser is what the pages ask for. Of several
+ * `--disable-features` Chromium obeys the last alone, and Playwright passes one: its names are read
+ * from a browser it starts, and stay.
+ */
+async function withoutFormHelp(options: LaunchOptions): Promise<string> {
+  const flag = '--disable-features=';
+  const started = await chromium.launchServer(options);
+  const passed = started.process().spawnargs.findLast((arg) => arg.startsWith(flag));
+  await started.close();
+  const names = passed?.slice(flag.length).split(',') ?? [];
+  return `${flag}${[...names, 'AutofillServerCommunication'].join(',')}`;
+}
+
 test.use({
-  launchOptions: {
-    ...browserUse().launchOptions,
-    ignoreDefaultArgs: ['--disable-back-forward-cache'],
-  },
+  launchOptions: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads what a fixture needs from it.
+    async ({}, use) => {
+      const { launchOptions, channel } = browserUse();
+      await use({
+        ...launchOptions,
+        args: [await withoutFormHelp({ ...launchOptions, channel })],
+        // Playwright switches off the browser's memory of the pages behind "Back"; people have it.
+        ignoreDefaultArgs: ['--disable-back-forward-cache'],
+      });
+    },
+    { scope: 'worker' },
+  ],
 });
 
 // The one workspace whose administrator signs in once for the whole suite: a person gets five codes an
@@ -456,7 +487,12 @@ const inTwoTabs: Visit = async (visitor) => {
 
 /** Not asked, tracked at once, and then seen from a country that asks. */
 const fromTheUnitedStates: Visit = async (visitor) => {
-  const page = await visitor.opens('/');
+  // Left before the answer is there, the page tells nothing and the browser calls it aborted.
+  const answered = visitor.context.waitForEvent('requestfinished', {
+    predicate: (request) => request.url() === `${front}/_s/c?for=unasked`,
+    timeout: ANSWER_MS,
+  });
+  const [page] = await Promise.all([visitor.opens('/'), answered]);
   await forSoLong(page, 1_000, 0);
   await page.goto('about:blank');
   const begun = ['where', 'ticket unasked', 'answer unasked', 'told home view'];

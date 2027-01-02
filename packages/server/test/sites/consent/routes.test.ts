@@ -647,6 +647,8 @@ describe('the door', () => {
     const browser = new Browser(newStand({ count: counts.count }), at, { script: false });
     const response = await browser.press(YES);
     expect([response.status, response.headers.has('set-cookie')]).toEqual([429, false]);
+    // By it `measured` counts what was turned away, of a page too.
+    expect(response.headers.get('x-door')).toBe('too_many');
     const html = await response.text();
     expect(html).toContain('could not be saved');
     expect(html).toContain('value="all"');
@@ -832,10 +834,11 @@ describe('the door', () => {
       const ref = { tenantId: at.t.tenantId, siteId: at.siteId, host: at.host };
       const rule = DOOR_RULES.find(({ name }) => name === 'consent') as DoorRule;
       const site = `consent-new:yes:site:${ref.tenantId}:${ref.siteId}`;
-      const notFull = () => expect(counts.rows.get(site)).toBeLessThan(NEW_VISITORS.site.max);
       return {
         at,
         counts,
+        /** Asked last, by the case itself: a count only grows, so it held after each sending before. */
+        notFull: () => expect(counts.rows.get(site)).toBeLessThan(NEW_VISITORS.site.max),
         /**
          * Four earlier sendings of the flood, at once: what the door and the numbers of ours count for
          * them, by their own code, without the time of the sums they solved and the visitors they made.
@@ -853,7 +856,6 @@ describe('the door', () => {
             if (inside) await roomForVisitor(ref, 'yes', ip, stand.deps);
           };
           await Promise.all([0, 1, 2, 3].map((n) => sending(address(from + n))));
-          notFull();
         },
         /** Four lines of the network at once. All of them solve a sum, and so does everybody after. */
         async send(address: (n: number) => string, from: number) {
@@ -867,7 +869,6 @@ describe('the door', () => {
           );
           for (const response of await Promise.all(all)) expect(response.status).toBe(200);
           expect(solved).toHaveLength(4);
-          notFull();
         },
         async stranger(nature = {}) {
           counts.weight = 1;
@@ -897,15 +898,17 @@ describe('the door', () => {
     it.each(lines)(
       '$name, until the door marks it: a stranger still becomes a visitor',
       async ({ name, address }) => {
-        const { send, stranger } = marked.get(name) as Awaited<ReturnType<typeof flooded>>;
+        const flood = marked.get(name) as Awaited<ReturnType<typeof flooded>>;
+        const { notFull, send, stranger } = flood;
         // What comes after the mark, with sums too, changes nothing any more.
         await send(address, 200);
+        notFull();
         await Promise.all([stranger(), stranger({ ip: '2001:db8:99::1' })]);
       },
     );
 
     it('across the end of a window of the door: the numbers of ours hold all the same', async () => {
-      const { counts, before, send, stranger } = await flooded();
+      const { counts, before, notFull, send, stranger } = await flooded();
       const { address } = lines[1] as (typeof lines)[1];
       // As after a flood in the first one; each of the door's begins anew, ours go on.
       await before(address, 0);
@@ -916,6 +919,7 @@ describe('the door', () => {
       for (let sent = 0; sent < 40; sent += 4) {
         await (sent < 36 ? before : send)(address, 100 + sent);
       }
+      notFull();
       await stranger();
     });
   });
