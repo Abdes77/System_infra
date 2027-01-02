@@ -64,7 +64,7 @@ describe('a text that shows nothing', () => {
     expect(empty).toBeLessThan(900);
   });
 
-  it('is the same as before in the longest texts that are generated', () => {
+  it('is the same as before in texts as long as the longest that are generated, or longer', () => {
     for (const last of ['', 'a', '\u200D', '\uD834', ' ']) {
       isAsBefore(BOM.repeat(12 * 7) + last);
       isAsBefore(`${BOM.repeat(7)} `.repeat(12) + last);
