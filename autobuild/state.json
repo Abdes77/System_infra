@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS15S06",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "6894924107045bdf04e66b2c8a12eeba13124c7f",
-    "issued": true,
-    "issued_at": "2027-01-02T15:49:25Z"
+    "issued": false,
+    "issued_at": "2027-01-02T15:49:25Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS15S01": {
@@ -124,7 +126,14 @@
     },
     "TWS15S06": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T17:03:04Z"
+        }
+      }
     }
   },
   "known": [
