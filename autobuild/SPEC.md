@@ -1,27 +1,36 @@
-# Spec of track TWS8: forms that make leads
+# Spec of track TWS2: bookings on a site
 
-Part 45 (`docs/design/part-45.md`, sections 8, 13). A form on a site whose entries become leads in the CRM. What a stranger sends is stored first and worked off afterwards.
+Part 45 (`docs/design/part-45.md`, section 8). A visitor sees free times on the site and books one, without an account.
 
-Step ids are `TWS8S01` and so on; requirement ids `Q45.<n>`. Migrations 4510 to 4514. Feature key `sites.forms`. Branch `claude/final-build-tws8-f`.
-Needs: TWS1 and TWS18 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Step ids are `TWS2S01` and so on; requirement ids `Q45.<n>`. No migration expected; 4515 to 4519 are reserved. Feature key `sites.booking`. Branch `claude/final-build-tws2`.
+Needs: TWS8 and TSCH2 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
-- No public form exists. The guard is `openDoor` of TWS18, quoted below.
-- A record in the background: `RecordStore.create(typeId, { id, values, commandId })`; the module's own store with the system policy as in `packages/server/src/schedule/records.ts`; binding a module to a record type as `readScheduleBinding` does.
-- The template's `lead` has `name` (required), `email`, `phone`; no message and no source. `normalizeEmailKey`, `normalizePhoneKey` (`packages/server/src/inbox/leads-resolve.ts`).
-- Field checks: `normalizeValue` (`packages/records/src/model/values.ts`). Notices: `tenantAdmins`, `notify`.
+- TSCH2 delivers `packages/server/src/schedule/booking-callers.ts`, written for this track; the endpoint, its limits and its key are left to it:
+
+```ts
+type BookingCaller = { kind: 'website_visitor'; db: TenantDb; features: readonly string[]; visitorToken: string } | /* inbox_lead, user */;
+offerTimes(caller, { count, preference?, from?, days? }, now)   // → { status: 'offered', timeZone, matchedPreference, slots: [{ id, label, startsAt, endsAt }] }
+bookOffered(caller, { slotId, customer, title, location?, notes? }, now) // → { status: 'booked', repeated, booking }
+cancelBookings(caller, { bookingId? }, now)                    // → { status: 'cancelled', bookings }
+// or { status: 'refused', code, booking? }
+newVisitorToken(): string
+```
+
+- Its rules for a visitor: only the token's hash is stored; an offer lives 24 hours; one future booking a token; a slot is checked again when booked; `commandId` is ignored. Codes: `schedule_unavailable`, `schedule_no_times`,
+  `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked`, `schedule_nothing_to_cancel`.
 
 The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
-export interface Ticket { id: string; command: string; door: string; digest: string; versionId: string; pageKey: string; sectionId: string }   // digest: keyed hash of the words sent with it; id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
+export interface Ticket { id: string; command: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
-  | { ok: false; status: 200; code: 'confirm'; ticket: string; repeat: boolean; place: TicketPlace; body: FormValues }>;       // no script: show what was typed (body) with a fresh ticket
+  | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
 ```
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
@@ -77,7 +86,7 @@ export function setVisitorNow(check: typeof visitorNow): void;          // TWS3;
 export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
 export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
 // Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
-// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors() of packages/server/src/sites/testing.ts, a stand-in of the visitor's row with lock, consent and withdrawal, so that
+// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
 // TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
 ```
 
@@ -89,14 +98,13 @@ export interface PartDef<C> {
   schema: z.ZodType<C>;
   data: readonly string[];            // loaders the server fills before rendering
   script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
-  css?: string;                       // constant CSS of ours for this part
-  texts(content: C): readonly TextSlot[];   // { path, text: Text, max } of every text; `definePart` makes it from the schema when it is left out
-  render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base, site, sectionId, page, heading, firstPicture }
+  texts(content: C): readonly TextSlot[];   // { path, text: Text, max } of every text
+  render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
 }
 ```
 
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
-`registerSiteLoader(key: string, loader: { live: boolean; load(site: ShownSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
 A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
@@ -123,32 +131,30 @@ the example sites, which KWS1 and KWS2 measure.
 
 ## Requirements
 
-- **Q45.802 The part `form`** (feature `sites.forms`): name, e-mail or phone, message, up to 8 questions of the kinds text, long text, choice, yes or no, date. Not offered and refused by the check: passwords, card numbers, national identity numbers, files. Labels, errors beside the field, the privacy link, no tick box for consent to answer.
-- **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `done`, `failed`), `suspect boolean` (apart from the state), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id` (the lead), `outcome_id` (of a booking or a sale, from `releaseEntry`), `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
-  `command` is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded. `closeEntry(tx, entryId, code)` ends a held entry without a lead (an order withdrawn or cancelled, a booking that failed). `storeEntry` passes visitor, landing and consent through `visitorNow`, and so does the job when it copies them into an outcome; `onConsentBack('entries', …)` clears them when consent is taken back.
-- **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last). **The phone decides only when the entry or the lead has no e-mail, or both e-mails are the same; with two different e-mails a new lead is made** (ruling of 1 January 2027, built in S04); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead once, whether the lead was made or found; a form nobody accepted has no outcome at all. `suspect` holds back **forms only**: a booking that was made or an order that was paid clears the mark when it is released, since the calendar's own limits or the money have answered the doubt. A form marked `suspect` **stays an entry until an admin accepts it** (`sites.entries.accept|discard`); it never becomes a lead by itself. The admins hear of them at most once a day, with a number. After 30 days it is deleted. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
-- **Q45.805 Binding.** Setting `sites`/`binding`: `{ lead: { typeId, name, email, phone } }`; the CRM template brings it (`templates/crm`), nothing CRM-specific outside.
-- **Q45.810 In `restricted`** (TWS1, Q45.115) forms go on and entries become leads as before; `sites.entries.accept|discard` carry `lockExempt`.
-- **Q45.806 Reading.** `sites.entries.list|get` (grant `customize`) and `sites.entries.forRecord(typeId, recordId)`, which first reads the record with the caller's own store. New entries tell the person the lead is assigned to, else the admins, at most once in 5 minutes.
-- **Q45.807 No mail to the sender.** A form cannot be used to write to strangers.
-- **Q45.808 Too many.** Above `sites.entries_day` (1,000, counted by `countDoor`) senders with script solve a sum, those without are stored as `suspect`, and the admins are told; nothing is dropped after "sent".
-- **Q45.811 The rule of the form's door**: `{ name: 'form', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 2000 }, proofAfter: 30, usedBy: 'caller' }`. The address is counted first, so one address cannot use up the site's number. Above 30 an hour on a site a sender with script solves the sum; one without script is stored as `suspect`.
-- **Q45.809 Erasing.** `eraseSitePerson(tx, typeId, recordId)` (a list other tracks extend with `onSitePersonErased(key, erase)`) empties answers and keys; a deleted record empties its entries; entries without a lead are deleted after 12 months.
+- **Q45.201 The part `booking`** (feature `sites.booking`; needs `schedule.core`): what can be booked, "show times", times by day in the business's zone (named), the form (name, e-mail or phone, note), confirmation, cancel. Works without script as three plain pages.
+- **Q45.202 Endpoints** `POST /_s/book/times`, `/_s/book`, `/_s/book/cancel`, each through `openDoor`. Times: 20 a minute an address; bookings: 5 an hour.
+- **Q45.203 The token** is made only when the visitor asks for times: cookie `__Host-vs_b` (`Secure`, `HttpOnly`, `SameSite=Lax`), needed for the service asked for, so without a consent question. It lives until the booked time has passed, else 24 hours.
+- **Q45.204 Stored first.** `storeEntry` with kind `booking`, `hold: true`, `reference` = the slot and the token's hash; then `bookOffered`; then in one change `recordSiteOutcome` (`booking`, the booking record), with place and visitor from the entry, and `releaseEntry(tx, entryId, outcomeId)`, whose job writes the lead into that outcome. A job looks at entries held for over 2 minutes: if that token holds that slot
+  (`callerBookings` by the hash) the entry is finished, else it is closed as `failed`. A cancelled booking, by whomever, takes its outcome back (`changeSiteOutcome`, on the event `schedule.cancel` or the name the code uses).
+- **Q45.205 Confirmation** by `sendTenantMail` to the address given, with a link to cancel; at most one a booking and three a day an address (`countDoor`). The link holds the visitor's token after `#`, so that it reaches no log, and a page that sends it only after a press. The page after the booking shows the same confirmation with the same link. While mail to outsiders is held or paused (a trial; `outsideMail`, TWS10, or the same check here if this track is first), a booking is still taken: the page says that no mail will come and to keep the link, and the company is told (open point C45-8).
+- **Q45.208 The company can cancel.** `schedule.cancel` (`packages/api-contract/src/contract/schedule.ts`) gets `lockExempt: true`: it only ends something, and a visitor must hear of it. The one change to that file; a test asks it in `restricted` and `shut`. **It is a change to permissions**: `LOCK_EXEMPT_FEATURES` (`middleware/allowance.ts`) is made of the features of all exempt procedures, so `schedule.core` is then kept for every restricted tenant, also where a read-only policy left it out. Its other procedures stay under the stage (reads in `restricted`, nothing in `shut`); the tests of `packages/server/test/billing-stage` prove it. The same holds for `sites.core` and `sites.forms` by the marks of Q45.115.
+- **Q45.207 In `restricted`** (`siteMode` of TWS1, Q45.115) `/_s/book/times` and `/_s/book` take nothing new and the part shows the contact details; `/_s/book/cancel` goes on. The mail names the company's phone and e-mail, so that a booking can also be cancelled when the site is not there.
+- **Q45.206 Refusals** become plain sentences from the catalog; a slot taken meanwhile shows new times and keeps what was typed.
 
 ## KPIs of this track
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS8 nothing lost, nothing doubled | 1,000 histories with kept pages shared by many visitors, killed processes and repeated sending: 0 entries lost after "sent", 0 leads doubled, 0 fields of an existing lead changed; consent taken back before the job, between two of its steps and after it: 0 entries or outcomes that still say `granted` or hold the visitor or landing address | `node tools/kpi/sites.mjs --only KWS8 --gate` |
+| KWS10 bookings | 1,000 histories, 10 visitors on one time, killed processes: 0 doubled times, 0 bookings of another caller read or changed, 0 bookings without a lead after the job; consent taken back between booking and lead: 0 outcomes `granted` | `node tools/kpi/sites.mjs --only KWS10 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
 
-With `sites.forms` on, enquiries from the site appear as leads with a notice.
+With `sites.booking` on, visitors book themselves; the booking stands in the calendar like any other.
 
 ## Independent review
 
-**Fable, high** (a system writer reachable by strangers): other tenants and sites, what the answers and their timing tell, writing into an existing lead, the binding, what a member sees of an entry whose lead they may not read.
+**Fable, high** (strangers write into the calendar): another visitor's booking by id, token or link; mail to strangers; how many times one can block; the mark `lockExempt` on `schedule.cancel` and what it keeps open for a restricted or shut tenant.
 
 ## Frozen clauses changed
 
@@ -157,16 +163,15 @@ have it reviewed.
 
 ## Owns
 
-`packages/server/src/sites/entries/**`, `packages/site/src/parts/form/**`, `apps/site/server/routes/form.ts`, migrations 4510 to 4514, `packages/api-contract/src/contract/site-entries.ts`, `tools/kpi/sites/kws8.mjs`.
+`packages/server/src/sites/booking/**`, `packages/site/src/parts/booking/**`, `apps/site/server/routes/book.ts`, the one mark of Q45.208 in `contract/schedule.ts`, `tools/kpi/sites/kws10.mjs`; loader `schedule.times`, not kept.
 
 ## Out of scope
 
-Where the lead came from (TWS3 follows the outcome), qualification and merging of leads (TINB4), attachments, conversations.
+Free times, calendars and rules (TSCH2), moving a meeting, payment for a booking, reminders.
 
 ## Decisions taken by default
 
-- An entry with a known e-mail is attached and changes nothing: the sender proved nothing.
-- The thank-you page says when the company usually answers only if a fact says so.
+- One future booking a visitor (the rule of TSCH2); the page says how to reach the company for more.
 
 ## Step outline
 
@@ -174,11 +179,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TWS8S01 | Entries | build | 4510, the store, the route, the door's rule | opus, high | opus, high | Q45.803, Q45.811 |
-| TWS8S02 | The part `form` | build | the part, errors, without script | sonnet, medium | opus, high | Q45.802 |
-| TWS8S03 | The lead | build | job, matching, binding, outcome | opus, high | opus, high | Q45.804, Q45.805 |
-| TWS8S04 | Reading and notices | build | procedures, notices | sonnet, medium | opus, high | Q45.806 to Q45.808, Q45.810 |
-| TWS8S05 | Erasing | build | the list, the jobs | opus, high | opus, high | Q45.809 |
-| TWS8S06 | Measuring, browser test | test | KWS8, a form from page to lead | opus, high | opus, high | KPIs |
-| TWS8S07 | Independent review | review | the list above | opus, high | fable, high | all |
-| TWS8S08 | Acceptance | accept | documents | sonnet, medium | opus, high | all |
+| TWS2S01 | Endpoints | build | the three routes, the token | opus, high | opus, high | Q45.202, Q45.203 |
+| TWS2S02 | The part | build | with and without script | sonnet, medium | opus, high | Q45.201, Q45.206 to Q45.208 |
+| TWS2S03 | Entry, lead and outcome | build | stored first, the job, taking back | opus, high | opus, high | Q45.204 |
+| TWS2S04 | Confirmation and cancel link | build | mail, limits | sonnet, medium | opus, high | Q45.205 |
+| TWS2S05 | Measuring and browser test | test | KWS10 | sonnet, medium | opus, high | KPIs |
+| TWS2S06 | Independent review and acceptance | accept | findings repaired, documents | opus, high | fable, high | all |
