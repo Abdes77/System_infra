@@ -264,6 +264,7 @@ export const PERSON_ELSEWHERE: Readonly<Record<string, PersonEntry<PersonElsewhe
   'platform.revenue_entries': { subject: 'none', member: 'ids', why: 'what a workspace paid; user_id is an id' },
   'platform.intake_profile_offers': { subject: 'none', member: 'ids', why: 'the columns of an import that a workspace shared, no rows' },
   'platform.inbox_routes': { subject: 'none', member: 'ids', why: 'external_id as in inbox_channels: the account of a channel, gone with it' },
+  'platform.site_reports': { subject: 'stays', member: 'stays', why: 'what a visitor reported of a website to staff of the platform; the workspace is not told of it. The address goes after 90 days, the report after 24 months (server-admin/src/sites/part.ts)' },
   'platform.staff_audit': { subject: 'stays', member: 'stays', why: 'what staff did, kept by the platform; its detail may name somebody staff acted for' },
   'platform.tenant_operations': { subject: 'stays', member: 'stays', why: 'what was done with the workspace, kept by the platform: counts, ids and a reason staff wrote' },
   'platform.tenant_restore_runs': { subject: 'stays', member: 'stays', why: 'what was done with the workspace, kept by the platform: counts, ids and a reason staff wrote' },

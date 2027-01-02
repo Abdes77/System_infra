@@ -86,6 +86,23 @@ describe('PERSON_ELSEWHERE', () => {
     expect(named.filter((name) => !found.has(name))).toEqual([]);
   });
 
+  // No check can tell a table with somebody in it from one without, but an address has its column.
+  it('names every table of the platform and the sign-in with a column for an e-mail address', async () => {
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query<{ name: string }>(
+        `select distinct n.nspname || '.' || c.relname as name
+           from pg_attribute a join pg_class c on c.oid = a.attrelid
+                join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname in ('platform', 'auth') and c.relkind in ('r', 'p')
+            and a.attname in ('email', 'email_hash') and not a.attisdropped
+          order by 1`,
+      ),
+    );
+    const names = rows.map(({ name }) => name);
+    expect(names).toContain('platform.site_reports');
+    expect(names.filter((name) => !Object.hasOwn(PERSON_ELSEWHERE, name))).toEqual([]);
+  });
+
   it('names no tenant table: those stand in PERSON_TABLES', () => {
     const tenant = Object.keys(PERSON_ELSEWHERE).filter((key) => key.startsWith('tenant.'));
     expect(tenant).toEqual([]);

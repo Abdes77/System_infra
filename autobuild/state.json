@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2027-01-01T14:27:18Z",
   "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12IS03j",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6859d5f85eb1c50278679b9b4e0b502d8f572242",
+    "issued": false,
+    "issued_at": "2027-01-01T23:49:53Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12IS01": {
       "status": "done",
@@ -111,6 +120,17 @@
     "T12IS14": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12IS03j": {
+      "status": "todo",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T00:14:39Z"
+        }
+      }
     }
   },
   "known": [
@@ -132,6 +152,5 @@
     "T12IS14"
   ],
   "watchdog": null,
-  "runner_started_at": "2027-01-01T14:27:21Z",
-  "reason": "main, S03 and S03b are joined after S02"
+  "runner_started_at": "2027-01-01T14:27:21Z"
 }
