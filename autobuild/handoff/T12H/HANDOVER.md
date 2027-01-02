@@ -5,7 +5,7 @@ Chain E's session (01LiNex2PjHXpvggELkkWZx1) rests with it (order 1343); **chain
 ## State
 
 - **20 of 34 steps are closed by the run**, T12HS01 to T12HS09b; **T12HS15c and T12HS16a**, built and reviewed beside the run, are joined (`ab.mjs` still shows them open; their briefs say what the run does when it reaches them).
-- **T12HS09b:** closing commit `3691439d8f`, main's repair of the `pg_restore` locks after it (c9c64a68a2, 965e70c05d, cherry-picked); the whole GitHub run of both is under way on the commit that brings this hand-over.
+- **T12HS09b:** closing commit `3691439d8f`, main's repair of the `pg_restore` locks after it (c9c64a68a2, 965e70c05d, cherry-picked); the whole GitHub run of both is green in every job at the first try (53256771821 on 71db630816); the line stands in `autobuild/GITHUB_VERIFY.md`, so the gate of the next step is open.
 - **Built, reviewed, NOT joined: T12HS15b**, `2e0b79ec46f5e668156b117bd2b554f6144eccf8` on `claude/final-build-t12h-e-2` (board order 1590). Join it first; the one conflict is `autobuild/FABLE_OWED.md` (both sides whole).
 - **Main 5a021f0f7d** is merged and reviewed (`autobuild/reports/T12HmergeMain10.md`, `.review.md`). Not merged: everything since, 95b113c9f6 at the time of writing.
 - The plan (34 steps) and the briefs are right for this head. The run is paused, nothing is issued.
