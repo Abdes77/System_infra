@@ -20,3 +20,4 @@ Do not run the whole `pnpm verify` on this machine (board order 1574: GitHub's w
 
 - S04's reader planted nine faults in the real code; KWS26 found three as built and finds all nine now. Plant others than those in `autobuild/reports/TWS15S04.review.md`.
 - Left on purpose: a plan named with the code of an offer that holds but cannot be paid for now has no card (W3, `docs/DECISIONS.md`).
+- Documents, by the chain session's word of 2 January 2027: `docs/HUMAN_TODO.md` 12.4 (the lawyer's list) gets the question "Vanyre Group LLC in the US sells to people and companies in the EU: does it need a representative in the EU (GDPR article 27), and who? If yes, name and address go into the privacy notice before the owner's site is open to the EU." And 12.TWS15-1 gets the line that the site does not go online for the EU before that answer.
