@@ -20,7 +20,12 @@
 //
 // Targets: 0 cards whose amount, currency, interval, tax, days or card is not that of the answer, and 0
 // prices shown while they could not be read. A page without a price where signup has one differs too,
-// unless the site could not read it. Fewer than 600 visits with a price are no measurement.
+// unless the site could not read it. Counted as well: a plan, or an offer with its code, that the site
+// was told to show and signup sells, and the page leaves out; an answer of signup that is not what staff
+// sell (the page has its terms from the same code, `plan-terms`, and would say the same wrong thing); a
+// reading of the site that failed though the platform was there, for any reason but time.
+// Fewer than 600 visits with a price are no measurement, nor is a run with a kind of change that no visit
+// with a price came after, or one in which the site was too slow at more than one visit in fifty.
 //
 // `--plant`: one fault on purpose, which has to be found at the visits it was planted in, or the run is an
 // error. `mode`: the site is set to the prices of real money, signup to those of a test. `page`: the last
@@ -43,7 +48,7 @@ export const PLANTS = ['mode', 'link', 'page', 'kept'];
 export const kpi = {
   id: 'KWS26',
   target:
-    '1,000 generated visits with offers and changes in between, at least 600 of them with a price: 0 differences of amount, currency, interval, tax, days or card between the page and signup.terms with its link; 0 prices shown that could not be read',
+    '1,000 generated visits with offers and changes in between, at least 600 of them with a price: 0 differences of amount, currency, interval, tax, days or card between the page and signup.terms with its link; 0 prices shown that could not be read; 0 plans left out that signup sells',
 };
 
 /** `{ visits, seed, plant }`; `plant` null without one. */

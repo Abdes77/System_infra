@@ -19,8 +19,12 @@ interface Offer {
   family: string;
   /** Whether a visitor gets it now. */
   open: boolean;
-  /** One of its versions has a number of places, which then holds for all. */
+  /** It has a number of places; the first version says so for all (the triggers of migration 4201). */
   limited: boolean;
+  /** What staff wrote: null days are no end, and `own` its own price, null for the plan's. */
+  days: number | null;
+  card: boolean;
+  own: Line | null;
 }
 /** A plan that the page names, and the code of an offer beside it. */
 export interface Slot {
@@ -32,8 +36,10 @@ export interface Slot {
   /** The newest offer with the code, and the one for the whole plan, which needs none. */
   coded: Offer | null;
   whole: Offer | null;
-  /** The lines in use. */
+  /** The lines in use, the one put in use first before the others. */
   lines: { line: PlanPrice; of: Line }[];
+  /** The plan's sale currency, as the platform holds it. */
+  sale: string | null;
 }
 
 const CURRENCIES = ['EUR', 'USD', 'SEK', 'JPY', 'KWD', 'HUF'] as const;
@@ -90,12 +96,10 @@ async function put(
   const currency = oneOf(random, CURRENCIES);
   const own =
     random() < 0.4
-      ? await slot.plan.ready({
-          ...anew(slot, random),
-          currency,
-          amountMinor: amountOf(random, currency),
-        })
+      ? { ...anew(slot, random), currency, amountMinor: amountOf(random, currency) }
       : null;
+  const line = own && (await slot.plan.ready(own));
+  const days = endless ? null : upTo(random, 90);
   if (before) {
     await sql('update platform.trial_offers set offered = false where id = $1::uuid', [before.id]);
   }
@@ -112,16 +116,17 @@ async function put(
       scope,
       scope === 'campaign' ? slot.code : null,
       slot.plan.key,
-      endless ? null : upTo(random, 90),
+      days,
       card,
-      own?.id ?? null,
+      line?.id ?? null,
       JSON.stringify(random() < 0.3 ? { seats: upTo(random, 6) } : {}),
       limited ? uses + upTo(random, 3) : null,
       uses,
       family,
     ],
   );
-  return { id, family, open: true, limited: limited || (before?.limited ?? false) };
+  const places = before?.limited ?? limited;
+  return { id, family, open: true, limited: places, days, card, own };
 }
 
 /** Takes the offer with the code away, in one of the ways there are. */
@@ -244,16 +249,56 @@ const CHANGES: Record<string, { weight: number; change: Change }> = {
     },
   },
 };
+/** Every kind of change there is. */
+export const KINDS = Object.keys(CHANGES);
 const NAMES = Object.entries(CHANGES).flatMap(([name, { weight }]) =>
   Array<string>(weight).fill(name),
 );
+
+/** Reads the sale currency again, which the platform sets when a line is put in use or taken out. */
+async function readSale(slot: Slot): Promise<void> {
+  const [row] = await sql('select sale_currency from platform.plans where key = $1', [
+    slot.plan.key,
+  ]);
+  slot.sale = (row?.sale_currency as string | null) ?? null;
+}
+
+/**
+ * What staff sell with this plan now, and with this offer of it (the id signup names): from what was
+ * written here, never from `plan-terms`, which the site and signup share. `by key`: at the price with the
+ * lookup key, which no line says. Of the lines: the sale currency, or that of the one in use the longest;
+ * by the month before by the year.
+ */
+export function soldBy({ coded, whole, byKey, lines, sale }: Slot, offerId: string | undefined) {
+  const offer = [coded, whole].find((one) => one?.open && one.id === offerId) ?? null;
+  const currency = lines.some(({ of }) => of.currency === sale) ? sale : lines[0]?.of.currency;
+  const among = lines.flatMap(({ of }) => (of.currency === currency ? [of] : []));
+  const line = offer?.own ?? among.find(({ interval }) => interval === 'month') ?? among[0];
+  return {
+    price: line
+      ? {
+          amount: line.amountMinor,
+          currency: line.currency.toLowerCase(),
+          interval: line.interval,
+          tax: line.tax,
+        }
+      : byKey
+        ? ('by key' as const)
+        : null,
+    offer: offer && { days: offer.days, cardRequired: offer.card },
+    ownPrice: Boolean(offer?.own),
+  };
+}
 
 /** Changes one thing about one of these plans and answers what it was. */
 export async function changeOne(slots: readonly Slot[], random: Random): Promise<string> {
   for (;;) {
     const slot = oneOf(random, slots);
     const name = oneOf(random, NAMES);
-    if (await CHANGES[name]?.change(slot, random)) return name;
+    if (await CHANGES[name]?.change(slot, random)) {
+      await readSale(slot);
+      return name;
+    }
   }
 }
 
@@ -276,7 +321,7 @@ export async function makeSlots(rig: BillingRig, random: Random): Promise<Slot[]
         ...(byKey ? { unitAmount: 1_900 } : {}),
       });
       const code = `kws26-${newId().slice(-12)}-${at}`;
-      return { plan, code, isPublic, byKey, coded: null, whole: null, lines: [] };
+      return { plan, code, isPublic, byKey, coded: null, whole: null, lines: [], sale: null };
     }),
   );
 }
@@ -285,6 +330,7 @@ export async function openSlots(slots: readonly Slot[], random: Random): Promise
   for (const slot of slots) {
     if (!slot.byKey) await sell(slot, anew(slot, random));
     if (!slot.isPublic || random() < 0.5) slot.coded = await put(slot, random, 'campaign', null);
+    await readSale(slot);
   }
 }
 

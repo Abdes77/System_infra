@@ -8,9 +8,10 @@ import { STAFF_EXAMPLE } from '../../../packages/site/src/examples/index.ts';
 import { renderPage, type SiteData, type SiteDoc } from '../../../packages/site/src/index.ts';
 import { testBase } from '../../../packages/site/test/render/read.ts';
 import { childEnv, DATABASE, kpi, measure, PLANTS, parseArgs } from '../sites/kws26.mjs';
-import { differences, judge, SHOWN } from '../sites/kws26-judge.mjs';
+import { canBeHad, differences, judge, SHOWN, saysAsSold } from '../sites/kws26-judge.mjs';
 import { AWAY, LANES, SEED, turnsOf, VISITS } from '../sites/kws26-plan.mjs';
 import { readMoney, readPlans } from '../sites/kws26-read.mjs';
+import { KINDS, type Slot, soldBy } from '../sites/kws26-world.ts';
 
 // ---------- the reader ----------
 
@@ -198,11 +199,80 @@ describe('the card beside the answer of signup', () => {
   });
 });
 
+describe('the answer of signup beside what staff sell', () => {
+  const line = (currency: string, interval: 'month' | 'year', amountMinor: number) => {
+    return { line: {}, of: { currency, interval, amountMinor, tax: 'exclusive' } };
+  };
+  const coded = { id: 'a', open: true, days: 14, card: true, own: null };
+  const lines = [line('USD', 'year', 9_000), line('EUR', 'year', 8_000), line('EUR', 'month', 900)];
+  const slot = (over: object = {}) =>
+    ({ coded, whole: null, byKey: false, lines, sale: 'EUR', ...over }) as unknown as Slot;
+  const euros = { amount: 900, currency: 'eur', interval: 'month', tax: 'exclusive' };
+  const dollars = { amount: 9_000, currency: 'usd', interval: 'year', tax: 'exclusive' };
+
+  it('the line of the sale currency by the month, or of the currency in use the longest', () => {
+    expect(soldBy(slot(), undefined)).toEqual({ price: euros, offer: null, ownPrice: false });
+    expect(soldBy(slot({ sale: 'SEK' }), undefined).price).toEqual(dollars);
+    expect(soldBy(slot({ lines: [] }), undefined).price).toBeNull();
+    expect(soldBy(slot({ lines: [], byKey: true }), undefined).price).toBe('by key');
+  });
+
+  it('an offer that is open, with its own price if it has one; never one that is over', () => {
+    const offer = { days: 14, cardRequired: true };
+    expect(soldBy(slot(), 'a')).toEqual({ price: euros, offer, ownPrice: false });
+    const own = { currency: 'USD', interval: 'year', amountMinor: 9_000, tax: 'exclusive' };
+    const priced = slot({ coded: { ...coded, own } });
+    expect(soldBy(priced, 'a')).toEqual({ price: dollars, offer, ownPrice: true });
+    expect(soldBy(slot({ coded: { ...coded, open: false } }), 'a').offer).toBeNull();
+  });
+
+  it('the same is right, and each thing alone that is not what staff sell is found', () => {
+    const offer = { days: 14, cardRequired: true };
+    const sold = { price: euros, offer };
+    const answer = { price: euros, offer, seller: 'Example Ltd' };
+    expect(saysAsSold(answer, sold)).toBe(true);
+    expect(saysAsSold({ price: null, offer: null }, { price: null, offer: null })).toBe(true);
+    for (const wrong of [
+      ...[{ amount: 901 }, { currency: 'usd' }, { interval: 'year' }, { tax: 'inclusive' }].map(
+        (other) => ({ ...answer, price: { ...euros, ...other } }),
+      ),
+      { ...answer, price: null },
+      { ...answer, offer: null },
+      { ...answer, offer: { ...offer, days: null } },
+      { ...answer, offer: { ...offer, cardRequired: false } },
+    ]) {
+      expect(saysAsSold(wrong, sold), JSON.stringify(wrong)).toBe(false);
+    }
+    const byKey = { price: 'by key', offer };
+    expect(saysAsSold({ price: euros, offer }, byKey)).toBe(true);
+    expect(saysAsSold(answer, byKey)).toBe(false);
+    expect(saysAsSold({ price: null, offer }, byKey)).toBe(false);
+  });
+
+  it('terms can be had with a price, or with an offer that needs no card and can be sold', () => {
+    const free = { cardRequired: false };
+    expect(canBeHad({ price: euros, offer: null })).toBe(true);
+    expect(canBeHad({ price: null, offer: free })).toBe(true);
+    expect(canBeHad({ price: null, offer: null })).toBe(false);
+    expect(canBeHad({ price: null, offer: { cardRequired: true } })).toBe(false);
+    expect(canBeHad({ price: null, offer: free, unsold: true })).toBe(false);
+  });
+});
+
 // ---------- the verdict ----------
 
 describe('the verdict', () => {
   const good = {
-    ...{ visits: VISITS, priced: 900, cards: 2_600, prices: 2_400, unread: 0, slow: 0 },
+    ...{
+      visits: VISITS,
+      priced: 900,
+      cards: 2_600,
+      prices: 2_400,
+      asked: 1_700,
+      unread: 0,
+      slow: 0,
+    },
+    met: Object.fromEntries(KINDS.map((kind) => [kind, 1])),
     ...{ people: 170, languages: { en: 500, sv: 500 }, away: { prices: 40 } },
     ...{ changes: { 'new price': 9 }, shown: Object.fromEntries(SHOWN.map((name) => [name, 1])) },
     ...{ different: {}, found: [] as number[], planted: [] as number[] | null, examples: [''] },
@@ -238,6 +308,15 @@ describe('the verdict', () => {
       const shown = { ...good.shown, [name]: 0 };
       expect(() => judge({ ...good, shown }, run)).toThrow(`no page showed: ${name}`);
     }
+    // Every kind of change there is, each before a visit with a price.
+    expect(KINDS).toHaveLength(13);
+    for (const kind of KINDS) {
+      const met = { ...good.met, [kind]: 0 };
+      expect(() => judge({ ...good, met }, run)).toThrow(`came after: ${kind} (`);
+    }
+    // A late site shows nothing, and so hides what it would have shown.
+    expect(judge({ ...good, slow: 20 }, run).pass).toBe(true);
+    expect(() => judge({ ...good, slow: 21 }, run)).toThrow('too slow at 21 of 1000 visits');
   });
 
   it('a planted fault is a miss that is never recorded, and an error when it was not found', () => {

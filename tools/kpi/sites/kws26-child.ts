@@ -21,10 +21,18 @@ import { clientAddresses } from '../../../packages/server/test/support/client-ad
 import { STAFF_EXAMPLE } from '../../../packages/site/src/examples/index.ts';
 import type { SiteDoc } from '../../../packages/site/src/index.ts';
 import { randomOf } from './kws9-plan.mjs';
-import { differences } from './kws26-judge.mjs';
+import { canBeHad, differences, saysAsSold } from './kws26-judge.mjs';
 import { LANES, TURNS_A_SITE, turnsOf } from './kws26-plan.mjs';
 import { readPlans } from './kws26-read.mjs';
-import { changeOne, makeSlots, openSlots, retire, type Slot } from './kws26-world.ts';
+import {
+  changeOne,
+  KINDS,
+  makeSlots,
+  openSlots,
+  retire,
+  type Slot,
+  soldBy,
+} from './kws26-world.ts';
 
 const { visits, seed, plant } = JSON.parse(process.argv[2] ?? '{}') as {
   visits: number;
@@ -40,6 +48,8 @@ interface Lane {
   random: () => number;
   slots: Slot[];
   host: string;
+  /** What was changed since the visit before. */
+  changed: string[];
   /** The last page with a price in each language, for the fault `kept`. */
   before: Partial<Record<Language, string>>;
 }
@@ -48,8 +58,16 @@ interface Visit {
   at: number;
   language: Language;
   page: Page;
-  /** The site said that it could not read something, though the platform was there. */
+  /** The platform was there, and the site waited no longer for it. */
   slow: boolean;
+  /** The platform was there, and the site failed to read it: what failed. */
+  failed: string[];
+}
+/** What a link asks for, and what the site was told to show. */
+interface Asked {
+  plan: string;
+  offer: string | null;
+  seats?: number;
 }
 
 // ---------- the platform, the site app and the client API ----------
@@ -71,17 +89,18 @@ const site = createSiteApp({
 const signup = testApp();
 
 /** What the loader says when it could not read: of the visit it was reading for. */
-const reading = new AsyncLocalStorage<{ away: boolean; slow: boolean }>();
+const reading = new AsyncLocalStorage<{ away: boolean; slow: boolean; failed: string[] }>();
 const say = console.error;
 console.error = (...words: unknown[]) => {
   const visit = reading.getStore();
-  if (
-    !visit ||
-    !/^sites: the (?:plans|price of a plan) (?:were|was) not read/.test(`${words[0]}`)
-  ) {
-    return say(...words);
-  }
-  if (!visit.away) visit.slow = true;
+  const failed = /^sites: the (?:plans were|price of a plan was) not read \(.*\)/.exec(
+    `${words[0]}`,
+  )?.[0];
+  if (!visit || failed === undefined) return say(...words);
+  if (visit.away) return;
+  // Only the deadline of the reading is time; anything else would hide a fault as slowness.
+  if (failed === 'sites: the plans were not read (TimeoutError)') visit.slow = true;
+  else visit.failed.push(failed);
 };
 
 const migrator = (text: string) => withConn('migrator', 'platform', (c) => c.query(text));
@@ -165,8 +184,13 @@ async function signedIn(address: string): Promise<string> {
   };
   return (await signInAs(email, APP_HOST, { ...signup, fetch: from })).cookie;
 }
-/** What `signup.terms` answers to the query of a link, asked as the signup page does. */
-async function termsOf(link: string): Promise<{ status: number; data: never }> {
+/** The query of a link, as the signup page reads it. */
+function askedBy(link: string): Asked {
+  const { plan = '', offer, seats } = Object.fromEntries(new URL(link).searchParams);
+  return { plan, offer: offer ?? null, ...(seats ? { seats: Number(seats) } : {}) };
+}
+/** What `signup.terms` answers, asked as the signup page does. */
+async function termsOf({ plan, offer, seats }: Asked): Promise<{ status: number; data: never }> {
   if (!asker || asker.left === 0) {
     people += 1;
     const address = addressOf();
@@ -174,8 +198,7 @@ async function termsOf(link: string): Promise<{ status: number; data: never }> {
   }
   const me = asker;
   me.left -= 1;
-  const { plan, offer, seats } = Object.fromEntries(new URL(link).searchParams);
-  const input = { planKey: plan, offer, ...(seats ? { seats: Number(seats) } : {}) };
+  const input = { planKey: plan, ...(offer ? { offer } : {}), ...(seats ? { seats } : {}) };
   const answer = await signup.fetch(
     new Request(`https://${APP_HOST}/api/rpc/signup/terms`, {
       method: 'POST',
@@ -191,6 +214,48 @@ async function termsOf(link: string): Promise<{ status: number; data: never }> {
   return { status: answer.status, data: json };
 }
 
+interface Terms {
+  price: object | null;
+  offer: { id: string; cardRequired: boolean } | null;
+  seller?: string;
+  codeUnused?: true;
+}
+interface Refused {
+  data: { issues: { path: string; code: string; message?: string }[] };
+}
+/**
+ * Whether signup sells this, with the fewest users it asks for; null: the plan is refused, or the code
+ * gives nothing.
+ */
+async function isSold({ plan, offer }: Asked): Promise<boolean | null> {
+  let seats = 1;
+  for (let round = 0; round < 3; round += 1) {
+    result.asked += 1;
+    const { status, data } = await termsOf({ plan, offer, seats });
+    if (status === 200) return offer && (data as Terms).codeUnused ? null : canBeHad(data);
+    const { issues } = (data as Refused).data;
+    if (issues[0]?.path !== 'seats' || issues[0].code === 'too_many') return null;
+    seats = Number(issues[0].message);
+  }
+  return null;
+}
+/** What the site was told to show, signup sells and the page does not have. */
+async function leftOut(items: readonly Asked[], cards: Page['cards']): Promise<string[]> {
+  const shown = cards.map(({ link }) => askedBy(link));
+  const missing: string[] = [];
+  for (const { plan, offer } of items) {
+    const ofPlan = shown.filter((one) => one.plan === plan);
+    if (ofPlan.some((one) => one.offer === offer)) continue;
+    // Only a code that gives nothing leaves the plan for itself (W3 and W4 of the track's SPEC): an offer
+    // that holds and cannot be paid for now takes its card away.
+    const sold = offer ? await isSold({ plan, offer }) : null;
+    if (sold) missing.push(`${plan} with ${offer}`);
+    if (sold !== null || ofPlan.length > 0) continue;
+    if (await isSold({ plan, offer: null })) missing.push(plan);
+  }
+  return missing;
+}
+
 // ---------- what is counted ----------
 
 const count = (of: Record<string, number>, name: string, by = 1) => {
@@ -201,12 +266,15 @@ const result = {
   priced: 0,
   cards: 0,
   prices: 0,
+  asked: 0,
   unread: 0,
   slow: 0,
   people: 0,
   languages: {} as Record<string, number>,
   away: {} as Record<string, number>,
   changes: {} as Record<string, number>,
+  /** The changes that a visit with a price came after. */
+  met: Object.fromEntries(KINDS.map((kind) => [kind, 0])) as Record<string, number>,
   shown: {} as Record<string, number>,
   different: {} as Record<string, number>,
   found: [] as number[],
@@ -266,43 +334,64 @@ async function visit(coming: Coming): Promise<Visit> {
   const at = result.visits;
   result.visits += 1;
   const { lane, language, away } = coming;
-  const mine = { away: away !== null, slow: false };
+  const mine = { away: away !== null, slow: false, failed: [] };
   const html = await reading.run(mine, () => get(lane?.host ?? ownerSite.host, language));
   const page = readPlans(spoil(html, at, coming), language);
   if (lane && away === null && page.prices > 0) lane.before[language] = html;
-  return { at, language, page, slow: mine.slow };
+  return { at, language, page, slow: mine.slow, failed: mine.failed };
 }
 
 /** Follows the link of each card, when the platform is there again. */
-async function follow({ at, language, page, slow }: Visit, away: string | null) {
+async function follow(
+  { at, language, page, slow, failed }: Visit,
+  { away, lane }: Coming,
+  lanes: readonly Lane[],
+) {
   const { cards, prices, problems } = page;
   count(result.languages, language);
   if (away !== null) count(result.away, away);
   if (slow) result.slow += 1;
-  const fields = problems.map(() => 'words');
-  const said = [...problems];
+  const fields = [...problems.map(() => 'words'), ...failed.map(() => 'not read')];
+  const said = [...problems, ...failed];
+  const slots = lane ? lane.slots : lanes.flatMap((one) => one.slots);
   let unread = away === null ? 0 : prices;
   for (const card of cards) {
-    const answer = await termsOf(card.link);
+    const asked = askedBy(card.link);
+    const answer = await termsOf(asked);
     // Signup names a seller for a price that is a line of ours; one by lookup key only Stripe knows.
-    const { price, seller } = answer.data as { price?: object | null; seller?: string };
+    const { price, seller, offer } = answer.data as Partial<Terms>;
     const byKey = Boolean(price) && seller === undefined;
-    // What the site cannot read it cannot say, whatever it shows; on a slow one it may be missing.
+    // What the site cannot read it cannot say, whatever it shows.
     const unreadable = away !== null || byKey;
     if (away === null && byKey && card.price) unread += 1;
     if (!unreadable && card.price) result.prices += 1;
     const read = unreadable ? { ...card, price: null } : card;
-    const mine = differences(read, answer, unreadable || slow);
+    const mine = differences(read, answer, unreadable);
+    const slot = slots.find(({ plan }) => plan.key === asked.plan);
+    const sold = slot && answer.status === 200 ? soldBy(slot, offer?.id) : null;
+    if (sold && !saysAsSold(answer.data, sold)) mine.push('staff');
+    if (sold?.ownPrice && card.price) count(result.shown, 'own price');
     if (mine.length > 0) {
       said.push(
-        `${mine.join(', ')}: ${JSON.stringify(card)}, signup ${answer.status} ${JSON.stringify(price)}`,
+        `${mine.join(', ')}: ${JSON.stringify(card)}, signup ${answer.status} ${JSON.stringify(price)}, staff ${JSON.stringify(sold)}`,
       );
     }
     fields.push(...mine);
     showed(card);
   }
+  if (away === null && !slow) {
+    const items = lane
+      ? slots.map(({ plan, code }) => ({ plan: plan.key, offer: code }))
+      : slots.flatMap(({ plan, isPublic }) => (isPublic ? [{ plan: plan.key, offer: null }] : []));
+    const missing = await leftOut(items, cards);
+    fields.push(...missing.map(() => 'left out'));
+    said.push(...missing.map((what) => `left out, though signup sells it: ${what}`));
+  }
   result.cards += cards.length;
-  if (away === null && prices > 0) result.priced += 1;
+  if (away === null && prices > 0) {
+    result.priced += 1;
+    for (const kind of lane?.changed ?? []) count(result.met, kind);
+  }
   result.unread += unread;
   for (const field of fields) count(result.different, field);
   if (fields.length > 0 || unread > 0) {
@@ -315,7 +404,7 @@ async function follow({ at, language, page, slow }: Visit, away: string | null) 
 
 try {
   const lanes = Array.from({ length: LANES }, (_, at): Lane => {
-    return { random: randomOf(seed + 1 + at), slots: [], host: '', before: {} };
+    return { random: randomOf(seed + 1 + at), slots: [], host: '', changed: [], before: {} };
   });
   const listRandom = randomOf(seed + 1 + LANES);
   const languageOf = (random: () => number): Language => (random() < 0.5 ? 'en' : 'sv');
@@ -325,15 +414,18 @@ try {
     await Promise.all(
       now.map(async (lane) => {
         if (turn % TURNS_A_SITE === 0) await open(lane);
+        lane.changed = [];
         for (let left = lane.random() < 0.4 ? 2 : 1; left > 0; left -= 1) {
-          count(result.changes, await changeOne(lane.slots, lane.random));
+          const kind = await changeOne(lane.slots, lane.random);
+          lane.changed.push(kind);
+          count(result.changes, kind);
         }
       }),
     );
     const coming = now.map((lane): Coming => ({ lane, language: languageOf(lane.random), away }));
     if (list) coming.push({ lane: null, language: languageOf(listRandom), away });
     const seen = await without(away, () => Promise.all(coming.map(visit)));
-    await Promise.all(seen.map((one) => follow(one, away)));
+    await Promise.all(seen.map((one, at) => follow(one, coming[at] as Coming, lanes)));
     if (errors.length > 0) throw errors[0];
   }
   result.people = people;

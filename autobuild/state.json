@@ -4,16 +4,7 @@
   "started_at": "2027-01-02T08:47:53Z",
   "runner": "01LiNex46msF3QAJQthrJi8J",
   "lean": true,
-  "current": {
-    "id": "TWS15S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "640e9014e6b161a8a78a9af52e06fd710e984018",
-    "issued": false,
-    "issued_at": "2027-01-02T13:08:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS15S01": {
       "status": "done",
@@ -81,7 +72,7 @@
       "review": "applied"
     },
     "TWS15S04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
@@ -89,8 +80,19 @@
           "tests_passed_on": null,
           "no_commit_because": "files changed while the checks ran, or could not be read",
           "at": "2027-01-02T13:46:25Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "no commit is known on which the tests passed: the commit is not what the checks saw (autobuild/kpi.json, docs/KPI_LOG.md)",
+          "at": "2027-01-02T14:42:58Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T14:42:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS15S05": {
       "status": "todo",
