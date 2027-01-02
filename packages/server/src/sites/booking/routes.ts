@@ -57,6 +57,7 @@ const BOOKING_FEATURE = 'sites.booking';
 /** How many times one answer offers, and of how many days. */
 const TIMES = 12;
 const DAYS = 31;
+const DAY_MS = 86_400_000;
 /** The schedule searches no later day; what is asked from there on is no day to it. */
 const LAST_DAY = '8999-12-31';
 
@@ -152,6 +153,9 @@ async function startOf(site: LiveSite, body: FormValues, now: Date): Promise<Dat
   const read = new Date(`${day}T00:00:00Z`);
   // `2031-02-30` is no day, though it can be read as one.
   if (Number.isNaN(read.getTime()) || read.toISOString().slice(0, 10) !== day) return undefined;
+  // Over in every time zone (none begins a day 24 hours after UTC), and no question to the clock of a
+  // zone, which knows nothing of the year 0.
+  if (read.getTime() <= now.getTime() - DAY_MS) return undefined;
   const start = startOfLocalDay(day, await timeZoneOf(site));
   return start > now ? start : undefined;
 }

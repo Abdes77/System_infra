@@ -151,13 +151,17 @@ export const countIn = (tenantId: string, text: string, params: unknown[] = []):
     const [row] = await c.query<{ n: number }>(text, params);
     return row?.n ?? 0;
   });
-/** How many visitors were offered times. */
-export const visitorsOffered = (tenantId: string): Promise<number> =>
+/**
+ * How many visitors have times offered that can still be booked at `at`. Older ones are not counted: each
+ * write of an offer deletes some of them, so their number says nothing.
+ */
+export const visitorsOffered = (tenantId: string, at = new Date()): Promise<number> =>
   countIn(
     tenantId,
     `select count(distinct caller_key)::int as n from tenant.schedule_offers
-      where tenant_id = $1::uuid and caller_kind = 'website_visitor'`,
-    [tenantId],
+      where tenant_id = $1::uuid and caller_kind = 'website_visitor'
+        and expires_at > $2::timestamptz`,
+    [tenantId, at.toISOString()],
   );
 export const bookingsIn = (tenantId: string, state: 'confirmed' | 'cancelled'): Promise<number> =>
   countIn(

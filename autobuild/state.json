@@ -4,19 +4,10 @@
   "started_at": "2027-01-02T13:48:32Z",
   "runner": "01LiNex2prPD7zwtfATw3o1U",
   "lean": true,
-  "current": {
-    "id": "TWS2S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8a1fb24b2763637acf17d0f056e9c0524e11bba4",
-    "issued": false,
-    "issued_at": "2027-01-02T13:48:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS2S01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/site/test packages/config packages/api-contract"
@@ -24,10 +15,20 @@
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "dfdc153c4a2ef0b08b5fbf8fe27ce79fec80fbda",
           "at": "2027-01-02T15:04:26Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "no command of package tests passed at the first go in the gate before",
+          "at": "2027-01-02T15:49:44Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T15:49:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS2S02": {
       "status": "todo",

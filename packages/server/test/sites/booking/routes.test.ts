@@ -45,7 +45,7 @@ import {
   sendTo,
   ticketFor,
   visitorAt,
-  visitorsOffered,
+  visitorsOffered as visitorsOfferedAt,
 } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -62,14 +62,16 @@ const PAGE = 'text/html,application/xhtml+xml';
 // Monday 3 March 2031, 07:00 in New York. The clock only goes forward: the door remembers by it.
 const clock = { at: Date.parse('2031-03-03T12:00:00Z') };
 const now = () => clock.at;
-const table = { ...fakeCounts(now), down: false };
+const table = { ...fakeCounts(now), down: false, dayDown: false };
 /** What was counted for whom, by the key. */
 const counted = (piece: string) => table.writes.filter((key) => key.includes(piece));
 const door: DoorDeps = {
   env,
   now,
   count: (key, rule) =>
-    table.down ? Promise.reject(new DoorUnavailable('a test')) : table.count(key, rule),
+    table.down || (table.dayDown && key.startsWith('booking-day:'))
+      ? Promise.reject(new DoorUnavailable('a test'))
+      : table.count(key, rule),
 };
 const reported: string[] = [];
 const newApp = () =>
@@ -153,6 +155,7 @@ const isLive = async (at: BookingSite, bookingId: string) =>
       where tenant_id = $1::uuid and booking_id = $2::uuid and state = 'confirmed'`,
     [at.t.tenantId, bookingId],
   )) === 1;
+const visitorsOffered = (tenantId: string) => visitorsOfferedAt(tenantId, new Date(clock.at));
 const offerRows = (at: BookingSite, cookie: string) =>
   countIn(
     at.t.tenantId,
@@ -335,7 +338,8 @@ describe('the day of a website', () => {
     // No key holds the address or a network as text.
     for (const key of keys.slice(0, 3)) expect(key).toMatch(/^booking-day:[a-z]+:[0-9a-f]{32}$/);
     expect(new Set(keys.map((key) => key.split(':')[2])).size).toBe(4);
-    expect(keys[3]).toContain(at.siteId);
+    // Two companies may have a site of the same id: each has a number of its own.
+    expect(keys[3]).toContain(`${at.t.tenantId}:${at.siteId}`);
 
     /** Uses up what is left of a number without asking the website so often. */
     const fill = async (key: string, max: number) => {
@@ -414,6 +418,7 @@ describe('free times', () => {
     expect(Date.parse(later)).toBeLessThan(Date.parse(`${day(24)}T00:00:00Z`));
     for (const from of [
       ...[day(-1), day(0), '2020-01-01', '0000-00-00', '2031-02-30', '2031-13-01'],
+      ...['0000-01-01', '0001-01-01'],
       ...['', 'tomorrow', '20310401', `${day(20)}T09:00`, ` ${day(20)}`, '9999-12-31', '-1'],
     ]) {
       expect(await first(from), from).toBe(plain.slots[0]?.startsAt);
@@ -441,6 +446,7 @@ describe('free times', () => {
     const none = await times(here, {}, { from: day(300) });
     expect(cookieOf(none)).toBeNull();
     expect(await none.json()).toEqual({ state: 'none' });
+    expect(await json(times(here, {}, { from: '8999-12-31' }))).toEqual({ state: 'none' });
   });
 
   it('are offered only from a place where the website shows the part', async () => {
@@ -699,6 +705,18 @@ describe('a database that gives no answer', () => {
     expect(await isLive(here, bookingId)).toBe(true);
     expect(await visitorsOffered(here.t.tenantId)).toBe(before);
   });
+});
+
+it('times that cannot be counted for the day are not offered, though the door let the sending through', async () => {
+  const before = await visitorsOffered(here.t.tenantId);
+  table.dayDown = true;
+  try {
+    const answer = await times(here);
+    expect([answer.status, await answer.text(), cookieOf(answer)]).toEqual([503, '503', null]);
+  } finally {
+    table.dayDown = false;
+  }
+  expect(await visitorsOffered(here.t.tenantId)).toBe(before);
 });
 
 it('the door stands before both: another origin, a full trap and no place are refused', async () => {
