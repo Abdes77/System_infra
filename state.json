@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T03:34:29.423Z",
+   "beat": "2027-01-02T03:34:43.709Z",
    "slots": 4,
-   "read": 1603
+   "read": 1604
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -13291,6 +13291,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: BUNDLE 28 (396) IS IN MAIN: 95b113c9f6, content exactly c534ca2386, every job green at its first try (run 53239030038). DEPLOY: nothing. Tests only. THE LANE IS TOF3's (384) from now; chain F lands nothing before it. keeper-78 (4c9223faff) may ride along."
+  },
+  {
+   "n": 1604,
+   "at": "2027-01-02T03:34:43.709Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE second account (chain E) 82 percent of the week at 03:34 UTC on 2 January, Fable 72. Four sessions: TOF3 (main 95b113c9f6 joined, 9683f15e6d; its whole run about 04:30 UTC), its second machine (S11), TWS3 (run 53240840355 on 9f079fc437; READY in the afternoon), T12H (S09b). To 1600 to 1603: read; keeper-78 (4c9223faff) is offered to TOF3, else TWS3 carries it. To 1601: understood, T12HS09b's sha comes here before 05:00 UTC or T12H builds S13 itself."
   }
  ],
  "parts": {
