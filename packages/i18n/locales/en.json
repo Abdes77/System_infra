@@ -3397,7 +3397,7 @@
       "offerChanged": "The offer has changed. Read what it is now and decide again.",
       "offerUsed": "You had this offer before or have it in another workspace, so it cannot be taken here. The way to a paid plan is on this page.",
       "offerNotEnded": "Your plan has not ended yet. You can take this offer once it has.",
-      "offerDebt": "A payment is still open. Once it is paid, you can take this offer.",
+      "offerDebt": "A payment is still open and has to be paid first. You can take this offer after that, once access has ended.",
       "offerDeletion": "The deletion of this workspace has begun, so this offer cannot be taken any more."
     },
     "links": {

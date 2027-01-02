@@ -24,6 +24,7 @@ import {
 } from '../offers/next-support.ts';
 import { portalCall } from '../portal/limits-support.ts';
 import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
+import { linedPlan, retirePlans } from './price-lines.ts';
 import { type BillingRig, billingRig, supportCookie, testPlan } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -61,6 +62,26 @@ const names = (family: string | null) =>
   sql('update platform.plans set next_family = $2::uuid where key = $1', [plan, family]);
 const take = (offerId = next, by = as(ws)) => by.call('billing.takeOffer', { offerId });
 const at = (days: number) => new Date(Date.now() + days * DAY_MS);
+/** Staff keep the workspace open until that day, whatever its plan says. */
+const staffGive = (until: Date | null) =>
+  sql(
+    `insert into platform.tenant_overrides (tenant_id, shut_until) values ($1::uuid, $2::timestamptz)
+     on conflict (tenant_id) do update set shut_until = excluded.shut_until`,
+    [ws.tenantId, until],
+  );
+/** Pays an open payment page; answers the invoices that are new, whoever they are of. */
+async function paid(url: string): Promise<{ total: number | undefined }[]> {
+  const before = new Set(rig.mock.state.invoices.keys());
+  await rig.mock.pay(url.split('/').at(-1) as string);
+  return [...rig.mock.state.invoices]
+    .filter(([id]) => !before.has(id))
+    .map(([, invoice]) => ({ total: (invoice as { amount_due?: number }).amount_due }));
+}
+const paymentPage = async (planKey: string, seats: number): Promise<string> => {
+  const res = await as(ws).call('billing.checkout', { planKey, seats });
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return (res.data as { url: string }).url;
+};
 
 interface Life {
   /** Days from now the plan ends, or ended; null: it runs on. */
@@ -77,6 +98,7 @@ async function back({ ends = -20, status, owes }: Life = {}): Promise<void> {
   await sql('delete from auth.subscription where reference_id = $1::uuid', [tenantId]);
   await sql('delete from auth.invitation where organization_id = $1::uuid', [tenantId]);
   await sql('delete from platform.trial_uses where tenant_id = $1::uuid', [tenantId]);
+  await staffGive(null);
   await sql(
     `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
      on conflict (tenant_id) do update
@@ -145,6 +167,7 @@ beforeAll(async () => {
 }, TIMEOUT);
 afterAll(async () => {
   await names(null);
+  await retirePlans();
   vi.unstubAllEnvs();
   await rig?.close();
   await closeConnections();
@@ -242,22 +265,13 @@ describe('the plan has ended', () => {
       expect((await take()).status).toBe(200);
       const told = (await statusOf()).toPay as { total: number; seats: number } | undefined;
       expect(told).toMatchObject({ seats: 5, total: 10_000 });
-      const checkout = await as(ws).call('billing.checkout', { planKey: nextPlan, seats: 5 });
-      expect(checkout.status, JSON.stringify(checkout.data)).toBe(200);
-      const id = (checkout.data as { url: string }).url.split('/').at(-1);
-      await fetch(`${rig.mock.url}/checkout/${id}/pay`, { method: 'POST', redirect: 'manual' });
+      expect(await paid(await paymentPage(nextPlan, 5))).toEqual([{ total: 10_000 }]);
       expect(await platformApi().billing_state(ws.tenantId)).toMatchObject({
         state: 'active',
         trialLimits: null,
       });
       expect((await statusOf()).offer).toBeUndefined();
       expect(issueOf(await take())).toEqual({ path: 'offerId', code: 'has_subscription' });
-      const charged = [...rig.mock.state.invoices.values()].filter(
-        (invoice) =>
-          (invoice as { customer?: string }).customer !== undefined &&
-          (invoice as { amount_due?: number }).amount_due === told?.total,
-      );
-      expect(charged.length).toBeGreaterThan(0);
 
       await sql('update platform.plans set next_family = $2::uuid where key = $1', [
         nextPlan,
@@ -277,6 +291,72 @@ describe('the plan has ended', () => {
       expect((await statusOf()).nextOffer).toMatchObject({ id: next });
       expect((await take()).status).toBe(200);
       await sql('update platform.plans set next_family = null where key = $1', [nextPlan]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'an offer with a price of its own: it is told that price and charged it, once',
+    async () => {
+      const own = await linedPlan(rig, 'ownafter', { features: ['core', 'billing.offers'] });
+      await own.sell({ amountMinor: 2500 });
+      const price = await own.ready({ amountMinor: 700 });
+      const version = await offer({ planKey: own.key, days: null, seats: 5, price: price.id });
+      await back();
+      await names(version);
+      expect((await take(version)).status).toBe(200);
+      expect((await statusOf()).toPay).toMatchObject({ unitAmount: 700, seats: 5, total: 3500 });
+      expect(await paid(await paymentPage(own.key, 5))).toEqual([{ total: 3500 }]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'the number of records it allows holds for what is there already',
+    async () => {
+      const limits = (records: number, more: object = {}) =>
+        sql('update platform.plans set limits = $2::jsonb where key = $1', [
+          nextPlan,
+          JSON.stringify({ seats: 30, 'records.count': records, ...more }),
+        ]);
+      const add = () =>
+        as(ws).call('records.create', { typeId: CONTACT, values: { [LAST_NAME]: 'One more' } });
+      await back({ ends: null });
+      expect((await add()).status).toBe(200);
+      await back();
+      await limits(1, { 'limits.enforce_quotas': 1 });
+      try {
+        expect((await take()).status).toBe(200);
+        const refused = await add();
+        expect(refused.status, JSON.stringify(refused.data)).toBe(402);
+        expect((refused.data as { code: string }).code).toBe('QUOTA_EXCEEDED');
+      } finally {
+        await limits(500);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a payment page that is paid at that moment: the paid plan holds, charged once',
+    async () => {
+      for (let round = 0; round < 4; round += 1) {
+        await back();
+        const url = await paymentPage(nextPlan, 9);
+        const [taken, invoices] = await Promise.all([take(), paid(url)]);
+        if (taken.status !== 200) {
+          const code = (issueOf(taken) as { code: string }).code;
+          expect(['has_subscription', 'payment_processing'], `round ${round}`).toContain(code);
+        }
+        expect(invoices, `round ${round}`).toEqual([{ total: 18_000 }]);
+        expect(await platformApi().billing_state(ws.tenantId)).toMatchObject({
+          state: 'active',
+          trialLimits: null,
+          trialFeaturesOff: null,
+        });
+        expect(await seatsInForce(ws.tenantId)).toBe(9);
+        expect((await platformApi().tenant_runtime(ws.tenantId))?.planKey).toBe(nextPlan);
+      }
     },
     TIMEOUT,
   );
@@ -333,8 +413,17 @@ describe('a refusal changes nothing', () => {
       expect(await code()).toBe('not_ended');
       await back({ owes: 25 });
       expect(await code()).toBe('has_debt');
+      expect((await statusOf()).nextOffer).toBeUndefined();
       await back();
-      expect(await code(newId())).toBe('offer_changed');
+      const older = newId();
+      await sql(
+        `insert into platform.trial_offers
+           (id, scope, code, plan_key, days, card_required, limits, family, offered, created_by)
+         select $2::uuid, scope, code, plan_key, days, card_required, '{"seats": 30}', family, false, $2::uuid
+           from platform.trial_offers where id = $1::uuid`,
+        [next, older],
+      );
+      expect(await code(older)).toBe('offer_changed');
       const stranger = await offer({ planKey: nextPlan, days: null });
       expect(await code(stranger)).toBe('offer_changed');
       await names(null);
@@ -416,6 +505,15 @@ describe('a refusal changes nothing', () => {
         [ws.tenantId, ws.members.sales.userId],
       );
       await denied(() => take(), 403);
+      // Nor who was the billing user when this server read the company last.
+      await back();
+      const former = as(ws);
+      expect((await statusOf(former)).nextOffer).toMatchObject({ id: next });
+      await sql(
+        'update platform.tenant_billing set billing_user_id = $2::uuid where tenant_id = $1::uuid',
+        [ws.tenantId, ws.members.sales.userId],
+      );
+      await denied(() => take(next, former), 403);
       // Closed, nothing of it answers.
       await back();
       await sql(
@@ -443,9 +541,9 @@ describe('what the page and the mails say', () => {
   );
 
   const day = (d: Date) => d.toISOString().slice(0, 10);
-  async function mailed(kind: 'ending' | 'ended', ends: number): Promise<string> {
+  async function mailed(kind: 'ending' | 'ended', ends: number, more = ''): Promise<string> {
     sent.length = 0;
-    await sendBillingNotice(ws.tenantId, { kind, key: `${kind}:${day(at(ends))}` });
+    await sendBillingNotice(ws.tenantId, { kind, key: `${kind}:${day(at(ends))}${more}` });
     expect(sent.map((m) => m.to)).toEqual([ws.members.admin.email]);
     return sent[0]?.text ?? '';
   }
@@ -465,6 +563,46 @@ describe('what the page and the mails say', () => {
       expect(without).not.toContain(TITLE);
       const words = (text: string) => text.split('\n\n');
       expect(words(named).filter((p) => !p.includes(TITLE))).toEqual(words(without));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'one mail names one day, whatever staff gave; over and kept open to such a day, that day',
+    async () => {
+      await back({ ends: 9 });
+      await staffGive(at(40));
+      const ending = await mailed('ending', 9);
+      expect(ending).toContain(`From ${day(at(9))} (UTC)`);
+      expect(ending).not.toContain(day(at(40)));
+      await back({ ends: -1 });
+      await staffGive(at(12));
+      const open = await mailed('ending', -1, `:open:${day(at(12))}`);
+      expect(open).toContain(`From ${day(at(12))} (UTC)`);
+      expect(open).toContain(TITLE);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'an offer that runs out before the day it could be taken from is not named',
+    async () => {
+      const valid = (until: Date | null) =>
+        sql('update platform.trial_offers set valid_until = $2::timestamptz where id = $1::uuid', [
+          next,
+          until,
+        ]);
+      await back({ ends: 9 });
+      await valid(at(3));
+      try {
+        expect((await statusOf()).nextOffer).toBeUndefined();
+        expect(await mailed('ending', 9)).not.toContain(TITLE);
+        await valid(at(10));
+        expect((await statusOf()).nextOffer).toMatchObject({ id: next });
+        expect(await mailed('ending', 9)).toContain(TITLE);
+      } finally {
+        await valid(null);
+      }
     },
     TIMEOUT,
   );

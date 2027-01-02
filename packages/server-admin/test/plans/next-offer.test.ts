@@ -46,6 +46,8 @@ interface OfferOfTest {
   card?: boolean;
   status?: 'draft' | 'active' | 'ended';
   offered?: boolean;
+  /** Days from now until it can no longer be taken. */
+  valid?: number;
 }
 /** One version of an offer, without an end and without a card unless said otherwise: its family, which is its id. */
 async function offer({
@@ -53,14 +55,15 @@ async function offer({
   card = false,
   status = 'active',
   offered = true,
+  valid,
 }: OfferOfTest = {}): Promise<string> {
   const id = newId();
   offers.push(id);
   await sql(
     `insert into platform.trial_offers
-       (id, scope, code, plan_key, days, card_required, status, offered, created_by)
-     values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6, $7, $1::uuid)`,
-    [id, `nxf-${id.slice(-12)}`, base, days, card, status, offered],
+       (id, scope, code, plan_key, days, card_required, status, offered, valid_until, created_by)
+     values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6, $7, now() + $8::int * interval '1 day', $1::uuid)`,
+    [id, `nxf-${id.slice(-12)}`, base, days, card, status, offered, valid ?? null],
   );
   return id;
 }
@@ -101,6 +104,7 @@ describe('the offer after a plan', () => {
     ['a draft', 'offer_not_offered', () => offer({ status: 'draft' })],
     ['one that was ended', 'offer_not_offered', () => offer({ status: 'ended' })],
     ['one whose version is not offered', 'offer_not_offered', () => offer({ offered: false })],
+    ['one that ran out', 'offer_not_offered', () => offer({ valid: -1 })],
     ['one with an end', 'offer_has_end', () => offer({ days: 14 })],
     ['one that needs a card', 'offer_needs_card', () => offer({ days: 14, card: true })],
   ])('%s is refused: %s', async (_name, code, make) => {
@@ -109,6 +113,15 @@ describe('the offer after a plan', () => {
     const res = await call('plans.save', input(key, { name: 'Changed', nextFamily: await make() }));
     expect(issuesOf(res)).toEqual([{ path: 'nextFamily', code }]);
     expect(await get(key)).toEqual(before);
+  });
+
+  it('two that make the plan at once, one of which leaves it out: it stays', async () => {
+    for (let round = 0; round < 12; round += 1) {
+      const key = newKey();
+      const family = await offer();
+      await Promise.all([save(input(key, { nextFamily: family })), save(input(key))]);
+      expect((await get(key)).nextFamily, `round ${round}`).toBe(family);
+    }
   });
 
   it('is part of the version: a page that was opened before is stale', async () => {

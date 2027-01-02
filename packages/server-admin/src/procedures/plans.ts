@@ -190,14 +190,16 @@ export function planSaveIssues(input: {
 const FAMILY = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /**
- * Why a plan cannot name this family as what follows its end: it has to have an offered version that stands, has no
- * end and needs no card. Read without a lock: an offer can be ended at any later moment too, and then nobody is
- * given it (`tenant_take_offer`), whatever the plan names.
+ * Why a plan cannot name this family as what follows its end: it has to have an offered version that can still be
+ * taken, has no end and needs no card. Places that are all taken refuse nothing: staff can add some. Read without a
+ * lock: an offer can be ended at any later moment too, and then nobody is given it (`tenant_take_offer`), whatever
+ * the plan names.
  */
 async function nextFamilyIssues(tx: SqlRunner, family: string): Promise<Issue[]> {
   const versions = FAMILY.test(family)
     ? await tx.query<{ given: boolean; days: number | null; card_required: boolean }>(
-        `select offered and status = 'active' as given, days, card_required
+        `select offered and status = 'active' and coalesce(valid_until > now(), true) as given,
+                days, card_required
            from platform.trial_offers where family = $1::uuid
           order by given desc`,
         [family],
@@ -279,7 +281,11 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
           set name = excluded.name, description = excluded.description,
               public = excluded.public, sort = excluded.sort, seat_min = excluded.seat_min,
               seat_max = excluded.seat_max, billing_policy = excluded.billing_policy,
-              status = excluded.status, next_family = excluded.next_family`
+              status = excluded.status
+              ${
+                // (Left out, it stays, also when somebody else made the plan since it was read above.)
+                input.nextFamily === undefined ? '' : ', next_family = excluded.next_family'
+              }`
        }
        returning key`,
       [

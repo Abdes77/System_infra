@@ -541,6 +541,21 @@ describe('tenant_take_offer and tenant_next_offer', () => {
         );
         expect(row?.at).toBe(days(9));
       }
+      // One that runs out before that day is not told; on the day itself it could not be taken.
+      const until = (at: number | null) =>
+        c.query(
+          `update platform.trial_offers set valid_until = now() + $2::int * interval '1 second' where id = $1::uuid`,
+          [version, at],
+        );
+      for (const [at, told] of [
+        [days(3), false],
+        [days(9), false],
+        [days(10), true],
+        [null, true],
+      ] as const) {
+        await until(at);
+        for (const w of [waits, open]) expect((await next(c, w)) !== null, String(at)).toBe(told);
+      }
       // Taken, it names no day.
       await pass(c, [[open, days(9)]]);
       expect(await next(c, open)).not.toHaveProperty('from');

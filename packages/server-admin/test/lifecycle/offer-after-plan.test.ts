@@ -9,6 +9,7 @@ import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { endOf } from '../../src/auth/subscription-end.ts';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
+import { subscriptionAfterOpening } from '../../src/lifecycle/closing.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
 import {
   giveBillingUser,
@@ -17,6 +18,7 @@ import {
   quietly,
   runToEnd,
   setAutoDelete,
+  setStatus,
   storeTenantFile,
   stubStores,
   unique,
@@ -159,6 +161,20 @@ describe('what staff are told', () => {
     expect(await said()).toEqual({});
     await owes('3 days');
     expect(await said()).toEqual({});
+  });
+
+  it('closed and opened again: nothing says that it has to buy a plan', async () => {
+    const [id, other] = [await workspace(40), await workspace(40)];
+    await take(id);
+    for (const one of [id, other]) await setStatus(one, 'closed');
+    expect((await endOf({ id, status: 'closed' })).subscription).toBeUndefined();
+    expect((await endOf({ id: other, status: 'closed' })).subscription).toMatchObject({
+      ended: true,
+    });
+    for (const one of [id, other]) await setStatus(one, 'active');
+    expect(await subscriptionAfterOpening(id, newId())).toBeUndefined();
+    expect(await subscriptionAfterOpening(other, newId())).toBe('ended');
+    await expectKept(id);
   });
 });
 

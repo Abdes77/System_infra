@@ -44,6 +44,8 @@ type Code =
 
 /** Why the company does not go on with the offer; nothing was written. */
 export type TakeOfferRefusal =
+  /** Who asks is not the billing user any more. */
+  | { kind: 'not_theirs' }
   | { kind: 'validation'; code: Code }
   | { kind: 'seat_limit'; used: number; limit: number };
 
@@ -71,9 +73,13 @@ const CODE_OF: Partial<Record<PlatformErrorCode, Code>> = {
   DELETION_STARTED: 'deletion_started',
 };
 
-/** Goes on with version `offerId`; `beforePlan`: the plan the company had until then. */
+/**
+ * Goes on with version `offerId`, for `userId`, who has to be the billing user at this moment: what a server keeps of
+ * the company may be 30 seconds old. `beforePlan`: the plan the company had until then.
+ */
 export async function takeNextOffer(
   tenantId: string,
+  userId: string,
   offerId: string,
   deps: BillingDeps = {},
 ): Promise<TakenOffer & { beforePlan: string | null }> {
@@ -84,7 +90,11 @@ export async function takeNextOffer(
       const api = platformApiIn(tx);
       const counts = await lockSeats(tx, tenantId);
       const used = (await counts.members()) + (await counts.open());
-      const beforePlan = (await api.tenant_runtime(tenantId))?.planKey ?? null;
+      const runtime = await api.tenant_runtime(tenantId);
+      if (runtime && runtime.billingUserId !== userId) {
+        throw new TakeOfferError({ kind: 'not_theirs' });
+      }
+      const beforePlan = runtime?.planKey ?? null;
       const taken = await api.tenant_take_offer(tenantId, offerId);
       if (taken.taken) {
         const limit = await seatsInForce(tenantId, tx);

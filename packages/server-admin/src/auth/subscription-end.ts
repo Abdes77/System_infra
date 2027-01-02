@@ -85,17 +85,19 @@ async function standingOf(
   const said = subscriptionOf(end);
   if (!said) {
     const over = end.wouldEndAt === null && (await subscriptionsOver(authDb('admin'), id));
-    return over && !(await onOfferAfterPlan(id))
-      ? { ended: false, at: null, cancelled: false }
-      : undefined;
+    return over ? { ended: false, at: null, cancelled: false } : undefined;
+  }
+  // Closed, it counts as ended by its old plan; opened again, it is on its offer.
+  if (said.ended && status === 'closed' && (await onOfferAfterPlan(authDb('admin'), id))) {
+    return undefined;
   }
   if (said.ended || said.at === null || status !== 'active') return said;
   return { ...said, closing: await takingBackOwed(id) };
 }
 
 /** Whether it took the offer its plan names after that plan had ended, and bought nothing since. */
-async function onOfferAfterPlan(tenantId: string): Promise<boolean> {
-  const [row] = await authDb('admin').query<{ on_offer: boolean | null }>(
+async function onOfferAfterPlan(conn: SqlRunner, tenantId: string): Promise<boolean> {
+  const [row] = await conn.query<{ on_offer: boolean | null }>(
     'select platform.offer_after_plan($1::uuid) as on_offer',
     [tenantId],
   );
@@ -128,7 +130,8 @@ const CHARGES = `(s.status in ('active', 'trialing', 'past_due', 'unpaid')
 /**
  * Whether the tenant had a subscription and that is over, a debt beside it or not: none runs, and one is over,
  * beside which others may be left behind `unpaid` (one whose first payment never came does not count). To be
- * charged again it must buy a plan. Not whether access ended.
+ * charged again it must buy a plan. Not whether access ended. False of a company that went on with an offer after its
+ * plan: it needs no plan to go on.
  */
 export async function subscriptionsOver(conn: SqlRunner, tenantId: string): Promise<boolean> {
   const [row] = await conn.query<{ over: boolean | null }>(
@@ -138,7 +141,7 @@ export async function subscriptionsOver(conn: SqlRunner, tenantId: string): Prom
         and s.status not in ('incomplete', 'incomplete_expired', 'paused')`,
     [tenantId],
   );
-  return row?.over === true;
+  return row?.over === true && !(await onOfferAfterPlan(conn, tenantId));
 }
 
 /** The Stripe ids of the tenant's subscriptions that go on being charged. */

@@ -276,20 +276,22 @@ const NAMES_OFFER: ReadonlySet<BillingNoticeMailKind> = new Set([
 
 /**
  * The offer the company can go on with, for the mails that name it: its title and, when it cannot be taken yet, the
- * day it can be taken from; null: they name none.
+ * day it can be taken from; null: they name none. That day is the one the mail says access stops on (`stops`), which
+ * leaves out a date staff gave (`plannedUntil`): one mail names one day.
  */
 async function nextOfferNamed(
   tenantId: string,
   kind: BillingNoticeMailKind,
   runtime: TenantRuntime,
   state: BillingState,
+  stops: Date | null,
   platform: PlatformApi,
 ): Promise<{ title: string; from: Date | null } | null> {
   if (!NAMES_OFFER.has(kind) || !mayGoOn(runtime.features, state)) return null;
   try {
     const offer = await platform.tenant_next_offer(tenantId);
     const title = offer?.title && pickText(offer.title, MAIL_LANG);
-    return title ? { title, from: offer.from ? new Date(offer.from) : null } : null;
+    return title ? { title, from: offer.from ? (stops ?? new Date(offer.from)) : null } : null;
   } catch (error) {
     console.error('billing.notice: the next offer could not be read', scrubError(error));
     return null;
@@ -379,7 +381,7 @@ export async function sendBillingNotice(
     notice.kind === 'ending' ? await tellsUntil(tenantId, notice, end, platform, now) : null;
   const date = until ?? dateFor(notice.kind, state);
   const kind = await mailKindOf(tenantId, notice, state, end, platform);
-  const nextOffer = await nextOfferNamed(tenantId, kind, runtime, state, platform);
+  const nextOffer = await nextOfferNamed(tenantId, kind, runtime, state, until, platform);
 
   // Every recipient is tried; one failure does not keep the others from their mail.
   const failures: unknown[] = [];
