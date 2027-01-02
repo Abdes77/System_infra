@@ -1763,7 +1763,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-02T16:17Z, orders read 1684 of 1685; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1685; 14 places
 - e: last heard from 2027-01-02T15:49Z, orders read 1682 of 1685; 3 places
-- f: last heard from 2027-01-02T16:17Z, orders read 1685 of 1685; 27 places
+- f: last heard from 2027-01-02T16:17Z, orders read 1685 of 1685; marked away until 2027-01-07T13:00Z; 27 places
 
 ## Held by the owner
 
