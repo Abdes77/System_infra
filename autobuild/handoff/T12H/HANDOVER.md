@@ -5,14 +5,13 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 
 ## State
 
-- **21 of 34 steps are closed by the run**, T12HS01 to T12HS10 (closing commit of T12HS10: 3a4d24723b). Built and reviewed beside it and **joined**: T12HS13 (a39d39838c), T12HS15b (2e0b79ec46), T12HS15c, T12HS16a; `ab.mjs` still shows
+- **21 of 35 steps are closed by the run**, T12HS01 to T12HS10 (closing commit of T12HS10: 3a4d24723b). Built and reviewed beside it and **joined**: T12HS13 (a39d39838c), T12HS15b (2e0b79ec46), T12HS15c, T12HS16a; `ab.mjs` still shows
   these four open, and the run confirms them when it reaches them (T12HS15c and T12HS16a have the text for it in their briefs; for 13 and 15b the same holds).
 - **Main is merged** up to 9751f78ce8, the head of track TWS3 that holds main 9b0cbaafe0 and lands next: e3a96c6884, repairs up to e7b56290bb (`autobuild/reports/T12HmergeMain11.md`). Its review (`.review.md`) and the whole GitHub run are
   **under way** on the commit that brings this hand-over. Green and approved: lines in `autobuild/GITHUB_VERIFY.md` for T12HS10, T12HS13 and T12HS15b.
 - The whole run before it (53282571297 on c0e4caab9f) was red in one test, `packages/server/test/isolation/audit-log.test.ts`, because of T12HS13's new row; repaired in the join.
 - **T12H may not land without step T12HS11c.** Seven staff calls on a company's websites open its database in the request, as `erp_admin`, and are refused with `42501` in state B. They stand in `packages/server-admin/src/procedures/sites.ts`
-  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). Before T12HS11 is issued: one agent brings the open briefs up to date after this merge (as `autobuild/reports/T12HmergeMain11.md` lists it)
-  and adds the step (T12HS11c, opus high, before T12HS12), then `validate`, `replan`. The run is paused, nothing is issued.
+  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). The step is in the plan (35 steps now), its brief is `autobuild/steps/T12HS11c.md`, and the other open briefs are up to date with c11fc48c72; `replan` before the next step is issued. The run is paused, nothing is issued.
 
 ## Next commands
 
@@ -23,7 +22,7 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 
 ## The open steps, in the order proposed
 
-1. The briefs and the new step T12HS11c (see State), then 11, 11b, 11c, 12, 13 (confirm only), 14, 15, then 15b, 15c, 16a (confirm only), 16b, 17, 18, 19 and the closing with the last, small join of main.
+1. T12HS11, 11b, 11c (or 11c before 11b, if only one still fits), 12, 13 (confirm only), 14, 15, then 15b, 15c, 16a (confirm only), 16b, 17, 18, 19 and the closing with the last, small join of main.
 2. All of them stand on each other: a second machine does not help any more.
 3. Time, measured: a build 25 to 170 minutes, the reading review 2 to 6, a short gate 5 to 12, a whole GitHub run about 40.
 
