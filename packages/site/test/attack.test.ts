@@ -783,8 +783,8 @@ describe('7. a false page', () => {
       'summary table tbody td th time title tr ul'
     ).split(' '),
   );
-  /** Every part but `form`, the one part that may ask for something; its own cases are below. */
-  const silent = PARTS.filter(({ key }) => key !== 'form');
+  /** Every part but the two that may send something; their own cases are below. */
+  const silent = PARTS.filter(({ key }) => key !== 'form' && key !== 'booking');
 
   it('has no field, no form and no button, whatever part it is made of', () => {
     const found = new Set<string>();
@@ -850,6 +850,44 @@ describe('7. a false page', () => {
       const [sample] = SAMPLES.form ?? [];
       const html = show(site([page('home', [section('s1', key, 'simple', sample), legal()])]));
       expect(all('*', read(html)).filter(({ name }) => !allowed.has(name))).toEqual([]);
+    }
+  });
+
+  it('with the part `booking` has one button and the fields of the door, whatever its texts say', () => {
+    const part = PARTS.find(({ key }) => key === 'booking');
+    const samples = SAMPLES.booking ?? [];
+    if (part === undefined || samples.length === 0) throw new Error('no part `booking`');
+    const elements = new Set([...allowed, 'form', 'input', 'label', 'button']);
+    const open = { 'site.mode': 'open', 'booking.open': { open: true } };
+    for (const variant of part.variants) {
+      for (const sample of samples) {
+        for (const value of ['Show times', ...FORM_WORDS]) {
+          const content = filled(part.schema, sample, value);
+          const doc = site([page('home', [section('s1', 'booking', variant, content), legal()])]);
+          const root = read(show(doc, {}, { s1: open }));
+          const names = all('*', root).map(({ name }) => name);
+          expect(names.filter((name) => !elements.has(name))).toEqual([]);
+          const form = one('form', root);
+          expect(form.attribs).toEqual({ method: 'post', action: '/_s/book/times' });
+          expect(all('input', root)).toEqual(all('input', form));
+          expect(all('input', form).map(({ attribs: a }) => [a.type, a.name, a.value])).toEqual([
+            ['hidden', '_version', 'v1'],
+            ['hidden', '_page', 'home'],
+            ['hidden', '_section', 's1'],
+            ['text', '_more', undefined],
+          ]);
+          expect(all('button', root)).toEqual(all('button', form));
+          expect(all('button', form).map(({ attribs }) => attribs)).toEqual([
+            { class: 'action', type: 'submit' },
+          ]);
+          // Where nothing is booked there is nothing to press.
+          for (const closed of [{ open: false }, null]) {
+            const data = { s1: { ...open, 'booking.open': closed } };
+            const found = all('*', read(show(doc, {}, data))).map(({ name }) => name);
+            expect(found.filter((name) => !allowed.has(name))).toEqual([]);
+          }
+        }
+      }
     }
   });
 

@@ -40,7 +40,7 @@ export const siteEntrySchema = z.object({
   /** The key of the page it was sent from. */
   page: z.string(),
   kind: z.enum(['form', 'booking', 'order']),
-  /** The id of the booking or the order; null for a form. */
+  /** The time of the booking, as the schedule names it, or the id of the order; null for a form. */
   reference: z.string().nullable(),
   state: entryState,
   suspect: z.boolean(),

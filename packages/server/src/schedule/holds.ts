@@ -312,6 +312,16 @@ export type HoldRow = {
 export const HOLD_COLUMNS = `booking_id as "bookingId", type_id as "typeId", starts_at as "startsAt",
   ends_at as "endsAt", state, source, command_id as "commandId", created_by as "createdBy"`;
 
+/** The hold of a booking, read and not locked; null without one. */
+export async function holdOfBooking(tx: TenantReadTx, bookingId: string): Promise<HoldRow | null> {
+  const [row] = await tx.query<HoldRow>(
+    `select ${HOLD_COLUMNS} from tenant.schedule_holds
+      where tenant_id = $1::uuid and booking_id = $2::uuid`,
+    [tx.tenantId, bookingId],
+  );
+  return row ?? null;
+}
+
 /** Sets a hold's state outside `writeHold`: only ever to `cancelled` or from `held` to `confirmed`. */
 export async function setHoldState(
   tx: TenantWriteTx,

@@ -897,6 +897,10 @@
       "phone": "Phone",
       "assignee": "Assignee",
       "noAssignee": "No such field"
+    },
+    "siteBooking": {
+      "perDay": "Bookings a day on each of your websites",
+      "perDayHelp": "How many bookings a website takes in a day from people who are not signed in. Above it nobody can book there until the next day (UTC); the page shows your phone number and email instead. With 0 nobody can book on a website."
     }
   },
   "records": {
@@ -11455,6 +11459,9 @@
             "phone": "Phone",
             "assignee": "Assignee",
             "noAssignee": "No such field"
+          },
+          "siteBooking": {
+            "perDay": "Bookings a day on each of your websites"
           }
         }
       },

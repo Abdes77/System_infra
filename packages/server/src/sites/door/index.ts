@@ -91,9 +91,17 @@ export type Confirm = {
   place: TicketPlace;
   body: FormValues;
 };
+/** `suspect`: let through without trust; the caller may hold it back from people's lists. */
+export type Opened = {
+  ok: true;
+  body: FormValues;
+  ticket: Ticket;
+  suspect: boolean;
+  /** A sum was solved for it, asked for or not. */
+  proven: boolean;
+};
 export type DoorResult =
-  /** `suspect`: let through without trust; the caller may hold it back from people's lists. */
-  | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
+  | Opened
   /** `challenge`: with `proof_needed` and only there. */
   | {
       ok: false;
@@ -179,6 +187,57 @@ export function askAgain(
   const at = (deps.now ?? Date.now)();
   const data = { kind: 'plain', door: sent.ticket.door, place } as const;
   return confirm(keys === null ? '' : newTicket(keys, site, data, at), place, sent.body);
+}
+
+/** What `openDoor` said ok to, with the site it was for; nothing else can be made to stand for it. */
+const openings = new WeakMap<object, string>();
+const openingAt = ({ tenantId, siteId }: SiteRef): string => JSON.stringify([tenantId, siteId]);
+
+/**
+ * A ticket for the page that answers a person without script whose sending the door let through: the
+ * page leads to another endpoint, `door` (free times, then the booking of one), and its button then
+ * works at once and is not asked about first. It is a `plain` ticket for the place of `sent` and begins
+ * a chain of its own. `sent` is the very answer `openDoor` gave for this site, not a copy of it: a
+ * `TypeError` otherwise, as for an endpoint without a line in `DOOR_RULES`. Null when the door is closed.
+ */
+export function nextTicket(
+  site: SiteRef,
+  sent: Opened,
+  door: string,
+  deps: DoorDeps = {},
+): string | null {
+  checkSite(site);
+  if (openings.get(sent) !== openingAt(site)) {
+    throw new TypeError('nextTicket: the door did not say ok to this for this site');
+  }
+  if (lineOf(door, deps) === undefined) {
+    throw new TypeError('nextTicket: the endpoint has no line in DOOR_RULES');
+  }
+  const { versionId, pageKey, sectionId } = sent.ticket;
+  const keys = doorKeys(deps.env);
+  const data = { kind: 'plain', door, place: { versionId, pageKey, sectionId } } as const;
+  return keys && newTicket(keys, site, data, (deps.now ?? Date.now)());
+}
+
+/**
+ * The sum of `proof_needed` for a sending of a script that the door let through without one, when the
+ * endpoint finds by a count of its own that it takes this one with a solved sum only. Nothing may have
+ * been stored with the ticket, which then opens the door once more; for a `caller` endpoint alone. What
+ * bounds the sums made here is that count: the endpoint asks it for the address first.
+ */
+export async function askProof(
+  site: SiteRef,
+  sent: Opened,
+  deps: DoorDeps = {},
+): Promise<Exclude<DoorResult, { ok: true } | Confirm>> {
+  checkSite(site);
+  if (openings.get(sent) !== openingAt(site)) {
+    throw new TypeError('askProof: the door did not say ok to this for this site');
+  }
+  const keys = doorKeys(deps.env);
+  if (keys === null) return { ok: false, status: 403, code: 'door_closed' };
+  const challenge = await newChallenge(keys, sent.ticket.id, (deps.now ?? Date.now)());
+  return { ok: false, status: 429, code: 'proof_needed', challenge };
 }
 
 const json = (status: number, value: object, headers: Record<string, string> = {}): Response =>
@@ -292,10 +351,13 @@ export async function openDoor(
     const data = { kind, door: rule.name, place, command };
     return confirm(newTicket(keys, site, data, at), place, body, true);
   }
-  return {
+  const opened: Opened = {
     ok: true,
     body,
     ticket: { id, command, door: rule.name, digest: digestOf(keys.digest, body), ...place },
     suspect: !(trusted && inside),
+    proven,
   };
+  openings.set(opened, openingAt(site));
+  return opened;
 }

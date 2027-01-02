@@ -3,10 +3,11 @@
 // apps/workspace), `registerServerJobs` (the job runner: apps/worker and the cron route) and
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
+import { BOOKING_LOADER, bookingOpenLoader } from './booking/open.ts';
 import { eraseEntryPerson } from './entries/erase.ts';
 import { clearEntryVisitor } from './entries/store.ts';
 import { eraseKeys, onSitePersonErased } from './erase.ts';
-import { loaderKeys } from './loaders.ts';
+import { loaderKeys, registerSiteLoader } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
 import { lookTwice, lookWithin } from './risk-look.ts';
@@ -24,6 +25,7 @@ export function registerSites(): void {
   onConsentBack('outcomes', clearOutcomeVisitor);
   onSitePersonErased('entries', eraseEntryPerson);
   onSitePersonErased('outcomes', eraseOutcomePerson);
+  registerSiteLoader(BOOKING_LOADER, bookingOpenLoader);
   const standIn = process.env.SITES_RISK_CHECK === 'stand-in';
   if (standIn && !standInAllowed()) {
     // The process goes on, and the real look decides what goes online.

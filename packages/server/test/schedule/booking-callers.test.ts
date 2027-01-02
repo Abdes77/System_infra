@@ -838,6 +838,110 @@ describe('TSCH2-KS5 attacks', () => {
     });
   });
 
+  describe('the command of a website visitor, which the server gives', () => {
+    it('finds the booking it made: also when the offer is over, the booking was moved or is over', async () => {
+      const guest = { ...visitor(a), command: newId() };
+      const slotId = await firstOffered(guest);
+      const first = (await book(guest, slotId)) as Booked;
+      expect(first).toMatchObject({ status: 'booked', repeated: false });
+      const { bookingId } = first.booking;
+      expect((await holdOf(a, bookingId))?.command_id).toBe(guest.command);
+      expect(await book(guest, slotId)).toEqual({ ...first, repeated: true });
+      const late = new Date(NOW.getTime() + OFFER_LIFE_MS.website_visitor + HOUR);
+      expect(await book(guest, slotId, {}, late)).toMatchObject({ booking: { bookingId } });
+
+      const { typeId, fields } = a.sys.bindings.schedule_booking;
+      const at = (hours: number) =>
+        new Date(Date.parse(first.booking.startsAt ?? '') + hours * HOUR).toISOString();
+      for (const hours of [3, -24 * 30]) {
+        await a.sys.store.update(typeId, bookingId, {
+          expectedVersion: (await recordOf(a, bookingId)).version,
+          values: { [fields.starts_at]: at(hours), [fields.ends_at]: at(hours + 1) },
+        });
+        expect(await book(guest, slotId)).toMatchObject({
+          ...{ status: 'booked', repeated: true },
+          booking: { bookingId, startsAt: at(hours) },
+        });
+      }
+      expect(
+        (await holdsOf(a.t.tenantId)).filter((h) => h.command_id === guest.command),
+      ).toHaveLength(1);
+      await forgetHold(a, bookingId);
+    });
+
+    it('never makes again what was cancelled, and never answers it as live', async () => {
+      for (const how of ['the visitor', 'a member, in the record alone']) {
+        const guest = { ...visitor(a), command: newId() };
+        const slotId = await firstOffered(guest);
+        const { bookingId } = ((await book(guest, slotId)) as Booked).booking;
+        if (how === 'the visitor') await cancel(guest);
+        else {
+          const { typeId, fields } = a.sys.bindings.schedule_booking;
+          await a.sys.store.update(typeId, bookingId, {
+            expectedVersion: (await recordOf(a, bookingId)).version,
+            values: { [fields.status]: 'cancelled' },
+          });
+        }
+        const before = (await holdsOf(a.t.tenantId)).length;
+        for (let i = 0; i < 2; i += 1) {
+          expect(await book(guest, slotId), how).toEqual({
+            ...refusal('schedule_slot_unavailable'),
+            cancelledId: bookingId,
+          });
+        }
+        expect(await holdsOf(a.t.tenantId)).toHaveLength(before);
+        await cancel(user(a), bookingId);
+        // Without it the same visitor books the same time anew.
+        const { command: _, ...plain } = guest;
+        const again = (await book(plain, slotId)) as Booked;
+        expect(again).toMatchObject({ status: 'booked', repeated: false });
+        await cancel(plain, again.booking.bookingId);
+      }
+    });
+
+    it('whose time was given back before its record was written books nothing more', async () => {
+      // As the sweep leaves what a process that died held.
+      const guest = { ...visitor(a), command: newId() };
+      const slotId = await firstOffered(guest);
+      const start = new Date(`${slotId.slice(0, -1)}:00Z`);
+      await asMigrator(
+        a.t.tenantId,
+        `insert into tenant.schedule_holds (tenant_id, booking_id, type_id, starts_at, ends_at, state,
+           source, command_id, caller_kind, caller_key)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, 'cancelled', 'manual',
+           $6::uuid, 'website_visitor', $7)`,
+        [
+          ...[a.t.tenantId, newId(), a.sys.bindings.schedule_booking.typeId],
+          ...[start.toISOString(), new Date(start.getTime() + HOUR / 2).toISOString()],
+          ...[guest.command, createHash('sha256').update(guest.visitorToken).digest('hex')],
+        ],
+      );
+      const before = await holdsOf(a.t.tenantId);
+      for (let i = 0; i < 2; i += 1) {
+        expect(await book(guest, slotId)).toEqual(refusal('schedule_slot_unavailable'));
+      }
+      expect(await holdsOf(a.t.tenantId)).toEqual(before);
+    });
+
+    it('many times at once makes one booking', async () => {
+      const guest = { ...visitor(a), command: newId() };
+      const slotId = await firstOffered(guest);
+      const all = await Promise.all(Array.from({ length: 10 }, () => book(guest, slotId)));
+      const ids = all.map((one) => (one as Booked).booking?.bookingId);
+      expect(all.map(({ status }) => status)).toEqual(all.map(() => 'booked'));
+      expect(new Set(ids).size).toBe(1);
+      await cancel(guest);
+    });
+
+    it('is the caller’s: an id in the input is not read', async () => {
+      const guest = { ...visitor(a), command: newId() };
+      const sent = newId();
+      const answer = (await book(guest, await firstOffered(guest), { commandId: sent })) as Booked;
+      expect((await holdOf(a, answer.booking.bookingId))?.command_id).toBe(guest.command);
+      await cancel(guest);
+    });
+  });
+
   it('a booking whose record alone was cancelled is not live; its hold still stops the next', async () => {
     const caller = lead(a);
     const [mine = '', other = ''] = await offered(caller, { count: 2 });

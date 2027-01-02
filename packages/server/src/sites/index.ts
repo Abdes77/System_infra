@@ -7,6 +7,7 @@
 // `register.ts`. It loads nothing of the member path (`auth/`, `billing/`, `procedures/`).
 export { createSiteApp, type SiteApp } from './app.ts';
 export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
+export { bookingRoutes } from './booking/routes.ts';
 export {
   type SiteBuilder,
   type SiteBuildRequest,

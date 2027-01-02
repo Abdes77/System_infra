@@ -1,215 +1,98 @@
 {
   "version": 1,
-  "status": "paused",
-  "started_at": "2026-12-31T21:37:18Z",
-  "runner": "016RdqYim9eZ7KapTjECMe5V",
+  "status": "running",
+  "started_at": "2027-01-02T13:48:32Z",
+  "runner": "01LiNex2prPD7zwtfATw3o1U",
   "lean": true,
   "current": {
-    "id": "TWS8S07t",
-    "phase": "review",
+    "id": "TWS2S03",
+    "phase": "build",
     "attempt": 1,
-    "base": "4357e6eab3deb160f6cf962b5d1c419798c5e91d",
+    "base": "3856081497382e77c04c2f8db5668de64490d5e4",
     "issued": true,
-    "issued_at": "2027-01-02T14:19:27Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "9ef034b73c0139ccf7b925db3abd156a34d28e8f",
-    "tested": {
-      "commit": "9ef034b73c0139ccf7b925db3abd156a34d28e8f",
-      "cmds": [
-        "head -n 1 autobuild/reports/TWS8S07t.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S07t.md || exit 1; done",
-        "bash autobuild/handoff/TWS8/run-check.sh TWS8S07t",
-        "node tools/verify.mjs --only typecheck",
-        "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/procedures/site-entries.test.ts packages/server/test/isolation/site-entries.test.ts packages/server-admin/test/fleet apps/site",
-        "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/sites.mjs --only KWS8 --seed 7 --histories 100"
-      ]
-    }
+    "issued_at": "2027-01-02T18:54:53Z"
   },
   "steps": {
-    "TWS8S01a": {
+    "TWS2S01": {
       "status": "done",
-      "attempts": 3,
+      "attempts": 1,
       "flaky_checks": [
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 4/10"
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/site/test packages/config packages/api-contract"
       ],
-      "done_at": "2027-01-01T03:33:00Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "dfdc153c4a2ef0b08b5fbf8fe27ce79fec80fbda",
+          "at": "2027-01-02T15:04:26Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "no command of package tests passed at the first go in the gate before",
+          "at": "2027-01-02T15:49:44Z"
+        }
+      },
+      "done_at": "2027-01-02T15:49:44Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TWS8S01b": {
+    "TWS2S02": {
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "10da514c6cdb6ac7b9d924d6c6bdc1a469ec9e2b",
+          "at": "2027-01-02T17:32:31Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "the checks of the step do not run typecheck, lint, check",
+          "at": "2027-01-02T18:54:49Z"
+        }
+      },
+      "done_at": "2027-01-02T18:54:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS2S03": {
       "status": "todo",
       "attempts": 1
     },
-    "TWS8S03": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T06:24:30Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS8S02": {
+    "TWS2S04": {
       "status": "todo",
       "attempts": 0
     },
-    "TWS8S04": {
-      "status": "skipped",
-      "attempts": 0,
-      "reason": "depends on TWS8S02m, which was not built"
-    },
-    "TWS8S05": {
-      "status": "done",
-      "attempts": 1,
-      "rescued": true,
-      "flaky_checks": [
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 2/8",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 6/8"
-      ],
-      "done_at": "2027-01-01T10:48:33Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS8S06": {
-      "status": "skipped",
-      "attempts": 0,
-      "reason": "depends on TWS8S04, which was not built"
-    },
-    "TWS8S07": {
-      "status": "skipped",
-      "attempts": 0,
-      "reason": "depends on TWS8S06, which was not built"
-    },
-    "TWS8S08": {
-      "status": "skipped",
-      "attempts": 0,
-      "reason": "depends on TWS8S07, which was not built"
-    },
-    "TWS8S02m": {
-      "status": "blocked",
-      "attempts": 2,
-      "rescue_child": true,
-      "corrected": 1,
-      "partial_work": "autobuild/failed/TWS8S02m.patch",
-      "reason": "its builder reported BLOCKED again after a rescue. The step needs two files that its `protect` list in plan.json forbids: packages/server/src/sites/serve.ts and tenant migration packages/db/migrations/tenant/3817_restore_rule_site_entries.sql.",
-      "blocked_at": "2027-01-01T17:42:30Z"
-    },
-    "TWS8S02n": {
-      "status": "done",
-      "attempts": 1,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "a0700e3f2675df8fa96eaa96ca9aa0596f4c0d63",
-          "at": "2027-01-01T17:57:50Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: autobuild/handoff/TWS8/verify-S02m.txt (M), docs/DECISIONS.md (M), packages/server/src/sites/entries/answer-page.ts (M), packages/server/test/sites/entries/form.test.ts (M)",
-          "at": "2027-01-01T19:50:00Z"
-        }
-      },
-      "done_at": "2027-01-01T19:50:00Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS8S04n": {
-      "status": "done",
-      "attempts": 1,
-      "flaky_checks": [
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 9/9"
-      ],
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "1dfc57da416c3a74566369926eb260c3adae1f6f",
-          "at": "2027-01-01T23:04:58Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
-          "because": "changed since: apps/admin/src/routes/alerts/alerts-view.tsx (M), apps/admin/test/alerts.test.tsx (M), docs/DECISIONS.md (M), docs/RUNBOOK.md (M), packages/server-admin/src/fleet/site-rules.ts (M) and 6 more",
-          "at": "2027-01-02T01:29:50Z"
-        }
-      },
-      "done_at": "2027-01-02T01:29:50Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS8S06n": {
-      "status": "done",
-      "attempts": 1,
-      "merge_settled_protected": [
-        "packages/server/src/sites/door/rules.ts",
-        "packages/server/test/sites/door/drivers.ts"
-      ],
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": null,
-          "no_commit_because": "files changed while the checks ran, or could not be read",
-          "at": "2027-01-02T08:02:54Z"
-        },
-        "review": {
-          "ran": "whole",
-          "tests_passed_on": null,
-          "no_commit_because": "files changed while the checks ran, or could not be read",
-          "because": "no commit is known on which the tests passed: the commit is not what the checks saw (autobuild/kpi.json, docs/KPI_LOG.md)",
-          "at": "2027-01-02T12:19:08Z"
-        }
-      },
-      "done_at": "2027-01-02T12:19:08Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TWS8S07n": {
+    "TWS2S05": {
       "status": "todo",
       "attempts": 0
     },
-    "TWS8S08n": {
+    "TWS2S06": {
       "status": "todo",
       "attempts": 0
     },
-    "TWS8S07t": {
+    "TWS2S07": {
       "status": "todo",
-      "attempts": 1,
-      "gate": {
-        "build": {
-          "ran": "whole",
-          "tests_passed_on": "9ef034b73c0139ccf7b925db3abd156a34d28e8f",
-          "at": "2027-01-02T14:19:23Z"
-        }
-      }
+      "attempts": 0
+    },
+    "TWS2S08": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
-    "TWS8S01a",
-    "TWS8S03",
-    "TWS8S05",
-    "TWS8S02m",
-    "TWS8S02n",
-    "TWS8S04n",
-    "TWS8S06n",
-    "TWS8S07t",
-    "TWS8S07n",
-    "TWS8S08n"
+    "TWS2S01",
+    "TWS2S02",
+    "TWS2S03",
+    "TWS2S04",
+    "TWS2S05",
+    "TWS2S06",
+    "TWS2S07",
+    "TWS2S08"
   ],
-  "watchdog": null,
-  "runner_started_at": "2026-12-31T21:37:22Z",
-  "last_failure": {
-    "id": "TWS8S02m",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS8S02m.md) says:\nThe step needs two files that its `protect` list in plan.json forbids: packages/server/src/sites/serve.ts and tenant migration packages/db/migrations/tenant/3817_restore_rule_site_entries.sql.\n\nWritten by the track session; no agent ran in attempt 2. The work of attempt 1 is finished and the whole verify passed on it (autobuild/handoff/TWS8/verify-S02m.txt: exit 0, 194,287 tests), but the gate refused it for these two files and put them back. They cannot be left out:\n\n- serve.ts: the limit of a route stands in `aroundSite`, and the ruling of 1 January 2027, 09:18 UTC, asks that its 429 is a page of the site for a person without script.\n- 3817: packages/db/test/restore/rule.test.ts asks since the merge of main that `site_entries` is refused by name in `tenant_fn.rule_of_restore`.\n\nThe step was corrected once already, so `replan` does not correct it again. The chain session allowed both files and a new step TWS8S02n with this brief, these checks and this review (1 January 2027, 17:41 UTC).\n\nRefused: the gate of attempt 1, as above.\n\nFor the chain session: nothing beyond that.",
-    "log": null,
-    "at": "2027-01-01T17:42:29Z"
-  },
-  "reason": "rest until 5 January; S07t closes after the join with TWS3; then S07n: brief"
+  "watchdog": "trig_01VcZ9Wnnya2JcYwWwqYZzvq",
+  "runner_started_at": "2027-01-02T13:48:36Z"
 }

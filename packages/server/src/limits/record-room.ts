@@ -1,10 +1,13 @@
 // Whether a company has room for more records, for the places that add one with no request of a
 // member behind them (docs/design/part-42.md 4.4; TOF1S07b): the inbox and the schedule ask here
 // before each record they create, whoever's store writes it, and the job of an import before each
-// record of a row. The limits are the company's own, its offer's included (`runtimeReader`, at most
-// 30 seconds old).
+// record of a row. The limits are the company's own, its offer's included, at most 30 seconds old, as
+// the request path has them (`runtimeReader` of ../middleware/tenant-state.ts) but for the seats, which
+// are nothing here: to read those loads the billing and the sign-in, and the process of the websites,
+// which asks here through the schedule, holds neither (tools/checks/deploy-build.mjs).
 import { ORPCError } from '@orpc/server';
-import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
+import { allowanceIn } from '../middleware/allowance.ts';
+import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import {
   amountsHold,
   EXACT_RECORDS_MAX,
@@ -31,10 +34,10 @@ export async function recordsNow(
   return now <= limit ? now : Math.max(now, measured);
 }
 
-// Made at the first question: this file is loaded in a circle with `tenant-state.ts`.
+// Made at the first question.
 let limitsReader: RuntimeReader | null = null;
 async function limitsOf(tenantId: string): Promise<Readonly<Record<string, number>> | null> {
-  limitsReader ??= runtimeReader();
+  limitsReader ??= runtimeReaderWith(async (_id, { limits }) => limits, undefined, allowanceIn);
   return (await limitsReader.get(tenantId))?.limits ?? null;
 }
 

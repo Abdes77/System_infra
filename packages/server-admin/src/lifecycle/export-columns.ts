@@ -413,6 +413,13 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   { table: 'record_versions', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
   { table: 'schedule_holds', ...CALLER_KEY },
   { table: 'schedule_offers', ...CALLER_KEY },
+  {
+    // Of a booking the hash of the visitor's token stands behind the time (`sites/booking/stored.ts`).
+    table: 'site_entries',
+    column: 'reference',
+    sql: `case when t."kind" = 'booking' then split_part(t."reference", ' ', 1)
+      else t."reference" end`,
+  },
   { table: 'staff_access', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'workflow_runs', column: 'started_by_staff', sql: staffWord('started_by_staff') },
 ];

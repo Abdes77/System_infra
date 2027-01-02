@@ -77,7 +77,18 @@ export type BookingCaller =
        */
       visitor?: boolean;
     }
-  | { kind: 'website_visitor'; db: TenantDb; features: readonly string[]; visitorToken: string }
+  | {
+      kind: 'website_visitor';
+      db: TenantDb;
+      features: readonly string[];
+      visitorToken: string;
+      /**
+       * For `bookOffered`: the server's own id of what is being booked (an entry of the website), never
+       * one a visitor sent. The same command finds the booking it made, whatever its time is by then,
+       * and makes no second one, also when that booking was cancelled since.
+       */
+      command?: string;
+    }
   | {
       kind: 'user';
       db: TenantDb;
@@ -116,6 +127,8 @@ export interface Refused {
   booking?: CallerBooking;
   /** Beside `booking`: the caller's other live bookings, when a merge left them more than one. */
   others?: CallerBooking[];
+  /** For a caller with a `command`: the id of the booking that command made, cancelled since. */
+  cancelledId?: string;
 }
 
 export interface OfferTimesInput {
@@ -221,7 +234,7 @@ const AROUND_EMAIL = /^[<("'[]+|[>)"'\].,;:]+$/g;
 const EXTENSION = /(?:ext|x|#|;|,).*$/i;
 
 /** A contact detail of a website visitor: as the booking's record takes it, and what tells it apart. */
-interface Detail {
+export interface Detail {
   value: string;
   same: string;
 }
@@ -234,7 +247,7 @@ const written = (value: string): string =>
     .trim();
 
 /** An email address, and the mailbox without what does not make it another one; null when it is none. */
-function emailDetail(typed: string): Detail | null {
+export function emailDetail(typed: string): Detail | null {
   const bare = (text: string) => text.replace(AROUND_EMAIL, '').trim();
   const value = bare(bare(written(typed).toLowerCase()).replace(/^mailto:\s*/, ''));
   const [, local = '', domain = ''] = EMAIL.exec(value) ?? [];
@@ -248,7 +261,7 @@ function emailDetail(typed: string): Detail | null {
  * A phone number, and its last eight digits, which are the same however it is written: with the country
  * code, with a zero or with neither. Two numbers may share them; the second visitor waits for a person.
  */
-function phoneDetail(typed: string): Detail | null {
+export function phoneDetail(typed: string): Detail | null {
   const text = written(typed).replace(/^00/, '+');
   // The country only says how to read a number written without one, not whose it is.
   const parsed = parsePhoneNumberFromString(text, 'US');
@@ -573,6 +586,15 @@ async function writtenBy(reach: Reach, commandId: string, now: Date): Promise<Re
   }
 }
 
+/** The refusal of a command whose hold or booking was cancelled; it names the booking there was. */
+async function refusedCommand(reach: Reach, bookingId: string): Promise<Refused> {
+  const record = await reach.store.get(reach.bindings.schedule_booking.typeId, bookingId);
+  return {
+    ...refused('schedule_slot_unavailable'),
+    ...(record !== null && isCancelled(reach, record) ? { cancelledId: bookingId } : {}),
+  };
+}
+
 /**
  * Books a slot that was offered to this caller and is still free (`bookSlot` checks again). A lead
  * or visitor who holds that very slot gets their booking (`repeated`), also when the lock refused
@@ -581,7 +603,8 @@ async function writtenBy(reach: Reach, commandId: string, now: Date): Promise<Re
  * sweep ends its hold). An unexpected error after their record was written is answered `booked`, so
  * the caller knows of it and can cancel it. A website visitor of whom no name, or neither an address nor
  * a number, is known gets `schedule_contact_missing`; past a limit `schedule_visitor_limit`. A user's `commandId` sent again answers the first
- * booking, or `schedule_slot_unavailable` when that one was cancelled since.
+ * booking, or `schedule_slot_unavailable` when that one was cancelled since; so does the `command` of a
+ * website visitor, which asks neither whether the time is still offered nor what else the visitor has.
  */
 export async function bookOffered(
   caller: BookingCaller,
@@ -601,14 +624,21 @@ export async function bookOffered(
     reach.holder && visitor ? { ...reach.holder, visitorKeys: visitor.keys } : reach.holder;
   // `bookSlot` finds a command of the system by its id alone, so an id a lead or visitor sends
   // could answer another caller's booking: only a user's is used.
-  const sent = holder === null ? checked(CommandId, input).commandId : undefined;
+  const own = caller.kind === 'website_visitor' ? caller.command : undefined;
+  const sent = holder === null ? checked(CommandId, input).commandId : own;
 
   const start = parseSlotId(slotId);
-  if (start === null || !(await isOffered(db, reach.offers, slotId, now))) {
-    return refused('schedule_slot_not_offered');
+  if (start === null) return refused('schedule_slot_not_offered');
+  const made = own === undefined ? null : await holdOfCommand(db, actor.userId, own);
+  // A hold is cancelled for a booking that was cancelled, and for one that was never written.
+  if (made?.state === 'cancelled') return refusedCommand(reach, made.bookingId);
+  if (made === null) {
+    if (!(await isOffered(db, reach.offers, slotId, now))) {
+      return refused('schedule_slot_not_offered');
+    }
+    const before = answerOf(reach, await ownBookings(reach, now), slotId);
+    if (before) return before;
   }
-  const before = answerOf(reach, await ownBookings(reach, now), slotId);
-  if (before) return before;
   const holdOfSent = async () =>
     sent === undefined ? undefined : (await holdOfCommand(db, actor.userId, sent))?.state;
   const first = await holdOfSent();
@@ -653,7 +683,9 @@ export async function bookOffered(
     isCancelled(reach, record) ||
     (first === 'cancelled' && (await holdOfSent()) === 'cancelled')
   ) {
-    return refused('schedule_slot_unavailable');
+    return own === undefined
+      ? refused('schedule_slot_unavailable')
+      : refusedCommand(reach, record.id);
   }
   return { status: 'booked', repeated: first === 'confirmed', booking: bookingOf(reach, record) };
 }
@@ -664,7 +696,10 @@ export async function bookOffered(
 const CANCEL_TRIES = 3;
 
 /** `cancelBooking` for the system: a record someone changed at the same moment is read again. */
-async function cancelOwn(reach: Reach, bookingId: string): Promise<RecordRow> {
+async function cancelOwn(
+  reach: Pick<Reach, 'db' | 'store' | 'bindings' | 'actor'>,
+  bookingId: string,
+): Promise<RecordRow> {
   const { db, store, bindings, actor } = reach;
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -711,6 +746,15 @@ export async function cancelBookings(
   const bookings: CallerBooking[] = [];
   for (const { id } of own) bookings.push(bookingOf(reach, await cancelOwn(reach, id)));
   return { status: 'cancelled', bookings };
+}
+
+/**
+ * Cancels a booking of a website visitor whom nobody can follow up, for the server alone: what it was
+ * made for has ended meanwhile (`sites/booking/finish.ts`). The caller knows that the booking is its own.
+ */
+export async function cancelForSystem(db: TenantDb, bookingId: string): Promise<void> {
+  const { store, bindings } = await scheduleRecords(db.tenantId);
+  await cancelOwn({ db, store, bindings, actor: SYSTEM }, bookingId);
 }
 
 // ---------- read ----------

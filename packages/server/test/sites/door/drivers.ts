@@ -18,6 +18,9 @@ import {
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { createSiteApp } from '../../../src/sites/app.ts';
+import { TIMES_A_DAY } from '../../../src/sites/booking/ceilings.ts';
+import { bookingRoutes } from '../../../src/sites/booking/routes.ts';
+import { newBookingCookie } from '../../../src/sites/booking/token.ts';
 import {
   askAgain,
   CALLER_KEEPS,
@@ -33,6 +36,20 @@ import {
 import { formRoutes } from '../../../src/sites/entries/form.ts';
 import { REPORTS_PER_HOUR, sendReport } from '../../../src/sites/report.ts';
 import type { OpenSite } from '../../../src/sites/serve.ts';
+import {
+  type BookingSite,
+  bookFor,
+  bookingCompany,
+  bookingSite,
+  bookingsIn,
+  offeredTo,
+  placeOf,
+  refOf,
+  sendTo,
+  setPerDay,
+  somebody,
+  visitorsOffered,
+} from '../booking/support.ts';
 import { example, onlineSite } from '../serve-support.ts';
 import { rowsOf } from '../store-support.ts';
 import { platformSql, setFeatures } from '../support.ts';
@@ -202,6 +219,105 @@ const formDriver: DoorDriver = {
   },
 };
 
+/** The browser of a person: what it holds since it asked for times, and the booking it has. */
+interface Browser {
+  cookie: string;
+  bookingId?: string;
+  /** What he typed to book a time. */
+  typed?: Record<string, string>;
+}
+/** What a ticket, and every one the door gives in its place after a use, is meant to do once. */
+const commandOf = (ticket: string): string => {
+  try {
+    return JSON.parse(Buffer.from(ticket.split('.')[1] ?? '', 'base64url').toString())[2];
+  } catch {
+    return newId();
+  }
+};
+
+/**
+ * The addresses of a booking on a website (TWS2): the real routes in the real app, for a company that
+ * always has times. Each ticket is pressed in a browser of its own, which sends again with the cookie it
+ * had the first time. `ready` is what has to be there before a browser can send.
+ */
+const bookingDriver = (
+  name: 'booking' | 'booking-times' | 'booking-cancel',
+  ready: (at: BookingSite, nth: number) => Promise<Browser>,
+  effects: (at: BookingSite) => Promise<number>,
+  perHour?: number,
+): DoorDriver => ({
+  rule: DOOR_RULES.find((rule) => rule.name === name) as DoorRule,
+  ...(perHour === undefined ? {} : { perHour }),
+  async open() {
+    const at = await bookingSite(await bookingCompany({ open: '00:00', close: '23:30' }));
+    const { tenantId } = at.t;
+    const app = createSiteApp({ routes: bookingRoutes() });
+    const browsers = new Map<string, Promise<Browser>>();
+    return {
+      site: refOf(at),
+      place: placeOf(at),
+      async send(request) {
+        const fields = Object.fromEntries(new URLSearchParams(await request.text()));
+        const command = commandOf(fields._ticket ?? '');
+        const browser = browsers.get(command) ?? ready(at, browsers.size);
+        browsers.set(command, browser);
+        const { cookie, bookingId, typed } = await browser;
+        const path = `/_s/${name.replace('-', '/').replace('booking', 'book')}`;
+        const sent = {
+          ...fields,
+          ...typed,
+          ...(bookingId === undefined ? {} : { booking: bookingId }),
+        };
+        return sendTo(app, at, path, sent, {
+          cookie,
+          headers: Object.fromEntries(request.headers),
+        });
+      },
+      effects: () => effects(at),
+      async close() {
+        // Only its own name: others of this process may still be open.
+        await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+          tenantId,
+        ]);
+        await purgeTenant(tenantId);
+      },
+    };
+  },
+});
+const HALF_HOUR = 30 * 60_000;
+const bookingTimes = bookingDriver(
+  'booking-times',
+  async () => ({ cookie: newBookingCookie() }),
+  (at) => visitorsOffered(at.t.tenantId),
+  TIMES_A_DAY.site,
+);
+const bookingCancel = bookingDriver(
+  'booking-cancel',
+  async (at, nth) => {
+    const cookie = newBookingCookie();
+    const now = new Date();
+    // Each from half an hour later on, so that nobody asks for the time of another.
+    const from = new Date(now.getTime() + 24 * 60 * 60_000 + nth * HALF_HOUR);
+    return { cookie, bookingId: await bookFor(at, cookie, from, now) };
+  },
+  (at) => bookingsIn(at.t.tenantId, 'cancelled'),
+);
+/** The most bookings a day that a company can set. */
+const BOOKINGS = 500;
+const booking = bookingDriver(
+  'booking',
+  async (at, nth) => {
+    if (nth === 0) await setPerDay(at.t.tenantId, BOOKINGS);
+    const cookie = newBookingCookie();
+    const now = new Date();
+    const from = new Date(now.getTime() + 24 * 60 * 60_000 + nth * HALF_HOUR);
+    const [slot = ''] = await offeredTo(at, cookie, from, now);
+    return { cookie, typed: { ...somebody(), slot } };
+  },
+  (at) => bookingsIn(at.t.tenantId, 'confirmed'),
+  BOOKINGS,
+);
+
 /** "Report this site" (`sites/report.ts`), for a site that is online. */
 const report: DoorDriver = {
   rule: {
@@ -258,6 +374,9 @@ const report: DoorDriver = {
 export const DRIVERS: readonly DoorDriver[] = [
   sample(sampleDoor),
   sample(sampleCaller),
+  booking,
+  bookingCancel,
+  bookingTimes,
   formDriver,
   report,
 ];

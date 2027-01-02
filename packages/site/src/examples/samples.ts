@@ -3,6 +3,7 @@
 // Invented companies and people. Texts in `en` and `ar`; the test `test/parts/conformance.test.ts`
 // says what else a sample must hold.
 import { areaSamples } from '../parts/area/sample.ts';
+import { bookingAnswerSamples, bookingSamples } from '../parts/booking/sample.ts';
 import { contactSamples } from '../parts/contact/sample.ts';
 import { ctaSamples } from '../parts/cta/sample.ts';
 import { faqSamples } from '../parts/faq/sample.ts';
@@ -19,6 +20,7 @@ import { textSamples } from '../parts/text/sample.ts';
 /** Part key -> contents its schema accepts, at least one with every member filled: one line a part. */
 export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   area: areaSamples,
+  booking: bookingSamples,
   contact: contactSamples,
   cta: ctaSamples,
   faq: faqSamples,
@@ -38,7 +40,10 @@ export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
  * one entry a loader. The generator puts hostile texts in place of theirs.
  */
 export const DATA_SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
-  // No loader gives it, so no part names it in `data`: the server puts it into the page that answers.
+  // No loader gives an answer, so no part names one in `data`: the server puts it into the page that
+  // answers.
+  'booking.answer': bookingAnswerSamples,
+  'booking.open': [{ open: true }, { open: false }],
   'form.answer': formAnswerSamples,
   'profile.current': [
     {

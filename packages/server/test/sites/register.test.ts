@@ -63,7 +63,10 @@ const unnamed = (folders: readonly string[], processes: readonly SeamProcess[]):
   folders.filter((f) => !WITHOUT_SEAMS.includes(f) && !processes.some((p) => p.app === f));
 
 /** What `registerSites()` adds in every process. */
-const SEAMS = ['consent:entries', 'consent:outcomes', 'erase:entries', 'erase:outcomes', 'look'];
+const SEAMS = [
+  ...['consent:entries', 'consent:outcomes', 'erase:entries', 'erase:outcomes'],
+  ...['loader:booking.open', 'look'],
+];
 
 const SPAWN_TIMEOUT = 60_000;
 
@@ -138,6 +141,7 @@ describe('the seams of the websites in every process', () => {
         'made up lacks consent:entries',
         'made up lacks consent:outcomes',
         'made up lacks erase:entries',
+        'made up lacks loader:booking.open',
         'made up lacks look',
       ]);
       expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);

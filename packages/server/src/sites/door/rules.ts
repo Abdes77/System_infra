@@ -7,6 +7,31 @@ import type { DoorDeps } from './table.ts';
 
 /** One line an endpoint, in the order of the name. */
 export const DOOR_RULES: readonly DoorRule[] = [
+  // A visitor books an offered time on a website (Q45.202). It counts sendings, one with a typing error
+  // too; ../booking/ceilings.ts counts the bookings.
+  {
+    name: 'booking',
+    perAddress: { window: 3600, max: 20 },
+    perSite: { window: 3600, max: 400 },
+    proofAfter: 60,
+    usedBy: 'caller',
+  },
+  // A visitor ends the booking he made on a website (Q45.202).
+  {
+    name: 'booking-cancel',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 500 },
+    proofAfter: 30,
+    usedBy: 'door',
+  },
+  // A visitor asks a website for free times (Q45.202); ../booking/ceilings.ts has the day's numbers.
+  {
+    name: 'booking-times',
+    perAddress: { window: 60, max: 20 },
+    perSite: { window: 60, max: 600 },
+    proofAfter: 60,
+    usedBy: 'door',
+  },
   // The form of a website (Q45.811): 30 an hour on a site without a check, above 2,000 all suspect.
   {
     name: 'form',

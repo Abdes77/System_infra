@@ -348,6 +348,7 @@ describe('feature keys', () => {
       'sites.edit',
       'sites.forms',
       'billing.offers',
+      'sites.booking',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
