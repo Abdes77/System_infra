@@ -47,9 +47,15 @@ describe('the slow tests of the night', () => {
     for (const command of suiteCommands()) expect(command).toContain('ERP_SLOW_TESTS=1');
   });
 
-  it('name a file that Vitest left out', () => {
-    const report = { testResults: [{ name: '/r/a.slow.test.ts' }] };
-    expect(notRun(['a.slow.test.ts', 'b.slow.test.ts'], report, '/r')).toEqual(['b.slow.test.ts']);
+  it('name a file that Vitest left out, and one with a skipped test or none', () => {
+    const file = (name: string, ...statuses: string[]) => ({
+      name: `/r/${name}`,
+      assertionResults: statuses.map((status) => ({ status })),
+    });
+    const report = {
+      testResults: [file('a', 'passed', 'passed'), file('b', 'passed', 'skipped'), file('c')],
+    };
+    expect(notRun(['a', 'b', 'c', 'd'], report, '/r')).toEqual(['b', 'c', 'd']);
   });
 
   it('refuse a part that does not exist', () => {

@@ -4,8 +4,8 @@
 // `suites` are the files that a command somebody starts by hand names (tools/accept/suites.json and
 // the scripts of package.json, those with ERP_SLOW_TESTS=1); `unnamed` are all others. No list is
 // kept: the files are found by their name, so a new one is in one of the parts by itself. It is red
-// when a part has no file, when a test fails, and when Vitest did not run a file it was given (a file
-// outside every project would be left out without a word). `--list` only names the files.
+// when a part has no file, when a test fails or is skipped, and when Vitest did not run a file it was
+// given (a file outside every project would be left out without a word). `--list` only names the files.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -42,9 +42,11 @@ export function partOf(part, files, commands) {
   return files.filter((file) => named(file) === (part === 'suites'));
 }
 
-/** The files that are not in Vitest's JSON report. */
+/** The files that did not run whole by Vitest's JSON report: not in it, no test, or one that did not pass. */
 export function notRun(files, report, from = root) {
-  const ran = new Set(report.testResults.map((r) => relative(from, r.name)));
+  const whole = ({ assertionResults: tests }) =>
+    tests.length > 0 && tests.every((t) => t.status === 'passed');
+  const ran = new Set(report.testResults.filter(whole).map((r) => relative(from, r.name)));
   return files.filter((file) => !ran.has(file));
 }
 
@@ -75,7 +77,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (run.status !== 0) process.exit(run.status ?? 1);
   const missing = notRun(files, JSON.parse(readFileSync(report, 'utf8')));
   if (missing.length > 0) {
-    console.error(`slow-night: Vitest did not run ${missing.join(', ')}`);
+    console.error(`slow-night: not run, or not every test of it: ${missing.join(', ')}`);
     process.exit(1);
   }
   console.log(`slow-night: ${files.length} files of the part ${part} passed`);

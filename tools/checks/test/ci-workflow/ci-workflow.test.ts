@@ -1378,7 +1378,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree, slow: Tree) =
   ) =>
     isDeepStrictEqual(slow.permissions, { contents: 'read' }) &&
     Object.values(jobsOf(slow)).every((j) => !('permissions' in j) && !('environment' in j)) &&
-    !/\bsecrets\b|github\.token/.test(text(slow)),
+    !/\bsecrets\b|github\W+token/i.test(text(slow)),
   'the slow tests run in every part, and a part that fails is red': (
     _ci,
     _hourly,
@@ -1912,7 +1912,6 @@ describe('the copies', () => {
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
   });
 
-  // The command of the gate, run as GitHub runs it (`bash -e`), for every result a job can have.
   const SLOW_JOB = '    runs-on';
   it.each([
     ['every action', ACTIONS.node, 'actions/setup-node@v4'],
@@ -1925,6 +1924,7 @@ describe('the copies', () => {
     ['the slow tests may', SLOW_JOB, '    environment: finder-import\n    runs-on'],
     ['the slow tests may', 'PGPASSWORD: postgres', `PGPASSWORD: ${secret('A')}`],
     ['the slow tests may', 'PGPASSWORD: postgres', 'PGPASSWORD: ${{ github.token }}'],
+    ['the slow tests may', 'PGPASSWORD: postgres', 'PGPASSWORD: ${{ SECRETS.A }}'],
     ['the slow tests run in', '[unnamed, suites]', '[suites]'],
     ['the slow tests run in', '${{ matrix.part }}', 'suites'],
     ['the slow tests run in', SLOW_JOB, '    continue-on-error: true\n    runs-on'],
@@ -1939,6 +1939,7 @@ describe('the copies', () => {
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
   });
 
+  // The command of the gate, run as GitHub runs it (`bash -e`), for every result a job can have.
   it('let the step of verify pass only when every part is a success', () => {
     const command = String(jobsOf(parse(CI)).verify?.steps[0]?.run);
     const results = ['success', 'failure', 'cancelled', 'skipped', ''];

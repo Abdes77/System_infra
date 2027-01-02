@@ -178,15 +178,20 @@ describe('4201 on a database with offers and the files of 59xx', () => {
     expect(row?.limits).toMatchObject({ seats: 5, 'rate.key': 60 });
   });
 
-  it('every later file goes on from there, in order, and the company keeps its offer and its end', async () => {
-    const rest = await migrate({ env: db.env, log: () => {} });
-    expect(rest.applied.map((a) => a.name)).toEqual(
-      all.filter((f) => !isBefore(f) && !NEW.test(f)),
-    );
-    expect(await stateOf()).toMatchObject({
-      offer: ids.campaign,
-      state: 'trialing',
-      trial_ends_at: (was as { trial_ends_at: unknown }).trial_ends_at,
-    });
-  });
+  it(
+    'every later file goes on from there, in order, and the company keeps its offer and its end',
+    async () => {
+      const rest = await migrate({ env: db.env, log: () => {} });
+      expect(rest.applied.map((a) => a.name)).toEqual(
+        all.filter((f) => !isBefore(f) && !NEW.test(f)),
+      );
+      expect(await stateOf()).toMatchObject({
+        offer: ids.campaign,
+        state: 'trialing',
+        limits: { seats: 3 },
+        trial_ends_at: (was as { trial_ends_at: unknown }).trial_ends_at,
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
 });
