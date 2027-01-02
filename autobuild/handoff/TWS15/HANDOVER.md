@@ -2,7 +2,7 @@
 
 Branch `claude/final-build-tws15`, base `main` at `1d94f40546`. True at 2 January 2027.
 
-- **State (2 January, 13:10 UTC):** S01, S02 and S03 are done: built, reviewed, gates passed. S01's whole GitHub run is green (53289508786). The run on `3dde1abe82` was red in one test, the hand-kept list of feature keys without `sites.plans`; repaired in S03's review. S02 and S03 together owe one green whole run: the one on the commit that brought this line. S04 (the measurement KWS26) is being built. `main` is merged once more after TWS3 has landed, before S05. `node autobuild/ab.mjs status` says where it stands.
+- **State (2 January, 14:45 UTC):** S01 to S04 are done: built, reviewed, gates passed (S04: `a192c79731`). Whole GitHub runs: S01 green (53289508786), S02 and S03 together green (53301762984 on `4a725730c9`). S04 and S05 together owe one, on the commit that merges `main` with TWS3 in it. S05 (the draft of the owner's site) is being built. Then S06: first the row in `autobuild/FABLE_OWED.md`, then the required price review. `node autobuild/ab.mjs status` says where it stands.
 - **Read, in this order:** `autobuild/SPEC.md` (one page: what, decisions, known limit), `autobuild/plan.json`, the brief of the next step in `autobuild/steps/`. Nothing else is needed to go on.
 - **Go on with:** `node autobuild/ab.mjs status`, then `node autobuild/ab.mjs takeover --lean` in the new session (change `commit_trailer` in `plan.json` to that session's lines), then `autobuild/ORCHESTRATOR.md` from "Start".
 - **Runs on GitHub:** one draft pull request, "TWS15: the owner's own site, plans and offers (draft, not for landing)". Each step owes a whole green run on its closing commit (order 1574); runs of the lane go first.

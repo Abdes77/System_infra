@@ -11,3 +11,12 @@ Do not run the whole `pnpm verify` on this machine (board order 1574: GitHub's w
 - The part shows the cards in the order the loader gives them: the loader applies `items`.
 - The address of signup is complete in `packages/server/src/sites/addresses.ts`, null without `APP_DOMAIN`. The line in the log for a missing `APP_DOMAIN` is still to be built. On `.localhost` names it is `http` with the port; everywhere else `https`.
 - Staff may save a description under a language tag the schema of the data refuses (`sr-latn`). One such tag makes the whole value unread: the loader leaves that tag out.
+
+## TWS15S05
+
+`main` with TWS3 (consent and visits on the websites) is merged while or after this step is built, before it is closed. What the draft says about personal data must stay true with and without `sites.tracking`: the built-in texts of the part `legal` say it; the draft adds nothing of its own about cookies or counting.
+
+## TWS15S06, from the earlier reviews
+
+- S04's reader planted nine faults in the real code; KWS26 found three as built and finds all nine now. Plant others than those in `autobuild/reports/TWS15S04.review.md`.
+- Left on purpose: a plan named with the code of an offer that holds but cannot be paid for now has no card (W3, `docs/DECISIONS.md`).
