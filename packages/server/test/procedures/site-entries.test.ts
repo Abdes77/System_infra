@@ -17,11 +17,13 @@ import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/test
 import { keyFor, v1 } from '../api-keys/support.ts';
 import { contextOf } from '../assistant/support.ts';
 import { supportSession } from '../device/support.ts';
+import { onKinds, putOn } from '../offers/support.ts';
 import { unique } from '../request-path/support.ts';
 import { plant } from '../sites/entries/erase-support.ts';
 import {
   actor,
   entriesOf,
+  homeZero,
   leadStore,
   leadsOf,
   send,
@@ -279,9 +281,15 @@ describe('reading', () => {
   }, 60_000);
 
   it('`samePhone` only where the reader sees another lead with the number', async () => {
+    for (const byMember of [homeZero, (p: string) => homeZero(p).replace('+', '00')]) {
+      const [one, two] = [someone(), someone()];
+      await staffLead(a.side, { ...one, phone: byMember(one.phone) });
+      const { id } = await joined({ ...two, phone: one.phone });
+      expect(await get(id), byMember(one.phone)).toMatchObject({ samePhone: true });
+    }
     const [one, two] = [someone(), someone()];
     const lead = await staffLead(a.side, { ...one, phone: spaced(one.phone) });
-    const { id } = await joined({ ...two, phone: one.phone });
+    const { id } = await joined({ ...two, phone: homeZero(one.phone) });
     expect(await get(id)).toMatchObject({ samePhone: true });
     expect(await get(id, a.people.hider)).toMatchObject({ samePhone: true });
     expect(Object.keys(await get(id, a.people.blind))).not.toContain('samePhone');
@@ -402,6 +410,29 @@ describe('deciding', () => {
     expect(await get(id)).toMatchObject({ errorCode: 'lead_search', state: 'received' });
     await work(a.side);
     expect(await get(id)).toMatchObject({ errorCode: null, state: 'done' });
+  });
+
+  it('accepted while the offer leaves the kind of record out: queued, and it waits with its reason', async () => {
+    const id = await send(a.side, { person: someone(), suspect: true });
+    await onKinds(a.ws.tenantId, ['project']);
+    try {
+      expect(await decide('accept', id)).toMatchObject({ status: 200, data: { queued: true } });
+      await work(a.side);
+      expect(await get(id)).toMatchObject({
+        state: 'received',
+        suspect: false,
+        errorCode: 'lead_refused',
+        lead: null,
+      });
+      expect(await decide('accept', id)).toMatchObject({ status: 200, data: { queued: true } });
+      await work(a.side);
+      expect(await get(id)).toMatchObject({ state: 'received', errorCode: 'lead_refused' });
+    } finally {
+      await putOn(a.ws.tenantId, null);
+    }
+    expect((await decide('accept', id)).data).toEqual({ queued: true });
+    await work(a.side);
+    expect(await get(id)).toMatchObject({ state: 'done', errorCode: null });
   });
 
   it('discards what has no lead and nothing else, and says why', async () => {

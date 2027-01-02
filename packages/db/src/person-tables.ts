@@ -201,6 +201,7 @@ export const PERSON_TABLES: Readonly<Record<string, PersonEntry>> = {
   site_versions: { subject: 'none', member: 'ids', why: 'the website of the workspace; who is named there is named in public' },
   site_approvals: { subject: 'none', member: 'ids', why: 'feedback is about the website' },
   site_outcomes: { subject: 'module:sites', member: 'none' },
+  site_entries: { subject: 'module:sites', member: 'none', why: 'what a visitor sent through a form; of a member nothing is in it' },
   site_images: { subject: 'none', member: 'none' },
   site_flags: { subject: 'none', member: 'none' },
   imports: { subject: 'place:imports', member: 'expires:30', why: 'an error may quote a value of a row, also an address of a member; IMPORT_KEEP_DAYS in server/src/jobs/records-import-sweep.ts; the users are ids' },

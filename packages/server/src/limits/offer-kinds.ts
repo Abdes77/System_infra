@@ -1,7 +1,7 @@
 // The kinds of record a company's offer names (docs/design/part-42.md 4.4; TOF1S07a): the keys of
 // the record types it adds and changes records of, or null for all. Every access of a company is
 // built with them (`context.ts`, `role-access.ts`, `portal/`, `inbox/records.ts`,
-// `schedule/records.ts`), so each answer is kept for 30 seconds per company and process, counted
+// `schedule/records.ts`, `sites/entries/records.ts`), so each answer is kept for 30 seconds per company and process, counted
 // from the moment the reading began. The record types of a company are in its configuration, never
 // here: `withinKinds` of `@erp/config/server` finds their ids.
 import { withinKinds } from '@erp/config/server';

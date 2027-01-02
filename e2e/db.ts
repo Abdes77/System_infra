@@ -956,11 +956,16 @@ export async function turnSitesOn(): Promise<void> {
 /**
  * Takes the website called `name` out of the workspace again, with its versions, decisions, private
  * links, pictures and address, and the uploads called `upload`: no procedure deletes a website.
- * Nothing happens when there is none.
+ * Nothing happens when there is none. The leads that what was sent to it made: they are records, so
+ * the caller removes them through the API.
  */
-export async function removeSite(subdomain: string, name: string, upload: string): Promise<void> {
+export async function removeSite(
+  subdomain: string,
+  name: string,
+  upload: string,
+): Promise<{ typeId: string; id: string }[]> {
   const tenantId = await tenantIdOf(subdomain);
-  const siteIds = await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+  const { siteIds, leads } = await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
     sql.begin(async (tx) => {
       await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
       const sites = await tx<{ id: string }[]>`
@@ -978,6 +983,17 @@ export async function removeSite(subdomain: string, name: string, upload: string
         delete from tenant.site_previews p using tenant.site_versions v
          where p.tenant_id = ${tenantId}::uuid and v.tenant_id = p.tenant_id
            and v.id = p.version_id and v.site_id = any(${ids}::uuid[])`;
+      // Held: a job that still works on one finds it gone afterwards, and makes no lead.
+      const leads = await tx<{ typeId: string; id: string }[]>`
+        select type_id::text as "typeId", record_id::text as id from tenant.site_entries
+         where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])
+           and lead_command_id is not null and record_id is not null for update`;
+      await tx`
+        delete from tenant.site_outcomes
+         where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;
+      await tx`
+        delete from tenant.site_entries
+         where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;
       // In the order of the foreign keys.
       for (const table of ['site_images', 'site_flags', 'site_approvals', 'site_versions']) {
         await tx`
@@ -987,7 +1003,7 @@ export async function removeSite(subdomain: string, name: string, upload: string
       await tx`
         delete from tenant.sites
          where tenant_id = ${tenantId}::uuid and id = any(${ids}::uuid[])`;
-      return ids;
+      return { siteIds: ids, leads: [...leads] };
     }),
   );
   await asMigrator(async (sql) => {
@@ -1006,6 +1022,7 @@ export async function removeSite(subdomain: string, name: string, upload: string
       delete from platform.site_reports
        where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
   });
+  return leads;
 }
 
 /** What visitors reported of a website, as it is stored. */

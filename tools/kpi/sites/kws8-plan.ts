@@ -118,10 +118,10 @@ const PHONE_WAYS: readonly ((phone: string) => string)[] = [
   (phone) => `0046 ${phone.slice(3, 5)}-${phone.slice(5, 8)} ${phone.slice(8)}`,
   (phone) => `(0046) ${phone.slice(3, 5)} ${phone.slice(5)}`,
   (phone) => `+46-${phone.slice(3, 5)}-${phone.slice(5)}`,
+  // With the zero nobody dials behind a country.
+  (phone) => `+46 (0)${phone.slice(3, 5)} ${phone.slice(5, 8)} ${phone.slice(8)}`,
+  (phone) => `0046 (0)${phone.slice(3, 5)}-${phone.slice(5)}`,
 ];
-/** With the zero nobody dials behind a country; only people who fill in a form write it here. */
-const WITH_ZERO = (phone: string): string =>
-  `+46 (0)${phone.slice(3, 5)} ${phone.slice(5, 8)} ${phone.slice(8)}`;
 
 const modulo = (n: number, by: number): number => ((n % by) + by) % by;
 
@@ -151,8 +151,7 @@ export function historyOf(seed: number, n: number): History {
     const wayOfLead = upTo(PHONE_WAYS.length);
     /** Never the way the lead has it. */
     const typedPhone = (): string => {
-      const other = 1 + upTo(PHONE_WAYS.length);
-      if (other === PHONE_WAYS.length) return WITH_ZERO(who.phone);
+      const other = 1 + upTo(PHONE_WAYS.length - 1);
       const way = PHONE_WAYS[(wayOfLead + other) % PHONE_WAYS.length] as (p: string) => string;
       return way(who.phone);
     };

@@ -9,9 +9,10 @@
 // the entry. `ctx.commit` records the event as done, and a run killed after it never comes again, so
 // only the change that ends the work uses it; every other goes through `commitChange`.
 //
-// `sites.entries.resume` queues again what waits: for a binding, for values the type takes, or because
-// its job failed for good. That one gets the code `job_failed`, so that a person sees it. Nobody is written to by either, and no audit row, event or error holds a
-// word of the sender.
+// `sites.entries.resume` queues again what waits: for a binding, for values the type takes, for an
+// offer with this kind of record, or because its job failed for good. That one gets the code
+// `job_failed`, so that a person sees it. Nobody is written to by either, and no audit row, event or
+// error holds a word of the sender.
 import { type Change, commitChange, type Json } from '@erp/db';
 import {
   defineJob,
@@ -211,7 +212,8 @@ async function makeLeadOf(
     );
     return false;
   }
-  // The type does not take the values of the entry that holds the command: that one waits.
+  // The type does not take the values of the entry that holds the command, or the offer leaves the
+  // type out: that one waits.
   await letGo(ctx, holder, records, 'lead_refused');
   if (holder.id === entry.id) return false;
   await letGo(ctx, entry, records, null);

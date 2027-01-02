@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS8S06n",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "9b6795e8e8554f41c59cd2cc04b0c99cce6cd124",
-    "issued": true,
-    "issued_at": "2027-01-02T01:29:55Z"
+    "issued": false,
+    "issued_at": "2027-01-02T01:29:55Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS8S01a": {
@@ -129,7 +131,19 @@
     },
     "TWS8S06n": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "merge_settled_protected": [
+        "packages/server/src/sites/door/rules.ts",
+        "packages/server/test/sites/door/drivers.ts"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "at": "2027-01-02T08:02:54Z"
+        }
+      }
     },
     "TWS8S07n": {
       "status": "todo",

@@ -76,6 +76,10 @@ const STORES: Record<string, Why[]> = {
     { narrowed: 'await withinOffer(db.tenantId, buildServicePolicy(roles), schema)' },
   ],
   'schedule/records.ts': [{ narrowed: 'await withinOffer(tenantId, systemPolicy(), schema)' }],
+  // One call for reading and making; `makeLead` alone writes, and it hands over the narrowed policy.
+  'sites/entries/records.ts': [
+    { narrowed: 'await withinOffer(db.tenantId, systemPolicy(), schema)' },
+  ],
   'usage-sweep.ts': [{ reads: 'countRecords: totals only' }],
 };
 

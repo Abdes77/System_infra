@@ -19,6 +19,7 @@ import { personKeys } from '../../../src/sites/entries/keys.ts';
 import { personLock } from '../../../src/sites/entries/match.ts';
 import { entryRecords, FIND_MS } from '../../../src/sites/entries/records.ts';
 import { recordSiteOutcome, releaseEntry } from '../../../src/sites/index.ts';
+import { onKinds, putOn } from '../../offers/support.ts';
 import { crmVersion } from '../../procedures/support.ts';
 import { inChange, outcome, outcomesOf, tracesOf } from '../seams-support.ts';
 import { makeSite, setOverdue } from '../support.ts';
@@ -32,6 +33,7 @@ import {
   entryOf,
   fieldObject,
   holding,
+  homeZero,
   type LeadSide,
   leadIds,
   leadObjects,
@@ -98,6 +100,13 @@ async function queue(side: LeadSide, entryId: unknown): Promise<void> {
   await inChange(side.t, async (tx) => {
     await writeEvent(tx, { topic: 'job.sites.entry', payload: { entryId: entryId as string } });
   });
+}
+/** The daily walk over what waits. */
+async function resume(side: LeadSide): Promise<void> {
+  await inChange(side.t, (tx) =>
+    writeEvent(tx, { topic: 'job.sites.entries.resume', payload: {} }),
+  );
+  await work(side);
 }
 /** Ends the run right after part b, once, when `then` is done: the next try begins at a. */
 function stopAfterB(then: () => Promise<void>): { stopped: boolean } {
@@ -195,7 +204,14 @@ describe('whose lead it is', { timeout: 30_000 }, () => {
   });
 
   it('knows a number in every way of writing it, by the sender and by a member', async () => {
-    const ways = [(p: string) => p, withZeros, spaced, (p: string) => spaced(p).replace('+', '00')];
+    const ways = [
+      (p: string) => p,
+      withZeros,
+      spaced,
+      (p: string) => spaced(p).replace('+', '00'),
+      homeZero,
+      (p: string) => homeZero(p).replace('+', '00'),
+    ];
     for (const byMember of ways) {
       const { phone } = someone();
       const lead = await staffLead(a, { phone: byMember(phone) });
@@ -487,6 +503,39 @@ describe('which type is a lead', { timeout: 30_000 }, () => {
     expect((await leadsWith(side, who.email)).map((l) => l.id)).toEqual([
       await leadOf(side, entryId),
     ]);
+  });
+
+  it('an offer without this kind of record: a new lead waits for it, one that is there is taken', async () => {
+    const side = await own();
+    const known = someone();
+    const lead = await staffLead(side, known);
+    await onKinds(side.t.tenantId, ['x_project']);
+    const who = someone();
+    // Two of one person: neither is lost, neither fails for good.
+    const first = await send(side, { person: who });
+    const again = await send(side, { person: who });
+    const ofKnown = await send(side, { person: known });
+    expect(new Set((await work(side)).map((run) => run.outcome))).toEqual(new Set(['done']));
+    await waits(side, first, 'lead_refused');
+    await waits(side, again, 'lead_refused');
+    await expectLead(side, ofKnown, lead.id);
+    expect(await leadsOf(side)).toEqual([
+      expect.objectContaining({ id: lead.id, version: lead.version, values: lead.values }),
+    ]);
+    // Queued again while nothing changed: it waits as before.
+    await resume(side);
+    await waits(side, first, 'lead_refused');
+    // The offer has the kind, and the daily walk finds both.
+    await onKinds(side.t.tenantId, ['x_customer']);
+    await resume(side);
+    const made = await leadOf(side, first);
+    expect(await leadOf(side, again)).toBe(made);
+    expect((await leadsWith(side, who.email)).map((l) => l.id)).toEqual([made]);
+    // So it is without any offer.
+    await putOn(side.t.tenantId, null);
+    const last = await send(side);
+    await work(side);
+    await leadOf(side, last);
   });
 
   it('bound to another type between b and c: one lead either way', async () => {

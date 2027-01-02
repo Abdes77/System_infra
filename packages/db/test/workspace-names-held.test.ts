@@ -1,7 +1,7 @@
 // The name of a deleted workspace (migration 6011; docs/THREAT_MODEL.md, row PD-10): the certificate
 // of the deletion holds it, for a signup, for staff and for the making of the workspace, until staff
 // give it free; a workspace deleted after that holds it again.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole, SignupInput } from '../src/contract.ts';
 import { PlatformApiError, platformApi } from '../src/index.ts';
 import { createTestTenant, newTenantId as uuid, withConn } from '../src/testing.ts';
@@ -46,6 +46,13 @@ const signup = (subdomain: string, planKey = 'standard'): SignupInput => ({
   subdomain,
   planKey,
   seats: 1,
+});
+
+// The plan of the signups: on a fresh database this file may be the first to need it.
+beforeAll(async () => {
+  await sql(
+    `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict (key) do nothing`,
+  );
 });
 
 afterAll(async () => {

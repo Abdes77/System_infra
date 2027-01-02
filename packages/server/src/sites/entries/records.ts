@@ -8,12 +8,14 @@
 // It serves the bound type alone; the type an entry already names may be asked for and held too.
 import {
   type Actor,
+  ForbiddenError,
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
 import {
+  type AccessPolicy,
   createRecordStore,
   GET_MANY_IDS_MAX,
   holdReadable,
@@ -27,8 +29,9 @@ import {
 import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, restrictStore } from '../../binding/by-keys.ts';
 import { normalizeEmailKey } from '../../inbox/leads-resolve.ts';
+import { withinOffer } from '../../limits/offer-kinds.ts';
 import type { EntryBinding } from './binding.ts';
-import { type PhoneForms, personKeys, phoneForms } from './keys.ts';
+import { type PhoneForms, personKeys, phoneKey } from './keys.ts';
 import { ask, withoutWords } from './store.ts';
 
 /**
@@ -79,7 +82,9 @@ export interface EntryRecords {
   /**
    * Makes the lead once: the same id and command again is the same lead. `beforeWrite` runs first in
    * the store's own change; what it throws comes back as it is and nothing is written. `gone`: the
-   * id belongs to a deleted record. `refused`: the type does not take the values.
+   * id belongs to a deleted record. `refused`: the type does not take the values, or the offer of the
+   * company leaves this kind of record out. Never called inside a transaction: the kinds of the offer
+   * may be read over a connection of their own.
    */
   makeLead(
     lead: NewLead,
@@ -144,13 +149,14 @@ export function entryRecords(given: {
   const storeOn = (
     on: TenantDb,
     typeIds: Iterable<string>,
+    policy: AccessPolicy = systemPolicy(),
     beforeWrite?: (tx: TenantWriteTx) => Promise<void>,
   ): RecordStore =>
     restrictStore(
       createRecordStore({
         db: on,
         schema,
-        policy: systemPolicy(),
+        policy,
         actor,
         ...(beforeWrite ? { beforeWrite } : {}),
       }),
@@ -204,8 +210,7 @@ export function entryRecords(given: {
     async findLeads(tx, { email, phone }) {
       const ids = bound();
       const emailOf = (values: Values) => keyIn(values[ids.email], normalizeEmailKey);
-      const phoneOf = (values: Values) =>
-        keyIn(values[ids.phone], (v) => phoneForms(v)?.key ?? null);
+      const phoneOf = (values: Values) => keyIn(values[ids.phone], phoneKey);
       const until = performance.now() + FIND_MS;
       try {
         const byEmail =
@@ -229,7 +234,9 @@ export function entryRecords(given: {
     async makeLead({ id, commandId, name, email, phone }, beforeWrite) {
       const ids = bound();
       const stoppedBy: unknown[] = [];
-      const store = storeOn(db, [ids.typeId], async (tx) => {
+      // Only who makes a lead asks for the kinds of the offer: reading is not narrowed by them.
+      const policy = await withinOffer(db.tenantId, systemPolicy(), schema);
+      const store = storeOn(db, [ids.typeId], policy, async (tx) => {
         try {
           await beforeWrite(tx);
         } catch (error) {
@@ -248,6 +255,7 @@ export function entryRecords(given: {
         // Another run of the same command may have been first.
         if (await hasLead(ids.typeId, id)) return 'made';
         if (error instanceof NotFoundError) return 'gone';
+        if (error instanceof ForbiddenError) return 'refused';
         if (error instanceof ValidationError) {
           const taken = error.issues.some((i) => i.path === 'id' && i.code === 'id_taken');
           return taken ? 'gone' : 'refused';

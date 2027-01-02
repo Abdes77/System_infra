@@ -194,6 +194,8 @@ export function someone(): Someone {
 /** `+46702000001` as people write it: the country in front, the blanks where they like them. */
 export const spaced = (phone: string): string =>
   `${phone.slice(0, 3)} ${phone.slice(3, 5)} ${phone.slice(5, 8)} ${phone.slice(8, 10)} ${phone.slice(10)}`;
+/** With the zero people dial at home left standing in brackets. */
+export const homeZero = (phone: string): string => `${phone.slice(0, 3)} (0)${phone.slice(3)}`;
 export const withZeros = (phone: string): string => `00${phone.slice(1)}`;
 
 export const LANDING = 'https://www.example.test/offer?utm_source=paper&gclid=Click987';

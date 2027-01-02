@@ -161,6 +161,9 @@ it('a website through all its events: the copy, the alarms and the notices are r
     );
   };
 
+  // The set-up of the company was published: what the forms of websites do then is over first.
+  expect(await settle()).toEqual(['sites.entries.resume']);
+
   // `site.version.saved`, then `site.state.changed` by a yes.
   const first = await save([]);
   expect(await settle()).toEqual(['sites.state']);

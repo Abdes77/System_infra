@@ -488,6 +488,10 @@ describe('KWS8: the plan', () => {
       ),
     );
     expect(typed.length).toBeGreaterThan(500);
+    // The lead has the zero of home behind its country too, and the person then types it without.
+    const zero = typed.filter(([lead]) => /^(\+|00)46 \(0\)/.test(lead as string));
+    expect(zero.length).toBeGreaterThan(100);
+    expect(zero.some(([, person]) => !person?.includes('(0)'))).toBe(true);
     for (const [lead, person] of typed) {
       expect(person).not.toBe(lead);
       expect(phoneOf(person)).toBe(phoneOf(lead));

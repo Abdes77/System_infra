@@ -20,7 +20,7 @@ import {
 import { decodeCursor, encodeCursor } from '../../email/log.ts';
 import type { EntryAnswer, EntryPerson, StoredAnswers } from './answers.ts';
 import { type EntryBinding, readEntryBinding } from './binding.ts';
-import { phoneForms } from './keys.ts';
+import { phoneForms, phoneKey } from './keys.ts';
 import type { EntryRow } from './match.ts';
 import { isStopped } from './records.ts';
 import { ask } from './store.ts';
@@ -268,7 +268,7 @@ async function othersWith(
     const { rows } = await reader.store.list({ typeId: binding.typeId, filter, limit: 2 });
     return rows.some(({ id, values }) => {
       const value = values[binding.phone];
-      return id !== own && typeof value === 'string' && phoneForms(value)?.key === forms.key;
+      return id !== own && typeof value === 'string' && phoneKey(value) === forms.key;
     });
   } catch (error) {
     // A hint and no more: a workspace with too many leads for the search still reads its entry.

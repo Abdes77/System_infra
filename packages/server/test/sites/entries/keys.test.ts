@@ -2,28 +2,66 @@
 // has one key, another number another one, no country is guessed, and the keys of two tenants differ
 // and hang on no secret of the process.
 import { newId } from '@erp/db/id';
+import { normalizeValue } from '@erp/records/model';
 import { describe, expect, it, vi } from 'vitest';
-import { personKeys, phoneForms } from '../../../src/sites/entries/keys.ts';
+import { personKeys, phoneForms, phoneKey } from '../../../src/sites/entries/keys.ts';
 
 describe('phoneForms', () => {
   it('a number with its country code: one key and one form to write, however it is typed', () => {
-    const typed: [string, string[]][] = [
-      ['+46 70 123 45 67', []],
-      ['0046701234567', []],
-      ['0046 (70) 123-4567', []],
-      [' +46.70.123.45.67 ', []],
-      ['(+46) 70 123 45 67', []],
-      ['(0046) 70-123 45 67', []],
+    for (const text of [
+      '+46 70 123 45 67',
+      '0046701234567',
+      '0046 (70) 123-4567',
+      ' +46.70.123.45.67 ',
+      '(+46) 70 123 45 67',
+      '(0046) 70-123 45 67',
       // The record store keeps the zero in brackets.
-      ['+46 (0)70 123 45 67', ['+460701234567']],
-    ];
-    for (const [text, more] of typed) {
+      '+46 (0)70 123 45 67',
+      '0046 (0)70 123 45 67',
+    ]) {
       expect(phoneForms(text), text).toEqual({
         key: '+46701234567',
         write: '+46701234567',
-        search: ['+46701234567', '0046701234567', ...more],
+        search: ['+46701234567', '0046701234567', '+460701234567', '00460701234567'],
       });
     }
+  });
+
+  it('a number is found in every writing a record may hold, in any country', () => {
+    const writings: [string, string[]][] = [
+      ['+46701234567', ['+46 (0)70 123 45 67', '0046 (0)70-123 45 67', '+46 070 1234567']],
+      ['+442079460958', ['+44 (0)20 7946 0958', '0044 020 7946 0958', '+44 20 7946 0958']],
+      ['+4930123456', ['+49 (0)30 123456', '0049 030 123456']],
+      // The prefix at home is 06, 8 or 1, or stands with a second one behind the area.
+      ['+36201234567', ['+36 (06) 20 123 4567', '0036 06 20 123 4567']],
+      ['+79123456789', ['+7 (8) 912 345-67-89', '007 8 912 345 67 89']],
+      ['+12125550100', ['+1 1 212 555 0100', '001 (212) 555-0100']],
+      [
+        '+5491123456789',
+        ['+54 (0)11 15 2345-6789', '+54 11 15 2345-6789', '+54 (0) 9 11 2345-6789'],
+      ],
+      // The zero is part of the number.
+      ['+390612345678', ['+39 06 1234 5678', '0039 (06) 12345678']],
+    ];
+    for (const [key, texts] of writings) {
+      for (const typed of [key, ...texts]) {
+        const forms = phoneForms(typed);
+        expect(forms, typed).toMatchObject({ key, write: key });
+        for (const text of [key, ...texts]) {
+          const kept = normalizeValue({ id: '', key: 'phone', type: 'phone' }, text);
+          expect(forms?.search, `${typed} finds ${text}`).toContain(kept.ok && kept.value);
+        }
+      }
+    }
+  });
+
+  it('names no other number: each form has the key, and a zero too few or too many is none', () => {
+    for (const typed of ['+390612345678', '+3545812345', '+4521234567', '+46701234567']) {
+      const forms = phoneForms(typed);
+      for (const form of forms?.search ?? []) expect(phoneKey(form), form).toBe(forms?.key);
+    }
+    expect(phoneForms('+390612345678')?.search).toEqual(['+390612345678', '00390612345678']);
+    expect(phoneKey('+39 6 1234 5678')).toBe('+39612345678');
   });
 
   it('a number without one: the digits as a record keeps them, and another key', () => {
