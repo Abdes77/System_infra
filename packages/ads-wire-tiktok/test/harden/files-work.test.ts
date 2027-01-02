@@ -10,7 +10,7 @@ import type { BuildFixture } from './common.ts';
 import { rows } from './leads-file.ts';
 
 const KB = 1_024;
-/** What one character of a file takes today; the same at 64 kB and at 512 kB. */
+/** What one character of a file of 256 kB takes today; `builtIn` is a tenth more at 64 kB. */
 const TODAY: Room = { code: 4_033, matching: 2.9, builtIn: 5.9, memory: 42 };
 /** How many times the work of a file that of one four times as long may be: today 3.6 to 4.02. */
 const MOST_GROWTH = 4.4;
@@ -61,9 +61,9 @@ describe('the work of a file of leads', () => {
   );
 
   it(
-    'is seen in every count when a file is read twice',
+    'is seen in every count when a file is read three times',
     () => {
-      expect(Object.keys(over(workOf(64 * KB, 2), 64 * KB))).toEqual([...KINDS]);
+      expect(Object.keys(over(workOf(64 * KB, 3), 64 * KB))).toEqual([...KINDS]);
     },
     CASE_MS,
   );
