@@ -380,6 +380,12 @@ describe('a refusal changes nothing', () => {
   it(
     'nobody but the billing user, and nobody without the feature',
     async () => {
+      // (A person of the portal signs in while the workspace is open; a shut one lets nobody in there.)
+      await back({ ends: null });
+      const email = `after-${newId().slice(-12)}@example.test`;
+      await seedPortalUser({ tenantId: ws.tenantId, email, roleIds: [] });
+      const portalHost = portalHostFor(ws.host.split('.')[0] as string);
+      const { cookie } = await portalSignIn(email, portalHost);
       await back();
       const denied = async (ask: () => Promise<{ status: number }>, status: number) =>
         expect((await unmoved(ask)).status).toBe(status);
@@ -387,21 +393,17 @@ describe('a refusal changes nothing', () => {
       const { userId } = ws.members.admin;
       const support = testApp().as(await supportCookie(userId, ws.tenantId), ws.host);
       await denied(() => take(next, support), 403);
-      // Who pays for another company, whose plan names the same offer; and a person of this one's portal, whose
-      // server has no such procedure. (No API key either: take-offer.test.ts.)
+      // Who pays for another company, whose plan names the same offer; and a person of this one's portal, which is
+      // shut as a whole. (No API key either: take-offer.test.ts.)
       const other = await crmWorkspace(plan);
       const stranger = testApp().as(other.members.admin.session, ws.host);
       await denied(() => take(next, stranger), 401);
-      const email = `after-${newId().slice(-12)}@example.test`;
-      await seedPortalUser({ tenantId: ws.tenantId, email, roleIds: [] });
-      const portalHost = portalHostFor(ws.host.split('.')[0] as string);
-      const { cookie } = await portalSignIn(email, portalHost);
       await denied(
         () =>
           portalApp().fetch(
             portalCall(portalHost, 'billing.takeOffer', cookie, { offerId: next }),
           ) as Promise<Response>,
-        404,
+        402,
       );
       expect((await statusOf(as(ws, 'sales'))).nextOffer).toBeUndefined();
       await staffSay(ws.tenantId, false);

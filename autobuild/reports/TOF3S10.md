@@ -25,6 +25,10 @@ See the line `- TOF3S10:` in `docs/DECISIONS.md`. Besides:
 - **`has_subscription` at a cancelled one that still runs:** the brief's `not_ended` is the database's answer for one that is over and still open, as S09 built it. The page shows `from` in both cases.
 - **The cases of the mails** are in `offer-after-plan.test.ts` and not in `advance-notices.test.ts`: they need the same company.
 
+## Tests of before that changed, and why
+
+- `packages/server-admin/test/plans/plans.test.ts`: the whole answer of a new plan has one field more, `nextFamily: null`.
+
 ## Left
 
 - The audit row `billing.offer` that is written later, when it could not be written at once, names as the plan before the one of the offer before (`tenant_offer_change`), which for such a company may be the plan of its trial. The row written at once names the right one.
