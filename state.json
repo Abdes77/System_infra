@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T10:38:22.057Z",
+   "beat": "2027-01-02T11:29:09.142Z",
    "slots": 3,
-   "read": 1649
+   "read": 1652
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -13677,6 +13677,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (keeper), to 1649: cause read: the staff call templates.versions reads every active company's whole configuration to count versions (10 ms with 3 companies, 0.64 s with 2,000): no harm for going live, plan in F-KEEPER83-1, due at about 500 companies. FOUND BESIDE IT and being repaired now (keeper-83, no migration): a company whose read fails was counted as having nothing, there and in upgrades.candidates, and nobody was told. A red of that case at 5 s under load: run the failed job once more."
+  },
+  {
+   "n": 1652,
+   "at": "2027-01-02T11:29:09.142Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TWS3 is READY later than named, between about 14:30 and 15:30 UTC: one red of 26,461 (a guard met a text key of the same spelling; the key is renamed, the guard untouched), so its whole run goes again (53290934921 on ebfee42bdf), then the closing run. THE LANE STAYS TWS3's; please land nothing before it, each landing costs it another merge. TWS15S01 is closed but for its whole run; TWS15's pages are being built."
   }
  ],
  "parts": {
