@@ -200,6 +200,7 @@ describe('the hourly look of the cron route', () => {
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       ...deps,
       cronPartsSeams: {
@@ -319,6 +320,7 @@ describe('the hourly look of the cron route', () => {
       fleetTick: false,
       // As above: the real one would claim an operation of another test file.
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => [own, sealed],
@@ -432,6 +434,7 @@ describe('the hourly look of the cron route', () => {
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => {

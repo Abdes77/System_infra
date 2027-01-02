@@ -53,9 +53,15 @@
 // Also out is a proposal of the assistant that stands in no conversation yet (TAS1S03d), and one of a
 // procedure `personal.*`: its input is a member's own page, or what they wanted to change of it.
 //
+// An export that a staff member asked for leaves the row `staff_access.export` in the tenant's own log
+// before anything of the tenant is read, whoever runs its first slice (`logAccess`; autobuild/SPEC.md Q12.119): once
+// for the operation, whose id is the row's request id, however often the slice repeats. While the row cannot be
+// written nothing is read, and the slice is tried again like any other.
+//
 // A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
 // serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
-// tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
+// tenant that is running (checked at every slice) fails it `deletion_running`, one that began to remove its data
+// and failed `deletion_begun` when staff asked. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
 //
 // Whether a unit is written is decided by the data only, never by the time left (that is only
@@ -73,12 +79,14 @@ import {
 import { VOICE_RECORDING_KIND } from '@erp/server';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
+import { accessOpened, writeAccessRow } from '../staff-tasks/access-log.ts';
 import { exportSource } from './branch.ts';
 import { withoutRestoreRun } from './delete.ts';
 import { columnSql, EXPORT_RULE, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
+  DELETION_BEGUN,
   deletionRunning,
   type LifecyclePartContext,
   type LifecyclePartReport,
@@ -652,6 +660,39 @@ function addPage(
   });
 }
 
+/**
+ * The row in the tenant's own log of the staff member who asked for the export, written once; null when it
+ * is there and the export may read, or when nobody asked. One whose deletion closed the log for good ends here.
+ * Any other failure is thrown.
+ */
+async function logAccess({
+  id,
+  tenantId,
+  requestedBy,
+  createdAt,
+}: ClaimedOperation): Promise<SliceAnswer | null> {
+  if (!requestedBy) return null;
+  const entry = {
+    tenantId,
+    access: 'export',
+    role: 'reach',
+    procedure: 'tenants.export',
+    staffId: requestedBy,
+    requestId: id,
+  } as const;
+  try {
+    await writeAccessRow(getTenantDb(tenantId), entry, { onceSince: createdAt });
+  } catch (error) {
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    if (reason === DELETION_BEGUN) return { failed: DELETION_BEGUN };
+    throw error;
+  }
+  // A deletion claimed since the slice began may have kept the log's tail before the row was there.
+  if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
+  accessOpened(entry);
+  return null;
+}
+
 /** The runner of kind `export` with `options` (tests); the tick's default is `exportRunner`. */
 export function createExportRunner(options: ExportRunnerOptions = {}): LifecycleRunner {
   const pageRows = options.pageRows ?? EXPORT_PAGE_ROWS;
@@ -712,8 +753,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           // from after its swap: it waits for the run's end (docs/DECISIONS.md F12-15).
           // From here on the operation is seen as reading by whoever starts a run (F12-19).
           if ((await withoutRestoreRun(tenantId, { real: true }, async () => null)).open) {
+            // Kept before the wait: a place at the back of the claims, and whoever asked sees that it was looked at.
+            await save();
             return { wait: new Date(ctx.now.getTime() + EXPORT_RESTORE_WAIT_MS) };
           }
+          const refused = await logAccess(operation);
+          if (refused) return refused;
           const opened = await source.open(operation, ctx, c.source);
           if ('more' in opened) {
             c.source = opened.more;

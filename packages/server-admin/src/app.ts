@@ -175,15 +175,23 @@ export interface AdminDeps {
   lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
   /**
    * The pass of the staff tasks (T12H) the cron route runs after its drain, with what is left of the
-   * cron budget; default `runStaffTasks`. `false` runs none.
+   * cron budget; default `runStaffTasks`. `askedMs`: how much of it the exports, deletions and restore
+   * steps of the pass may take; undefined: all. `false` runs none.
    */
-  staffTasks?: false | ((budgetMs: number) => Promise<StaffTasksSummary>);
+  staffTasks?: false | ((budgetMs: number, askedMs?: number) => Promise<StaffTasksSummary>);
   /**
    * The look at every tenant database that the cron route runs beside its ticks; default
    * `lookAtDatabases` as the host `cron`. `false` runs none (no `reach` in the answer).
    */
   reachLook?: false | (() => Promise<DatabaseLook[]>);
 }
+
+/**
+ * How long the exports, deletions and restore steps of the pass may take in the whole cron route: its ticks
+ * come after it, and the last of them, the lifecycle tick, goes on with the same operations. The call of a
+ * request (`?only=staff-tasks`) has all its time for them.
+ */
+export const CRON_ASKED_MS = 5_000;
 
 /** What the drain leaves of its time for the looks at the parts and at the capacity. */
 export const TICKS_RESERVE_MS = 3_000;
@@ -311,7 +319,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       ? (budgetMs: number) => runLifecycleTick({ budgetMs })
       : deps.lifecycleTick;
   const reachLook = deps.reachLook ?? (() => lookAtDatabases({ host: 'cron' }));
-  const staffTasks = deps.staffTasks ?? ((budgetMs: number) => runStaffTasks({ budgetMs }));
+  const staffTasks =
+    deps.staffTasks ??
+    ((budgetMs: number, askedMs?: number) => runStaffTasks({ budgetMs, askedMs }));
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -465,10 +475,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       }
     };
     /** One pass of the staff tasks; the default never throws, the catch is for an injected one. */
-    const takeTasks = async (): Promise<StaffTasksSummary | null> => {
+    const takeTasks = async (askedMs?: number): Promise<StaffTasksSummary | null> => {
       if (!staffTasks) return null;
       try {
-        return await staffTasks(lifecycleCronBudgetMs(startedAt));
+        return await staffTasks(lifecycleCronBudgetMs(startedAt), askedMs);
       } catch (error) {
         console.error('admin cron: staff tasks failed', scrubError(error));
         throttledReport(
@@ -518,7 +528,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       }
     }
     // Somebody may be waiting for these: before the ticks.
-    const tasks = await takeTasks();
+    const tasks = await takeTasks(CRON_ASKED_MS);
     // After the drain, within what is left of the drain's time; it never throws.
     await partsTick({ seams: partsSeams, deadline, report, requestId });
     if (capacityTick) await capacityTick({ deadline, now: clock, report, requestId });

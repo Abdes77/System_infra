@@ -1,16 +1,24 @@
 // The tenant restore engine (docs/design/part-38.md §2.11, §2.12, §4.1, §4.2, §4.4; track TRST1):
 // - `requestRun` checks a request, writes the run row and the tenant's `tenant.restore.requested`
-//   entry;
+//   entry, or leaves the entry to the run (`entry: 'due'`, the staff procedures: a request opens no tenant);
 // - `advanceRun` claims the run's 60-second lease and moves it through the phase table
 //   (`RESTORE_PHASES`) within a time budget, saving its position in the run row after every step,
 //   so a stop at any point (a crash, the budget) resumes where it was;
-// - `cancelRun` ends a run before its swap;
+// - `cancelRun` ends a run before its swap; the rest of a cancel can be left over in the same way;
+// - `enterRun` and `endCancel` do what was left over (`due.ts`, the pass of the staff tasks);
 // - `failRun` ends a run that changed nothing live `failed` with a code from outside its phases
 //   (the staff job when the tenant's feature `tenant_restore` is off, TRST1S08).
 // A failure before the swap ends the run `failed` with a code: the snapshot is closed, the stage
 // cleared, the tenant's `tenant.restore.failed` entry and the staff row `tenantRestore.finished`
 // written. Codes only reach the run row, the audit rows and what is thrown out of the engine; the
 // reason stays in the run row and the staff log of the request.
+//
+// What a request leaves over is a mark in `phase_cursor`, and the mark goes once the work is done:
+//   entryDue    the entry `tenant.restore.requested` is not written yet. Whoever holds the run (the pass, the
+//               job, the command) writes it before anything else, under its claim, with the job's event; when it
+//               cannot be written the run ends `failed`, and the cursor keeps why for the request (`refused`);
+//   cancelDue   the run is `cancelled`, and its snapshot, stage and log entries are still to be seen to.
+//               No run that ended has a lease: whoever does it takes the mark for 60 seconds (`cancelTaken`).
 //
 // A phase is a function of the table: it does one step of its work and answers either the next
 // state or `again` (its position saved with `saveCursor`). `counting` (count.ts, TRST1S05b) fills
@@ -155,8 +163,15 @@ export interface RealRunRequest extends DeletedChoice {
 export interface RequestRunOptions {
   source?: RestoreSource;
   now?: () => Date;
-  /** More events of the request's change (the job event), or a function of the run id. */
+  /** More events of the request's change (the job event), or a function of the run id. Of `now` only. */
   events?: readonly OutboxEvent[] | ((runId: string) => readonly OutboxEvent[]);
+  /**
+   * `now` (the default): the tenant's entry is written here. `due`: nothing of the tenant is opened; the run
+   * is marked, and whoever takes it first writes the entry with the event of the staff job.
+   */
+  entry?: 'now' | 'due';
+  /** Asked with the tenant's database once nothing else refuses the request; a throw refuses it, nothing written. */
+  ready?: (databaseId: string) => Promise<void>;
 }
 
 /** A row of `platform.tenant_restore_runs`. */
@@ -229,6 +244,36 @@ function runOf(row: Row): RestoreRun {
     swappedAt: asDate(row.swapped_at),
     finishedAt: asDate(row.finished_at),
   };
+}
+
+/** The staff job that works on a run (`../jobs/tenant-restore.ts`); its event goes with the run's entry. */
+export const TENANT_RESTORE_JOB = 'staff.tenant_restore.run';
+const REQUESTED_ACTION = 'tenant.restore.requested';
+
+/** The mark of a run whose entry is not written yet: the request's id, and whether the job's event goes with it. */
+interface EntryDue {
+  job: boolean;
+  requestId: string;
+}
+
+/** The mark `entryDue` of the run, or null. */
+function entryDueOf(run: RestoreRun): EntryDue | null {
+  if (run.phaseCursor.entryDue === undefined) return null;
+  const { job, requestId } = asObject(run.phaseCursor.entryDue);
+  return { job: job === true, requestId: typeof requestId === 'string' ? requestId : run.id };
+}
+
+/** Whether something a request left over is still to be done. */
+export const stepDue = (run: RestoreRun): boolean =>
+  run.phaseCursor.entryDue !== undefined || run.phaseCursor.cancelDue === true;
+
+/**
+ * Why the run ended at its entry: the code, and whether the tenant's database took no change because it is
+ * being moved. Null for any other run.
+ */
+export function entryRefusal(run: RestoreRun): { code: string; moving: boolean } | null {
+  const { code, moving } = asObject(run.phaseCursor.refused);
+  return typeof code === 'string' ? { code, moving: moving === true } : null;
 }
 
 const platform = (): SqlRunner => authDb('admin');
@@ -316,20 +361,13 @@ export function reportTotals(
 /** Thrown inside a change whose entry is already there (a resumed end): nothing is written. */
 class AlreadyWritten extends Error {}
 
-/** Opens a tenant's database for one entry of its log. */
-type OpenTenant = (tenantId: string) => TenantDb;
-/** A run at work (`advanceRun`, `failRun`): by the reach of the database. */
-const byReach: OpenTenant = (tenantId) => getTenantDb(tenantId);
-/** A staff request (`requestRun`, `cancelRun`): as `erp_admin`, until T12HS09 takes it to the run. */
-const asRequest: OpenTenant = (tenantId) => getTenantDb(tenantId, 'admin');
-
 /**
  * One entry of the tenant's audit log about the run (and its event of the same topic), with a staff
- * member as actor, on the database `open` gives; written once per run and action. `check` runs in the
- * same transaction before it: when it throws, nothing is written.
+ * member as actor, by the reach of the database; written once per run and action, and the entries of a
+ * run come one after the other. `check` runs in the same transaction before it: when it throws, nothing
+ * is written.
  */
 async function tenantEntry(
-  open: OpenTenant,
   run: Pick<RestoreRun, 'id' | 'tenantId'>,
   action: string,
   detail: JsonObject,
@@ -337,13 +375,17 @@ async function tenantEntry(
   more: readonly OutboxEvent[] = [],
   check?: (tx: TenantReadTx) => Promise<void>,
 ): Promise<void> {
-  try {
-    await commitChange(open(run.tenantId), {
+  const write = () =>
+    commitChange(getTenantDb(run.tenantId), {
       actor,
       action,
       object: { kind: RUN_OBJECT, id: run.id },
       authorize: async () => {},
       validate: async (tx) => {
+        // Two that write at once: the second finds what the first has written.
+        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `tenant_restore.entry:${run.id}`,
+        ]);
         const rows = await tx.query(
           `select 1 as one from ${AUDIT_LOG_SOURCE} a
             where a.tenant_id = $1::uuid and a.object_kind = $2 and a.object_id = $3
@@ -358,6 +400,8 @@ async function tenantEntry(
       audit: () => detail,
       events: () => [{ topic: action, payload: detail }, ...more],
     });
+  try {
+    await withTickReach(write);
   } catch (error) {
     if (!(error instanceof AlreadyWritten)) throw error;
   }
@@ -536,6 +580,12 @@ export async function requestRun(
 
   const runId = newId();
   const dryRun = previewId === null;
+  const due = opts.entry === 'due';
+  if (due && opts.events !== undefined) {
+    throw new TypeError('requestRun: an entry that is due goes with the event of the job alone');
+  }
+  const mark: EntryDue = { job: true, requestId: actor.requestId };
+  await opts.ready?.(tenant.databaseId);
   try {
     await authDb('admin').transaction(async (tx) => {
       // The tenant's row first (../tenant-lock.ts): a deletion of the tenant that is under way ends
@@ -562,8 +612,9 @@ export async function requestRun(
       }
       await tx.query(
         `insert into platform.tenant_restore_runs
-         (id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via)
-       values ($1::uuid, $2::uuid, $3::timestamptz, $4, $5::uuid, $6, $7::text::jsonb, $8::uuid, $9)`,
+         (id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via, phase_cursor)
+       values ($1::uuid, $2::uuid, $3::timestamptz, $4, $5::uuid, $6, $7::text::jsonb, $8::uuid, $9,
+               $10::text::jsonb)`,
         [
           runId,
           tenant.id,
@@ -574,6 +625,7 @@ export async function requestRun(
           JSON.stringify(options),
           actor.staffId,
           actor.via,
+          JSON.stringify(due ? { entryDue: mark } : {}),
         ],
       );
     });
@@ -584,26 +636,20 @@ export async function requestRun(
     throw error;
   }
 
+  if (due) return { runId };
   const detail: JsonObject = { runId, at: at.toISOString(), dryRun };
   const more = typeof opts.events === 'function' ? opts.events(runId) : (opts.events ?? []);
   try {
     await tenantEntry(
-      asRequest,
       { id: runId, tenantId: tenant.id },
-      'tenant.restore.requested',
+      REQUESTED_ACTION,
       detail,
       { userId: null, staffId: actor.staffId, requestId: actor.requestId },
       more,
       previewId === null ? undefined : await appliedCheck(previewId),
     );
   } catch (caught) {
-    // The database takes no write any more because a deletion began to remove the tenant's data:
-    // said as such, for "being moved, try again" would never come true.
-    const error =
-      caught instanceof TenantMovingError && (await deletionBegun(tenant.id).catch(() => false))
-        ? new RestoreError('CONFLICT', 'deletion_begun')
-        : caught;
-    const code = error instanceof RestoreError ? error.code : 'internal';
+    const { error, code } = await entryFailure(caught, tenant.id);
     // No run is left open without its entry.
     const [ended] = await platform().query(
       `update platform.tenant_restore_runs
@@ -618,19 +664,27 @@ export async function requestRun(
     // error the request answers with.
     if (ended) {
       const run = runOf(ended);
-      const failed = tenantEntry(
-        asRequest,
-        run,
-        'tenant.restore.failed',
-        { runId, code },
-        requesterOf(run),
-      );
+      const failed = tenantEntry(run, 'tenant.restore.failed', { runId, code }, requesterOf(run));
       await failed.catch(() => {});
       await finishedRow(run, newId(), 'failed', code).catch(() => {});
     }
     throw error;
   }
   return { runId };
+}
+
+/** What a request's entry that could not be written means for the request, and the code its run ends with. */
+async function entryFailure(
+  caught: unknown,
+  tenantId: string,
+): Promise<{ error: unknown; code: string }> {
+  // The database takes no write any more because a deletion began to remove the tenant's data:
+  // said as such, for "being moved, try again" would never come true.
+  const error =
+    caught instanceof TenantMovingError && (await deletionBegun(tenantId).catch(() => false))
+      ? new RestoreError('CONFLICT', 'deletion_begun')
+      : caught;
+  return { error, code: error instanceof RestoreError ? error.code : 'internal' };
 }
 
 /**
@@ -796,7 +850,6 @@ const finishingPhase: RestorePhase = async (ctx) => {
   if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
   if (run.dryRun) {
     await tenantEntry(
-      byReach,
       run,
       'tenant.restore.previewed',
       { runId: run.id, totals: reportTotals(run.report, { forTenant: true }) },
@@ -1114,7 +1167,7 @@ class Worker {
       r.report = { ...r.report, ...refusedMark(error) };
     });
     await restoreStageClear(r.tenantId, r.id).catch(() => {});
-    await tenantEntry(byReach, r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
+    await tenantEntry(r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
     await finishedRow(r, String(r.phaseCursor.staffAuditId), 'failed', code);
     const from = r.state;
     r.state = 'failed';
@@ -1122,6 +1175,69 @@ class Worker {
     r.finishedAt = this.clock();
     r.phaseCursor = {};
     await this.save(true, from);
+  }
+
+  /**
+   * Writes the entry a request left to this run, before anything else of it, and takes the mark away
+   * (`release`: and ends the lease). Both are writes of this claim: one that was taken over, or whose run was
+   * cancelled, throws `LeaseLost` and writes neither. Null when the run goes on, else why it ended `failed`.
+   */
+  async enter(release = false): Promise<{ error: unknown } | null> {
+    const r = this.run;
+    const due = entryDueOf(r);
+    if (!due) return null;
+    let error: unknown = null;
+    // A holder before this one may have begun to end the run.
+    if (typeof r.phaseCursor.failing !== 'string') {
+      const event = { topic: `job.${TENANT_RESTORE_JOB}`, payload: { runId: r.id } };
+      try {
+        const applied = r.previewId === null ? undefined : await appliedCheck(r.previewId);
+        await tenantEntry(
+          r,
+          REQUESTED_ACTION,
+          { runId: r.id, at: r.at.toISOString(), dryRun: r.dryRun },
+          { userId: null, staffId: r.requestedBy, requestId: due.requestId },
+          due.job ? [event] : [],
+          async (tx) => {
+            await this.keepLease();
+            await applied?.(tx);
+          },
+        );
+      } catch (caught) {
+        if (caught instanceof LeaseLost || caught instanceof TenantReachOffError) throw caught;
+        const failure = await entryFailure(caught, r.tenantId);
+        error = failure.error;
+        r.phaseCursor = {
+          ...r.phaseCursor,
+          failing: failure.code,
+          staffAuditId: newId(),
+          ...(error instanceof TenantMovingError ? { moving: true } : {}),
+        };
+        await this.save();
+      }
+      if (error === null) {
+        const { entryDue: _written, ...cursor } = r.phaseCursor;
+        r.phaseCursor = cursor;
+        await this.save(release);
+        return null;
+      }
+    }
+    const { failing, staffAuditId, moving } = r.phaseCursor;
+    const code = String(failing);
+    // As every failed run its end stands in both logs; the tenant's takes it when its database does.
+    try {
+      await tenantEntry(r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
+    } catch (caught) {
+      if (caught instanceof TenantReachOffError) throw caught;
+    }
+    await finishedRow(r, String(staffAuditId), 'failed', code);
+    const from = r.state;
+    r.state = 'failed';
+    r.errorCode = code;
+    r.finishedAt = this.clock();
+    r.phaseCursor = { refused: { code, ...(moving === true ? { moving } : {}) } };
+    await this.save(true, from);
+    return { error };
   }
 
   /** The lease ends without a change (a stop the engine cannot decide on its own). */
@@ -1219,6 +1335,11 @@ async function advance(
     (SWAP_STATES.includes(worker.run.state) && !(error instanceof SwapUnsettled));
 
   try {
+    const refused = await worker.enter();
+    if (refused) {
+      const { code } = entryRefusal(worker.run) ?? { code: 'internal' };
+      console.error(`tenant_restore.entry_refused ${JSON.stringify({ runId, code })}`);
+    }
     while (!TERMINAL.has(worker.run.state)) {
       if (typeof worker.run.phaseCursor.failing === 'string') {
         await worker.finishFailure();
@@ -1277,6 +1398,40 @@ async function advance(
   return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
 }
 
+// ---- enterRun ----
+
+/** How `enterRun` left the run: its entry is written, it ended at it (`error`: why), or it is not ours. */
+export type EnteredRun = 'entered' | 'held' | { error: unknown };
+
+/**
+ * Writes the entry that a request left to the run, under the lease of a claim of its own, and gives the
+ * lease back: the job, whose event goes with the entry, does the rest. `held`: nothing is due any more, or
+ * another holds the run. Throws a `TenantReachOffError` when this process does not reach the tenant's
+ * database; the mark then stays for a host that does.
+ */
+export function enterRun(runId: string, opts: AdvanceOptions): Promise<EnteredRun> {
+  return withTickReach(() => enter(runId, opts));
+}
+
+async function enter(runId: string, opts: AdvanceOptions): Promise<EnteredRun> {
+  const claimed = await claimRun(runId, opts);
+  if (!claimed) return 'held';
+  const { run, claim } = claimed;
+  const worker = new Worker(run, claim, '', opts);
+  const due = entryDueOf(run) !== null;
+  try {
+    if (!due) {
+      await worker.release();
+      return 'held';
+    }
+    return (await worker.enter(true)) ?? 'entered';
+  } catch (error) {
+    if (error instanceof LeaseLost) return 'held';
+    await worker.release().catch(() => {});
+    throw error;
+  }
+}
+
 // ---- failRun ----
 
 /**
@@ -1317,7 +1472,9 @@ async function endFailed(
   const tenant = await tenantOf(run.tenantId);
   const worker = new Worker(run, claim, tenant?.databaseId ?? 'main', opts);
   try {
-    if (typeof run.phaseCursor.failing === 'string') {
+    if (await worker.enter()) {
+      // It ended at its entry.
+    } else if (typeof run.phaseCursor.failing === 'string') {
       await worker.finishFailure();
     } else if (run.dryRun || BEFORE_SWAP.includes(run.state) || run.state === 'needs_command') {
       await worker.fail(code);
@@ -1376,7 +1533,6 @@ async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<voi
   await restoreStageClear(run.tenantId, run.id).catch(() => {});
   const c = run.phaseCursor;
   await tenantEntry(
-    asRequest,
     run,
     'tenant.restore.cancelled',
     { runId: run.id, code: 'cancelled' },
@@ -1386,7 +1542,13 @@ async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<voi
       requestId: typeof c.cancelRequestId === 'string' ? c.cancelRequestId : run.id,
     },
   );
-  const rowId = typeof c.staffAuditId === 'string' ? c.staffAuditId : newId();
+  await cancelledRow(run);
+}
+
+/** The staff log's row of a cancelled run. */
+async function cancelledRow(run: RestoreRun): Promise<void> {
+  const { staffAuditId } = run.phaseCursor;
+  const rowId = typeof staffAuditId === 'string' ? staffAuditId : newId();
   await finishedRow(run, rowId, 'cancelled', 'cancelled');
 }
 
@@ -1394,12 +1556,13 @@ async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<voi
  * Cancels a run before its swap: it ends `cancelled` at once (a worker holding its lease stops at
  * its next save), then its snapshot is closed, its stage cleared and its audit rows written.
  * From `swapping` on, and for an ended run, `not_cancellable`. Cancelling a cancelled run again
- * finishes what a stop may have left undone.
+ * finishes what a stop may have left undone. `entry: 'due'`: the run ends here, and the rest is left
+ * to `endCancel`; the tenant is not opened. `ready` as in `RequestRunOptions`.
  */
 export async function cancelRun(
   runId: string,
   actor: RestoreActor,
-  opts: Pick<EngineOptions, 'source' | 'now'> = {},
+  opts: Pick<EngineOptions, 'source' | 'now'> & Pick<RequestRunOptions, 'entry' | 'ready'> = {},
 ): Promise<{ state: RestoreRunState }> {
   checkActor(actor);
   if (typeof runId !== 'string' || !UUID.test(runId)) throw refuse('invalid_id');
@@ -1407,18 +1570,38 @@ export async function cancelRun(
   const now = (opts.now ?? (() => new Date()))();
   const before = await loadRestoreRun(runId);
   if (!before) throw new RestoreError('NOT_FOUND', 'run_not_found');
-  if (before.state === 'cancelled') {
-    await finishCancel(before, source);
+  const due = opts.entry === 'due';
+  const ready = async () => {
+    const tenant = opts.ready ? await tenantOf(before.tenantId) : null;
+    if (tenant) await opts.ready?.(tenant.databaseId);
+  };
+  const finish = async (run: RestoreRun): Promise<{ state: RestoreRunState }> => {
+    if (!due) await finishCancel(run, source);
+    else if (run.phaseCursor.cancelDue !== true) {
+      await platform().query(
+        `update platform.tenant_restore_runs
+            set phase_cursor = phase_cursor || '{"cancelDue": true}'::jsonb
+          where id = $1::uuid and state = 'cancelled'`,
+        [runId],
+      );
+    }
     return { state: 'cancelled' };
+  };
+  if (before.state === 'cancelled') {
+    await ready();
+    return finish(before);
   }
   // A run already ending `failed` (its code kept in the cursor) is not cancelled: it would get
   // both ends' audit rows. The next `advanceRun` finishes its failure.
   const failing = (run: RestoreRun) => typeof run.phaseCursor.failing === 'string';
   if (!BEFORE_SWAP.includes(before.state) || failing(before)) throw refuse('not_cancellable');
+  await ready();
+  // It takes the place of a mark `entryDue`: the cancel's own entry is the one that is due then.
   const cursor: JsonObject = {
     staffAuditId: newId(),
     cancelledBy: actor.staffId,
     cancelRequestId: actor.requestId,
+    ...(due ? { cancelDue: true } : {}),
   };
   const [row] = await platform().query(
     `update platform.tenant_restore_runs
@@ -1431,9 +1614,53 @@ export async function cancelRun(
   if (!row) {
     const after = await loadRestoreRun(runId);
     if (after?.state !== 'cancelled') throw refuse('not_cancellable');
-    await finishCancel(after, source);
-    return { state: 'cancelled' };
+    return finish(after);
   }
-  await finishCancel(runOf(row), source);
-  return { state: 'cancelled' };
+  return finish(runOf(row));
+}
+
+/** In SQL: the entry of run `r` is due, and nobody holds the run. */
+export const ENTRY_DUE_SQL = `(r.state = 'requested' and r.phase_cursor ? 'entryDue'
+  and (r.lease_until is null or r.lease_until < now()))`;
+
+/** In SQL: the rest of the cancel of run `r` is due, and nobody took it in the last minute. */
+export const CANCEL_DUE_SQL = `(r.state = 'cancelled' and r.phase_cursor->'cancelDue' = 'true'::jsonb
+  and coalesce((r.phase_cursor->'cancelTaken'->>'at')::timestamptz
+               < now() - make_interval(secs => ${LEASE_SECONDS}), true))`;
+
+/**
+ * The rest of a cancel that was left over (`cancelRun` with `entry: 'due'`), taken by one guarded update of
+ * the mark, which then goes. False when another has it or nothing is due. What fails is thrown: the mark stays,
+ * and the next one may take it a minute later, at once when this process does not reach the database.
+ */
+export async function endCancel(runId: string, source: RestoreSource): Promise<boolean> {
+  const by = newId();
+  const [row] = await platform().query(
+    `update platform.tenant_restore_runs r
+        set phase_cursor = phase_cursor
+              || jsonb_build_object('cancelTaken', jsonb_build_object('by', $2::text, 'at', now()))
+      where r.id = $1::uuid and ${CANCEL_DUE_SQL}
+      returning ${COLUMNS}`,
+    [runId, by],
+  );
+  if (!row) return false;
+  /** Takes these parts of the mark away, while it is ours. */
+  const without = (...keys: string[]) =>
+    platform().query(
+      `update platform.tenant_restore_runs set phase_cursor = phase_cursor - $3::text[]
+        where id = $1::uuid and phase_cursor->'cancelTaken'->>'by' = $2`,
+      [runId, by, keys],
+    );
+  const run = runOf(row);
+  try {
+    await finishCancel(run, source);
+  } catch (error) {
+    if (error instanceof TenantReachOffError) await without('cancelTaken');
+    // A deletion closed the log for good: only the staff side can say that the run ended.
+    const closed = error instanceof TenantMovingError && (await deletionBegun(run.tenantId));
+    if (!closed) throw error;
+    await cancelledRow(run);
+  }
+  await without('cancelTaken', 'cancelDue');
+  return true;
 }

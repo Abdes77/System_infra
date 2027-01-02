@@ -32,6 +32,7 @@ import {
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { restoreSource } from '../../src/restore/source.ts';
 import { type AdminCallResult, adminTestApp, createStaffUser } from '../../src/testing.ts';
+import { useOwnWork } from '../staff-tasks/beside.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -172,6 +173,7 @@ const runRow = async (runId: string): Promise<string> =>
 const audited = (procedure: string) =>
   [...written.values()].filter((entry) => entry.procedure === procedure);
 
+useOwnWork(() => [t, e, n, o, x, d].map(({ tenantId }) => tenantId));
 beforeAll(async () => {
   await kit.cleanUp();
   txLimitBefore = process.env.TENANT_TX_LIMIT_MS;

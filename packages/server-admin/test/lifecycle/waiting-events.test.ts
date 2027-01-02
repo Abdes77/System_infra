@@ -1,6 +1,7 @@
 // The events that waited in a workspace a failed deletion gives back (T12HS09a; review of the merge of main
 // 5a021f0f7d, finding 2). Any host runs the cleanup that opens the workspace again, also one that does not
 // reach its database: then the events stay noted in the deletion until a host that does sends them, each once.
+// And those of one that a slice gives back (T12HS09b), whose process may die before it sent them.
 //
 // The two databases are those of `packages/db/test/ops-role/world.ts`, `b` in state B.
 import { type Change, commitChange, getTenantDb, withTickReach, writeEvent } from '@erp/db';
@@ -9,7 +10,11 @@ import { createTestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { on } from '../../../db/test/ops-role/support.ts';
 import { makeWorld, WORLD_MS, type World } from '../../../db/test/ops-role/world.ts';
+import { releaseLease, takeLease } from '../../src/fleet/cursors.ts';
+import { createDeleteRunner, type DeleteRunnerOptions } from '../../src/lifecycle/delete.ts';
+import { newDocuments } from '../../src/lifecycle/documents.ts';
 import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
+import { waitingEventsNote } from '../../src/lifecycle/waiting-events.ts';
 import { stubStores, unique } from './delete-support.ts';
 
 const CASE_MS = 60_000;
@@ -65,6 +70,16 @@ const event = (topic: string): Change<void> => ({
  * cleanup. One event of each side waits, without a pointer.
  */
 async function failedAtItsLine(): Promise<{ tenantId: string; id: string }> {
+  const { tenantId, id } = await closedAtItsLine();
+  await sql(
+    `update platform.tenant_operations
+        set state = 'failed', error_code = 'ECONNREFUSED', finished_at = now() where id = $1::uuid`,
+    [id],
+  );
+  return { tenantId, id };
+}
+/** The same with its deletion still running, which nobody holds. */
+async function closedAtItsLine(): Promise<{ tenantId: string; id: string }> {
   world.prepare();
   const { tenantId } = await createTestTenant({ database: 'b' });
   world.host(true);
@@ -80,19 +95,25 @@ async function failedAtItsLine(): Promise<{ tenantId: string; id: string }> {
   const id = newId();
   await sql(
     `insert into platform.tenant_operations
-       (id, tenant_id, kind, state, error_code, finished_at, lease_until, cursor)
-     values ($1::uuid, $2::uuid, 'delete', 'failed', 'ECONNREFUSED', now(), now() - interval '1 minute',
+       (id, tenant_id, kind, state, lease_until, cursor)
+     values ($1::uuid, $2::uuid, 'delete', 'running', now() - interval '1 minute',
              '{"phase": "objects", "removalStartedAt": "2026-12-01T00:00:00.000Z",
                "closedHere": {"closings": 0}}')`,
     [id, tenantId],
   );
   return { tenantId, id };
 }
-/** One tick of a host, over this tenant alone, with the product's parts of every tick. */
-const tick = (tenantId: string) =>
+/** One tick of a host, over this tenant alone, with the product's parts of every tick, or a slice alone. */
+const tick = (tenantId: string, slice?: DeleteRunnerOptions) =>
   runLifecycleTick({
     budgetMs: 60_000,
-    seams: { cursorPrefix: unique('waits'), tenantIds: [tenantId], databaseIds: ['b'], hourly: {} },
+    seams: {
+      cursorPrefix: unique('waits'),
+      tenantIds: [tenantId],
+      databaseIds: ['b'],
+      hourly: {},
+      ...(slice ? { perTick: [], runners: { delete: createDeleteRunner(slice) } } : {}),
+    },
   });
 const operation = async (id: string) =>
   (
@@ -174,6 +195,127 @@ it(
     // Whoever opens it sends what waits then.
     expect(await pointers(shut.tenantId)).toEqual([]);
     expect(await operation(shut.id)).toMatchObject({ waiting: null });
+  },
+  CASE_MS,
+);
+
+/**
+ * A deletion that closed the workspace at its line, before the first removal, and whose next slice finds that
+ * somebody bought a plan meanwhile: it gives the workspace back.
+ */
+async function boughtAfterItsLine(): Promise<{ tenantId: string; id: string }> {
+  const { tenantId, id } = await closedAtItsLine();
+  await sql(
+    `update platform.tenant_operations
+        set cursor = cursor || $2::jsonb where id = $1::uuid`,
+    [
+      id,
+      JSON.stringify({
+        tenant: { closedAt: null },
+        documents: { ...newDocuments(), step: 'done' },
+      }),
+    ],
+  );
+  await sql(
+    `insert into auth.organization (id, name, slug, created_at)
+     values ($1::uuid, 'Test', $1::text, now()) on conflict do nothing`,
+    [tenantId],
+  );
+  await sql(
+    `insert into auth.subscription (id, plan, reference_id, status)
+     values ($1::uuid, 'standard', $2::uuid, 'active')`,
+    [newId(), tenantId],
+  );
+  return { tenantId, id };
+}
+
+it(
+  'a process that dies right after its slice opened the workspace: the next pass sends each event once',
+  async () => {
+    const { tenantId, id } = await boughtAfterItsLine();
+    const died = await tick(tenantId, {
+      afterGivenBack: () => {
+        throw new Error('died');
+      },
+    });
+    expect(died.operation).toEqual({ kind: 'delete', outcome: 'retry' });
+    expect([await statusOf(tenantId), await pointers(tenantId)]).toEqual(['active', []]);
+    expect(await operation(id)).toMatchObject({ waiting: ['client', 'admin'], closed: null });
+
+    // Its next slice saves its position and ends; the note stays as it stands in the row.
+    await sql('update platform.tenant_operations set lease_until = null where id = $1::uuid', [id]);
+    expect((await tick(tenantId, {})).operation).toEqual({ kind: 'delete', outcome: 'cancelled' });
+    expect(await operation(id)).toMatchObject({ waiting: ['client', 'admin'] });
+    expect(await pointers(tenantId)).toEqual([]);
+
+    await Promise.all([tick(tenantId), tick(tenantId)]);
+    expect(await pointers(tenantId)).toEqual(TOPICS);
+    expect(await operation(id)).toMatchObject({ waiting: null });
+    await tick(tenantId);
+    expect(await pointers(tenantId)).toEqual(TOPICS);
+  },
+  CASE_MS,
+);
+
+it(
+  'a slice that lives sends them itself, once; one whose sending is held up leaves them to the next tick',
+  async () => {
+    const sent = await boughtAfterItsLine();
+    expect((await tick(sent.tenantId, {})).operation?.outcome).toBe('cancelled');
+    expect(await pointers(sent.tenantId)).toEqual(TOPICS);
+    expect(await operation(sent.id)).toMatchObject({ waiting: null });
+
+    const held = await boughtAfterItsLine();
+    const [lease, holder] = ['lifecycle.waitingEvents.running', newId()];
+    expect(await takeLease(lease, holder, { now: new Date(), seconds: 60 })).toBe(true);
+    try {
+      expect((await tick(held.tenantId, {})).operation?.outcome).toBe('cancelled');
+    } finally {
+      await releaseLease(lease, holder);
+    }
+    expect(await pointers(held.tenantId)).toEqual([]);
+    expect(await operation(held.id)).toMatchObject({ waiting: ['client', 'admin'] });
+    await tick(held.tenantId);
+    expect(await pointers(held.tenantId)).toEqual(TOPICS);
+  },
+  CASE_MS,
+);
+
+it(
+  'a workspace given back again while the events of the first time are sent keeps the new note',
+  async () => {
+    const { tenantId, id } = await boughtAfterItsLine();
+    await tick(tenantId, {
+      afterGivenBack: () => {
+        throw new Error('died');
+      },
+    });
+    // The sending waits for the queue.
+    let over: Promise<unknown> = Promise.resolve();
+    await on(world.address('MIGRATOR', 'b'), (q) =>
+      q.begin(async (tx) => {
+        await tx.unsafe('lock table jobs.due in exclusive mode');
+        over = tick(tenantId);
+        await vi.waitFor(async () => {
+          const [row] = await tx.unsafe(
+            `select count(*)::int as n from pg_locks
+              where not granted and relation = 'jobs.due'::regclass`,
+          );
+          expect(row?.n).toBe(1);
+        }, 10_000);
+        await sql(
+          'update platform.tenant_operations set cursor = cursor || $2::jsonb where id = $1::uuid',
+          [id, waitingEventsNote()],
+        );
+      }),
+    );
+    await over;
+    expect(await pointers(tenantId)).toEqual(TOPICS);
+    expect(await operation(id)).toMatchObject({ waiting: ['client', 'admin'] });
+    await asDispatcher('delete from jobs.due where tenant_id = $1::uuid', tenantId);
+    await tick(tenantId);
+    expect(await pointers(tenantId)).toEqual(TOPICS);
+    expect(await operation(id)).toMatchObject({ waiting: null });
   },
   CASE_MS,
 );

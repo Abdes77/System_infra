@@ -2,10 +2,13 @@
 // deletion, which closed it at its line and gave it back (`delete.ts`).
 //
 // A failed deletion gives its workspace back in its cleanup, which any host runs: what it must do is on the
-// platform. The events lie in the tenant's database, which that host may not reach. So the transaction that
-// opens the workspace notes them in the deletion (`cursor.waitingEvents`), and the note stays until they are
+// platform. The events lie in the tenant's database, which that host may not reach. One that gives it back in a
+// slice may die before it sent them. So the transaction that opens the workspace notes them in the deletion
+// (`cursor.waitingEvents`), and the note stays until they are
 // sent: by that host when it reaches the database, else by the part `waitingEvents` of the next tick of one
-// that does. One host at a time sends noted events (a lease), and the note says which half is left, so each
+// that does. A deletion may give the workspace back a second time, so each note has an id of its own, and who sent
+// one takes away that one alone. The note belongs to the row: a runner never has it in its cursor, and its checkpoints leave it
+// as it stands (`withNotedEventsSql`). One host at a time sends noted events (a lease), and the note says which half is left, so each
 // event is sent once; only a host that dies between the sending and the note makes a half go out again,
 // which the queue takes for the same jobs.
 import { authDb } from '@erp/db';
@@ -53,8 +56,14 @@ export async function sendWaitingEvents(tenantId: string, byReach = false): Prom
   for (const half of HALVES) await sendHalf(tenantId, half, byReach);
 }
 
-/** The note in the cursor of a deletion: the halves that are still to be sent. */
-export const WAITING_EVENTS_NOTE = JSON.stringify({ waitingEvents: HALVES });
+/** A new note for the cursor of a deletion, as JSON: the halves that are still to be sent, and its id. */
+export const waitingEventsNote = (): string =>
+  JSON.stringify({ waitingEvents: HALVES, waitingEventsId: newId() });
+/** In an update of an operation: the new `cursor` (an SQL expression) with the note the row has now. */
+export const withNotedEventsSql = (cursor: string): string =>
+  `${cursor} || case when cursor ? 'waitingEvents'
+     then jsonb_build_object('waitingEvents', cursor->'waitingEvents',
+                             'waitingEventsId', cursor->'waitingEventsId') else '{}'::jsonb end`;
 /** The lease of the one host that sends noted events, and how long it lasts when that host dies. */
 const LEASE = 'lifecycle.waitingEvents.running';
 const LEASE_SECONDS = 300;
@@ -87,8 +96,14 @@ export async function sendNotedEvents(operationId: string): Promise<boolean> {
 /** No transaction is open while the events are sent: the platform's pool is small, and sending needs it too. */
 async function sendUnderLease(operationId: string): Promise<boolean> {
   const db = authDb('admin');
-  const [owed] = await db.query<{ tenantId: string; open: boolean; halves: Half[] }>(
-    `select t.id::text as "tenantId", t.status = 'active' as open, o.cursor->'waitingEvents' as halves
+  const [owed] = await db.query<{
+    tenantId: string;
+    open: boolean;
+    halves: Half[];
+    note: string | null;
+  }>(
+    `select t.id::text as "tenantId", t.status = 'active' as open,
+            o.cursor->'waitingEvents' as halves, o.cursor->>'waitingEventsId' as note
        from platform.tenant_operations o join platform.tenants t on t.id = o.tenant_id
       where o.id = $1::uuid and ${NOTED}`,
     [operationId],
@@ -98,30 +113,32 @@ async function sendUnderLease(operationId: string): Promise<boolean> {
   for (const half of owed.open ? owed.halves : []) {
     if (!(await sendHalf(owed.tenantId, half, true))) left.push(half);
   }
-  await db.query(
+  // Given back again meanwhile: the new note stays, for what it speaks of was skipped after this sending.
+  const noted = await db.query(
     `update platform.tenant_operations
-        set cursor = case when $2::text is null then cursor - 'waitingEvents'
+        set cursor = case when $2::text is null then cursor - 'waitingEvents' - 'waitingEventsId'
                           else jsonb_set(cursor, '{waitingEvents}', $2::text::jsonb) end
-      where id = $1::uuid`,
-    [operationId, left.length > 0 ? JSON.stringify(left) : null],
+      where id = $1::uuid and cursor->>'waitingEventsId' is not distinct from $3::text
+      returning id`,
+    [operationId, left.length > 0 ? JSON.stringify(left) : null, owed.note],
   );
-  return left.length === 0;
+  return left.length === 0 && noted.length === 1;
 }
 
 /** Keeps free what one workspace may take. */
 const ROOM_MS = 2_000;
 
-/** The part of every tick that sends what the cleanup of a deletion could not (see the top of this file). */
+/** The part of every tick that sends what a deletion noted and did not send (see the top of this file). */
 export const waitingEvents: LifecyclePart = {
   name: 'waitingEvents',
   async run(ctx) {
     const owed = await authDb('admin').query<{ id: string; database: string }>(
       `select o.id::text as id, lower(t.database_id) as database
          from platform.tenant_operations o join platform.tenants t on t.id = o.tenant_id
-        where o.state = 'failed' and ${NOTED}
+        where o.state <> 'done' and ${NOTED}
           and ($1::uuid[] is null or t.id = any($1::uuid[]))
           and ($2::text[] is null or t.database_id = any($2::text[]))
-        order by o.finished_at, o.id`,
+        order by coalesce(o.finished_at, o.checkpoint_at), o.id`,
       [ctx.tenantIds ?? null, ctx.databaseIds ?? null],
     );
     if (owed.length === 0) return { ran: false, units: 0 };

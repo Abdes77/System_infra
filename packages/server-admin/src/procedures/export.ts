@@ -5,10 +5,11 @@
 // in its own region's object store and an archive without them would look whole), creates
 // an operation of kind `export` requested by the staff member (`CONFLICT` `operation_open` while
 // one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs
-// and `restore_open` while a real restore of it is open)
-// after the tenant's own log row `staff_access.export` (`staffTenantDb`, T12GS02: when it cannot be
-// written there is no operation and nothing is read), runs it in the request for up to EXPORT_REQUEST_BUDGET_MS (`runOperationInline`; the tick goes on
-// with a larger tenant) and answers `{ operationId }`.
+// and `restore_open` while a real restore of it is open; `background_off` when no host reaches its
+// database), starts a pass of the staff tasks, which works on it, waits some seconds for its end and answers
+// `{ operationId }`; the passes and the tick go on with a larger tenant. The request opens no tenant database
+// (track T12H): the first slice writes the tenant's own log row `staff_access.export` before anything is read.
+// A tenant whose deletion closed that log for good answers `CONFLICT` `deletion_begun`.
 // The file is downloaded through `lifecycle.exportLink` once the operation is `done`. What the
 // archive holds and how it is written is the runner's (`../lifecycle/export.ts`). It keeps its
 // staff audit row, which names the operation.
@@ -16,28 +17,26 @@ import { authDb } from '@erp/db';
 import { hasOpenRestoreRun, withoutRestoreRun } from '../lifecycle/delete.ts';
 import {
   createOperation,
+  DELETION_BEGUN,
   deletionRunning,
   LifecycleError,
   type Operation,
   OTHER_REGION,
   servedElsewhere,
 } from '../lifecycle/operations.ts';
-import { runOperationInline } from '../lifecycle/tick.ts';
-import { staffTenantDb } from '../tenant-access.ts';
+import { needBackground } from '../staff-tasks/index.ts';
+import { lookedAfter } from './asked-operation.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** How long the request runs the export before it leaves the rest to the tick. */
-export const EXPORT_REQUEST_BUDGET_MS = 8_000;
 
 export const tenantsExport = impl.tenants.export.handler(async ({ input, context, errors }) => {
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
   const tenantId = input.tenantId.toLowerCase();
-  const [tenant] = await authDb('admin').query<{ region: string }>(
-    'select region from platform.tenants where id = $1::uuid',
+  const [tenant] = await authDb('admin').query<{ region: string; database: string }>(
+    'select region, database_id as database from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   if (!tenant) throw errors.NOT_FOUND();
@@ -50,20 +49,12 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
   if (await hasOpenRestoreRun(tenantId, authDb('admin'), { real: true })) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   }
-  // Before the operation exists, because the tick may run it at once. The runner opens the tenant
-  // itself (`../lifecycle/export.ts`), also in a later slice without a staff request.
-  await staffTenantDb(context, tenantId, 'export', 'admin');
+  await needBackground([tenant.database]);
   let operation: Operation;
   try {
-    // Due at this process's time, in milliseconds: the database's `now()` has microseconds and
-    // could be later than the inline run's own time read right after.
+    // Due now, by the platform database's clock.
     const made = await withoutRestoreRun(tenantId, { real: true }, (tx) =>
-      createOperation(
-        tenantId,
-        'export',
-        { requestedBy: context.staff.staffId, notBefore: new Date() },
-        { db: tx },
-      ),
+      createOperation(tenantId, 'export', { requestedBy: context.staff.staffId }, { db: tx }),
     );
     // A restore was started since the look above.
     if (made.open) throw errors.CONFLICT({ data: { reason: 'restore_open' } });
@@ -74,7 +65,13 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
     }
     throw error;
   }
-  await runOperationInline(operation.id, EXPORT_REQUEST_BUDGET_MS);
+  const seen = await lookedAfter(operation.id, {
+    at: operation.notBefore,
+    checkpointAt: null,
+  });
+  if (seen?.state === 'failed' && seen.error_code === DELETION_BEGUN) {
+    throw errors.CONFLICT({ data: { reason: DELETION_BEGUN } });
+  }
   await context.audit.record(undefined, {
     target: `tenant:${tenantId}`,
     detail: { operationId: operation.id },

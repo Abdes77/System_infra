@@ -55,12 +55,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * True of an operation `o` of kind `delete` that has begun to remove (`lifecycle/delete.ts`): the
  * uploaded files go first, in phase `objects`, after the mark of its line (`beginRemoval`,
  * `cursor.removalStartedAt`; `removalBegunSql`). After the mark it goes to its end whatever the tenant's
- * status says, so nothing opens then. A `running` one counts from the start of that phase already: it
- * may just stand at the line. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
+ * status says, so nothing opens then. A `running` one counts from the start of that phase already, while
+ * somebody holds it: it may just stand at the line. One whose lease ended (its database is not reached any
+ * more, its slice ran out, its process died) has removed nothing, and holds staff up no longer. A holder that
+ * is only slow loses nothing by it: it writes its mark under the lock on the tenant, so either the mark is
+ * seen here or it finds its deletion ended. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
  */
 const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or ${phaseBegunSql('o')}
   or (o.cursor->>'phase' = 'objects'
-      and (o.state = 'running' or o.cursor->>'filesRemoved' is not null)))`;
+      and ((o.state = 'running' and o.lease_until > now()) or o.cursor->>'filesRemoved' is not null)))`;
 
 /**
  * Whether a deletion has begun to remove what belongs to the tenant: any of its deletions, also one that

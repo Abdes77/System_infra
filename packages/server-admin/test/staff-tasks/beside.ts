@@ -17,7 +17,7 @@ import { forgetReach } from '../../../db/src/reach.ts';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { leadProcess } from '../../../db/test/ops-role/support.ts';
 import { forgetLooks } from '../../src/ops/look.ts';
-import { passesEnded } from '../../src/staff-tasks/start.ts';
+import { passesEnded, passHere, startPassesBy } from '../../src/staff-tasks/start.ts';
 import {
   type AdminTestApp,
   type AdminTestOptions,
@@ -57,6 +57,18 @@ export function useOwnDatabase(state: 'A' | 'B' = 'A'): void {
     await closeConnections();
     await undo();
   }, HOOK_MS);
+}
+
+/**
+ * For a file that stays in the shared `erp_test` and asks for an export, a deletion or a restore: the passes its
+ * requests start take the operations and runs of its own tenants alone, never those of a file beside it.
+ */
+export function useOwnWork(tenantIds: () => readonly string[]): void {
+  beforeAll(() => startPassesBy(() => passHere({ tenantIds: tenantIds() })));
+  afterAll(async () => {
+    await passesEnded();
+    startPassesBy(passHere);
+  });
 }
 
 /** Writes the staff member of a session, unless the role or the id is none the database can hold. */

@@ -518,6 +518,7 @@ describe('the admin cron route', () => {
         fleetTick: tick,
         rolloutTick: false,
         lifecycleTick: false,
+        staffTasks: false,
         capacityTick: false,
       }),
     );
@@ -543,6 +544,7 @@ describe('the admin cron route', () => {
         fleetTick: false,
         rolloutTick: false,
         lifecycleTick: false,
+        staffTasks: false,
         capacityTick: false,
       }),
     );
@@ -559,6 +561,7 @@ describe('the admin cron route', () => {
         rolloutTick: false,
         // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
         lifecycleTick: false,
+        staffTasks: false,
         fleetTick: async () => {
           throw new Error('boom');
         },

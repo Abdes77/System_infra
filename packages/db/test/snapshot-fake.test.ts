@@ -356,6 +356,33 @@ describe('caller tags', () => {
     COPY_CASE_MS,
   );
 
+  it(
+    'leaves PUBLIC no right to create temporary objects in any copy it makes',
+    async () => {
+      const mayMake = (name: string) =>
+        psql(`select pg_catalog.has_database_privilege('public', '${name}', 'TEMPORARY')`);
+      await finishFakeCapture(capture, { tag: MINE });
+      const copied = await copyFakeCapture({
+        tag: MINE,
+        from: capture,
+        takenAt: new Date(takenAt.getTime() + 1_000),
+      });
+      const [run] = await openFakeSnapshot({ tag: MINE, runId: newId(), captures: [copied] });
+      expect([capture, copied, String(run?.database)].map(mayMake)).toEqual(['f', 'f', 'f']);
+      // PostgreSQL gives the right on a new database, whatever its template says.
+      const plain = `erp_rstplain_${newId().slice(-12)}`;
+      await dropFakeDatabases([String(run?.database)], { tag: MINE });
+      psql(`create database ${plain} template ${copied}`);
+      try {
+        expect(mayMake(plain)).toBe('t');
+      } finally {
+        psql(`drop database ${plain}`);
+      }
+      await dropFakeDatabases([copied], { tag: MINE });
+    },
+    COPY_CASE_MS,
+  );
+
   it('a capture of a database no configured URL names is invisible', async () => {
     const env = envWith((u) => {
       u.pathname = '/erp_dev';

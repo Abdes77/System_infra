@@ -317,6 +317,9 @@ export async function cancelOperation(
   throw new LifecycleError(now ? 'not_cancellable' : 'not_found');
 }
 
+/** The refusal of work in a tenant that its own deletion closed to writes for good. */
+export const DELETION_BEGUN = 'deletion_begun';
+
 /** One row while a deletion of tenant `$1` is `running` (index `tenant_operations_open_idx`). */
 export const DELETION_RUNNING_SQL = `select 1 as one from platform.tenant_operations
   where tenant_id = $1::uuid and kind = 'delete' and state = 'running' limit 1`;

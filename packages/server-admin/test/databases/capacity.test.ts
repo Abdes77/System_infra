@@ -602,6 +602,7 @@ describe('the cron route', () => {
     rolloutTick: false,
     // It would take the due operation of another test file on the shared test platform.
     lifecycleTick: false,
+    staffTasks: false,
   } as const;
 
   it('capacity-reserve: a drain that uses all its time leaves 3 s for parts and capacity', async () => {

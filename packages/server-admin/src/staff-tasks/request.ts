@@ -137,7 +137,10 @@ async function questionsOf(
 }
 
 /** Looks until `over` what is seen, or for `STAFF_TASK_WAIT_MS`; what was seen last. */
-async function seenWithin<T>(look: () => Promise<T>, over: (seen: T) => boolean): Promise<T> {
+export async function seenWithin<T>(
+  look: () => Promise<T>,
+  over: (seen: T) => boolean,
+): Promise<T> {
   const from = performance.now();
   for (;;) {
     const seen = await look();

@@ -22,7 +22,7 @@
 // time, and no other file reads the scratch database. The owner run gets the moved time as well: in
 // the last days of a month the moved ticks copy the next month too, which the real time would refuse
 // (`too_recent`). The one seam in the staff API's way: the
-// deletion and the export get INLINE_MS in the request instead of 8 seconds.
+// deletion and the export get INLINE_MS in the pass of their request.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -76,12 +76,12 @@ import {
 import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
 const { INLINE_MS } = vi.hoisted(() => ({ INLINE_MS: 2_100 }));
-// The seam of the request's budget: only `runOperationInline` gets less time, it stays the real one.
+// The seam of the pass a request starts: only `runAskedOperations` gets less time, it stays the real one.
 vi.mock('../../src/lifecycle/tick.ts', async (original) => {
   const real = await original<typeof import('../../src/lifecycle/tick.ts')>();
-  const runOperationInline: typeof real.runOperationInline = (id, budgetMs, options) =>
-    real.runOperationInline(id, Math.min(budgetMs, INLINE_MS), options);
-  return { ...real, runOperationInline };
+  const runAskedOperations: typeof real.runAskedOperations = (options) =>
+    real.runAskedOperations({ ...options, budgetMs: Math.min(options.budgetMs, INLINE_MS) });
+  return { ...real, runAskedOperations };
 });
 
 useFakeInbox();
@@ -92,10 +92,10 @@ const DAY = 24 * HOUR;
 const BULK = 250_000;
 /**
  * The most a tick gets while B is deleted, so its deletion takes several ticks. Three quarters of it
- * are the slice's, which settles advertising money only with 3.5 s (`open-funds.ts`). INLINE_MS is
+ * are the slice's, which settles advertising money only with 8 s (`FUNDS_FAIR_MS`). INLINE_MS is
  * less than that, so the request itself never gets past the money.
  */
-const SHORT_TICK_MS = 6_000;
+const SHORT_TICK_MS = 12_000;
 const SECRET = unique('t11f-stack-secret-');
 const PROJECT = 't11f-stack-project';
 /** The staff worker's timer here (the product's is LIFECYCLE_WORKER_EVERY_MS, 30 s). */

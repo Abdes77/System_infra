@@ -1,8 +1,8 @@
 // What `tenants.delete` asks a tenant's database before there is an operation (T12HS09a): how many posted
 // documents it has, as the staff task `tenants.postedDocuments`, here in a database that only `erp_ops`
 // reaches. Without a clear number nothing is made and nothing is taken over; the count leaves no row in
-// the tenant's log. What a deletion does then is not run here (`runOperationInline` stands still): that is
-// `export-delete.test.ts` and the files of `test/lifecycle`.
+// the tenant's log. What a deletion does then is not run here (the passes take no operation, and no request
+// waits for one): that is `export-delete.test.ts`, `asked.test.ts` and the files of `test/lifecycle`.
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { procedures } from '../../src/procedures/index.ts';
@@ -20,8 +20,12 @@ vi.mock('../../src/lifecycle/documents.ts', async (importOriginal) => {
 });
 vi.mock('../../src/lifecycle/tick.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lifecycle/tick.ts')>()),
-  runOperationInline: async () => 'running',
+  runAskedOperations: async () => ({ slices: {}, errors: {} }),
 }));
+vi.mock('../../src/procedures/asked-operation.ts', async () => {
+  const { readOperationRow } = await import('../../src/lifecycle/operations.ts');
+  return { lookedAfter: (id: string) => readOperationRow(id) };
+});
 
 const CASE_MS = 60_000;
 const KIND = 'tenants.postedDocuments';

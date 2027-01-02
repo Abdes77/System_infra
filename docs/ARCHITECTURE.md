@@ -4234,8 +4234,9 @@ checks it again on every page of a record table, so a dry run never reports reco
 counted in two tables.
 
 **The job, permission, feature and procedures.** The job `staff.tenant_restore.run` (queue `staff`,
-`packages/server-admin/src/jobs/tenant-restore.ts`) is queued by `tenantRestore.preview` and
-`.start` with the tenant's `job.staff.tenant_restore.run` event (`{ runId }`); it reads the run
+`packages/server-admin/src/jobs/tenant-restore.ts`) is queued for `tenantRestore.preview` and
+`.start` with the tenant's `job.staff.tenant_restore.run` event (`{ runId }`), which goes with the run's
+first entry ("Work staff asked for that has a queue of its own" below); it reads the run
 only with `id = runId and tenant_id = <the job's tenant>` (another tenant's run: `failed`
 `wrong_tenant`, nothing read), checks the feature, advances the run for up to 20 seconds and answers
 `again` after one second until the run ends or waits in `needs_command`. The permission
@@ -4323,7 +4324,7 @@ that opens a tenant database. These write no such row, and why:
   database any more (T12HS06, "The configuration state" below).
 - `tenants.delete` deletes the log with the tenant; `platform.staff_audit` keeps the record.
 - The phases of a tenant restore run in the worker; `tenantRestore.*` logs through its own change
-  before it reads.
+  before anything is read, written by a pass and not by the request (T12HS09b).
 - `isolation.run` checks grants and policies and reads no tenant's rows (a staff task, without a row).
 - `tenants.delete` asks how many posted documents a tenant has before there is a deletion; the staff task
   answers a number only. A tenant that a failed deletion closed takes no row, and must be asked about again.
@@ -4333,8 +4334,8 @@ that opens a tenant database. These write no such row, and why:
   upgrade it writes is in the tenant's log with the staff id that started the rollout.
 - The part `experiments` of the fleet tick (track TAB1) has no staff request either: it ends open
   tests, deletes old units and compares index rows; each change logs itself.
-- The operations of track T11F run without a staff request: an export after `tenants.export` wrote
-  its row, a deletion takes the log with it (`platform.staff_audit` keeps the record), and the
+- The operations of track T11F run without a staff request: the first slice of an export that
+  `tenants.export` asked for writes the row, with the operation's id as request id, a deletion takes the log with it (`platform.staff_audit` keeps the record), and the
   monthly archive copies the log itself into the tenant's retained files.
 
 The two links open no tenant database, but the file behind them is the tenant's data, so the row is
@@ -4368,9 +4369,14 @@ restore run set the scope `withTickReach` once at their entry; code inside names
 - A failed deletion that closed a workspace at its line gives it back in its cleanup, which any host runs.
   The events that waited there need the database: the transaction that opens the workspace notes them in the
   deletion (`cursor.waitingEvents`, the halves still to send), and the part `waitingEvents` of every tick
-  sends them from a host that reaches it (T12HS09a; `lifecycle/waiting-events.ts`).
+  sends them from a host that reaches it (T12HS09a; `lifecycle/waiting-events.ts`). A slice that gives the
+  workspace back notes them in the same way before it sends them (T12HS09b). The note belongs to the row: a
+  checkpoint of the runner leaves it as it stands. Each note has an id (`waitingEventsId`), and who sent one takes away
+  that one alone.
 
-`requestRun`, `cancelRun` and the staff procedures that are no staff tasks still open as `erp_admin`.
+The entries of a restore run in its tenant's log are written by the reach too (`tenantEntry` of
+`restore/engine.ts`), also for the command. The staff procedures that are no staff tasks yet still open as
+`erp_admin`.
 
 **The configuration state** (T12HS06). `platform.tenant_config_state` holds, per tenant, the published
 configuration version, its pins and its time as they were last reported, with the login role that
@@ -4514,11 +4520,41 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   - `tenants.reopen` (`perRequest`): sends the waiting events of both sides by the reach, also for a workspace of
     another region. The request asks for it after its commit and does not wait (`startStaffTask`); when no task
     can be made the workspace is open all the same and the log has `tenants.reopen_events_failed`.
+- **Work staff asked for that has a queue of its own** (T12HS09b; `staff-tasks/asked.ts`). Exports, deletions and
+  restores keep theirs, and every pass looks there too, beside the tasks: for due operations with a `requested_by`
+  (`runAskedOperations` of `lifecycle/tick.ts`, with the claim, the lease and the slices of the tick) and for what
+  the restore procedures leave over (`restore/due.ts`). Tasks, steps of restores and operations go beside each other,
+  and the worker has a loop for each, so that a long slice holds up no task and no step; in the whole cron route
+  the operations have 5 s (`CRON_ASKED_MS`), in the call of a request all its
+  time. `LIFECYCLE_TICKS=off` and `FLEET_TICKS=off` stop the scheduled ticks, not this. A pass also runs the cleanup
+  that one of these operations still owes.
+  - **Advertising money needs a fair time.** With less than 8 s left (`FUNDS_FAIR_MS`) a slice does not begin to
+    settle: the engine answers "not settled" also when only its time was over, and the deletion would wait an hour for
+    it. The slice answers `more` without a checkpoint; a pass or a tick then goes on with the next operation, and this
+    one stays the first that is due. The cron route gives it that time in its lifecycle tick, the last of the route.
+  - **One clock.** `not_before` of a request, and what a pass or a tick takes for due or for an ended lease, are read
+    on the platform database's clock. The parts of the tick are told the time of their process, as before: the
+    automatic deletions compare the two and do nothing when they are apart.
+  - `tenants.export` and `tenants.delete` check from the platform alone (`other_region` first, then `background_off`
+    where nobody reaches the database), make the operation, start a pass and look at its row for up to 8 s
+    (`procedures/asked-operation.ts`). They answer once it ended, once a slice since the request put it back to
+    wait, holds it for the tenant's own names or failed, else by the row as it is then. Once there is an
+    operation the answer is never `task_pending`.
+  - An export writes `staff_access.export` in its first slice, before anything is read: once for the operation,
+    looked up by action and request id in the transaction that writes it. While it cannot be written the slice
+    fails and is tried again; a tenant that its own deletion closed for good ends it `deletion_begun`.
+  - `tenantRestore.preview`, `start` and `cancel` write the run row with a mark in `phase_cursor`. `entryDue`: whoever
+    claims the run first (the pass, the job, the command) writes the entry `tenant.restore.requested` with the job's
+    event, under its claim, and takes the mark away; for a start the look whether the preview was applied already is
+    in the same transaction. An entry that cannot be written ends the run `failed` in both logs, and the request
+    answers why. `cancelDue`: an ended run has no lease, so a pass takes the mark itself for 60 s, closes the
+    snapshot and writes the entry (`endCancel`).
 - **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
   error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
   answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of
   the platform. A software test that calls these procedures works in a database of its own
-  (`useOwnDatabase`, `test/staff-tasks/beside.ts`): in `erp_test` a pass of another file would take its task.
+  (`useOwnDatabase`, `test/staff-tasks/beside.ts`): in `erp_test` a pass of another file would take its task. One
+  that asks there for an export, a deletion or a restore has its passes take its own tenants only (`useOwnWork`).
 - **The admin app** (`apps/admin/src/api.ts`, the link) repeats a call answered `task_pending` with the
   header after a pause of 1 second until it is answered; no repeat begins later than 2 minutes after the
   first call, then the page gets the error.
@@ -4561,7 +4597,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
 
-**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest, passing by those that only hold for their domains (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`; one that lacks here what it needs says so through `ready` and takes no hour, and the two that open tenant databases have an hour per database, see "Claims per database" in the section of the fleet tick); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest, passing by those that only hold for their domains or need more time than is left (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`; one that lacks here what it needs says so through `ready` and takes no hour, and the two that open tenant databases have an hour per database, see "Claims per database" in the section of the fleet tick); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). What a staff member asked for is taken sooner by the passes of the staff tasks ("Work staff asked for that has a queue of its own" in the section of track T12H): `tenants.delete` and `tenants.export` wait up to 8 s for it, so a small tenant is finished at once, and the passes and the tick go on with a larger one. No request runs a slice itself; `runOperationInline` is for tests and tools.
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end); one with names of the tenant's own goes from `platform` to `names` and back before it removes anything there (below). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
@@ -13273,7 +13309,7 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 
 ## Deleting a tenant as an operation (track T11F)
 
-**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then the prepaid advertising money settled, or it waits an hour, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `documents` (the posted financial documents of every document table of the registry, or the deletion ends `failed` with nothing removed; `lifecycle/documents.ts`), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations`, starts a pass of the staff tasks, which works on it, and looks at its row for up to 8 s (T12HS09b); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the passes and the lifecycle tick go on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then the prepaid advertising money settled, or it waits an hour, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `documents` (the posted financial documents of every document table of the registry, or the deletion ends `failed` with nothing removed; `lifecycle/documents.ts`), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
 
 **The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end, but for an automatic one before its first removal: it asks once more for posted documents while it ends the tenant's writes (below, and "Financial documents" in section 13), and takes its mark back when there is one, or when that failed and the tenant is proven to be open still. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
 

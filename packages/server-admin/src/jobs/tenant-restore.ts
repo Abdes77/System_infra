@@ -18,12 +18,13 @@ import {
   loadRestoreRun,
   RestoreError,
   RestoreRefusal,
+  TENANT_RESTORE_JOB,
 } from '../restore/engine.ts';
 import { assertRestoreFeature } from '../restore/feature.ts';
 import { type RestoreSource, restoreSource } from '../restore/source.ts';
 import { registerVoiceRestoreReplay } from '../restore/voice.ts';
 
-export const TENANT_RESTORE_JOB = 'staff.tenant_restore.run';
+export { TENANT_RESTORE_JOB } from '../restore/engine.ts';
 /** How long one call of the job works on its run, in milliseconds. */
 export const RESTORE_JOB_BUDGET_MS = 20_000;
 /** The delay of the next call while the run goes on, in seconds. */

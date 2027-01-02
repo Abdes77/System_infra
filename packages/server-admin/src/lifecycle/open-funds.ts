@@ -24,8 +24,12 @@ export const DELETE_FUNDS_WAIT_MS = 3_600_000;
 export const FUNDS_FRESH_MS = 3_600_000;
 /** What a call has begun when its time is over ends within this. */
 export const FUNDS_RESERVE_MS = 2_500;
-/** A call with less time than this does not begin. */
-export const FUNDS_LEAST_MS = 1_000;
+/**
+ * A slice with less time than this does not begin to settle: the engine says "not settled" also when only its
+ * time was over, and then the deletion waits an hour for nothing. The slice says `more`, keeps no checkpoint, and
+ * whoever has the time takes it: the worker's loops, the pass of a request, the lifecycle tick of the cron route.
+ */
+export const FUNDS_FAIR_MS = 8_000;
 
 /** Why the money holds the deletion, and whether Stripe or the database gave no answer. */
 export interface FundsHold {

@@ -1,7 +1,8 @@
 // The runner of the staff tasks (track T12H). A pass ends what is overdue, then takes the tasks of
 // this process's kinds one after the other, the oldest first, until none is left that it may take. The
 // passes: the worker's loop (about once a second), the cron route, and the one each request starts
-// (`start.ts`). They share the work by the lease of a claim (`store.ts`).
+// (`start.ts`). They share the work by the lease of a claim (`store.ts`). Beside the tasks a pass does what
+// staff asked for that has a queue of its own (`asked.ts`): a long export holds up no task.
 //
 // A task whose database this host does not reach is not claimed: it keeps its time and waits for a host
 // that does. One that opens several databases needs a host that reaches all of them, or one of them
@@ -25,6 +26,13 @@ import { editorRights } from '../auth/managers.ts';
 import { fleetErrorCode } from '../fleet/budget.ts';
 import { type ReachOf, unreachedIn, unreachedOf } from '../fleet/unreached.ts';
 import { accessOpened, refuseDeletion, writeAccessRow } from './access-log.ts';
+import {
+  type AskedOptions,
+  type AskedSeams,
+  type AskedWork,
+  takeOperations,
+  takeRestoreSteps,
+} from './asked.ts';
 import { contractError, storedError } from './errors.ts';
 import { runsAgain, type StaffTaskKind, staffTaskKind, staffTaskKinds, takesOf } from './kinds.ts';
 import {
@@ -55,6 +63,10 @@ export interface StaffTasksOptions {
   report?: JobErrorReporter;
   /** As which role this process opens a tenant database; default `tenantReach`. */
   reachOf?: ReachOf;
+  /** Which operations and restore runs it takes; false: none (the worker has loops of their own for them). */
+  asked?: AskedSeams | false | undefined;
+  /** How much of the budget the operations may take; default all of it. */
+  askedMs?: number | undefined;
 }
 
 /**
@@ -63,7 +75,7 @@ export interface StaffTasksOptions {
  */
 export type StaffTaskOutcome = 'done' | 'failed' | 'expired' | 'interrupted' | 'lost' | 'unreached';
 
-export interface StaffTasksSummary {
+export interface StaffTasksSummary extends AskedWork {
   tasks: Partial<Record<StaffTaskOutcome, number>>;
   /** Errors of the pass itself, counted by code. */
   errors: Record<string, number>;
@@ -75,6 +87,8 @@ export interface StaffTasksSummary {
 export const staffTasksDidWork = (summary: StaffTasksSummary): boolean =>
   Object.keys(summary.tasks).length > 0 ||
   Object.keys(summary.errors).length > 0 ||
+  summary.restores !== undefined ||
+  summary.operations !== undefined ||
   summary.unreached !== undefined;
 
 interface Pass {
@@ -220,17 +234,20 @@ async function work(pass: Pass, kind: StaffTaskKind, task: ClaimedTask): Promise
   return end.error.type === 'interrupted' ? 'interrupted' : 'failed';
 }
 
-async function runPass(options: StaffTasksOptions): Promise<StaffTasksSummary> {
+function newPass(options: StaffTasksOptions): Pass {
   const clock = options.clock ?? (() => performance.now());
   const startedAt = clock();
-  const summary: StaffTasksSummary = { tasks: {}, errors: {} };
-  const pass: Pass = {
+  return {
     left: () => options.budgetMs - (clock() - startedAt),
     report: options.report ?? defaultReport,
     reachOf: options.reachOf,
     unreached: new Set(),
-    summary,
+    summary: { tasks: {}, errors: {} },
   };
+}
+
+/** The tasks: ends what is overdue, then takes them. */
+async function takeTasks(pass: Pass): Promise<void> {
   try {
     const once = staffTaskKinds().filter((kind) => !runsAgain(kind));
     for (const state of await tidyTasks(once.map((kind) => kind.name))) {
@@ -253,8 +270,52 @@ async function runPass(options: StaffTasksOptions): Promise<StaffTasksSummary> {
       break;
     }
   }
-  return { ...summary, ...unreachedIn(pass.unreached) };
 }
+
+/** What the work staff asked for is given of a pass, `askedMs` of its time at most. */
+const askedOf = (
+  pass: Pass,
+  seams?: AskedSeams,
+  askedMs = Number.POSITIVE_INFINITY,
+): AskedOptions => {
+  const spare = Math.max(0, pass.left() - askedMs);
+  return {
+    left: () => pass.left() - spare,
+    reachOf: pass.reachOf,
+    leftOut: (databaseId) => pass.unreached.add(databaseId),
+    seams,
+  };
+};
+const stepsOf = (pass: Pass, seams?: AskedSeams): Promise<AskedWork> =>
+  takeRestoreSteps({
+    ...askedOf(pass, seams),
+    stepFailed: (error, runId) => {
+      logDatabaseMismatch(error);
+      tell(pass, runId, 'a step of a restore run failed', error, runId);
+    },
+    failed: (error) => failed(pass, 'restores', error),
+  });
+
+async function runPass(options: StaffTasksOptions): Promise<StaffTasksSummary> {
+  const pass = newPass(options);
+  const { asked, askedMs } = options;
+  const [, ...work] = await Promise.all([
+    takeTasks(pass),
+    ...(asked === false
+      ? []
+      : [stepsOf(pass, asked), takeOperations(askedOf(pass, asked, askedMs))]),
+  ]);
+  return Object.assign({ ...pass.summary }, ...work, unreachedIn(pass.unreached));
+}
+
+/**
+ * The passes of the worker's two other loops, over the steps of restore runs and over the operations alone: a
+ * long slice of an export keeps nothing waiting there either. They never throw.
+ */
+export const runRestoreSteps = (options: { budgetMs: number }): Promise<AskedWork> =>
+  withTickReach(() => stepsOf(newPass(options)));
+export const runOperations = (options: { budgetMs: number }): Promise<AskedWork> =>
+  withTickReach(() => takeOperations(askedOf(newPass(options))));
 
 /**
  * One pass; see the top of this file. It never throws. Whoever runs one also looks at the tenant

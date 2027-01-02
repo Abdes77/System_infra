@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS09b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "b23dad6fc35304fc8210281c4de3d4572f9f7a62",
+    "issued": false,
+    "issued_at": "2027-01-02T00:08:48Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -240,7 +249,17 @@
     },
     "T12HS09b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts packages/server-admin/test/ops"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T05:01:03Z"
+        }
+      }
     },
     "T12HS08c": {
       "status": "done",
@@ -318,6 +337,5 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0,
-  "reason": "join of T12HS16a, the test repair 72a1e356a7 and notes in the briefs, between T12HS09a and T12HS09b"
+  "push_failures": 0
 }

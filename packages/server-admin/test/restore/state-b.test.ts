@@ -4,8 +4,8 @@
 // rights there (migration 4581); before it every such run ended as `invalid_table` at its first page.
 //
 // The file has a scratch database of its own, platform and tenant side in one (`scratchInState`); the
-// snapshot is a copy taken in state B as well. The request itself still opens the tenant as `erp_admin`
-// (`asRequest` of engine.ts, until T12HS09a): for it alone the database is led back to state A.
+// snapshot is a copy taken in state B as well, and the requests are made in state B too: a run's entries
+// are written by the reach of the database (T12HS09b).
 import { commitVersion } from '@erp/config/server';
 import { commitChange, getTenantDb, type JsonObject, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -18,7 +18,6 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { flipToOps, giveBack } from '../../../db/src/ops-reach.ts';
 import { forgetReach } from '../../../db/src/reach.ts';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { cleanState, leadProcess, on, tenantUrl } from '../../../db/test/ops-role/support.ts';
@@ -89,18 +88,6 @@ let captures: string[] = [];
 function forget(): void {
   resetRegistryCaches();
   forgetReach('main');
-}
-
-/** `work` while the database is in state A; before and after it is in state B, whole. */
-async function inStateA<T>(work: () => Promise<T>): Promise<T> {
-  const url = tenantUrl(own.env);
-  await on(url, (sql) => giveBack(sql, 'main'));
-  forget();
-  const result = await work();
-  await on(url, (sql) => flipToOps(sql, 'main'));
-  forget();
-  expect(await on(url, cleanState)).toBe('B');
-  return result;
 }
 
 /** Runs the engine until the run has ended, as the staff job calls it. */
@@ -197,26 +184,18 @@ describe('a restore on a database in state B', () => {
         on(tenantUrl(own.env, 'ADMIN'), (sql) => sql.unsafe('select 1 from tenant.records')),
       ).rejects.toMatchObject({ code: '42501' });
 
-      const { runId: previewId } = await inStateA(() =>
-        requestRun(
-          { tenantId: a.tenantId, at: at.toISOString(), reason: 'restore in state B' },
-          staff.actor(),
-          { source: kit.source },
-        ),
+      const { runId: previewId } = await requestRun(
+        { tenantId: a.tenantId, at: at.toISOString(), reason: 'restore in state B' },
+        staff.actor(),
+        { source: kit.source },
       );
       const preview = await runToEnd(previewId);
       expect([preview.state, preview.errorCode]).toEqual(['done', null]);
 
-      const { runId } = await inStateA(() =>
-        requestRun(
-          {
-            previewRunId: previewId,
-            confirmSubdomain: a.subdomain,
-            confirmAccessChanges: true,
-          },
-          staff.actor(),
-          { source: kit.source },
-        ),
+      const { runId } = await requestRun(
+        { previewRunId: previewId, confirmSubdomain: a.subdomain, confirmAccessChanges: true },
+        staff.actor(),
+        { source: kit.source },
       );
       const [before, others] = [await tenantState(a.tenantId), await tenantState(b.tenantId)];
       const run = await runToEnd(runId);

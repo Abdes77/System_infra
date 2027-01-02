@@ -1,7 +1,10 @@
 // `tenantRestore.*` (docs/design/part-38.md §2.13, §2.14, §4.1; TRST1S08): staff preview, start,
 // cancel and follow the restore of one tenant to a past moment. The procedures only write the run
-// row and the tenant's audit entry with the staff job's event (`requestRun`), or end a run before
-// its swap (`cancelRun`); the job `staff.tenant_restore.run` does the work. Every procedure that
+// row (`requestRun`), or end a run before its swap (`cancelRun`), and open no tenant database (track T12H):
+// the tenant's audit entry, with the staff job's event, is written by a pass of the staff tasks
+// (`../restore/due.ts`), which the request starts and waits some seconds for, so it still answers why an
+// entry was refused. The job `staff.tenant_restore.run` does the work. `CONFLICT` `background_off`, and nothing
+// written, where no host reaches the tenant's database. Every procedure that
 // names a tenant or a run first asks the tenant's feature `tenant_restore` (`assertRestoreFeature`,
 // by the run's tenant for a run id), so a restore takes two deliberate steps: the feature switched
 // on for that tenant (`overrides.setFeature`), then the request. A `RestoreError` answers with the
@@ -10,18 +13,21 @@
 // URL: `get` returns the run's report (counts and ids). `preview`, `start` and `cancel` are audited
 // as every staff change (their row names the run's tenant and the run); `get` and `list` are
 // read-only.
-import { authDb, type Row } from '@erp/db';
-import { jobEvent } from '@erp/jobs';
-import { restoreRuntimeSource, TENANT_RESTORE_JOB } from '../jobs/tenant-restore.ts';
+import { authDb, type Row, TenantMovingError } from '@erp/db';
+import { restoreRuntimeSource } from '../jobs/tenant-restore.ts';
+import { DELETION_BEGUN } from '../lifecycle/operations.ts';
 import {
   cancelRun,
+  entryRefusal,
   loadRestoreRun,
   type RestoreActor,
   RestoreError,
   type RestoreRun,
   requestRun,
+  stepDue,
 } from '../restore/engine.ts';
 import { assertRestoreFeature, RESTORE_FEATURE } from '../restore/feature.ts';
+import { failedInPass, needBackground, seenWithin, startPass } from '../staff-tasks/index.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,8 +94,31 @@ const actorOf = (context: AdminContext): RestoreActor => ({
   via: 'api',
 });
 
-/** The staff job's event of a run, written in the request's tenant change. */
-const jobEventsOf = (runId: string) => [jobEvent(TENANT_RESTORE_JOB, { runId })];
+/** How a request leaves what needs the tenant's database to a pass. */
+const leftOver = {
+  entry: 'due',
+  ready: (databaseId: string) => needBackground([databaseId]),
+} as const;
+
+/** Starts a pass and waits for what the request left over; the run as it is then. */
+function stepDone(runId: string): Promise<RestoreRun | null> {
+  startPass();
+  return seenWithin(
+    () => loadRestoreRun(runId),
+    (run) => !run || !stepDue(run),
+  );
+}
+
+/** `stepDone` of a new run; throws why its entry was refused, as if the request had written it. */
+async function entered(runId: string): Promise<void> {
+  const run = await stepDone(runId);
+  const refused = run && entryRefusal(run);
+  if (!run || !refused) return;
+  if (refused.moving) throw new TenantMovingError(run.tenantId, '');
+  // The pass has reported it.
+  if (refused.code === 'internal') throw failedInPass();
+  throw new RestoreError(refused.code === DELETION_BEGUN ? 'CONFLICT' : 'VALIDATION', refused.code);
+}
 
 /** The run of a run id, or `NOT_FOUND`; its tenant's feature must be on. */
 async function runOf(runId: string): Promise<RestoreRun> {
@@ -114,8 +143,9 @@ export const tenantRestorePreview = impl.tenantRestore.preview.handler(
       const { runId } = await requestRun(
         { tenantId: input.tenantId, at: input.at, reason: input.reason },
         actorOf(context),
-        { source: restoreRuntimeSource(), events: jobEventsOf },
+        { source: restoreRuntimeSource(), ...leftOver },
       );
+      await entered(runId);
       await recordAudit(context, input.tenantId, runId);
       return { runId };
     }),
@@ -139,8 +169,9 @@ export const tenantRestoreStart = impl.tenantRestore.start.handler(
           confirmDeleted: input.confirmDeleted,
         },
         actorOf(context),
-        { source: restoreRuntimeSource(), events: jobEventsOf },
+        { source: restoreRuntimeSource(), ...leftOver },
       );
+      await entered(runId);
       await recordAudit(context, (preview as RestoreRun).tenantId, runId);
       return { runId };
     }),
@@ -152,7 +183,9 @@ export const tenantRestoreCancel = impl.tenantRestore.cancel.handler(
       const run = await runOf(input.runId);
       const { state } = await cancelRun(run.id, actorOf(context), {
         source: restoreRuntimeSource(),
+        ...leftOver,
       });
+      await stepDone(run.id);
       await recordAudit(context, run.tenantId, run.id);
       return { state };
     }),

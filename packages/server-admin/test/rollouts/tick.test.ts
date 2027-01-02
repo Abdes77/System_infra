@@ -361,7 +361,13 @@ describe('the admin cron route', () => {
     });
     const started = Date.now();
     const res = await call(
-      createAdminApp({ fleetTick, rolloutTick, lifecycleTick: false, capacityTick: false }),
+      createAdminApp({
+        fleetTick,
+        rolloutTick,
+        lifecycleTick: false,
+        staffTasks: false,
+        capacityTick: false,
+      }),
     );
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
@@ -386,6 +392,7 @@ describe('the admin cron route', () => {
         fleetTick: false,
         rolloutTick: false,
         lifecycleTick: false,
+        staffTasks: false,
         capacityTick: false,
       }),
     );
@@ -400,6 +407,7 @@ describe('the admin cron route', () => {
         capacityTick: false,
         reportError: () => {},
         lifecycleTick: false,
+        staffTasks: false,
         fleetTick: async () => FLEET,
         rolloutTick: async () => {
           throw new Error('boom');

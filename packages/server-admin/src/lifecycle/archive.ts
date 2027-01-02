@@ -69,7 +69,7 @@ import {
   type Row,
   TenantReachOffError,
 } from '@erp/db';
-import { fleetErrorCode } from '../fleet/tick.ts';
+import { fleetErrorCode } from '../fleet/budget.ts';
 import { EVERY_REACHED, type ReachOf, unreachedOf } from '../fleet/unreached.ts';
 import { faultOf, registeredMonths } from './archive-look.ts';
 import {
