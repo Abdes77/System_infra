@@ -8,7 +8,11 @@
 // Stripe lookup key, no mode set, a price that could not be read) has a card without one. And when
 // the platform does not answer in time there are no cards, only the way to signup. No price is ever
 // taken from an earlier reading: nothing is kept once a reading has ended.
-import { type PlatformApi, platformApi } from '@erp/db';
+//
+// The other companies' websites ask the platform on the same two connections. So every statement of
+// every reading goes through `inTurn`, one at a time in the whole process, and when the tables of plans
+// hang, the other connection still answers for everybody else.
+import { type PlatformApi, PlatformTimeout, platformApi } from '@erp/db';
 import {
   isCleanText,
   LANGUAGE_PATTERN,
@@ -34,8 +38,11 @@ import type { SiteLoader } from './loaders.ts';
 /** How long one reading may take, below what a page waits for a loader (`SITE_LOADER_WAIT_MS`). */
 export const PLANS_WAIT_MS = 2_500;
 
-/** As many cards are worked on at once: this process has two connections to the platform. */
-const AT_ONCE = 2;
+/**
+ * The longest one statement takes. It has its connection from the share of the door, whose counts
+ * wait behind it and have 1.5 s (`TABLE_MS`): so the forms of other websites still pass.
+ */
+const STATEMENT_MS = 1_000;
 
 type Card = PlansCurrent['cards'][0];
 /** A plan, and the code of an offer if the document names one. */
@@ -83,15 +90,32 @@ export function planPricesMode(env: NodeJS.ProcessEnv = process.env): boolean | 
 /** A price that is not known, which is not "no price". */
 const AWAY: PriceRead = { choice: null, price: null, away: true };
 
+/** The statement sent last, whichever reading it is of; fulfilled once it holds no connection. */
+let before: Promise<void> = Promise.resolve();
+
+/**
+ * Asks when every statement before this one has ended; nothing more is asked after `end`. Who waits
+ * here for longer than that is not answered: the reading has ended without it (`readNow`).
+ */
+function inTurn<T>(end: AbortSignal, ask: () => Promise<T>): Promise<T> {
+  const mine = before.then(() => {
+    end.throwIfAborted();
+    return ask();
+  });
+  before = mine.then(
+    () => {},
+    (error) => (error instanceof PlatformTimeout ? error.released : undefined),
+  );
+  return mine;
+}
+
 /** The platform as one reading asks it: the list of plans once, and nothing more after its end. */
 function askedUntil(end: AbortSignal): PlansApi {
-  const platform = platformApi();
+  const platform = platformApi(undefined, undefined, { limitMs: STATEMENT_MS, strangers: true });
   const within =
     <A extends unknown[], T>(ask: (...args: A) => Promise<T>) =>
-    async (...args: A): Promise<T> => {
-      end.throwIfAborted();
-      return ask(...args);
-    };
+    (...args: A): Promise<T> =>
+      inTurn(end, () => ask(...args));
   let plans: ReturnType<PlansApi['plans_public']> | undefined;
   return {
     plans_public: () => {
@@ -208,12 +232,8 @@ async function cardsOf(reading: Reading, named: readonly Item[]): Promise<Card[]
     named.length > 0
       ? named
       : (await reading.api.plans_public()).map(({ key }) => ({ plan: key, offer: null }));
-  const cards = new Array<Card | null>(items.length).fill(null);
-  const left = items.entries();
-  const work = async (): Promise<void> => {
-    for (const [at, item] of left) cards[at] = await cardOf(reading, item);
-  };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  const cards: (Card | null)[] = [];
+  for (const item of items) cards.push(await cardOf(reading, item));
   // A plan named with a code and without one is the same card twice once the code gives nothing.
   const links = new Set<string>();
   return cards.filter((card): card is Card => {

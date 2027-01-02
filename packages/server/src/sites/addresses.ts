@@ -3,7 +3,7 @@
 // routes of the same app.
 import { createHash } from 'node:crypto';
 import { SITE_IMAGE_WIDTHS, type SiteBase, type SiteDoc, type SitePage } from '@erp/site';
-import { platformAppHost } from '../domain.ts';
+import { deployMode, platformAppHost } from '../domain.ts';
 
 /** `https`; on a local stack (`localhost`) `http` with the port of `SITES_DOMAIN`. */
 export const siteOrigin = (host: string): string => originAt(host, process.env.SITES_DOMAIN);
@@ -16,11 +16,12 @@ function originAt(host: string, setting: string | undefined): string {
 
 /**
  * The address of signup in the client app, as its `askedOf` (apps/client, signup/asked.ts) reads it;
- * null while `APP_DOMAIN` is not set. One user is what signup begins with, so it is not said.
+ * null while `APP_DOMAIN` is not set, and on a test deployment (`DEPLOY_MODE`), whose signup refuses
+ * everybody. One user is what signup begins with, so it is not said.
  */
 export const signupAddress: SiteBase['signup'] = (ask) => {
   const host = platformAppHost();
-  if (host === '') return null;
+  if (host === '' || deployMode() !== '') return null;
   const query = new URLSearchParams();
   if (ask) {
     query.set('plan', ask.plan);

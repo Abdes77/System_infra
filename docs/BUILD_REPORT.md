@@ -11515,3 +11515,29 @@ Nothing changes for companies or visitors until staff switch `sites.tracking` on
 **Not verified:** nothing was run against a real hosting network, so whether it writes the visitor's country itself is not known. The Arabic texts were read by nobody who speaks the language.
 
 Deploy: tenant migrations 3818 and 4520 to 4525, additive, before the new build; no platform migration; the worker runs the new build (three new jobs); `CLIENT_COUNTRY_HEADER` only off Vercel; `pnpm seed:platform` for the feature key `sites.tracking`, which stays off: TWS3-F6 is settled before `sites.tracking` is given to any company; no new secret (`SITES_SIGNING_KEY` as before).
+
+## Final build, track TWS15 (early part)
+
+Built: the plans and offers of the platform on the website of its owner. A part `plans` shows each plan with its price, free period and card rule as they hold at that moment, and links to signup with the same plan, offer and number of users. The rules stand in one place (`packages/server/src/plan-terms/`) that signup, billing and the websites call, so what the page says is what signup answers. Only the company with the entitlement `staff` can have the part. Beside it a draft of the owner's first site in English and Swedish (`templates/sites/owner.json`). Described in `docs/ARCHITECTURE.md`, "The loader `plans.current`" and "The terms of a plan, in one place (track TWS15)"; `docs/HOWTO.md`, "Make a version of our own website from its draft"; `docs/RUNBOOK.md`, "The plans on our own site have no price, no link, or are not there".
+
+Nothing changes for companies or visitors: the feature key `sites.plans` is off, and nothing was deployed. What signup charges did not change.
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KWS26 prices on the page and at signup, 1,000 visits with 1,395 changes in between | 0 differences in 2,385 prices at 898 visits; 0 prices shown that could not be read | 0 and 0, at least 600 visits with a price | met |
+| KWS2 accessibility of every part, design and direction | 0 violations on 156 pages | 0 | met |
+| K1 isolation | 0 leaks in 5,939 cases | 0 leaks | met |
+| K2 permissions | 28,434 of 28,434 | 100 % | met |
+
+- The readings are those of step TWS15S06 (2 January 2027), after `main` with TWS3 was merged. KWS2 and KWS26 have rows in `docs/KPI_LOG.md`; K1 and K2 stand in `autobuild/kpi.json`. All ran against the stand-in of Stripe.
+- **Review:** each step was reviewed by an agent that did not see the work, and the prices once as a whole (`autobuild/reports/TWS15prices.review.md`): accept with conditions, nothing that must be repaired. Its condition was that a hanging table of plans no longer makes other companies' websites fail; that is repaired and tested (`packages/server/test/sites/plans-hang.test.ts`). What was left on purpose: `autobuild/FINDINGS.md`, TWS15-F1 and F2.
+
+**Not in yet.**
+- Tests of prices, and the token that tells signup which price a visitor saw: track TWS15B (`autobuild/specs/TWS15B/SPEC.md`), after TWS6 and TAB5.
+- What becomes of somebody after the website (signup, first use, payment, renewal, cancelling): nothing calls `recordSiteStep`, so none of it is tracked. Track TWS15B too (Q45.1506).
+- The postal address of Vanyre Group LLC: without it the draft cannot be saved (`docs/HUMAN_TODO.md` 12.TWS15-1).
+- The representative in the EU: the owner decides, and until then the site stays closed for the EU (`docs/HUMAN_TODO.md` 12.4).
+
+**Not verified:** nothing was run against a real hosting network or the real Stripe. If a price is archived or changed at Stripe, the site still shows our line, and signup sells nothing.
+
+Deploy: no migration; `pnpm seed:platform` for the feature key `sites.plans`, which stays off; in the hosting project `site` the settings `APP_DOMAIN` and `PLAN_PRICES_MODE`, the latter always of the mode of the payment key (`docs/HUMAN_TODO.md` 12.TWS1-2 and 12.1); no new secret.

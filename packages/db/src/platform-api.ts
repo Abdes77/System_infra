@@ -227,8 +227,8 @@ function poolOf(role: DbRole, env?: Env): Sql {
 const doorPools = new WeakMap<Sql, LeasingPool>();
 
 /**
- * `pool` as the counts of the door get it: in a process with `platformConnections` of two or more
- * they have all but one at most, else all.
+ * `pool` for what strangers cause (the counts of the door, the plans on a website): in a process with
+ * `platformConnections` of two or more all of that together has all but one at most, else all.
  */
 function doorPool(pool: Sql): LeasingPool {
   const size = dbLimits()?.platformConnections;
@@ -540,16 +540,16 @@ async function withinLimit(
 const TEXT_OID = 25;
 
 /**
- * The parameters of a query with a limit, each text and number sent as `text`, which its cast in the
- * SQL reads (`$2::int`). For a parameter without a type the driver first asks the server for it, and
+ * The parameters of a query with a limit, each text, number, boolean and null sent as `text`, which its
+ * cast in the SQL reads (`$2::int`). For a parameter without a type the driver first asks the server for it, and
  * a query cancelled while that question is unanswered waits on without an end; with one, the driver
  * closes the connection when the server does not answer the cancel within 5 s (its
  * `cancel_timeout`), and the pool opens another.
  */
 const typedTexts = (conn: postgres.ReservedSql, params: readonly unknown[]): never[] =>
   params.map((value) =>
-    typeof value === 'string' || typeof value === 'number'
-      ? conn.typed(String(value) as never, TEXT_OID)
+    value === null || ['string', 'number', 'boolean'].includes(typeof value)
+      ? conn.typed((value === null ? null : String(value)) as never, TEXT_OID)
       : value,
   ) as never[];
 
@@ -795,8 +795,15 @@ type Alone = <T>(ask: (send: Send) => Promise<T>) => Promise<T>;
  * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
  * explicitly (the online-step runner); the default is the process environment. Without `role`
  * the process role is read at each call, so an object made before `setDbRole` follows it.
+ * `limitMs`: the longest one statement takes, its wait for a connection included (`PlatformTimeout`).
+ * `strangers`: each comes from the share of the pool that leaves a connection to the others
+ * (`doorPool`). Neither is for a function that needs a transaction of its own.
  */
-export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+export function platformApi(
+  role?: DbRole,
+  env?: Env,
+  every: { limitMs?: number; strangers?: boolean } = {},
+): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
   const pool = (as: DbRole) => poolOf(as, env);
   const alone: Alone = async <T>(ask: (send: Send) => Promise<T>) => {
@@ -812,9 +819,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     );
   };
   return apiOver(
-    async (text, params, limitMs, strangers = false) => {
+    async (text, params, limitMs = every.limitMs, strangers = false) => {
       const as = role ?? currentDbRole();
-      const from = strangers ? doorPool(pool(as)) : pool(as);
+      const from = strangers || every.strangers ? doorPool(pool(as)) : pool(as);
       const ownMs = platformLimitMs(as);
       if (limitMs !== undefined) {
         return withinLimit(from, Math.min(limitMs, ownMs ?? limitMs), (conn) =>

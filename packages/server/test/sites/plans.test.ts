@@ -569,7 +569,7 @@ describe('the order, and what the platform is asked', () => {
     return counts;
   };
 
-  it('no items: every public plan in the order of staff; the list read once, two cards at a time', async () => {
+  it('no items: every public plan in the order of staff; the list read once, one statement at a time', async () => {
     const plans = [await sold(), await sold(), await sold(), await sold(), await sold()];
     const order = [3, 0, 4, 1, 2].map((at) => (plans[at] as LinedPlan).key);
     for (const [sort, key] of order.entries()) {
@@ -579,16 +579,42 @@ describe('the order, and what the platform is asked', () => {
     const counts = counted(order);
     const page = await visit(host);
     expect(page.cards.map(({ key }) => key)).toEqual(order);
-    expect(counts).toEqual({ plans: 1, now: 0, most: 2 });
+    expect(counts).toEqual({ plans: 1, now: 0, most: 1 });
 
     // Visits at the same moment share the reading; the next one begins its own.
     const app = newApp();
     const crowd = await Promise.all(Array.from({ length: 8 }, () => visit(host, app)));
     for (const one of crowd) expect(one.amounts).toEqual(page.amounts);
     expect(counts.plans).toBeLessThan(8);
+    expect(counts.most).toBe(1);
     const before = counts.plans;
     await visit(host, app);
     expect(counts.plans).toBe(before + 1);
+  });
+
+  it('two sections of one page, and two pages at once: each has its own plans, as its links say', async () => {
+    const [a, b, c] = [await sold(), await plan(), await plan()];
+    await b.sell({ amountMinor: 1_200 });
+    await c.sell({ amountMinor: 1_500 });
+    const own = await offer(a.key);
+    const doc = docWith([bare(b)]);
+    const sections = doc.pages.find(({ path }) => path === '/plans')?.sections as SiteSection[];
+    const second = structuredClone(sections.find(({ part }) => part === 'plans')) as SiteSection;
+    second.id = 'plans-more';
+    (second.content as { items: unknown }).items = [own.item, bare(c)];
+    sections.push(second);
+    const { host } = await onlineSite(doc, { t: owner });
+    const other = await siteOf([bare(c)]);
+    const app = newApp();
+    const [page, beside] = await Promise.all([visit(host, app), visit(other.host, app)]);
+    const [data] = rendered.mock.calls.find(([input]) => 'plans-more' in input.data) ?? [];
+    const more = data?.data['plans-more']?.['plans.current'] as PlansCurrent;
+    expect(page.cards.map(({ key }) => key)).toEqual([b.key]);
+    expect(more.cards.map(({ key }) => key)).toEqual([a.key, c.key]);
+    expect(page.amounts).toEqual(['€12.00', '€9.00', '€15.00']);
+    await expectSameAtSignup({ ...page, cards: [...page.cards, ...more.cards] });
+    expect(beside.amounts).toEqual(['€15.00']);
+    await expectSameAtSignup(beside);
   });
 
   it('what a page cannot show takes no other plan with it', async () => {
@@ -714,9 +740,11 @@ describe('no price that could not be read', () => {
     };
     // `reportError` throws in this file, so the page itself gave up on no loader.
     expect(await timed()).toBeLessThan(SITE_LOADER_WAIT_MS);
-    // Still hanging: a reading of its own, ended in its own time.
-    expect(await timed()).toBeGreaterThan(PLANS_WAIT_MS - 100);
-    expect(asked).toBe(2);
+    // Still hanging: a reading of its own, ended in its own time, though it waits for its turn only.
+    const second = await timed();
+    expect(second).toBeGreaterThan(PLANS_WAIT_MS - 100);
+    expect(second).toBeLessThan(SITE_LOADER_WAIT_MS);
+    expect(asked).toBe(1);
     expect(said.mock.calls).toEqual([
       ['sites: the plans were not read (TimeoutError)'],
       ['sites: the plans were not read (TimeoutError)'],
@@ -725,7 +753,7 @@ describe('no price that could not be read', () => {
     letGo();
     await gate;
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(later).toBe(0);
+    expect([asked, later]).toEqual([1, 0]);
     over.api = {};
     const page = await visit(host, app);
     expect(page.amounts).toEqual(['€9.00']);

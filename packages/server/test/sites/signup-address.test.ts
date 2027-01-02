@@ -46,6 +46,24 @@ describe('the address of signup', () => {
     expect(signupAddress(null)).toBe('http://app.localhost:3000/signup');
   });
 
+  it('is none on a test deployment, whose signup refuses everybody', () => {
+    for (const [name, value] of Object.entries({
+      APP_ENV: 'staging',
+      TENANT_DOMAIN: 'vercel.app',
+      APP_DOMAIN: 'erp-test-client.vercel.app',
+      ADMIN_HOST: 'erp-test-admin.vercel.app',
+    })) {
+      vi.stubEnv(name, value);
+    }
+    // `other` is not honoured, and signup refuses with it as well.
+    for (const mode of ['test', 'other']) {
+      vi.stubEnv('DEPLOY_MODE', mode);
+      expect([signupAddress(ASK), signupAddress(null)], mode).toEqual([null, null]);
+    }
+    vi.stubEnv('DEPLOY_MODE', '');
+    expect(signupAddress(null)).toMatch(/\/signup$/);
+  });
+
   it('is none without APP_DOMAIN, and is what the pages of a site are given', () => {
     const doc = example('consultancy');
     const site = { mainHost: 'one.sites.example', versionId: 'v' };

@@ -491,7 +491,7 @@ describe('A2: the write without an audit row', () => {
         ({ name }) => `select '${name}' as name, count(*)::int as n from tenant."${name}"
                         where tenant_id = $1::uuid`,
       );
-      return rowsOf(at.t, parts.join(' union all '), [at.t.tenantId]);
+      return rowsOf(at.t, `${parts.join(' union all ')} order by 1`, [at.t.tenantId]);
     };
     const before = [await counts(site), await counts(other)];
     const evil = {

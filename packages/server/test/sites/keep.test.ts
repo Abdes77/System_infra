@@ -418,6 +418,23 @@ describe('what a kept page depends on is in its key', () => {
     expect(made()).toBe(2);
   });
 
+  it('the parts that ask for an entitlement: without it, and with it again', async () => {
+    const { t, host } = await site(doc);
+    // A part that is switched on everywhere, so that the entitlement alone tells the two pages apart.
+    const { app, clock } = appOn(partsWith({ faq: { feature: null, entitlement: 'staff' } }));
+    const pages: string[] = [];
+    for (const staff of [false, true, false, true]) {
+      await setFeatures(t.tenantId, { staff });
+      clock.now += SITE_RUNTIME_TTL_MS;
+      const text = await html(app, host, '/services');
+      expect(text.includes('part-faq')).toBe(staff);
+      pages.push(text);
+    }
+    // Each was made once, and stays beside the other.
+    expect(pages.slice(2)).toEqual(pages.slice(0, 2));
+    expect(made()).toBe(2);
+  });
+
   it('the question on visits: before the switch, after it, and with the company shut out', async () => {
     const { t, host } = await site(doc);
     await chooseUnpaid(t.tenantId, 'keep');

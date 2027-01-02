@@ -12114,7 +12114,7 @@ canonical or `hreflang` address.
 | `image(id, width)` | address of a picture; any width from 1 to 1,920 is answered with the nearest file (`pictureWidths`, `SITE_IMAGE_WIDTHS`) |
 | `page(key, language)` | full `https://` address of a page; the default language without a prefix, the others `/<language>/…` |
 | `own(path)` | an address of ours under `/_s/`, for forms and scripts; `path` matches `^[a-z][a-z0-9/-]{0,60}$` |
-| `signup(ask)` | full address of signup for `{ plan, offer, seats }`, or for none (`null`); null when it is not known, and then there is no link (track TWS15) |
+| `signup(ask)` | full address of signup for `{ plan, offer, seats }`, or for none (`null`); null without `APP_DOMAIN` and on a test deployment (`DEPLOY_MODE`), whose signup refuses everybody: then there is no link (track TWS15) |
 | `preview` | a preview and not the public site |
 | `footerSlot` | what the server adds to the footer |
 
@@ -12136,9 +12136,19 @@ the platform. The terms come from `plan-terms` with an empty address and the few
 what `signup.terms` answers to its link. Left out: what is not sold now (a plan to be paid at once without a line in use, an
 offer whose own price cannot be sold) and a code that gives nothing. Without a price, with the link: a plan sold by its lookup
 key, no mode, a price that could not be read. The mode is `PLAN_PRICES_MODE` (`live` or `test`; without it test mode in a local
-environment, else none), because this process holds no Stripe key. One reading asks `plans_public` once, works on two cards at a
-time and ends after `PLANS_WAIT_MS` (2.5 s, below `SITE_LOADER_WAIT_MS`) with no cards, which leaves the plain way to signup;
-visits at the same moment share it, and nothing is kept after it. Signup also reads the price at Stripe: a line that was archived
+environment, else none), because this process holds no Stripe key. One reading asks `plans_public` once, makes one card after the
+other and ends after `PLANS_WAIT_MS` (2.5 s, below `SITE_LOADER_WAIT_MS`) with no cards, which leaves the plain way to signup;
+visits at the same moment share the reading of the same section, and nothing is kept after it.
+
+**What the plans may take of the platform database.** The process of the websites has two connections to it, and every other
+company's site needs them to be found at all. So all statements of all readings go through one place, `inTurn`, one at a time in
+the whole process, each for at most 1 s; who waits there has the deadline of its reading. They are sent with
+`platformApi(undefined, undefined, { strangers: true, limitMs })`: from the share of the pool that the counts of the door have
+(`doorPool` of `packages/db/src/platform-api.ts`), which is all connections but one. A table of the plans that hangs therefore
+holds one connection: other sites are answered as ever, and the door still counts within its 1.5 s
+(`packages/server/test/sites/plans-hang.test.ts`).
+
+What is charged is not decided here. Signup also reads the price at Stripe: a line that was archived
 or changed there is still on the site, and signup sells nothing.
 
 **Style, structured data.** `siteCss(design)` is the style sheet of a site (base, then the `css` of every part), with variables

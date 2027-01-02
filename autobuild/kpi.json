@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5938 cases, 0 failed; tenant tables covered 187 of 187; tenant procedures covered 436 of 436; tenant jobs covered 100 of 100"
+    "detail": "5939 cases, 0 failed; tenant tables covered 187 of 187; tenant procedures covered 436 of 436; tenant jobs covered 100 of 100"
   },
   "K2": {
     "value": 100,
@@ -295,7 +295,7 @@
     "value": 0,
     "target": "0 axe violations over every part, variant, design and direction",
     "pass": true,
-    "detail": "150 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; the question on visits on 19 pages, at both widths, \"Choose\" closed and open; incomplete 4567 (color-contrast 860, hidden-content 3684, identical-links-same-purpose 23); contrast undecided for bgOverlap 757, elmPartiallyObscured 28, elmPartiallyObscuring 75; 127 s"
+    "detail": "156 pages, each at 390 px, with the menu open and at 1,280 px; 13 parts, 31 variants; the question on visits on 19 pages, at both widths, \"Choose\" closed and open; incomplete 4782 (color-contrast 931, hidden-content 3828, identical-links-same-purpose 23); contrast undecided for bgOverlap 819, elmPartiallyObscured 28, elmPartiallyObscuring 84; 153 s"
   },
   "KWS1": {
     "value": {
@@ -1030,6 +1030,6 @@
     },
     "target": "1,000 generated visits with offers and changes in between, at least 600 of them with a price: 0 differences of amount, currency, interval, tax, days or card between the page and signup.terms with its link; 0 prices shown that could not be read; 0 plans left out that signup sells",
     "pass": true,
-    "detail": "898 visits with a price (en 497, sv 503), 2,605 links followed by 285 people, 2,385 prices compared, 1,661 times signup was asked for what a page did not show; platform out of reach at 100 visits (prices 40, plans 20, offers 20, late 20), too slow at 0 more; 1,395 changes in between (new price 278, second currency 150, offer changed 154, offer made 179, offer used up 48, sold no more 59, yearly 150, offer for the whole plan 84, offer ended 52, price of the other mode 79, offer paused 36, other tax 79, offer out of time 47), met by visits with a price: new price 252, other tax 69, second currency 132, yearly 142, sold no more 53, price of the other mode 72, offer made 168, offer changed 137, offer ended 43, offer out of time 40, offer paused 32, offer used up 41, offer for the whole plan 80; shown: jpy 384, month 1,461, exclusive 1,218, no offer 640, year 924, own price 789, kwd 393, free days 1,578, with a card 775, inclusive 1,167, eur 358, usd 460, no end 387, without a card 1,190, no price 220, huf 370, sek 420; seed 20270102; 65 s"
+    "detail": "898 visits with a price (en 497, sv 503), 2,605 links followed by 285 people, 2,385 prices compared, 1,661 times signup was asked for what a page did not show; platform out of reach at 100 visits (prices 40, plans 20, offers 20, late 20), too slow at 0 more; 1,395 changes in between (new price 278, second currency 150, offer changed 154, offer made 179, offer used up 48, sold no more 59, yearly 150, offer for the whole plan 84, offer ended 52, price of the other mode 79, offer paused 36, other tax 79, offer out of time 47), met by visits with a price: new price 252, other tax 69, second currency 132, yearly 142, sold no more 53, price of the other mode 72, offer made 168, offer changed 137, offer ended 43, offer out of time 40, offer paused 32, offer used up 41, offer for the whole plan 80; shown: jpy 384, year 924, exclusive 1,218, no offer 640, month 1,461, inclusive 1,167, eur 358, usd 460, no end 387, without a card 1,190, free days 1,578, own price 789, kwd 393, with a card 775, huf 370, no price 220, sek 420; seed 20270102; 84 s"
   }
 }

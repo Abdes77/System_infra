@@ -1237,7 +1237,9 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
    account is already verified: charges and payouts enabled, nothing due). Then Claude does the
    rest with it. **Live payment verification.** Repeat item 5.3 in Stripe live mode (live key `sk_live_...`,
-   live price with lookup key `standard`, live webhook and its secret), then make one real signup
+   live price with lookup key `standard`, live webhook and its secret), set `PLAN_PRICES_MODE=live` in the
+   project `site` in the same hour as the live key in the project `client` (from TWS15; 12.TWS1-2: our own
+   site shows the prices of that mode), then make one real signup
    with your own card at `https://app.<domain>`, check that the workspace opens and
    `/settings/members` shows the seats bought, and refund it in Stripe. In test mode first: one
    signup with the card `4242 4242 4242 4242`; `pnpm test:e2e e2e/seats.spec.ts` covers the same
@@ -1264,6 +1266,15 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    sub-processors: Vercel, Neon, Stripe, Resend, Sentry, the backup storage provider (item 2.7),
    the uptime-monitoring service (item 12.12), and the AI provider once AI chat is on;
    what is processed outside the EU, as `docs/REQUIREMENTS.md` section 3 states it, B1).
+   - **A representative in the EU** (from TWS15; the **owner** decides and has been asked already, 2 January 2027; nothing to do
+     here but to enter the answer). *What the law asks:* a company that is not in the EU but offers goods or services to people
+     there, or follows what they do there, must name in writing somebody in one of the EU countries where these people are, to
+     whom they and the authorities can turn about their data (GDPR, article 27; free of it are public bodies, and processing
+     that is occasional, has no sensitive data on a large scale and is unlikely to be a risk). *The risk without one:* a fine of up to 10 million EUR or 2 % of the year's turnover worldwide,
+     whichever is higher (article 83(4)(a)). *Our suggestion:* name a representative service in the EU before our own site is
+     open there, and put its name and address into this notice, which has to say them (article 13(1)(a)). Until the owner has
+     answered, our own site stays closed for the EU (12.TWS15-1). Read at `https://gdpr-info.eu/art-27-gdpr/`,
+     `art-83-gdpr/` and `art-13-gdpr/` on 2 January 2027.
 12.5 **Data-processing agreement**, drafted by Claude, for customers to sign or accept, and the agreements with each
    sub-processor above (each offers one in its settings or legal pages).
 12.6 **Licence review by Claude** of `THIRD_PARTY.md` and the dependency licences that
@@ -1823,6 +1834,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the request is accepted; the `_psl` record stays.
 12.TWS15-1 (**owner** gives the facts, Claude does the rest; before 12.TWS12-2) **The postal address of Vanyre Group LLC** for our own website, as visitors shall see it; and, if the company has them, the register it stands in, its number there and its VAT number. The law wants the address on the site, and the draft (`templates/sites/owner.json`) cannot be saved without it.
    - **Claude:** before a version is made, make sure that `support@vanyre.ai` exists and receives mail: send one to it from an address outside and see it arrive. Then fill in the facts and make the version (`docs/HOWTO.md`, "Make a version of our own website from its draft"). It goes online only by a person's yes, after reading both languages.
+   - **Closed for the EU until the owner has decided on the representative there** (12.4; he has been asked already). The website server cannot shut out single countries, so until then our own site does not go online at all. Our suggestion is a representative service in the EU; its name and address go into the privacy notice of the site before the yes.
    - Confirm: `sites.saveVersion` answers with a version and without notes, and the private link shows the postal address and `support@vanyre.ai` on "Contact" and "Company details".
 12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: `vanyre.ai` and `www.vanyre.ai`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched. The repairs of SR-7 and SR-8 (sign-in), for which this waited, are in `main`. If the console answers that the name is taken, or the name was with a website in the last minutes: wait 5 minutes and try again (a call to the hosting that got no answer counts that long).
    - **Before:** the websites run (12.TWS1-1 and 12.TWS1-2) and `sites.core` may be switched on (12.TWS1-3). The staff project has `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID`; without them the answer is `hosting_unavailable`. The owner's company is active and is the only one with the override `staff`, and it has `sites.core`.
