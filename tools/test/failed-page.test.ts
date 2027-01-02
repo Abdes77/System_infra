@@ -72,6 +72,38 @@ describe('publicPage', () => {
   });
 
   it.each([
+    ['a field whose name has a colon', `- 'textbox "Password: new" [ref=e9]': my secret word`],
+    [
+      'what stands in a field whose name has a colon',
+      `- 'textbox "It''s: new"':\n  - text: my secret word`,
+    ],
+    ['a quoted value', '- textbox "Note": "my secret word: 1"'],
+    [
+      'a row named by the field in it',
+      '- row "Acme my secret word":\n  - cell "my secret word":\n    - textbox "Name": my secret word',
+    ],
+    ['a box around a field', '- checkbox "Allow my secret word"\n- textbox "Who": my secret word'],
+    ['a button named by its code', '- button "Show my secret word":\n  - code: my secret word'],
+    [
+      'a name with quotes in it',
+      `- row "a \\"my secret word\\" b":\n  - textbox "N": '"my secret word"'`,
+    ],
+  ])('leaves out %s', (_what, lines) => {
+    const shown = publicPage(page(lines)).join('\n');
+    expect(shown).not.toContain('secret word');
+    expect(shown).toMatch(/\(\d+ characters\)/);
+  });
+
+  it('cuts a long line, and is quick with one', () => {
+    const [long = '', slashes = ''] = publicPage(
+      page(`- text: ${'word '.repeat(200_000)}`, `- text: ${'a/'.repeat(200_000)}`),
+    );
+    expect(long.length).toBeLessThan(450);
+    expect(long).toMatch(/\(cut\)$/);
+    expect(slashes).toMatch(/\(cut\)$/);
+  });
+
+  it.each([
     ['the query of a link', `- /url: http://x.test/accept?token=abc`, 'abc'],
     ['the fragment of a link', '- /url: http://x.test/p#abc', 'abc'],
     ['a token in a path', `- /url: http://x.test/invite/${TOKEN}`, TOKEN],
@@ -82,6 +114,12 @@ describe('publicPage', () => {
     ['a key in parts of a code', `- code:\n  - generic: ${KEY[0]}\n  - generic: ${KEY[1]}`, 'JBSW'],
     ['a code by itself', '- code: abc', 'abc'],
     ['a backup code', '- listitem: aB3de-Fg4hi', 'aB3de'],
+    ['a backup code on a new line', String.raw`- text: "a\nABCDE-12345"`, 'ABCDE'],
+    ['a short key in groups', '- text: key JBSW Y3DP EHPK', 'JBSW'],
+    ['a secret of a webhook', '- text: whsec_Ab3/dE5fG7hI9jK1lM3/nO5pQ7rS9tU1vW/xY3zA5', 'nO5p'],
+    ['a random token with slashes', '- text: Ab3/dE5fG7hI9jK1lM3/nO5pQ7', 'nO5p'],
+    ['a key of a service', '- text: re_AbC12.dEf34', 'dEf34'],
+    ['who signs in by an address', '- link: https://user:hunter2@hooks.test/x', 'hunter2'],
   ])('leaves out %s', (_what, line, secret) => {
     const shown = publicPage(page(line)).join('\n');
     expect(shown).not.toContain(secret);

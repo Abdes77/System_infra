@@ -52,10 +52,10 @@ test('a visitor signs up, pays and arrives in a working CRM', async ({ page }) =
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 
   // The fake Checkout page of tools/stripe-mock.
-  await expect(page.getByRole('button', { name: 'Pay' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay', exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="tax"]')).toBeVisible();
   const paidAt = Date.now();
-  await page.getByRole('button', { name: 'Pay' }).click();
+  await page.getByRole('button', { name: 'Pay', exact: true }).click();
 
   // Back on the shared address, then into the new workspace.
   await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.ws\\.localhost:3000/`), {

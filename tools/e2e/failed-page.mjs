@@ -1,29 +1,64 @@
 // A reporter of Playwright beside `list`: after the run it prints what the page of each failed test
 // showed, from the `error-context.md` Playwright keeps, which is gone with GitHub's machine. Logs of a
 // public repository are read by everybody, so what may be a secret is left out (`publicPage`): of a
-// field only how much stands in it, of an address nothing after `?` or `#`, and no code or token.
+// field only how much stands in it, of an address nothing after `?` or `#`, and nothing that looks
+// like a code or a token. With more than one page open Playwright keeps one, not always the red one.
 import { readFileSync } from 'node:fs';
 
-/** The most tests whose page is printed, and the most lines of one. */
+/** The most tests whose page is printed, the most lines of one, and the most characters of a line. */
 const TESTS = 10;
 const LINES = 150;
+const LENGTH = 400;
 
 /** A field a person types in, or a piece of code: the pages show keys in one, cut in groups. */
-const FIELD = /^\s*- (?:textbox|searchbox|spinbutton|combobox|code)\b/;
+const FIELD = /^(?:textbox|searchbox|spinbutton|combobox|code)\b/;
+/** What the page itself says inside a field: its placeholder and the choices of a list. */
+const OWN = /^(?:\/placeholder$|option\b)/;
+const NAME = /"((?:[^"\\]|\\.)*)"/;
 const HIDDEN = '(hidden)';
+
+/** A run of the letters of a token: a long piece of it, or all of it when it looks like a random one. */
+const hideToken = (run) =>
+  /\d/.test(run) && /[a-z]/.test(run) && /[A-Z]/.test(run)
+    ? HIDDEN
+    : run.replace(/[\w~+=-]{20,}/g, HIDDEN);
 const SECRETS = [
-  // What follows an address: tokens of links, codes, where a sign-in leads.
+  // What follows an address: tokens of links, codes, where a sign-in leads; and who signs in by it.
   [/[?#][^\s"']+/g, `?${HIDDEN}`],
+  [/\/\/[^/\s@]*@/g, `//${HIDDEN}@`],
   // The codes of an email or an authenticator, and longer numbers.
   [/\d(?:[ -]?\d){5,}/g, HIDDEN],
-  // Ids, tokens, keys; the key of an authenticator in one piece or in groups; backup codes.
-  [/[\w~+/=-]*[\w~+=-]{20,}[\w~+/=-]*/g, HIDDEN],
-  [/\b(?:[A-Z2-7]{4}[ -]){3,}[A-Z2-7]{1,4}\b/g, HIDDEN],
-  [/\b[A-Za-z0-9]{5}-[A-Za-z0-9]{5}\b/g, HIDDEN],
+  // Ids, tokens, keys; the key of an authenticator in groups; backup codes.
+  [/\b(?:whsec|re|sk|pk|rk)_\S+/g, HIDDEN],
+  [/[\w~+/=.-]{20,}/g, hideToken],
+  [/\b(?:[A-Z2-7]{4}[ -]){2,}[A-Z2-7]{1,4}\b/g, HIDDEN],
+  [/(?<![A-Za-z0-9])[A-Za-z0-9]{5}-[A-Za-z0-9]{5}(?![A-Za-z0-9])/g, HIDDEN],
 ];
 
-const withoutSecrets = (line) =>
-  SECRETS.reduce((text, [secret, instead]) => text.replace(secret, instead), line);
+/** A text of YAML without its quotes. */
+function unquoted(text) {
+  if (/^'.*'$/.test(text)) return text.slice(1, -1).replaceAll("''", "'");
+  if (!/^".*"$/.test(text)) return text;
+  try {
+    return String(JSON.parse(text));
+  } catch {
+    return text.slice(1, -1);
+  }
+}
+
+/** A line of the snapshot: how far it is moved in, its element (`button "Send"`) and its text. */
+function parts(line) {
+  const [, before, rest] = /^(\s*(?:- )?)(.*)$/.exec(line);
+  // YAML puts the whole element in quotes when its name has a colon, a brace or the like.
+  const quoted = /^'((?:[^']|'')*)'(?::\s*(.*))?$/.exec(rest);
+  const plain = /^(\/?[a-z]+(?: "(?:[^"\\]|\\.)*")?(?: \[[^\]]*\])*)(?::\s*(.*))?$/.exec(rest);
+  const [element, text] = quoted
+    ? [quoted[1].replaceAll("''", "'"), quoted[2]]
+    : plain
+      ? [plain[1], plain[2]]
+      : ['', rest];
+  return { before, element, text: unquoted((text ?? '').trim()), open: rest.endsWith(':') };
+}
 
 /** The snapshot of the page in an `error-context.md`, line by line, without what may be a secret. */
 export function publicPage(markdown) {
@@ -34,26 +69,42 @@ export function publicPage(markdown) {
     // Playwright's own marks, which say nothing to a reader.
     .replace(/ \[(?:ref|cursor)=[^\]]*\]/g, '')
     .split('\n')
-    .filter((line) => line.trim() !== '');
+    .filter((line) => line.trim() !== '')
+    .map(parts);
+
+  /** What stands in the fields. */
+  const typed = new Set();
   /** How far the field is moved in that the line stands inside of, if it does. */
   let inside = null;
-  return lines.map((line) => {
-    const depth = line.search(/\S/);
+  const shown = lines.map(({ before, element, text, open }) => {
+    const depth = before.search(/\S|$/);
     if (inside !== null && depth <= inside) inside = null;
-    const field = FIELD.test(line);
-    if (inside === null && !field) return withoutSecrets(line);
-    if (field && inside === null) inside = depth;
-    // The placeholder and the choices of a list are the page's own words, as the name of a field.
-    if (/^\s*- (?:\/placeholder:|option\b)/.test(line)) return withoutSecrets(line);
-    const [, before, value] =
-      /^(\s*- (?:[a-z]+)(?: "(?:[^"\\]|\\.)*")?(?: \[[^\]]*\])*:?)(.*)$/.exec(line) ?? [
-        '',
-        `${' '.repeat(depth)}-`,
-        ' ?',
-      ];
-    const typed = value.trim();
-    const own = field ? before : before.replace(/ "(?:[^"\\]|\\.)*"/, ` "${HIDDEN}"`);
-    return withoutSecrets(own) + (typed === '' ? '' : ` (${typed.length} characters)`);
+    const within = inside !== null;
+    const field = FIELD.test(element);
+    if (field && !within) inside = depth;
+    if ((!within && !field) || OWN.test(element)) {
+      const more = text === '' ? (open ? ':' : '') : `${element && ': '}${text}`;
+      return `${before}${element}${more}`;
+    }
+    typed.add(text);
+    // The name of a field is the page's own; the name of what stands in it is its text.
+    const name = field ? undefined : NAME.exec(element)?.[1];
+    if (name) typed.add(name).add(name.replace(/\\(.)/g, '$1'));
+    const own = name ? element.replace(NAME, () => `"${HIDDEN}"`) : element;
+    return `${before}${own}${text === '' ? (open ? ':' : '') : `: (${text.length} characters)`}`;
+  });
+
+  // The page says it again elsewhere: a row, a box or a button is named by all that stands in it.
+  const values = [...typed]
+    .flatMap((value) => [value, JSON.stringify(value).slice(1, -1)])
+    .filter((value) => value.length > 2)
+    .sort((a, b) => b.length - a.length);
+  return shown.map((line) => {
+    const first = values.reduce((text, value) => text.replaceAll(value, HIDDEN), line);
+    // A piece of a word at the cut could be a piece of a token that no pattern knows any more.
+    const cut =
+      first.length > LENGTH ? `${first.slice(0, LENGTH).replace(/\S*$/, '')}(cut)` : first;
+    return SECRETS.reduce((text, [secret, instead]) => text.replace(secret, instead), cut);
   });
 }
 
