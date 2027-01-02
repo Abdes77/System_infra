@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T01:09:49.159Z",
+   "beat": "2027-01-02T01:14:16.592Z",
    "slots": 27,
    "read": 1588
   }
@@ -466,12 +466,12 @@
    "at": "2026-12-30T19:46:28.343Z"
   },
   {
-   "pr": 393,
-   "what": "T12I, first part: taking a person's values out of a record (only tests call it), with keeper-74",
-   "branch": "claude/final-build-t12i-f",
+   "pr": 394,
+   "what": "Chain F's bundle 27: keeper 75",
+   "branch": "claude/chain-f-bundle-27",
    "chain": "f",
-   "deploy": "nothing (no migration, no variable)",
-   "at": "2027-01-02T00:34:26.546Z"
+   "deploy": "client, staff, portal apps and the worker; no migration, no variable",
+   "at": "2027-01-02T01:14:16.592Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",

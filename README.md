@@ -1615,7 +1615,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 393, T12I, first part: taking a person's values out of a record (only tests call it), with keeper-74, chain f. Deploy: nothing (no migration, no variable)
+2. Pull request 394, Chain F's bundle 27: keeper 75, chain f. Deploy: client, staff, portal apps and the worker; no migration, no variable
 
 ## Who builds what
 
@@ -1667,7 +1667,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1588; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1588; 14 places
 - e: last heard from 2027-01-02T00:40Z, orders read 1587 of 1588; 4 places
-- f: last heard from 2027-01-02T01:09Z, orders read 1588 of 1588; 27 places
+- f: last heard from 2027-01-02T01:14Z, orders read 1588 of 1588; 27 places
 
 ## Held by the owner
 
