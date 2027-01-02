@@ -10,7 +10,7 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | S04n Reading, deciding, telling | closed: built, reviewed (five faults repaired), both gates | 9b6795e8e8 |
 | Main cd920b8bac merged | done | the merge commit after it |
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
-| **S06n Measured, and once through a browser** | **issued, in work**; its open work is `S06n-open.patch` beside this file (see below) | |
+| **S06n Measured, and once through a browser** | **built, both gates but the last passed; the review is under way since 08:05 UTC on 2 January** | 271fa00631 |
 | S07n The attack and the review over the whole range | after S06n | |
 | S08n Acceptance and documents | last | |
 
@@ -20,14 +20,12 @@ No pull request is open. `sites.forms` is off and stays off.
 
 1. `git checkout claude/final-build-tws8-f`; `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`.
 2. `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
-3. **If S06n is still open** (its row above, and autobuild/state.json): `git apply autobuild/handoff/TWS8/S06n-open.patch` and go on with the whole verify; start no new builder. The patch belongs to e321c69015; it holds the code and the builder's report. If S06n is closed, the patch is gone or of no use.
+3. **If S06n is still open**, it lacks the review or the closing gate: `next` issues the review again. What the first reviewer had changed and not committed is in this folder as `S06n-open.patch`, if that file is there.
 
 ### What S06n still needs
 
-- (03:50 UTC) Built: the report is in the patch, KWS8 is green with both seeds on the final code (440 and 441 s), the browser test passed three times and costs about 0.5 s. What follows is open.
-- (07:42 UTC) The second whole verify is GREEN (197,755 passed; verify-S06.txt). Open: the build gate, the review, the closing gate.
-- The whole verify between build and gate: `bash autobuild/handoff/TWS8/verify-run.sh S06`, detached, nothing beside it, not across midnight UTC, about 90 minutes. It is the first whole verify on the merge of main cd920b8bac. Then `node autobuild/ab.mjs gate --wait 540`, again and again until it answers.
-- The review (opus, high). Tell the reviewer that the step begins after e321c69015 (`git diff e321c69015 <built>`), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
+- Done on 2 January: built (271fa00631), the whole verify green (197,755 passed), the build gate passed.
+- The review (opus, high). Tell the reviewer that the step begins after the merge (`git diff c2a97f3eee 271fa00631`, KWS8 of the second machine included), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
 - **Before the closing gate of S06n: `node autobuild/ab.mjs pause "plan of S07n and S08n"`.** The gate then closes S06n without issuing S07n, and the plan can be changed: see the next part; then `replan`, `resume`, `next`.
 
 ### S07n, and how its plan changes before it starts (order 1574)
