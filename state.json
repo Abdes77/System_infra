@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T13:09:52.100Z",
+   "beat": "2027-01-02T13:10:01.896Z",
    "slots": 27,
-   "read": 1662
+   "read": 1663
   }
  },
  "homes": {
@@ -13765,6 +13765,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO EVERY CHAIN, to order 1574 (a green GitHub run in place of the local package tests), found by TWS8: the run of a pull request tests the head MERGED with main as main is at that moment, not the head alone. So such a run proves the closing commit only when the head already holds that main: take main in just before the run that is to count, and let the check ask for it. TWS8's draft pull request is 400 (4357e6eab3), not for the lane."
+  },
+  {
+   "n": 1663,
+   "at": "2027-01-02T13:10:01.896Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 94 percent at 13:09 UTC on 2 January, Fable 48. The first slow-tests run by the clock (53298493953, main 9b0cbaafe0) is red; the keeper looks."
   }
  ],
  "parts": {
