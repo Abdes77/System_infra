@@ -4,6 +4,9 @@ import type { PlatformApi, PublicPlan, SeatBounds } from '@erp/db';
 /** The plan of a signup that names none; its Stripe price carries the lookup key of the same name. */
 export const PLAN_KEY = 'standard';
 
+/** The most seats one signup may ask for, whatever the plan's own bounds are. */
+export const SEATS_MAX = 100_000;
+
 /** Why nothing is sold: the plan, or the number of seats and the bound it breaks. */
 export type SaleRefusal =
   | { path: 'planKey'; code: 'plan_not_available' }

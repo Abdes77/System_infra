@@ -19,7 +19,14 @@ import {
 import { z } from 'zod';
 import { platformAppHost } from '../domain.ts';
 import { onceAtATime } from '../middleware/cache.ts';
-import { choiceOf, type PriceRead, priceOfLine, soldTo, termsOf } from '../plan-terms/index.ts';
+import {
+  choiceOf,
+  type PriceRead,
+  priceOfLine,
+  SEATS_MAX,
+  soldTo,
+  termsOf,
+} from '../plan-terms/index.ts';
 import { localEnvironment } from '../tenant-payments/config.ts';
 import { entitlementsOf, STAFF_ENTITLEMENT } from './entitlements.ts';
 import type { SiteLoader } from './loaders.ts';
@@ -122,7 +129,9 @@ async function priceOf(reading: Reading, planKey: string, offerId?: string): Pro
 
 /**
  * The terms for a visitor nobody knows, with the fewest seats they can be had for; null: not sold so.
- * The refusal names the seats: first the plan's fewest, then as many as an offer with a card allows.
+ * The refusal names the seats: first the plan's fewest, then as many as an offer with a card allows. An
+ * offer for the whole plan that allows more than the plan sells leaves no number: signup finds it without
+ * a code as well, so the plan is sold to nobody and has no card.
  */
 async function termsNow(reading: Reading, { plan: planKey, offer: code }: Item) {
   let seats = 1;
@@ -138,6 +147,7 @@ async function termsNow(reading: Reading, { plan: planKey, offer: code }: Item) 
     const { path, code: why, message } = sold.refused;
     if (path !== 'seats' || why === 'too_many') return null;
     seats = Number(message);
+    if (seats > SEATS_MAX) return null;
   }
   return null;
 }

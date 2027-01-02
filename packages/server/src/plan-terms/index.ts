@@ -24,5 +24,12 @@ export {
   type SalePrice,
   type SaleTax,
 } from './price.ts';
-export { judgeSale, limitsWithSeats, PLAN_KEY, type Sale, type SaleRefusal } from './sale.ts';
+export {
+  judgeSale,
+  limitsWithSeats,
+  PLAN_KEY,
+  type Sale,
+  type SaleRefusal,
+  SEATS_MAX,
+} from './sale.ts';
 export { offerTerms, type PriceRead, type Terms, termsOf, whatFollows } from './terms.ts';

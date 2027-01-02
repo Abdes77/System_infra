@@ -487,7 +487,14 @@ describe('what is not sold now has no card', () => {
     const withCard = await offer(stopped.key, { card: true });
     const live = await offer(other.key, { price: await other.ready({ livemode: true }) });
     const gone = { plan: 'no-such-plan', offer: null };
-    const items = [bare(stopped), withCard.item, live.item, bare(retired), bare(hidden), gone];
+    // More users than one signup may ask for.
+    const huge = await sold({ seatMin: 100_001 });
+    const answer = await (await visitor())('terms', { planKey: huge.key, seats: 100_001 });
+    expect(answer.data.data?.issues).toEqual([{ path: 'seats', code: 'out_of_range' }]);
+    const items = [
+      ...[bare(stopped), withCard.item, live.item, bare(retired), bare(hidden), gone],
+      bare(huge),
+    ];
     expectNoCard(await visit((await siteOf(items)).host));
     // The others stay, in their order; a plan is not there twice when its code gives nothing.
     const [first, second] = [await sold(), await sold()];
@@ -496,6 +503,39 @@ describe('what is not sold now has no card', () => {
     const page = await visit((await siteOf(some)).host);
     expect(page.cards.map(({ key }) => key)).toEqual([second.key, first.key]);
     await expectSameAtSignup(page);
+  });
+
+  it('the offer for the whole plan, with a card, that allows more users than the plan sells: signup sells the plan with no number of users, so it has no card', async () => {
+    const p = await sold({ seatMax: 2 });
+    const whole = await offer(p.key, { scope: 'plan', card: true, limits: { seats: 5 } });
+    const coded = await offer(p.key, { card: true, limits: { seats: 4 } });
+    // Without a code signup finds the offer by itself: with a code that gives nothing too.
+    const dead = { plan: p.key, offer: 'no-such-code' };
+    const other = await sold();
+    const named = [bare(p), dead, coded.item, bare(other)];
+    const { host } = await siteOf(named);
+    const page = await visit(host);
+    expect(page.cards.map(({ key }) => key)).toEqual([other.key]);
+    expect(page.html).not.toContain(p.key);
+    await expectSameAtSignup(page);
+    const asks = await visitor();
+    const saysOf = async (input: object) => {
+      const { status, data } = await asks('terms', { planKey: p.key, ...input });
+      return [status, data.data?.issues];
+    };
+    const more = { path: 'seats', code: 'offer_seats', message: '5' };
+    for (const input of [{}, { seats: 2 }, { offer: dead.offer }]) {
+      expect(await saysOf(input)).toEqual([422, [more]]);
+    }
+    const most = { path: 'seats', code: 'too_many', message: '2' };
+    expect(await saysOf({ seats: 5 })).toEqual([422, [most]]);
+
+    // Once that offer is ended, the plan is sold again, and the page says so.
+    await sql(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [whole.id]);
+    const after = await visit((await siteOf([coded.item])).host);
+    expect(after.cards).toMatchObject([{ seats: 1, offer: null, price: { amount: 900 } }]);
+    expect(after.links).toEqual([`${SIGNUP}?plan=${p.key}`]);
+    await expectSameAtSignup(after);
   });
 });
 

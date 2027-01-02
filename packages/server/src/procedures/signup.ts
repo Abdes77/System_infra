@@ -60,6 +60,7 @@ import {
   priceOfLine,
   type SalePrice,
   type SaleTax,
+  SEATS_MAX,
   saleIssue,
   soldTo,
   termsOf,
@@ -71,7 +72,6 @@ import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const NAME_MAX = 100;
-const SEATS_MAX = 100_000;
 
 /** The issue of a number of seats that no plan is sold with; null: the plan's own bounds decide. */
 function seatsIssue(seats: number): Issue | null {
