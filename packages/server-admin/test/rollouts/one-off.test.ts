@@ -372,13 +372,18 @@ describe('upgrades.apply', () => {
          values ($1::uuid, $2::uuid, 'delete', 'running', now() + interval '1 day')`,
         [newId(), deleted],
       );
-      const said = ['upgrades.plan', 'upgrades.apply'].map(async (procedure) =>
-        resultsOf(await ask(procedure, input([moved, deleted, c]))).map(({ ok, code, message }) =>
-          ok ? true : [code, message],
-        ),
-      );
       const expected = [['ERROR', BEING_MOVED], ['CONFLICT', expect.any(String)], true];
-      expect(await Promise.all(said)).toEqual([expected, expected]);
+      // The plan first: once `c` is upgraded there is none any more.
+      for (const procedure of ['upgrades.plan', 'upgrades.apply']) {
+        const said = resultsOf(await ask(procedure, input([moved, deleted, c])));
+        expect(
+          said.map(({ ok, code, message }) => (ok ? true : [code, message])),
+          procedure,
+        ).toEqual(expected);
+      }
+      expect(resultsOf(await ask('upgrades.plan', input([c])))).toMatchObject([
+        { ok: false, code: 'CONFIG_FORMAT', issues: [{ path: 'target', code: 'not_newer' }] },
+      ]);
       await setHosting('active');
       for (const tenantId of [moved, deleted]) {
         expect(await touches(tenantId)).toEqual([]);
@@ -472,6 +477,22 @@ describe('upgrades.apply', () => {
 });
 
 describe('the same tenant in a wave and in a one-off at once', () => {
+  /** Until `n` sessions wait for a lock in `b`. */
+  const waiting = async (n: number) =>
+    vi.waitFor(
+      async () =>
+        expect(
+          await t.world.owner(
+            'b',
+            // A wait for a row names no database: that of the other locks of its session does.
+            `select distinct w.pid from pg_locks w join pg_locks g on g.pid = w.pid
+              where not w.granted and w.locktype <> 'virtualxid' and g.database =
+                    (select oid from pg_database where datname = current_database())`,
+          ),
+        ).toHaveLength(n),
+      { timeout: 10_000, interval: 20 },
+    );
+
   it.each(['wave', 'one-off'] as const)(
     'the %s is first: the other is refused stale_base, finds the upgrade written, and both count it',
     async (first) => {
@@ -487,20 +508,6 @@ describe('the same tenant in a wave and in a one-off at once', () => {
           outcomes[who] = made[0];
           return made;
         };
-      const waiting = async (n: number) =>
-        vi.waitFor(
-          async () =>
-            expect(
-              await t.world.owner(
-                'b',
-                // A wait for a row names no database: that of the other locks of its session does.
-                `select distinct w.pid from pg_locks w join pg_locks g on g.pid = w.pid
-                  where not w.granted and w.locktype <> 'virtualxid' and g.database =
-                        (select oid from pg_database where datname = current_database())`,
-              ),
-            ).toHaveLength(n),
-          { timeout: 10_000, interval: 20 },
-        );
       const runs = {
         wave: () => tick(waved, noting('wave')),
         'one-off': () => pass({ deps: { apply: noting('one-off') } }),
@@ -530,6 +537,52 @@ describe('the same tenant in a wave and in a one-off at once', () => {
       const [mine] = (await targets(id)) as { outcome: { items: unknown[] } }[];
       expect(mine?.outcome.items).toHaveLength(first === 'wave' ? 0 : 1);
       expect((await targets(waved))[0]?.outcome).toBeNull();
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the wave began to write before the one-off was asked for: the loser still counts it, whatever the times say',
+    async () => {
+      const [tenantId = ''] = await tenants(1);
+      const waved = await waves([tenantId]);
+      withoutPasses();
+      const held = gate();
+      const locked = gate();
+      const holder = holding(tenantId, locked.open, held.passed);
+      await locked.passed;
+      const wave = tick(waved);
+      await waiting(1);
+      const { id, answer } = await asked(input([tenantId]));
+      let lost: UpgradeOutcome | undefined;
+      const oneOff = pass({
+        deps: {
+          apply: async (...args) => {
+            const made = await applyUpgrade(...args);
+            [lost] = made;
+            return made;
+          },
+        },
+      });
+      await waiting(2);
+      held.open();
+      await Promise.all([holder, wave, oneOff]);
+
+      expect(lost).toMatchObject({ ok: false, code: 'CONFLICT' });
+      // The version is older than the request by its own time, which is that of the wave's transaction.
+      const [{ before } = { before: null }] = await t.world.owner(
+        'b',
+        `select created_at < $2::timestamptz as before from tenant.config_versions
+          where tenant_id = $1::uuid and version = 2`,
+        [tenantId, new Date((await rollout(id)).planned_at as string).toISOString()],
+        tenantId,
+      );
+      expect(before).toBe(true);
+      expect(resultsOf(await answer)).toMatchObject([
+        { ok: true, version: 2, from: { version: 1 }, to: { version: 2 }, items: [] },
+      ]);
+      expect(await versions(tenantId)).toEqual(UPGRADED);
+      for (const both of [waved, id]) expect(await statesOf(both)).toEqual(['applied']);
     },
     CASE_MS,
   );
@@ -806,6 +859,79 @@ describe('a target that was begun and left', () => {
       await pass();
       expect(await statesOf(id)).toEqual(['failed interrupted']);
       expect(await versions(stuck)).toEqual(AS_IT_WAS);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'who asked lost the right meanwhile: interrupted, for the workspace was opened and may be upgraded',
+    async () => {
+      const [left = '', planned = ''] = await tenants(2);
+      const { id, answer } = await begun([left, planned], [left]);
+      await t.sql(`update staff."user" set banned = true where id = $1::uuid`, [staff]);
+      await pass();
+      const codes = resultsOf(await answer).map(({ ok, code }) => [ok, code]);
+      expect(codes).toEqual([
+        [false, 'interrupted'],
+        [false, 'forbidden'],
+      ]);
+      expect(await statesOf(id)).toEqual(['failed interrupted', 'failed forbidden']);
+      for (const tenantId of [left, planned]) {
+        expect(await versions(tenantId)).toEqual(AS_IT_WAS);
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
+    'its workspace is being moved when it is taken up again: interrupted, and reported to nobody; one being deleted keeps its code',
+    async () => {
+      const [moved = '', deleted = ''] = await tenants(2);
+      const { id, answer } = await begun([moved, deleted], [moved, deleted]);
+      const setHosting = (to: string) =>
+        t.world.owner('b', 'select hosting.set_state($1::uuid, $2, null)', [moved, to]);
+      await setHosting('read_only');
+      await t.sql(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, lease_until)
+         values ($1::uuid, $2::uuid, 'delete', 'running', now() + interval '1 day')`,
+        [newId(), deleted],
+      );
+      const said = lines();
+      await pass();
+      await setHosting('active');
+      await t.sql('delete from platform.tenant_operations');
+      expect(await statesOf(id)).toEqual(['failed interrupted', 'failed CONFLICT']);
+      expect(resultsOf(await answer).map(({ code }) => code)).toEqual(['interrupted', 'CONFLICT']);
+      expect(said()).not.toContain('one-off upgrade failed');
+    },
+    CASE_MS,
+  );
+
+  it(
+    'no pass came for more than 30 minutes, and the database is there: it is looked at first, and its upgrade counts',
+    async () => {
+      const [tenantId = ''] = await tenants(1);
+      withoutPasses();
+      const { id, answer } = await asked(input([tenantId]));
+      const died = gate();
+      void pass({
+        deps: {
+          apply: async (...args) => {
+            await applyUpgrade(...args);
+            died.open();
+            return new Promise<never>(() => {});
+          },
+        },
+      });
+      await died.passed;
+      await abandoned(id);
+      await age(id, 'planned_at', 45);
+      await pass();
+      expect(resultsOf(await answer)).toMatchObject([{ ok: true, version: 2, items: [] }]);
+      startPassesBy(passHere);
+      expect((await ask('rollouts.rollback', { rolloutId: id })).data).toMatchObject({
+        ...{ rolledBack: 1, refused: [], left: 0 },
+      });
     },
     CASE_MS,
   );

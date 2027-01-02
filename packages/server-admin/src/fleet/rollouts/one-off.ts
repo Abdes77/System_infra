@@ -11,8 +11,9 @@
 //   - the tenant's own log gets `staff_access.upgrade` before anything of it is read, once for the rollout, also
 //     when a process died in between. `applying` is written after that row, so a target found `applying` has it;
 //   - a target that was begun and left (a process died, its database went away) is looked at by the next pass: the
-//     tenant's log says whether this rollout upgraded it. When nobody could look for 30 minutes, or nothing was
-//     written within 10, it is `interrupted`; when the tenant is gone, it ends at once. So every one-off ends;
+//     tenant's log says whether this rollout upgraded it. When nobody could look for 30 minutes, nothing was
+//     written within 10, or nobody may begin it again, it is `interrupted`; when the tenant is gone, it ends at
+//     once. So every one-off ends;
 //   - what is done in one tenant has a time limit, and a database that gave no answer is left alone for the rest of
 //     the pass, so that it holds up no other customer;
 //   - with the end of a target its `outcome` is written: what `applyUpgrade` answered, for the waiting request. It
@@ -60,7 +61,6 @@ import {
   TARGET_COLUMNS,
   type Target,
   targetOf,
-  upgradeWrittenOf,
   type WaveContext,
   type WaveReport,
 } from './waves.ts';
@@ -205,13 +205,13 @@ select ${TARGET_COLUMNS}, t.state, lower(own.database_id) as database
  where t.rollout_id = $1::uuid and t.state in ('planned', 'applying')
  order by t.tenant_id`;
 
-/** Ends the targets in state `$5` that are older than `$6` minutes, of one tenant or (null) of all. */
+/** Ends the targets in state `$5` that are older than `$6` minutes, of the tenants `$7` or (null) of all. */
 const END_OLD_SQL = `
 update platform.rollout_targets t
    set state = 'failed', error_code = $3::text, outcome = $4::text::jsonb
  where t.rollout_id = $1::uuid and t.state = $5::text
    and t.planned_at < now() - make_interval(mins => $6::int)
-   and ($7::uuid is null or t.tenant_id = $7::uuid) and ${HELD}
+   and ($7::uuid[] is null or t.tenant_id = any($7::uuid[])) and ${HELD}
 returning 1`;
 
 /** Ends the open targets whose tenant is gone, in the words of `TenantNotFoundError`. */
@@ -269,12 +269,13 @@ interface Run {
   report: WaveReport;
 }
 
-/** Ends the target with a failure; what nobody foresaw is reported. */
+/** Ends the target with a failure, in the words `instead` where given; what nobody foresaw is reported. */
 async function fail(
   { aim, ctx, report }: Run,
   tenantId: string,
   failure: UpgradeFailure,
   from: 'planned' | 'applying',
+  instead?: { code: string; message: string },
 ): Promise<void> {
   const outcome = foreseen(failure);
   if (outcome.code === 'ERROR') {
@@ -282,18 +283,20 @@ async function fail(
     if (storedError(cause).stored.type === 'hosting') outcome.message = BEING_MOVED;
     else tell(aim.rolloutId, cause);
   }
-  if (await markFailed(aim, tenantId, ctx, { ...outcome, outcome }, [from])) report.failed++;
+  const end = instead ?? outcome;
+  if (await markFailed(aim, tenantId, ctx, { ...end, outcome: end }, [from])) report.failed++;
 }
 
-/** Ends what is too old in this state, of one tenant or of all; how many. */
+/** Ends what is too old in this state, of these tenants or of all; how many. */
 async function endOld(
   { aim, ctx, report }: Run,
   what: { code: string; message: string },
   state: 'planned' | 'applying',
   minutes: number,
-  tenantId: string | null = null,
+  tenantIds: string[] | null = null,
 ): Promise<number> {
-  const of = [aim.rolloutId, ctx.holder, what.code, JSON.stringify(what), state, minutes, tenantId];
+  const words = [what.code, JSON.stringify(what)];
+  const of = [aim.rolloutId, ctx.holder, ...words, state, minutes, tenantIds];
   const { length } = await db().query(END_OLD_SQL, of);
   report.failed += length;
   return length;
@@ -318,27 +321,38 @@ async function ownUpgrade({ actor }: Run, { tenantId, plannedAt }: Target): Prom
   return row?.version ?? null;
 }
 
-/**
- * The version that upgraded the tenant since it was asked for, or null: this rollout's, by a process that died,
- * else another writer's, a wave of a rollout. A tenant that was there before the request is none.
- */
-const writtenOf = (run: Run, target: Target): Promise<number | null> =>
-  answersWithin(
-    LOOK_MS,
-    ownUpgrade(run, target).then(
-      (own) => own ?? upgradeWrittenOf(target.tenantId, run.aim, target.plannedAt, true),
-    ),
-  );
+/** The configuration versions of a tenant, the newest first. */
+const versionsOf = (tenantId: string) => listVersions(getTenantDb(tenantId));
 
-/** Ends a target whose tenant was upgraded already, by a pass that died or by another writer. */
-async function found(run: Run, tenantId: string, version: number): Promise<void> {
+/**
+ * Ends a target whose tenant was upgraded since it was asked for; whether it was. By this rollout, in a process
+ * that died, or by another writer, a wave of a rollout: a version made after `seen`, the newest one this pass had
+ * read before it began, whatever the clocks say and whenever its transaction began; else one that is younger than
+ * the request. A tenant that was there before the request is none.
+ */
+async function endWritten(run: Run, target: Target, seen?: number): Promise<boolean> {
   const { aim, ctx, report } = run;
+  const { tenantId, plannedAt } = target;
+  const pinOf = (pins: readonly Pin[]) => pins.find((p) => p.templateId === aim.templateId);
+  const since = plannedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(plannedAt);
+  const look = async () => {
+    const own = await ownUpgrade(run, target);
+    const versions = await versionsOf(tenantId);
+    const others = versions.find(
+      (v) =>
+        v.source === 'upgrade' &&
+        pinOf(v.pins)?.version === aim.targetVersion &&
+        ((seen !== undefined && v.version > seen) || Date.parse(v.createdAt) >= since),
+    );
+    return { version: own ?? others?.version ?? null, versions };
+  };
+  const { version, versions } = await answersWithin(LOOK_MS, look());
+  if (version === null) return false;
   const to: Pin = { templateId: aim.templateId, version: aim.targetVersion };
-  const versions = await answersWithin(LOOK_MS, listVersions(getTenantDb(tenantId)));
-  const before = versions.find((v) => v.version < version);
-  const from = before?.pins.find((p) => p.templateId === aim.templateId) ?? to;
+  const from = pinOf(versions.find((v) => v.version < version)?.pins ?? []) ?? to;
   const outcome: OneOffOutcome = { version, from, to, items: [] };
   if (await markApplied(aim, tenantId, version, ctx, undefined, outcome)) report.applied++;
+  return true;
 }
 
 /** The row in the tenant's own log; no deletion of it runs then, and nothing of it was read. */
@@ -364,27 +378,31 @@ async function upgradeTarget(run: Run, target: Target & { applying: boolean }): 
   const { aim, staffId, actor, choices, ctx, report } = run;
   const { tenantId, applying } = target;
   const state = applying ? 'applying' : 'planned';
-  if (applying) {
-    // Whoever began it is gone: nobody else holds the rollout.
-    const written = await writtenOf(run, target);
-    if (written !== null) return found(run, tenantId, written);
-  }
-  if ((await endOld(run, applying ? INTERRUPTED : EXPIRED, state, 10, tenantId)) > 0) return;
+  // Whoever began it is gone: nobody else holds the rollout.
+  if (applying && (await endWritten(run, target))) return;
+  if ((await endOld(run, applying ? INTERRUPTED : EXPIRED, state, 10, [tenantId])) > 0) return;
   // Read anew each time, never from the cache of the gate.
   const rights = staffId === null ? null : await editorRights(db(), staffId);
   if (!rights?.includes('upgrades.run')) {
-    const failure = { code: FORBIDDEN.code, outcome: FORBIDDEN };
-    if (await markFailed(aim, tenantId, ctx, failure, [state])) report.failed++;
+    // One that was begun is not "unopened", and what was begun may still be written.
+    const why = applying ? INTERRUPTED : FORBIDDEN;
+    if (await markFailed(aim, tenantId, ctx, { code: why.code, outcome: why }, [state])) {
+      report.failed++;
+    }
     return;
   }
   try {
     await answersWithin(LOOK_MS, enter(run, target));
   } catch (error) {
     if (error instanceof TenantReachOffError || isTimeout(error)) throw error;
-    return fail(run, tenantId, failed(tenantId, error), state);
+    const failure = failed(tenantId, error);
+    // The same of one that was begun; the code of a deletion stays.
+    const interrupted = applying && failure.code !== 'CONFLICT';
+    return fail(run, tenantId, failure, state, interrupted ? INTERRUPTED : undefined);
   }
   // Another pass holds the rollout by now: the target is its.
   if ((await db().query(BEGIN_SQL, [aim.rolloutId, ctx.holder, tenantId])).length === 0) return;
+  const [newest] = await answersWithin(LOOK_MS, versionsOf(tenantId));
   const to = { templateId: aim.templateId, version: aim.targetVersion };
   const mine = Object.hasOwn(choices, tenantId) ? choices[tenantId] : undefined;
   // One that takes longer may still be written: then the next pass finds it, by its row in the log.
@@ -405,16 +423,15 @@ async function upgradeTarget(run: Run, target: Target & { applying: boolean }): 
     if (await markApplied(aim, tenantId, version, ctx, notices, kept)) report.applied++;
     return;
   }
-  const written = await writtenOf(run, target);
-  if (written !== null) return found(run, tenantId, written);
+  if (await endWritten(run, target, newest?.version ?? 0)) return;
   await fail(run, tenantId, outcome, 'applying');
 }
 
 /**
  * The unit of a one-off rollout, under its lease: every open target of a database this process reaches, while at
  * least `ctx.minLeftMs` is left, and the end once none is open. Answers whether it ended. First, before any tenant
- * is opened, what nobody will do any more ends, also where no process reaches the database: its request is
- * answered, and the other tenants can be rolled back.
+ * is opened, what nobody will begin any more ends; what was begun and left ends once it is old and nobody can look,
+ * also where no process reaches the database: its request is answered, and the other tenants can be rolled back.
  */
 export async function applyOneOff(
   rolloutId: string,
@@ -441,31 +458,38 @@ export async function applyOneOff(
   const held = [rolloutId, ctx.holder];
   report.failed += (await db().query(END_GONE_SQL, held)).length;
   await endOld(run, EXPIRED, 'planned', 10);
-  await endOld(run, INTERRUPTED, 'applying', LEFT_MINUTES);
   const open = await db().query<Record<string, unknown>>(OPEN_SQL, [rolloutId]);
   // A database that gave no answer in this pass is asked nothing more in it, by any one-off.
   const silent = ctx.silent ?? new Set<string>();
   const databases = open.map(({ database }) => String(database)).filter((id) => !silent.has(id));
   const off = new Set(await unreachedOf(databases, ctx.deps.reachOf));
   for (const databaseId of off) ctx.leftOut?.(databaseId);
+  /** The tenants this pass could not look at, or not to the end. */
+  const unseen: string[] = [];
   const errors = await mapLimit(open, ROLLOUT_CONCURRENCY, async (of) => {
     if (ctx.left() < ctx.minLeftMs) {
       report.stoppedForBudget = true;
       return null;
     }
     const database = String(of.database);
-    if (off.has(database) || silent.has(database)) return null;
+    const target = targetOf(of);
+    if (off.has(database) || silent.has(database)) {
+      unseen.push(target.tenantId);
+      return null;
+    }
     try {
-      await upgradeTarget(run, { ...targetOf(of), applying: of.state === 'applying' });
+      await upgradeTarget(run, { ...target, applying: of.state === 'applying' });
       return null;
     } catch (error) {
       if (isTimeout(error)) silent.add(database);
+      unseen.push(target.tenantId);
       // Not reached any more since it was asked: another host goes on.
       if (!(error instanceof TenantReachOffError)) return { error };
       ctx.leftOut?.(error.databaseId);
       return null;
     }
   });
+  if (unseen.length > 0) await endOld(run, INTERRUPTED, 'applying', LEFT_MINUTES, unseen);
   const ended = await db().query(END_SQL, held);
   const first = errors.find((e) => e !== null);
   if (first) throw first.error;

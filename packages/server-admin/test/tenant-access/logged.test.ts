@@ -470,10 +470,9 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'fleet/rollouts/one-off.ts',
-    expression:
-      'const versions = await answersWithin(LOOK_MS, listVersions(getTenantDb(tenantId)));',
+    expression: 'const versionsOf = (tenantId: string) => listVersions(getTenantDb(tenantId));',
     kind: 'logged',
-    reason: `found: the pins before an upgrade that is there already, for the answer, after the log row: ${ONE_OFF}`,
+    reason: `the versions of the tenant once the target was begun, and what another writer wrote, after the log row: ${ONE_OFF}`,
   },
   {
     file: 'fleet/rollouts/one-off.ts',

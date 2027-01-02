@@ -10750,13 +10750,15 @@ input (`cursor.asked`). An id that is no UUID or names no tenant is answered by 
 - A target found `applying` was begun and left. The next pass looks into the tenant's log: the row of the change
   (`config.upgrade`) has the request id `rollout:<id>`, written in the same transaction, so neither a clock nor an
   older upgrade to the same version can mislead it. There: `applied`, `items: []`, as for an upgrade another
-  rollout wrote since the request. Not there: it goes on, or is `interrupted` once it is 10 minutes old. Where
-  nobody can look (the database is away or reached by no host) it is `interrupted` after 30 minutes, and where the tenant is gone
-  it ends at once; both before any tenant is opened. So every one-off ends, its other tenants can be taken back,
-  and its `outcome` and `choices` are cleared.
+  rollout wrote since the request. Not there: it goes on, or is `interrupted` once it is 10 minutes old or may not be
+  begun again (the right is gone, the workspace takes no change; while a deletion runs `CONFLICT`). Where the pass
+  could not look (the database is away or reached by no host) it is `interrupted` after 30 minutes, and where the
+  tenant is gone it ends at once. So every one-off ends, its other tenants can be taken back, and its `outcome` and
+  `choices` are cleared.
 - **A database that gives no answer holds up no other customer.** A look takes 5 s at most and an upgrade 15
   (`LOOK_MS`, `UPGRADE_MS`); after that the pass leaves the database alone in every one-off, and one-offs with a target that was left
-  come last. An upgrade that went on behind such a limit is found by its log row.
+  come last. An upgrade that went on behind such a limit is found by its log row while its target is open; after that
+  it may still be written, and nobody looks (`docs/RUNBOOK.md`, "One-off upgrades").
 - The end clears the lease with it, so a rollback need not wait for a process that died right after it.
 - A failure pauses nothing, raises nothing and stops nobody. `rollouts.pause` and `cancel` refuse a one-off
   (`not_running`, `not_open`): it ends by itself. `rollouts.rollback` takes it back like any other.
@@ -10765,7 +10767,7 @@ input (`cursor.asked`). An id that is no UUID or names no tenant is answered by 
 - `rollouts.list`, the alert and `pauseRolloutsOf` leave one-offs out; `rollouts.get` says `oneOff: true`.
   `rollouts_open_waves_idx` holds one open rollout in waves per template, and one-offs run beside it. Should both
   reach one tenant at once, `commitVersion` refuses the slower `stale_base`; it finds the upgrade written and
-  counts it too.
+  counts it too. A one-off knows it by its number: it came after the newest version the pass had read before it began.
 
 **Rollback.** `rollouts.rollback` (`rollbackRollout`, `fleet/rollouts/control.ts`) takes
 up to 100 `applied` targets (all, one wave from 1 on, or named tenants), a staff task for each

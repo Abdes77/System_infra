@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": {
-    "id": "T12HS10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "271de73bd1f2279e31e3149a3fd495ef77903f67",
-    "issued": false,
-    "issued_at": "2027-01-02T06:45:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -101,7 +92,7 @@
       "attempts": 0
     },
     "T12HS10": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test packages/server-admin/test/upgrades packages/server-admin/test/rollouts packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/tenant-access/logged.test.ts tools/seed packages/server/test/isolation/rollouts.test.ts packages/server-admin/test/views/views-staff.test.ts packages/server-admin/test/overrides/no-record-data.test.ts tools/test/rollout-tick.test.ts"
@@ -109,10 +100,20 @@
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "e918aede2db56fe60d4005611c064430a5bd5850",
           "at": "2027-01-02T09:14:07Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), docs/RUNBOOK.md (M), docs/contracts/configuration.md (M), packages/server-admin/src/fleet/rollouts/one-off.ts (M) and 4 more",
+          "at": "2027-01-02T10:00:02Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T10:00:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS11": {
       "status": "todo",
@@ -357,5 +358,6 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "join of T12HS13, then the whole run, then main, between T12HS10 and T12HS11"
 }

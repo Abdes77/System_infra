@@ -2,7 +2,7 @@
 // autobuild/steps/T11E-contract.md section 4): the units the rollout tick runs, under the rollout's
 // lease, for a `running` rollout and for a `paused` or `cancelled` one that still has `applying`
 // targets (the recheck only). The one-off rollouts of `upgrades.apply` have a unit of their own
-// (`one-off.ts`), which uses the targets, the marks and the recheck of this file.
+// (`one-off.ts`), which uses the targets and the marks of this file.
 //
 // Nothing is written in the name of somebody who may not do it any more: before each batch the person the
 // rollout runs for (`cursor.actor`) is looked up, and one who is no longer staff, or has lost
@@ -240,14 +240,12 @@ export interface Aim {
  * to the target, or null. A version of source `upgrade` that pins the template at the target
  * version and was created at or after the target was planned counts (the newest such one); an
  * older one (an upgrade rolled back before planning) does not. Else the published version counts
- * when its pins name the template at the target version or later; not with `sinceOnly`, where a tenant that
- * was there before it was planned is no upgrade.
+ * when its pins name the template at the target version or later.
  */
 export async function upgradeWrittenOf(
   tenantId: string,
   aim: Omit<Aim, 'rolloutId'>,
   plannedAt: string | null,
-  sinceOnly = false,
 ): Promise<number | null> {
   const tenantDb = getTenantDb(tenantId);
   const since = plannedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(plannedAt);
@@ -260,7 +258,6 @@ export async function upgradeWrittenOf(
       v.pins.some((p) => p.templateId === aim.templateId && p.version === aim.targetVersion),
   );
   if (upgrade) return upgrade.version;
-  if (sinceOnly) return null;
   const published = await getPublished(tenantDb);
   const pinned = published?.pins.some(
     (p) => p.templateId === aim.templateId && p.version >= aim.targetVersion,

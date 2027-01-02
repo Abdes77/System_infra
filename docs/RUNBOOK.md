@@ -3951,11 +3951,16 @@ within 10 minutes ends by itself.
   and the header `x-staff-task`. The results are kept for 10 minutes after the end, the targets for good.
 - A customer `expired`: nobody began it within 10 minutes. `forbidden`: who asked may not run upgrades any more. In both
   nothing of the customer was opened. Ask again.
-- A customer `interrupted`: the upgrade was begun, and then the process died or the database went away. Nobody can say
-  whether it was written, so look first: the versions on the Configuration tab of the customer. Upgraded: nothing is to
-  be done; `rollouts.rollback` of this rollout does not take the customer, `upgrades.rollback` does. Not upgraded: ask
-  again. It comes after 10 minutes when a staff process looked and found nothing, after 30 when none could look; until
-  then the call answers `task_pending` and `rollouts.rollback` `rollout_running`.
+- A customer `interrupted`: the upgrade was begun, and then the process died, the database went away, or nobody might
+  begin it again (who asked lost the right, or the workspace was being moved). Nobody can say whether it was written, so
+  look first: the versions on the Configuration tab of the customer. Upgraded: nothing is to be done. Not upgraded: ask
+  again, or, when the customer shall stay as it is, look again some hours later: a process that still waits for the
+  database may write the upgrade once it answers. It comes after 10 minutes when a staff process looked and found
+  nothing, after 30 when none could look; until then the call answers `task_pending` and `rollouts.rollback`
+  `rollout_running`.
+- **After `rollouts.rollback` of a one-off** look in `rollouts.targets` for customers that are `failed` with the code
+  `interrupted`. The rollback does not take them and does not name them. Look at the versions of each, now and some hours
+  later: one that was upgraded all the same is taken back with `upgrades.rollback`.
 - A customer `ERROR`: the reason is in the error reports (`one-off upgrade failed`), not in the answer.
 
 **Releasing T12HS10.** The admin project and the staff worker get this release together. The rollout tick of an older
