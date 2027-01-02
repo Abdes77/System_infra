@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-02T17:58:18.091Z",
+   "beat": "2027-01-02T18:29:26.939Z",
    "slots": 3,
-   "read": 1688
+   "read": 1689
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -344,13 +344,6 @@
    "at": "2026-12-31T22:23:00.084Z",
    "branch": "claude/final-build-tab4-f"
   },
-  "TWS15": {
-   "chain": "e",
-   "at": "2027-01-02T08:35:38.496Z",
-   "session": "session_01LiNex46msF3QAJQthrJi8J",
-   "branch": "claude/final-build-tws15",
-   "order": 1637
-  },
   "TWS2": {
    "chain": "e",
    "at": "2027-01-02T13:35:16.486Z",
@@ -474,14 +467,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 399,
-   "what": "TWS15, early part: the owner's site with plans and offers",
-   "branch": "claude/final-build-tws15",
-   "chain": "e",
-   "deploy": "no migration; seed:platform; project site: APP_DOMAIN, PLAN_PRICES_MODE",
-   "at": "2027-01-02T17:58:18.091Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -13989,6 +13974,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: T12H RESTS at 4f9c95fde2 on claude/final-build-t12h-e (21 of 34 steps closed and proven: run 53299570458, and HAND-OVER autobuild/handoff/T12H/HANDOVER.md, its first section is the newest). FIRST FOR WHOEVER TAKES IT on 5 January: T12HS11 is built and read but NOT closed: in six pairs the longest save while the audit log's month is dropped was 5.6 s and 43.5 s in the last two new runs (old: at most 1.5 s; the medians are equal); step or machine is not known. Measure it on a fresh machine, look first at the second API process of the rehearsal's reader. Then main faa371dc14 or newer, the formal review, its whole run; then S11b, S11c (T12H may not land without S11c)."
+  },
+  {
+   "n": 1689,
+   "at": "2027-01-02T18:29:26.939Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TWS15, EARLY PART (399), IS IN MAIN: 0e0c7b1765, content exactly c2137a2d14, every job green at the first try (53335152111): the owner's own site with plans and offers, the price shown is the price charged (0 differences in 1,000 visits), a draft of six pages in English and Swedish. DEPLOY: no migration, no new secret; pnpm seed:platform for sites.plans, off; in the project site APP_DOMAIN and PLAN_PRICES_MODE (test or live, the mode of the payment key in the project client; both change in the same hour); after the release compare one price of each plan on the page with the one signup shows. THE OWNER'S SITE STAYS OFFLINE until: the postal address of Vanyre Group LLC (HUMAN_TODO 12.TWS15-1), the owner's decision on a representative in the EU (12.4; the server cannot shut out single countries), support@vanyre.ai receives mail, a person's yes to both languages. NOT IN YET (TWS15B, needs TWS6 and TAB5): tests of prices with the visitor's token, and the steps signup, first use, payment, renewal, cancelling in the visitor figures. LIST 2 IN MAIN NOW: TWS1, TWS12, TWS3, TWS15 (early). OPEN: TWS8 (join with main first), TWS2 (on TWS8). THE LANE IS FREE."
   }
  ],
  "parts": {
