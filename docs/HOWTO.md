@@ -1315,6 +1315,8 @@ feature), and for closed ones when the job says `account: 'settles'`. The run ha
    you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
    token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
 
+**A job that most tenants have nothing for** takes `among`: `defineSchedule({ ..., among })`, where `among(databaseId, tenantIds, withinMs?)` returns those of `tenantIds` with work now (`tenantsWithRows` in `packages/server/src/sites/visits/among.ts` is one: one small read for each tenant, in its own context). Name whoever you are not sure about (a failed or slow question): that job finds out. Answer within seconds, because the next pass of the database waits; a schedule whose question throws stays due. A schedule with `among` is asked after all others were queued and never wakes a sleeping database. The rule is written at `defineSchedule` (`packages/jobs/src/registry.ts`).
+
 ## Loop over tenants or databases in client code
 
 A deployment works only on what its region serves (`APP_REGION`, empty is `eu`). Work for every
@@ -5612,3 +5614,73 @@ The look at suspicious websites judges with `packages/server/src/sites/risk-list
 4. **Release.** The hash of the lists changes, so no kept result counts any more. The next nightly look (`sites.look`) judges what is online and what can come online with the new lists, and flags only what is new to a version. Expect `sites_flagged_live` and `sites_flagged` the morning after; read them before you stop anything.
 
 Taking an entry off releases no version that already waits: its flag stays until staff clear it.
+
+## Keep a visitor's trace on a website
+
+For a table that stores a visitor's id, landing address or consent (an entry, a chat). **One order of locks in every writer:** the visitor's row, then your row, then visits, then day sums. Never lock your row first and the visitor after it: a withdrawal locks the visitor and then your row, and the two would wait for each other.
+
+1. In the request, take the visitor from `visitorOf(request, site)` (`packages/server/src/sites/visitor.ts`), never from a field of the request.
+2. Every change that writes the three passes them through `visitorNow(tx, siteId, { visitorId, landingUrl, consent })` first and stores what it returns. It locks the visitor, so a withdrawal either finds your row or you find the visitor gone. (`recordSiteOutcome` does this itself.)
+3. A job that copies a trace from another row needs three lines: read your row without a lock, lock the visitor, then lock and read your row again.
+
+   ```ts
+   const [seen] = await tx.query<Row>(READ, [tx.tenantId, id]); // no lock
+   if (!seen) return;
+   const trace = await visitorNow(tx, seen.site_id, { visitorId: seen.visitor_id, landingUrl: seen.landing, consent: seen.consent });
+   const [row] = await tx.query<Row>(`${READ} for update`, [tx.tenantId, id]); // if the visitor changed, go by what stands now
+   if (!row) return; // gone meanwhile
+   ```
+4. In `sites/register.ts` add your line `onConsentBack('<key>', clear)` (in the order of the keys): with `all` empty the visitor and the landing address, else cut the address to path and `utm` values (`cutLanding`); `consent` becomes `denied`. Pattern: `clearStepVisitor` in `visits/steps.ts`.
+5. Give your table its part in `agedVisitors` of `visits/keep.ts`; the case "every table that names a visitor of a website is known to the cleaning" (`packages/server/test/sites/visits/keep.test.ts`) fails until then. A table about a person also adds `onSitePersonErased` (`sites/erase.ts`).
+6. Test with `fakeVisitors()` (`sites/testing.ts`), and once against the real visitor: refuse before, during and after your write, with the retry off; no row may keep the visitor or `granted`, and no deadlock.
+
+Prove it: `pnpm test packages/server/test/sites`.
+
+## Add a kind of event
+
+An event is `<kind>` or `<kind>:<ref>`, ids and closed words only. Never a text of the page, a value or a field's name.
+
+1. Add the kind to `EventKind` and a case to `eventOf` in `packages/site/src/words.ts` (the ref is checked there; add a cap to `BEACON` when one visit could repeat it without end).
+2. Tell it in `packages/site/src/client/visit.ts`. The script has a size limit: `node tools/checks/site-script.mjs`.
+3. Server: if the ref is not a section id, say so in `isOn` (`visits/fold.ts`). `takeMessage` (`visits/days.ts`) counts a new kind once for a visit, page and ref; a capped kind needs its own branch.
+4. A new migration, in your part's numbers, widens the check `site_days_kind_check` (see "Add a migration").
+5. To show it: `visits/figures.ts`, `packages/api-contract/src/contract/site-visitors.ts`, the screen and its texts.
+6. The privacy text (`legal.visits.what`, three languages in `packages/site/locales/`) names what is kept. If the meaning of the question changes, raise `WORDING`.
+7. If the measurement of visits at scale is to count it, add it to the generated rows and the second count of `tools/kpi/sites/kws12*`.
+
+Prove it: `pnpm test packages/site/test/client packages/server/test/sites/visits`.
+
+## Free a country from the question
+
+Only with a law that was read, and only after the owner agreed (`docs/HUMAN_TODO.md` 12.TWS3-1).
+
+1. Add a line to `NOT_ASKED` in `packages/server/src/sites/consent/laws.ts`: its two-letter code, the law, its official address, the day it was read; remove it from `ASKS`.
+2. The tests that name the free countries follow, with the reason in your report: `packages/server/test/sites/consent/laws.test.ts` and `FREE` in `tools/kpi/sites/kws11-law.ts`.
+3. The privacy text (`legal.visits.unasked`) already speaks of countries in general; check that it stays true.
+
+Prove it: `pnpm test packages/server/test/sites/consent` and `node tools/kpi/sites.mjs --only KWS11 --gate`.
+
+## Record a step after the site
+
+`recordSiteStep(tx, step)` (`@erp/server/sites`) writes a signup, first use, payment, renewal or cancellation into the company whose website it was. Never call it inside the signup or the payment; use a job in that company.
+
+- `sourceId` is the id of what happened (the same twice is one row); `subjectId` is who signed up, the same in every later step.
+- A signup names `siteId` and `visitorId` when it came by a website, else null: **every** signup is recorded. Take the visitor from `visitorOf(request, site)`, never from a field of the request. Run the signup job a few minutes after the signup, so that the visit has been made.
+- A later step whose signup is not there yet gets `signup_missing` and writes nothing. The job must come again, never end as done:
+
+  ```ts
+  class NotYet extends Error {}
+  try {
+    await ctx.commit({ /* actor, action, object, authorize, validate, audit, events */
+      apply: async (tx) => {
+        const done = await recordSiteStep(tx, step);
+        if (done.state === 'signup_missing') throw new NotYet();
+      },
+    });
+  } catch (error) {
+    if (error instanceof NotYet) return { again: { afterSeconds: 300 } };
+    throw error;
+  }
+  ```
+
+Prove it: `pnpm test packages/server/test/sites/visits/steps.test.ts`.
