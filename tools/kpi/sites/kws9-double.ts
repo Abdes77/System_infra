@@ -76,6 +76,9 @@ const idOf = (ticket: string): string =>
 /** The tickets of `door` rules that were let through; each has to have its mark. */
 const letThrough: string[] = [];
 
+/** The case at each site that solved the door's own sums. */
+const ownSums = new Map<OpenDriver, Case>();
+
 /** One case at an endpoint: sends, and remembers what the door said to each ticket. */
 class Case {
   readonly address = newAddress();
@@ -86,13 +89,15 @@ class Case {
   constructor(
     readonly driver: DoorDriver,
     readonly to: OpenDriver,
-    /** Solves the sums the door itself makes; every other case gets short ones (./kws9-sums.ts). */
-    readonly ownSums: boolean,
   ) {}
-  /** What the endpoint answers, as this case's sender gets it. */
-  async #answer(request: Request): Promise<Response> {
-    const response = await this.to.send(request);
-    return this.ownSums ? response : withShortSum(response);
+  /**
+   * What the endpoint answers, as this case's sender gets it. The first case at a site that is asked
+   * for a sum solves those the door itself makes; every later one gets short ones (./kws9-sums.ts).
+   */
+  async #given(response: Response): Promise<Response> {
+    if (response.headers.get('x-door') !== 'proof_needed') return response;
+    if (!ownSums.has(this.to)) ownSums.set(this.to, this);
+    return ownSums.get(this.to) === this ? response : withShortSum(response);
   }
 
   opened(ticket: string): void {
@@ -108,7 +113,7 @@ class Case {
   /** Sends as the page does; what the door said, or `done`. */
   async send(ticket: string): Promise<{ code: string; ticket?: string; repeat?: boolean }> {
     const post = (proof?: string) =>
-      this.#answer(
+      this.to.send(
         sending(this.to.site, {
           fields: { message: 'the same words', _more: '' },
           ticket,
@@ -118,7 +123,7 @@ class Case {
           headers: { accept: 'application/json' },
         }),
       );
-    let response = await post();
+    let response = await this.#given(await post());
     if (response.headers.get('x-door') === 'proof_needed') {
       const { challenge } = (await response.json()) as { challenge: never };
       response = await post(await proofOf(challenge));
@@ -162,8 +167,8 @@ class Case {
         request.headers.set('x-forwarded-for', this.address);
         const ticket = String(new URLSearchParams(String(init?.body)).get('_ticket'));
         const broken = await crash?.(request);
-        if (broken) return this.ownSums ? broken : withShortSum(broken);
-        const response = await this.#answer(request);
+        if (broken) return this.#given(broken);
+        const response = await this.#given(await this.to.send(request));
         if (!response.headers.has('x-door')) this.opened(ticket);
         else if (((await response.clone().json()) as { repeat?: boolean }).repeat)
           this.repeats += 1;
@@ -221,8 +226,9 @@ function checkLimits(
 
 /** Closes every site, also after one that fails; then throws its error. */
 async function closeAll(sites: OpenDriver[]): Promise<void> {
-  const ends = await Promise.allSettled(sites.map((site) => site.close()));
-  for (const end of ends) if (end.status === 'rejected') throw end.reason;
+  const errors: unknown[] = [];
+  for (const site of sites) await site.close().catch((error: unknown) => errors.push(error));
+  if (errors.length > 0) throw errors[0];
 }
 
 async function lane(driver: DoorDriver, cases: number, first: number) {
@@ -251,9 +257,13 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
     for (const way of ['after', 'at once', 'press', 'crash'] as const) {
       const to = await newSite();
       for (let i = 0; i < cases; i += 1) {
-        const one = new Case(driver, to, i === 0);
+        const one = new Case(driver, to);
         await run[way](one);
         await count(way, one);
+      }
+      // Each case takes one of the site's trust at least, so more cases than that meet a sum.
+      if (cases > driver.rule.proofAfter && !ownSums.has(to)) {
+        throw new Error(`"${driver.rule.name}", ${way}: nobody solved a sum of the door's own`);
       }
     }
     // The tickets of the others, each for this very site and place. First none may do anything;
@@ -263,7 +273,7 @@ async function lane(driver: DoorDriver, cases: number, first: number) {
     const asked: { one: Case; ticket: string }[] = [];
     for (let i = 0; i < cases; i += 1) {
       const { rule } = others[(first + i) % others.length] as DoorDriver;
-      const one = new Case(driver, to, i === 0);
+      const one = new Case(driver, to);
       const said = await one.send(ticketOf(to.site, rule, lists, 5_000, to.place));
       if (said.repeat || said.code !== 'confirm') one.through = false;
       asked.push({ one, ticket: said.ticket ?? '' });

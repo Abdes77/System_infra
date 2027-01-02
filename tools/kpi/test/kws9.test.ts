@@ -815,7 +815,7 @@ describe('a crash behind the door', () => {
 });
 
 describe('a short sum', () => {
-  it('is the door’s own for that ticket, but for its solution, and opens that ticket alone', async () => {
+  it('has the ticket, the parameters and the end of the door’s own, and opens that ticket alone', async () => {
     const site = newSite();
     // altcha reads the clock of the machine.
     const { deps } = newStand({ now: Date.now });
