@@ -406,12 +406,13 @@ export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
 /**
  * A price staff gave one company that something is to be done about (`platform_api.tenant_prices_due`,
  * migration 4246). `tell`: the company has no subscription and was not told. `look`: the subscription is to be
- * read at Stripe. `back`: what the company was told does not come, and it was not told that.
+ * read at Stripe. `back`: what the company was told does not come, and it was not told that. `billed`: the row
+ * ended with its plan or its subscription, and whether a bill came against the mail before that is to be seen.
  */
 export interface TenantPriceDue {
   tenantId: string;
   id: string;
-  todo: 'tell' | 'look' | 'back';
+  todo: 'tell' | 'look' | 'back' | 'billed';
   /** The one to read; null: the company has none. */
   subscriptionId: string | null;
 }
@@ -429,6 +430,8 @@ export interface TenantPriceRow {
   notBefore: Date | null;
   toldAt: Date | null;
   applied: boolean;
+  /** Null also when it is over with its subscription and nobody noted it. */
+  endedAt: Date | null;
   /** Null: it is not over. */
   endedWhy: 'replaced' | 'taken_back' | 'plan_changed' | 'subscription_over' | null;
   /** It was told of it, it does not come, and the company is to be told that now. */
@@ -869,7 +872,10 @@ export interface PlatformApi {
    * another subscription by now, or was told before.
    */
   tenant_price_told(tenantId: string, id: string, subscriptionId: string | null): Promise<boolean>;
-  /** The company was told that the price it was told of does not come, or it stays and nothing is to be told. */
+  /**
+   * The company was told that the price it was told of does not come, or it stays and nothing is to be told, or it
+   * was looked at what was billed until the row ended with its plan or its subscription.
+   */
   tenant_price_back_told(tenantId: string, id: string): Promise<boolean>;
   /** Whether the subscription may be changed to the price now, by what Stripe says at this moment. */
   tenant_price_may_change(

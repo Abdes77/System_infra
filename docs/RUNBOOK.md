@@ -3102,8 +3102,11 @@ not hear of the same code again, and the price stays open all the same (`tenants
   before a higher price count from the mail that goes out, not from the day you gave it.
 - **`billing_price_refused billed_before`: the company paid more than its mail said.** It was told of a lower price "from your
   next bill", and a bill came before the price was on the subscription (the server or Stripe was away for hours, or Stripe
-  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself. This
-  one stands beside another alert of the same kind, such as the one with Stripe's code, and has a mail of its own.
+  said no). Give back the difference at Stripe, write to the company, then close. The price itself is put on by itself, unless
+  it is over by now: the alert also comes when, after that bill, you took the price back or gave another one, the company
+  cancelled, or its plan was changed by you. Not when the company itself changed its plan: Stripe then gives back what was
+  paid for the rest of the period. This one stands beside another alert of the same kind, such as the one with Stripe's
+  code, and has a mail of its own.
 - **`free_now`:** the price on the subscription is 0, or is in steps, of which one can be 0. Stripe begins a new period and
   charges at once when a price of 0 is changed, whatever was told, so it is not done. End that subscription at Stripe (one
   that was paid for: with its period), and once it is over give the price again: the company holds it and pays it from the

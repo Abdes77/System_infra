@@ -4075,7 +4075,11 @@ row at a time: `tenant_prices_due(region, limit)` hands each out at most once in
   `billing_price_refused` with a code, as when Stripe says no.
 - **Not as told:** a company that was told of a lower price "from your next bill" and was still billed at the one of
   before: the price is put on, and a `billing_price_refused` of its own (`billed_before`), beside one with Stripe's
-  code, stays until a person gave back the difference. Every alert is mailed to staff, once each.
+  code, stays until a person gave back the difference. Every alert is mailed to staff, once each. It is said
+  whatever becomes of the row after that bill, by one rule (`billedBefore`): `tenants.price.give` asks it in its
+  transaction before it takes the price back or replaces it (`noteBilledBefore`), by the subscription it has just
+  read; a subscription that is cancelled is looked at in the first two days of such a period; a row that ended by a
+  change of the plan or with its subscription is handed out once more (todo `billed`).
 - **The plan stays.** What is saved after a change that was refused, or failed at Stripe, writes no plan while the
   price on the subscription is the one that was read: staff can have put the company on another one.
 - **Taken back or replaced after it was told:** one more mail says what holds, or the mail of the newer price
