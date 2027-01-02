@@ -1,31 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S19",
-    "phase": "review",
-    "attempt": 2,
-    "base": "913247cae795047a928ff849010607aa6d0a6daf",
-    "issued": true,
-    "issued_at": "2027-01-02T13:45:47Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "b474bc75b71332e8c43efb7ff496da6857a62e5d",
-    "tested": {
-      "commit": "b474bc75b71332e8c43efb7ff496da6857a62e5d",
-      "cmds": [
-        "head -n 1 autobuild/reports/TWS3S19.md | grep -qx 'STATUS: DONE' && grep -q '^Deploy:' autobuild/reports/TWS3S19.md && grep -q '^Deleted files:' autobuild/reports/TWS3S19.md && grep -q '^For the chain session:' autobuild/reports/TWS3S19.md",
-        "grep -q '^## Consent and visits (track TWS3)' docs/ARCHITECTURE.md && grep -q '12.TWS3-2' docs/HUMAN_TODO.md",
-        "node tools/checks/owner-docs.mjs && node tools/checks/report.mjs --extras && node tools/checks/runbook.mjs && node tools/checks/frozen.mjs --reviewed",
-        "node tools/verify.mjs --only typecheck",
-        "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
-      ]
-    }
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -261,7 +240,7 @@
       "review": "none"
     },
     "TWS3S19": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "gate": {
         "build": {
@@ -269,8 +248,22 @@
           "tests_passed_on": null,
           "no_commit_because": "no command ran tests",
           "at": "2027-01-02T13:45:43Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "no command ran tests",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-02T14:27:39Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T14:27:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "e2e/README.md"
+      ]
     },
     "TWS3S20": {
       "status": "todo",
@@ -306,12 +299,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "last_failure": {
-    "id": "TWS3S19",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: e2e/README.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 02e4cbd418585beb0013b4c1c0d0d816d0aa4249 (git show 02e4cbd418585beb0013b4c1c0d0d816d0aa4249:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-02T13:40:54Z"
-  }
+  "reason": "S19 closes, then S20 and S21 leave the plan"
 }

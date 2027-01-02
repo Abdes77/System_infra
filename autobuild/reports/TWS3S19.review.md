@@ -40,3 +40,9 @@ Tried once, small, as `erp_migrator` in `erp_e2e`, in a transaction that was rol
 ## Run
 
 `owner-docs.mjs`, `report.mjs --extras`, `runbook.mjs`, `frozen.mjs --reviewed`: exit 0 on the files as they are now, before this report was written. Not run, because of the measurement on this machine: typecheck, lint, check and every test suite; the gate runs the first three.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `e2e/README.md`
