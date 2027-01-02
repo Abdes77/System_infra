@@ -486,7 +486,9 @@ describe('a company without a subscription', () => {
     const requests = vi.spyOn(rig.stripe.subscriptions, 'retrieve');
     expect(await sweep(p.c)).toMatchObject({ handed: 1, asked: 0, changed: 0 });
     const [mail] = await p.mails();
-    expect(mail?.text).toContain('You pay nothing now. The new price counts from the day you buy.');
+    expect(mail?.text).toContain(
+      'This change charges you nothing. The new price counts from the day you buy.',
+    );
     expect(mail?.text).toContain('Now: €9.00 per user and month.');
     await again(p.c);
     expect(requests).not.toHaveBeenCalled();

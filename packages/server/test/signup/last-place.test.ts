@@ -541,6 +541,27 @@ describe('one person starts again', () => {
   });
 });
 
+it.each([
+  ['the offer is ended', `update platform.trial_offers set status = 'ended' where id = $1::uuid`],
+  [
+    'the plan is retired',
+    `update platform.plans set status = 'retired'
+      where key = (select plan_key from platform.trial_offers where id = $1::uuid)`,
+  ],
+])('%s while a page is open: it can still be paid, with what was shown', async (_name, change) => {
+  const o = await offer();
+  const a = await visitor();
+  const started = okOf<Started>(await start(a, o.ask, { seen: await seenBy(a, o.ask) }));
+  await sql(change, [o.id]);
+  await payCheckout(rig.mock, started.checkoutUrl as string);
+  expect((await platformApi().signup_get(started.signupId))?.status).toBe('provisioned');
+  const [subscription] = [...rig.mock.state.subscriptions.values()].filter(
+    (s) => s.metadata.signupId === started.signupId,
+  );
+  expect(subscription).toMatchObject({ status: 'trialing' });
+  expect(subscription?.items.data[0]?.price.unit_amount).toBe(900);
+});
+
 it('a page that could not be made leaves no place held, and the next try finds it', async () => {
   const o = await offer();
   const a = await visitor();
