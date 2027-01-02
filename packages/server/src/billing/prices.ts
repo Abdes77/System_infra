@@ -10,6 +10,7 @@
 import { type PlanPrice, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { StripeCurrencyError, toStripe } from '../adapters/stripe-decimals.ts';
+import { planPrice, type SaleChoice } from '../plan-terms/index.ts';
 import { localEnvironment } from '../tenant-payments/config.ts';
 import { priceObjectOf } from './checkout.ts';
 import { priceView } from './sale-price.ts';
@@ -36,10 +37,7 @@ export function billingMode(env: NodeJS.ProcessEnv = process.env): BillingMode |
 /** A price that was chosen, and where it came from. `held`: a new customer would get another one now. */
 export type PriceChoice =
   /** The price on the company's subscription, with our line of it if there is one. */
-  | { by: 'subscription'; price: Stripe.Price; line: PlanPrice | null; held: boolean }
-  | { by: 'line'; line: PlanPrice; held: boolean }
-  /** No line of the plan was ever in use in this mode: the Stripe price with the plan's lookup key. */
-  | { by: 'lookup'; planKey: string; held: false };
+  { by: 'subscription'; price: Stripe.Price; line: PlanPrice | null; held: boolean } | SaleChoice;
 
 const apiOf = (deps: BillingDeps) => deps.platform ?? platformApi();
 
@@ -56,17 +54,9 @@ export async function planOfPrice(
   return { planKey: price.lookup_key ?? null, line: null };
 }
 
-/** The line put in use first; lines of the same moment in the order of their ids. */
-const firstUsed = (lines: readonly PlanPrice[]): PlanPrice | undefined =>
-  [...lines].sort(
-    (a, b) => (a.usedFrom?.getTime() ?? 0) - (b.usedFrom?.getTime() ?? 0) || (a.id < b.id ? -1 : 1),
-  )[0];
-
 /**
- * The price a new customer of the plan gets now. No line of this mode was ever in use (one that was
- * only made does not count): the lookup key, as before there were lines. Lines are in use: one in the
- * plan's sale currency (when none is in use in it in this mode, in the currency of the line put in use
- * first), by the month before by the year. Lines were in use and none is now: null, not sold.
+ * The price a new customer of the plan gets now, in the mode of the billing key: a line in use, the lookup
+ * key, or null, not sold. Which of them is decided in ../plan-terms/price.ts (`choiceAmong`).
  */
 export async function salePrice(
   planKey: string,
@@ -74,33 +64,7 @@ export async function salePrice(
 ): Promise<PriceChoice | null> {
   const mode = billingMode();
   if (!mode) return null;
-  const { everInUse, saleCurrency, prices } = await apiOf(deps).plan_prices_in_use(
-    planKey,
-    mode.livemode,
-  );
-  if (!everInUse) return { by: 'lookup', planKey, held: false };
-  const currency = prices.some((line) => line.currency === saleCurrency)
-    ? saleCurrency
-    : firstUsed(prices)?.currency;
-  const lines = prices.filter((line) => line.currency === currency);
-  const line = lines.find((l) => l.interval === 'month') ?? lines[0];
-  return line ? { by: 'line', line, held: false } : null;
-}
-
-/**
- * The price an offer names (`trial_offers.price_id`, Q42.303), in use or not. Undefined: the version names
- * none, and the plan's price holds. Null: it names one that cannot be sold here, of another plan or of the
- * other mode: nothing is sold then, never the plan's price instead.
- */
-export async function offerPrice(
-  planKey: string,
-  offerId: string,
-  deps: BillingDeps = {},
-): Promise<PriceChoice | null | undefined> {
-  const line = await apiOf(deps).offer_price(offerId);
-  if (!line) return undefined;
-  if (line.planKey !== planKey || billingMode()?.livemode !== line.livemode) return null;
-  return { by: 'line', line, held: false };
+  return planPrice(apiOf(deps), planKey, mode.livemode);
 }
 
 /** A line somebody holds, as a choice; `held` when it is not the one of now. */

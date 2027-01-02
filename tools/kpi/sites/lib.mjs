@@ -326,6 +326,8 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
       page: (page, language) => `${origin}/${key}${pathOf(page, language)}`,
       own,
       visits,
+      // Of another app, so nothing answers there; a page only names it.
+      signup: (ask) => `${origin}/signup${ask ? `?plan=${ask.plan}` : ''}`,
       preview: false,
       footerSlot: null,
     };

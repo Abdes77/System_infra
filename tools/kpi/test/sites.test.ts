@@ -428,6 +428,7 @@ describe('the eyes of KWS3', () => {
     page: (key, language) => `https://site.example.com/${language}/${key}`,
     own,
     visits: null,
+    signup: () => null,
     preview: false,
     footerSlot: null,
   };

@@ -71,7 +71,13 @@ async function site(...args: Parameters<typeof onlineSite>): Promise<Online> {
   return one;
 }
 const partsWith = (over: Record<string, Partial<SitePart>>): SitePart[] =>
-  PARTS.map(({ key, feature, data }) => ({ key, feature, data, ...over[key] }));
+  PARTS.map(({ key, feature, entitlement, data }) => ({
+    key,
+    feature,
+    entitlement,
+    data,
+    ...over[key],
+  }));
 
 function appOn(parts?: readonly SitePart[]) {
   const { clock, now } = stillClock();
@@ -409,6 +415,23 @@ describe('what a kept page depends on is in its key', () => {
     await setFeatures(t.tenantId, { [PART]: true });
     clock.now += SITE_RUNTIME_TTL_MS;
     expect(await html(app, host, '/services')).toBe(whole);
+    expect(made()).toBe(2);
+  });
+
+  it('the parts that ask for an entitlement: without it, and with it again', async () => {
+    const { t, host } = await site(doc);
+    // A part that is switched on everywhere, so that the entitlement alone tells the two pages apart.
+    const { app, clock } = appOn(partsWith({ faq: { feature: null, entitlement: 'staff' } }));
+    const pages: string[] = [];
+    for (const staff of [false, true, false, true]) {
+      await setFeatures(t.tenantId, { staff });
+      clock.now += SITE_RUNTIME_TTL_MS;
+      const text = await html(app, host, '/services');
+      expect(text.includes('part-faq')).toBe(staff);
+      pages.push(text);
+    }
+    // Each was made once, and stays beside the other.
+    expect(pages.slice(2)).toEqual(pages.slice(0, 2));
     expect(made()).toBe(2);
   });
 

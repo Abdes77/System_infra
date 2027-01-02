@@ -10,6 +10,7 @@ import { gallerySamples } from '../parts/gallery/sample.ts';
 import { heroSamples } from '../parts/hero/sample.ts';
 import { hoursSamples } from '../parts/hours/sample.ts';
 import { legalSamples } from '../parts/legal/sample.ts';
+import { plansCurrentSamples, plansSamples } from '../parts/plans/sample.ts';
 import { quotesSamples } from '../parts/quotes/sample.ts';
 import { servicesSamples } from '../parts/services/sample.ts';
 import { teamSamples } from '../parts/team/sample.ts';
@@ -25,6 +26,7 @@ export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   hero: heroSamples,
   hours: hoursSamples,
   legal: legalSamples,
+  plans: plansSamples,
   quotes: quotesSamples,
   services: servicesSamples,
   team: teamSamples,
@@ -36,6 +38,7 @@ export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
  * one entry a loader. The generator puts hostile texts in place of theirs.
  */
 export const DATA_SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
+  'plans.current': plansCurrentSamples,
   'profile.current': [
     {
       hours: [

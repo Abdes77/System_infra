@@ -236,8 +236,13 @@ describe.each(OTHERS)('a withdrawal and $name', ({ name, run, open = run }) => {
   });
 });
 
-it('all of them at once, twelve times', async () => {
-  for (let round = 0; round < 12; round += 1) {
+// Twelve rounds, each with a visitor of its own, in three cases: a busy machine needs over 5 s for all.
+it.each([
+  [0, 1, 2, 3],
+  [4, 5, 6, 7],
+  [8, 9, 10, 11],
+])('all of them at once, rounds %i, %i, %i and %i of twelve', async (...rounds) => {
+  for (const round of rounds) {
     const who = await busyVisitor(site);
     const others = OTHERS.map(
       ({ run }) =>

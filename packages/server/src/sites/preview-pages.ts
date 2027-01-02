@@ -54,7 +54,7 @@ const shown = (body: BodyInit, type: string, more: Record<string, string> = {}):
     },
   });
 
-/** The addresses of a page of the version, every one below the link. */
+/** The addresses of a page of the version, every one below the link but that of signup. */
 function previewBase(
   site: OpenSite,
   token: string,

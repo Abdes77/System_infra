@@ -80,6 +80,12 @@ export interface SiteBase {
    */
   own(path: string): string;
   /**
+   * The full address of signup, for a plan with the code of an offer and a number of users, or for
+   * none; null when it is not known, and then there is no link. Only keys and codes that a part has
+   * read with a pattern are given to it.
+   */
+  signup(ask: { plan: string; offer: string | null; seats: number } | null): string | null;
+  /**
    * What the page says about keeping visits. `on`: the question, hidden, with its script, and the
    * link to `/_s/c` in the footer. `link`: the link alone, where nothing new is kept and an answer
    * can still be taken back. Null: nothing, as in every preview.

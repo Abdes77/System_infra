@@ -304,6 +304,7 @@ const allowed = {
     T('blocks', { subs: ['blocks/text/markdown'] }),
     T('config', { subs: ['design'] }),
     T('i18n', { subs: ['text'] }),
+    T('money'),
     T('workflow', { subs: ['canonical'] }),
   ],
   'packages/workflow': [],

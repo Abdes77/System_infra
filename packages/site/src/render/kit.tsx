@@ -34,7 +34,7 @@ export function shownText(input: KitInput, text: Words): { text: string; languag
 }
 
 /** The attributes of an element whose text is in `language`: none when the page's is the same. */
-function marks(input: KitInput, language: string): { lang?: string; dir?: 'ltr' | 'rtl' } {
+export function marks(input: KitInput, language: string): { lang?: string; dir?: 'ltr' | 'rtl' } {
   if (language === input.language) return {};
   const dir = dirOf(language);
   return { lang: language, ...(dir === dirOf(input.language) ? {} : { dir }) };

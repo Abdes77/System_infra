@@ -14,15 +14,16 @@
 // What A's visitor takes back is taken from A's rows alone, also where B has the same ids (TWS3S06).
 // What becomes of somebody after A's website is written in A alone, whatever ids of B it names, and
 // an outcome of A marks A's visit and A's day only (TWS3S10). A person A is asked to forget is forgotten
-// in A alone, also where B has the same record, visitor and site (TWS3S11).
+// in A alone, also where B has the same record, visitor and site (TWS3S11). The plans
+// of the platform are on its owner's site alone (TWS15S03).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { siteCss, VISITOR_COOKIE } from '@erp/site';
-import { EXAMPLE_SITES } from '@erp/site/examples';
+import { type SiteDoc, siteCss, VISITOR_COOKIE } from '@erp/site';
+import { EXAMPLE_SITES, STAFF_EXAMPLE } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   listDomainsOn,
@@ -1387,5 +1388,73 @@ describe("K1: what becomes of somebody after the website is its own tenant's (TW
     for (const row of await stepsIn(mine.t)) expect(row.visitor_id).toBeNull();
     expect(await rows(theirs)).toEqual(before);
     expect((await stepsIn(theirs.t))[0]).toMatchObject({ visitor_id: ids.visitorId });
+  });
+});
+
+describe('K1: the plans of the platform are on the site of its owner alone (TWS15S03)', () => {
+  // A private link is made after the look.
+  beforeAll(() => {
+    registerSites();
+    passEveryLook();
+  });
+  afterAll(() => setRiskCheck(null));
+
+  it('a company without `staff` whose version names them shows nothing of them, live and in a preview', async () => {
+    vi.stubEnv('APP_DOMAIN', `k5${run}.example.test`);
+    const key = `k5${run}`;
+    const ids = { siteId: newId(), versionId: newId() };
+    const doc = structuredClone(STAFF_EXAMPLE.doc) as SiteDoc;
+    for (const { sections } of doc.pages) {
+      for (const { part, content } of sections) {
+        if (part === 'plans')
+          Object.assign(content as object, { items: [{ plan: key, offer: null }] });
+      }
+    }
+    await platformSql(
+      `insert into platform.plans (key, name, public, description)
+       values ($1, 'Example Plan', true, '{"en":"For the owner of the platform"}')`,
+      [key],
+    );
+    // The same ids, document and features but one: nothing else can tell them apart.
+    const sideOf = async (label: string, staff: boolean) => {
+      const t = await createTestTenant();
+      await setFeatures(t.tenantId, { 'sites.core': true, 'sites.plans': true, staff });
+      await tenantSql(t, 'client', [siteStatement(t.tenantId, ids.siteId)]);
+      await putVersion(t, ids.siteId, doc, { versionId: ids.versionId });
+      const host = await nameSite(t.tenantId, ids.siteId, free(label));
+      return { t, host, staff, link: `${PREVIEW_PATH}${await linkTo(t, ids.versionId)}` };
+    };
+    const sides = [await sideOf('plans-a', false), await sideOf('plans-b', true)];
+    const app = createSiteApp({ routes: siteRoutes({ assets: () => madeAssets() }) });
+    try {
+      await Promise.all(
+        Array.from({ length: 24 }, async (_, n) => {
+          const { host, link, staff } = sides[n % 2] as (typeof sides)[number];
+          for (const path of ['/plans', '/', `${link}/plans`, link]) {
+            const answer = await ask(app, `https://${host}${path}`);
+            expect(answer.status, path).toBe(200);
+            const html = await answer.text();
+            for (const word of ['part-plans', 'Example Plan', `app.k5${run}.example.test/signup`]) {
+              expect(html.includes(word), `${word} at ${host}${path}`).toBe(staff);
+            }
+          }
+        }),
+      );
+      // Nor can it be saved there.
+      const [other] = sides as [(typeof sides)[number], unknown];
+      await expect(
+        saveVersion(
+          getTenantDb(other.t.tenantId),
+          person(),
+          { siteId: ids.siteId, doc, origin: 'person', basedOn: null },
+          ['sites.core', 'sites.plans'],
+        ),
+      ).rejects.toMatchObject({
+        issues: [{ code: 'entitlement_missing' }, { code: 'entitlement_missing' }],
+      });
+    } finally {
+      for (const { t } of sides) await purgeTenant(t.tenantId);
+      await platformSql('delete from platform.plans where key = $1', [key]);
+    }
   });
 });

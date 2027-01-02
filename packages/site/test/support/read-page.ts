@@ -29,6 +29,10 @@ export function remembering(base: SiteBase): GivenBase {
     image: (id, width) => keep(base.image(id, width)),
     page: (key, language) => keep(base.page(key, language)),
     own: (path) => keep(base.own(path)),
+    signup: (ask) => {
+      const address = base.signup(ask);
+      return address === null ? null : keep(address);
+    },
   };
 }
 

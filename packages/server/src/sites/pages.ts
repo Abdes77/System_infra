@@ -3,7 +3,7 @@
 // what of it is kept in memory. Whether the site may be shown was decided before (serve.ts).
 //
 // A kept page is handed to everybody, so all it was made of is in its key: tenant, site, version,
-// page, language, mode, main address, what it says about keeping visits, the parts switched on; for
+// page, language, mode, main address, what it says about keeping visits, the parts it may show; for
 // one with a loader also what the loader could tell of the site. The rest is the same for the whole
 // process: the parts, the script, the settings of the domain.
 import { createHash } from 'node:crypto';
@@ -20,6 +20,7 @@ import {
 import type { Context } from 'hono';
 import { onceAtATime } from '../middleware/cache.ts';
 import { contentHash, findPage, pagePath, siteBase, siteOrigin } from './addresses.ts';
+import { entitlementsOf } from './entitlements.ts';
 import { contentPolicy, KEPT_HEADERS, keptAnswer, notFound, sentOn } from './headers.ts';
 import type { SiteRef } from './host.ts';
 import { type SiteLoader, siteLoader } from './loaders.ts';
@@ -54,7 +55,7 @@ export function visitsOf(site: OpenSite): SiteBase['visits'] {
 }
 
 /** What this file reads of a part. */
-export type SitePart = Pick<PartDef<unknown>, 'key' | 'feature' | 'data'>;
+export type SitePart = Pick<PartDef<unknown>, 'key' | 'feature' | 'entitlement' | 'data'>;
 
 export interface ByteMemory<V> {
   get(key: string): V | undefined;
@@ -195,15 +196,23 @@ export interface PageMaking {
   report: (error: unknown) => void;
 }
 
-/** The sections whose part is switched on. */
+/** Whether a company with these features may show the part: it is switched on, and the company has what it asks for. */
+const mayShow = (
+  { feature, entitlement }: Pick<SitePart, 'feature' | 'entitlement'>,
+  features: ReadonlySet<string>,
+): boolean =>
+  (feature === null || features.has(feature)) &&
+  (entitlement === null || entitlementsOf(features).includes(entitlement));
+
+/** The sections whose part the company may show; one of no part is left out by `renderPage`. */
 const shownOf = (
   { parts }: Pick<PageMaking, 'parts'>,
   page: SitePage,
   features: ReadonlySet<string>,
 ): SiteSection[] =>
-  page.sections.filter(({ part }) => {
-    const feature = parts.get(part)?.feature ?? null;
-    return feature === null || features.has(feature);
+  page.sections.filter((section) => {
+    const part = parts.get(section.part);
+    return part === undefined || mayShow(part, features);
   });
 
 /** The document with these sections alone: the frame links to pages by what stands on them. */
@@ -352,7 +361,8 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
       site.mainHost,
       visits,
       deps.parts
-        .filter((part) => part.feature !== null && site.features.has(part.feature))
+        .filter((part) => part.feature !== null || part.entitlement !== null)
+        .filter((part) => mayShow(part, site.features))
         .map((part) => part.key),
       wanted.length === 0
         ? null

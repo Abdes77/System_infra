@@ -1,17 +1,24 @@
 // Three example sites, for tests and for the preview. Invented companies. `imageIds` names the
-// pictures a site shows. Between them they have every variant of every part.
+// pictures a site shows. Between them they have every variant of every part, but for a part that only
+// the owner of the platform may use: that one is in `STAFF_EXAMPLE`, which every other company's
+// check refuses, and so it is not one of the three.
 import type { SiteDoc } from '../doc.ts';
 import { consultancy } from './consultancy.ts';
 import { craftsman } from './craftsman.ts';
+import { platform } from './platform.ts';
 import { restaurant } from './restaurant.ts';
 
 export { SHOWCASE_DESIGNS, type Showcase, showcaseSite } from './showcase.ts';
 
-export const EXAMPLE_SITES: readonly {
+interface ExampleSite {
   key: string;
   doc: SiteDoc;
   imageIds: readonly string[];
-}[] = [
+}
+
+export const STAFF_EXAMPLE: ExampleSite = { key: 'platform', doc: platform, imageIds: [] };
+
+export const EXAMPLE_SITES: readonly ExampleSite[] = [
   {
     key: 'craftsman',
     doc: craftsman,

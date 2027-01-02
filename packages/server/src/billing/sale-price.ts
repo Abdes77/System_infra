@@ -1,24 +1,25 @@
 // The price a plan is sold at, as it is said to a visitor before they confirm: `signup.terms` shows
 // it, `signup.start` compares it with what was seen and stores the line it came from (Q42.206). Which
-// price it is, is decided in ./prices.ts.
-import type { PlanPrice } from '@erp/db';
+// price it is, is decided in ../plan-terms/price.ts.
+import { platformApi } from '@erp/db';
 import { fromStripe, StripeCurrencyError, toStripe } from '../adapters/stripe-decimals.ts';
+import {
+  choiceOf,
+  priceOfLine,
+  type PricedSale as Sale,
+  type SalePrice,
+} from '../plan-terms/index.ts';
 import type { priceObjectOf } from './checkout.ts';
-import { chargedPrice, offerPrice, type PriceChoice, salePrice } from './prices.ts';
+import { billingMode, chargedPrice } from './prices.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
-export type SaleTax = 'exclusive' | 'inclusive' | 'unspecified';
-export interface SalePrice {
-  amount: number;
-  /** Lower case, as in `billing.plans`. */
-  currency: string;
-  interval: 'month' | 'year';
-  /** Whether `amount` holds the tax; `unspecified`: the price does not say. */
-  tax: SaleTax;
-  /** As `PriceView.rounded`. */
-  rounded?: true;
-}
+export {
+  type PricedSale as Sale,
+  priceOfLine,
+  type SalePrice,
+  type SaleTax,
+} from '../plan-terms/index.ts';
 
 /** A price per user as a page says it. */
 export interface PriceView {
@@ -63,36 +64,9 @@ export function priceView(
   }
 }
 
-/** What a plan is sold at, and as what: one answer, so that the price compared is the price stored. */
-export interface Sale {
-  /** Null: nothing is sold (no price, or the one at Stripe is not what our line says). */
-  choice: PriceChoice | null;
-  /** Null also for a price by lookup key that cannot be said (`priceView`) or was not asked for. */
-  price: SalePrice | null;
-  /** The offer whose own price this is; absent: the plan's. */
-  ofOffer?: string;
-}
-
-/** The choice for a plan, and with an offer that names a price: that one, or nothing (`offerPrice`). */
-async function choiceOf(
-  planKey: string,
-  offerId: string | undefined,
-  deps: BillingDeps,
-): Promise<{ choice: PriceChoice | null; of: Pick<Sale, 'ofOffer'> }> {
-  const own = offerId === undefined ? undefined : await offerPrice(planKey, offerId, deps);
-  if (own === undefined || offerId === undefined) {
-    return { choice: await salePrice(planKey, deps), of: {} };
-  }
-  return { choice: own, of: { ofOffer: offerId } };
-}
-
-/** What is said of a line, from the line alone: no request. */
-export const priceOfLine = (line: PlanPrice): SalePrice => ({
-  amount: line.amountMinor,
-  currency: line.currency.toLowerCase(),
-  interval: line.interval,
-  tax: line.tax,
-});
+/** `choiceOf` in the mode of the billing key. */
+const choiceNow = (planKey: string, offerId: string | undefined, deps: BillingDeps) =>
+  choiceOf(deps.platform ?? platformApi(), planKey, offerId, billingMode()?.livemode ?? null);
 
 /**
  * The price a new customer of the plan gets now, by this offer when one is named, read once and checked at Stripe as before every sale
@@ -103,7 +77,7 @@ export async function saleOf(
   offerId?: string,
   deps: BillingDeps = {},
 ): Promise<Sale> {
-  const { choice, of } = await choiceOf(planKey, offerId, deps);
+  const { choice, of } = await choiceNow(planKey, offerId, deps);
   const charged = await chargedPrice(choice, deps);
   if (!choice || !charged) return { choice: null, price: null, ...of };
   if (choice.by === 'line') return { choice, price: priceOfLine(choice.line), ...of };
@@ -123,7 +97,7 @@ export async function saleUnasked(
   offerId?: string,
   deps: BillingDeps = {},
 ): Promise<Sale> {
-  const { choice, of } = await choiceOf(planKey, offerId, deps);
+  const { choice, of } = await choiceNow(planKey, offerId, deps);
   return { choice, price: choice?.by === 'line' ? priceOfLine(choice.line) : null, ...of };
 }
 

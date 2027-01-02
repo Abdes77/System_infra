@@ -182,13 +182,28 @@
   {
    "id": "TWS15",
    "part": 45,
-   "name": "The owner's own site: plans and offers, the price seen is the price charged",
+   "name": "The owner's own site: plans and offers, the price seen is the price charged (without tests of prices)",
    "needs": [
+    "TWS1",
+    "TWS7",
+    "TWS12",
+    "TOF3"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tws15",
+   "priority": 5
+  },
+  {
+   "id": "TWS15B",
+   "part": 45,
+   "name": "The owner's own site: the version of a price by test, the visitor's token to signup, and what becomes of somebody after the website (rest of TWS15)",
+   "needs": [
+    "TWS15",
     "TWS6",
     "TAB5"
    ],
    "steps_estimate": 5,
-   "branch": "claude/final-build-tws15",
+   "branch": "claude/final-build-tws15b",
    "priority": 5
   },
   {
