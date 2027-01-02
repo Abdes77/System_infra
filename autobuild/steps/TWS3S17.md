@@ -17,6 +17,8 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: For the reviewer: commit 9b5ca52750, made by the orchestrator after the gate, corrects one sentence of clause 5.1 in `docs/contracts/tenancy.md` (wording only; record line at the end of docs/DECISIONS.md). Judge it too, and list `docs/contracts/tenancy.md` by its full path in your report: is each of the three functions true of the code? GitHub run 53264442860 on c9ef5ae8c2 was green whole; the whole run for this step, its KPIs (KWS11, K1, K2) and the accessibility run are the orchestrator's after you: do not run them. You did not see the work: read the code before the report. What you find that is serious goes first.
+
 From the steps before: the clock (chain session, 2 January 2027): this step is wanted closed by about 10:00 UTC. Begin with A1 to A4, B1 and B2, which decide whether anybody can be tracked against his or her will or seen by another company; then the repairs the notes below name; B4 and B5 last. A serious finding goes before everything: repair it, however long it takes, and say so in the first lines of the report.
 
 From the steps before: from the review of the second merge: once visits are kept, the page views (`/_s/v`) water down the shares on which staff are told that websites fail (`sites_failing`, track TWS12), so a real failure is told later; and `sites_refusing` can be raised by one busy website without any robot, because `proof_needed` counts as a refused robot. Repair the first in the smallest way (page views are not counted among the requests of that share), with a case; for the second say with numbers whether our own rules of the door raise it, and repair it if they do.
