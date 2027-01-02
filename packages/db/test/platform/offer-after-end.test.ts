@@ -107,6 +107,10 @@ const MORE: [string, Partial<World>][] = [
   ['a trial that runs', { trialEnds: days(5) }],
   ['a trial that is over', { trialEnds: days(-3) }],
   ['held open', { hold: { for: days(-20), at: days(-20), until: Infinity } }],
+  [
+    'held open without a day, also for an end to come',
+    { hold: { for: days(30), at: days(-1), until: Infinity } },
+  ],
   ['a date to shut', { shut: days(60) }],
   ['a deletion that has begun', { deletion: { started: days(-1), finished: null } }],
 ];
