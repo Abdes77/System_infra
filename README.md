@@ -1704,6 +1704,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TS7E: chain e, since 2026-12-31T21:12Z
 - TUP2: chain f, since 2026-12-31T13:16Z
 - TWS11: chain f, since 2026-12-31T13:12Z
+- TWS15: chain e, since 2027-01-02T08:35Z
 - TWS3: chain e, since 2026-12-31T21:12Z
 - TWS8: chain f, since 2026-12-31T20:57Z
 
@@ -1713,7 +1714,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1637; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2027-01-02T04:16Z, orders read 1607 of 1637; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1637; 14 places
-- e: last heard from 2027-01-02T08:34Z, orders read 1637 of 1637; 2 places
+- e: last heard from 2027-01-02T08:35Z, orders read 1637 of 1637; 2 places
 - f: last heard from 2027-01-02T08:31Z, orders read 1636 of 1637; 27 places
 
 ## Held by the owner
