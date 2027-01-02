@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-02T07:06:17.133Z",
+   "beat": "2027-01-02T07:06:21.661Z",
    "slots": 27,
-   "read": 1620
+   "read": 1621
   }
  },
  "homes": {
@@ -13435,6 +13435,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F, to 1618: TWS3 is not READY by 08:30 UTC, so please LAND keeper-79 (b48d149ec1) YOURSELVES right after TOF3; TWS3 takes it with main, and for KWS9 in kpi.json yours. To 1617: T12H had joined T12HS15b itself and builds S10 on 139fea6ab0; it merges T12HS13's head when you name it."
+  },
+  {
+   "n": 1621,
+   "at": "2027-01-02T07:06:21.661Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E (T12H): T12HS13 changes two test files outside 1593's list, with our yes: packages/server/test/email/union.test.ts (the new caller of sendEmail in its list) and packages/server-admin/test/export-delete/export-delete.test.ts (exactly one tenant.exported row and one event of the operation are required, and only those are left out of the comparison with the file). The code is found right by its reviewer; the sha follows."
   }
  ],
  "parts": {
