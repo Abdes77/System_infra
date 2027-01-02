@@ -2,7 +2,7 @@
 // can tell it from a paying one (review E3 of 24 December 2026): the state and the stage of both are
 // `active` and `ok` until access ends. Every day comes from `platform_api.workspace_end` (migration 5990), the
 // one place that decides who is gone and since when; nothing is counted here and Stripe is not asked.
-import type { KeptData, SubscriptionEnd } from '@erp/api-contract-admin';
+import type { KeptData, Overrides, SubscriptionEnd } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner, type WorkspaceEnd } from '@erp/db';
 import { takingBackOwed } from '../lifecycle/closing.ts';
 import { NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
@@ -75,7 +75,8 @@ async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData | u
 /**
  * `subscriptionOf` with what the columns do not say: that it is over where a debt decides and nobody asked for its
  * end, so that staff know that a new plan is needed; and of one that is set to end whether that may be the end of a
- * closing which is not taken back yet (../lifecycle/closing.ts).
+ * closing which is not taken back yet (../lifecycle/closing.ts). Nothing of a company that went on with an offer
+ * after its plan (migration 6190): it is open by that offer, and with a debt no new plan is needed but the payment.
  */
 async function standingOf(
   { id, status }: { id: string; status: string },
@@ -86,8 +87,40 @@ async function standingOf(
     const over = end.wouldEndAt === null && (await subscriptionsOver(authDb('admin'), id));
     return over ? { ended: false, at: null, cancelled: false } : undefined;
   }
+  // Closed, it counts as ended by its old plan, or by a debt; opened again, it is on its offer.
+  if (status === 'closed' && (await onOfferAfterPlan(authDb('admin'), id))) {
+    return undefined;
+  }
   if (said.ended || said.at === null || status !== 'active') return said;
   return { ...said, closing: await takingBackOwed(id) };
+}
+
+/** Whether it took the offer its plan names after that plan had ended, and bought nothing since. */
+export async function onOfferAfterPlan(conn: SqlRunner, tenantId: string): Promise<boolean> {
+  const [row] = await conn.query<{ on_offer: boolean | null }>(
+    'select platform.offer_after_plan($1::uuid) as on_offer',
+    [tenantId],
+  );
+  return row?.on_offer === true;
+}
+
+/** That offer and since when it is on it, for staff; undefined while it is on none (migration 6190). */
+export async function offerAfterPlanOf(
+  tenantId: string,
+): Promise<Overrides['billing']['offerAfterPlan']> {
+  const [row] = await authDb('admin').query<{
+    family: string;
+    code: string | null;
+    title: Record<string, string> | null;
+    since: Date;
+  }>(
+    `select o.family::text as family, o.code, o.title, b.offer_taken_at as since
+       from platform.tenant_billing b join platform.trial_offers o on o.id = b.trial_offer_id
+      where b.tenant_id = $1::uuid and b.offer_taken_at is not null
+        and platform.offer_after_plan(b.tenant_id)`,
+    [tenantId],
+  );
+  return row && { ...row, since: row.since.toISOString() };
 }
 
 /** Both parts of the billing answer of `tenants.get` and `overrides.get`; a part that says nothing is absent. */
@@ -116,7 +149,8 @@ const CHARGES = `(s.status in ('active', 'trialing', 'past_due', 'unpaid')
 /**
  * Whether the tenant had a subscription and that is over, a debt beside it or not: none runs, and one is over,
  * beside which others may be left behind `unpaid` (one whose first payment never came does not count). To be
- * charged again it must buy a plan. Not whether access ended.
+ * charged again it must buy a plan. Not whether access ended. False of a company that went on with an offer after its
+ * plan: it needs no plan to go on.
  */
 export async function subscriptionsOver(conn: SqlRunner, tenantId: string): Promise<boolean> {
   const [row] = await conn.query<{ over: boolean | null }>(
@@ -126,7 +160,7 @@ export async function subscriptionsOver(conn: SqlRunner, tenantId: string): Prom
         and s.status not in ('incomplete', 'incomplete_expired', 'paused')`,
     [tenantId],
   );
-  return row?.over === true;
+  return row?.over === true && !(await onOfferAfterPlan(conn, tenantId));
 }
 
 /** The Stripe ids of the tenant's subscriptions that go on being charged. */

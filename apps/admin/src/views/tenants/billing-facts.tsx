@@ -215,7 +215,15 @@ export function toLocal(iso: string | null): string {
 
 export const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function Fact({ label, slot, children }: { label: string; slot: string; children: ReactNode }) {
+export function Fact({
+  label,
+  slot,
+  children,
+}: {
+  label: string;
+  slot: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -236,9 +244,17 @@ export function BillingFacts({
   policyName: string;
   who: string;
 }) {
-  const { t } = useTranslation('admin');
+  const { t, i18n } = useTranslation('admin');
   const when = useMoment();
   const last = billing.override;
+  // By title and code, as the page of its plan calls it.
+  const after = billing.offerAfterPlan;
+  const afterTitle = after?.title?.[i18n.language] ?? Object.values(after?.title ?? {})[0];
+  const afterName = after?.code
+    ? afterTitle
+      ? `${afterTitle} (${after.code})`
+      : after.code
+    : (afterTitle ?? after?.family);
   const ending = subscriptionState(billing);
   const data = keptLines(billing.keep, t, when);
   const facts: [string, string, ReactNode][] = [
@@ -275,6 +291,11 @@ export function BillingFacts({
           {value}
         </Fact>
       ))}
+      {after ? (
+        <Fact label={t('billingTab.offerAfterPlan')} slot="billing-offer-after-plan">
+          {t('billingTab.offerAfterPlanSince', { offer: afterName, date: when(after.since) })}
+        </Fact>
+      ) : null}
       {data.length > 0 ? (
         <Fact label={t('billingTab.data')} slot="billing-data-kept">
           {data.map((line) => (

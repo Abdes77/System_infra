@@ -4,6 +4,7 @@
 // where there is no payment yet, "Add payment"; with `billing.self_service` the choice of plan and
 // seats (`change-plan.tsx`). Everyone else is told whom to ask. No card is asked for here: paying
 // happens at an address the server answers with.
+import { formatMoney } from '@erp/blocks';
 import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
@@ -564,6 +565,34 @@ function Payment({
   );
 }
 
+/**
+ * The price the company was told of by mail that is still to come (Q42.304), with the facts of the mail.
+ * Its day is a day in UTC, as the mail names it, whatever the reader's own zone is.
+ */
+function NextPrice({ next }: { next: NonNullable<Status['nextPrice']> }) {
+  const { t, i18n } = useTranslation('billing');
+  const { unitAmount, currency, interval, tax, from } = next;
+  const year = interval === 'year';
+  const values = {
+    price: formatMoney({ amount: unitAmount, currency: currency.toUpperCase() }, i18n.language),
+    date: from
+      ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+          new Date(from),
+        )
+      : '',
+  };
+  const said = from
+    ? t(year ? 'page.nextPriceDayYear' : 'page.nextPriceDayMonth', values)
+    : t(year ? 'page.nextPriceBillYear' : 'page.nextPriceBillMonth', values);
+  return (
+    <p className="m-0 break-words text-sm font-medium" data-slot="billing-next-price">
+      {said}
+      {tax === 'exclusive' ? ` ${t('page.nextPriceTaxAdded')}` : null}
+      {tax === 'inclusive' ? ` ${t('page.nextPriceTaxIncluded')}` : null}
+    </p>
+  );
+}
+
 function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   const { t, i18n } = useTranslation('billing');
   // The route's loader has the status in the app's client: read from there, with no second
@@ -737,6 +766,7 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
               : t('page.seats', { used: data.seats.used, limit: data.seats.limit })}
           </p>
         </div>
+        {data.billingUser && data.nextPrice ? <NextPrice next={data.nextPrice} /> : null}
         <Alert
           variant={data.pastDueSince || trial === 'ended' ? 'destructive' : 'default'}
           data-slot="billing-state"

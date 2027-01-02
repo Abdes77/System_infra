@@ -1,8 +1,7 @@
 // The Stripe stand-in and the credits command are plain JavaScript; the credit tests use these
-// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, `prices/` its
-// products and prices, with what the plans of `packages/server/test/billing/price-lines.ts` take,
-// and `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it
-// shares.
+// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, `prices/` its products
+// and prices, with what the plans of `packages/server/test/billing/price-lines.ts` take, and
+// `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it shares.
 declare module '*/stripe-mock/server.mjs' {
   type Step = (...args: string[]) => Promise<unknown>;
   export interface ConnectStandIn {

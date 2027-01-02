@@ -23,6 +23,8 @@ const GUARDS = {
 };
 const PLAN = 'fixed';
 const OTHER = 'fixed_other';
+/** A finished price line of `OTHER`. */
+const PRICE = uuid();
 
 const sql = (text: string, params: unknown[] = []) =>
   authDb('migrator', db.env).query(text, params);
@@ -96,6 +98,8 @@ const FIXED: Record<string, string> = {
   title: `title = '{"en":"Other"}'`,
   description: `description = '{"en":"Text"}'`,
   created_by: 'created_by = gen_random_uuid()',
+  // By a trigger of its own (4240, TOF3S04), with the same refusal.
+  price_id: `price_id = '${PRICE}'`,
 };
 const FREE: Record<string, string> = {
   status: `status = 'ended'`,
@@ -108,6 +112,12 @@ const FREE: Record<string, string> = {
 beforeAll(async () => {
   db = await dbs.createMigrated();
   await sql('insert into platform.plans (key, name) values ($1, $1), ($2, $2)', [PLAN, OTHER]);
+  await sql(
+    `select platform_api.plan_price_add(
+       $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+    [PRICE, OTHER],
+  );
+  await sql('select platform_api.plan_price_ready($1::uuid, $2)', [PRICE, `price_${PRICE}`]);
 }, SCRATCH_TIMEOUT_MS);
 
 describe('a version that is not a draft', () => {
@@ -191,6 +201,7 @@ describe('a draft', () => {
         per_person: 'per_person = 3',
         title: 'title = null',
         description: 'description = null',
+        price_id: 'price_id = null',
       };
       expect(await change(id, other[column] ?? set), column).toBe(refused(column));
     }

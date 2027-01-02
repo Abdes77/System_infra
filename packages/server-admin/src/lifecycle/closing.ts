@@ -34,7 +34,7 @@ import {
 } from '@erp/server';
 import { scrubError } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
-import { closedAndCharged, subscriptionsOver } from '../auth/subscription-end.ts';
+import { closedAndCharged, onOfferAfterPlan, subscriptionsOver } from '../auth/subscription-end.ts';
 import { openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
 import { lockTenant } from '../tenant-lock.ts';
@@ -171,9 +171,18 @@ export type OpenedSubscription = 'goes_on' | 'ends' | 'ended' | 'pending';
 
 /**
  * After an opening, for the answer: `pending` when Stripe did not answer (the hourly part goes on), but for one
- * that our rows call over: that is no end Stripe could take back.
+ * that our rows call over: that is no end Stripe could take back. Nothing of a company that is on an offer it took
+ * after its plan (migration 6190): what was left behind is asked about at Stripe all the same, and ends nothing.
  */
 export async function subscriptionAfterOpening(
+  tenantId: string,
+  staffId: string,
+): Promise<OpenedSubscription | undefined> {
+  const became = await afterOpening(tenantId, staffId);
+  return became && (await onOfferAfterPlan(authDb('admin'), tenantId)) ? undefined : became;
+}
+
+async function afterOpening(
   tenantId: string,
   staffId: string,
 ): Promise<OpenedSubscription | undefined> {

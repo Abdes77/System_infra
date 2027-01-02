@@ -14,6 +14,7 @@ import { TOUCH, useMay } from '../page-parts';
 import { BillingFacts, canExtendTrial, isCardTrial, useMoment } from './billing-facts';
 import { ExtendTrial } from './extend-trial';
 import { overridesQuery } from './overrides-query';
+import { PriceSection } from './price';
 import { StageForm } from './stage-form';
 
 export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
@@ -143,6 +144,14 @@ function BillingView({ data, canWrite }: { data: Overrides; canWrite: boolean })
       ) : null}
       <BillingFacts billing={billing} policyName={policyName} who={who} />
       <p className="m-0 text-sm text-muted-foreground">{t('billingTab.delay')}</p>
+      <PriceSection
+        tenantId={tenantId}
+        name={name}
+        users={tenant.data?.members?.length}
+        closed={billing.billingState === 'closed'}
+        setToEnd={!!billing.subscription && !billing.subscription.ended}
+        canWrite={canWrite}
+      />
       {form ? (
         <StageForm
           key={form.id}

@@ -498,6 +498,7 @@ describe('signup.terms', () => {
     over.api = {
       signup_create: written,
       signup_set_offer: written,
+      signup_take_place: written,
       signup_mark_trial: written,
       funnel_track: written,
     };

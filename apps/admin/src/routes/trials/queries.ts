@@ -4,7 +4,7 @@
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
 import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
 import { SWITCH_LANGUAGES } from '@erp/i18n';
-import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 import { changedFields } from '../../views/page-parts';
 import { wholeNumber } from '../plans/queries';
@@ -29,8 +29,20 @@ export function offerState(
   return 'active';
 }
 
-/** The search parameters of `/trials`; empty and unknown values are dropped. */
-export type TrialsSearch = { scope?: Scope; status?: TrialOffer['status']; plan?: string };
+/** What the list of offers is filtered by. */
+export type OffersFilter = { scope?: Scope; status?: TrialOffer['status']; plan?: string };
+/**
+ * The search parameters of `/trials`; empty and unknown values are dropped. `view` absent: the offers.
+ * `offer` (the `family` of one) and `card` filter the running trials.
+ */
+export type TrialsSearch = OffersFilter & { view?: 'running'; offer?: string; card?: 'yes' | 'no' };
+
+/** Of an address what the list of offers is read by. */
+export function offersFilter({ scope, status, plan }: TrialsSearch): OffersFilter {
+  return { ...(scope && { scope }), ...(status && { status }), ...(plan && { plan }) };
+}
+
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch {
   const out: TrialsSearch = {};
@@ -41,13 +53,17 @@ export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch
   // The router reads `?plan=2024` from a hand-written address as the number 2024; keep it as text.
   const plan = typeof raw.plan === 'number' ? String(raw.plan) : raw.plan;
   if (typeof plan === 'string' && plan.trim() !== '') out.plan = plan;
+  if (raw.view === 'running') out.view = 'running';
+  if (typeof raw.offer === 'string' && ID.test(raw.offer)) out.offer = raw.offer.toLowerCase();
+  if (raw.card === 'yes' || raw.card === 'no') out.card = raw.card;
   return out;
 }
 
-const OFFERS = ['trials', 'offers'] as const;
+/** What the key of every list of offers begins with, whatever its filter. */
+export const OFFERS = ['trials', 'offers'] as const;
 
 /** Every version of every offer; `rowsOf` makes one row an offer of them. */
-export const offersQuery = (filter: TrialsSearch) =>
+export const offersQuery = (filter: OffersFilter) =>
   queryOptions({
     queryKey: [...OFFERS, filter],
     queryFn: () =>
@@ -58,7 +74,38 @@ export const offersQuery = (filter: TrialsSearch) =>
       }),
   });
 
-const matches = (offer: TrialOffer, filter: TrialsSearch): boolean =>
+const FIGURES = ['trials', 'figures'] as const;
+
+/** What came of every offer and of each of its versions, in one answer. */
+export const figuresQuery = () =>
+  queryOptions({ queryKey: FIGURES, queryFn: () => api.trials.offers.figures({}) });
+
+/** The running trials of an address, the nearest last day first, in pages of the server's size. */
+export const runningQuery = ({ offer, card }: TrialsSearch) =>
+  infiniteQueryOptions({
+    queryKey: ['trials', 'running', { offer, card }],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      api.trials.running({
+        ...(pageParam ? { cursor: pageParam } : {}),
+        ...(offer ? { offerFamily: offer } : {}),
+        ...(card ? { cardRequired: card === 'yes' } : {}),
+      }),
+    getNextPageParam: (last) => last.next ?? undefined,
+  });
+
+const DAY_MS = 86_400_000;
+/** The day of a moment in the reader's own zone, as a number that grows by one a day. */
+const dayOf = (at: Date): number =>
+  Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / DAY_MS;
+/**
+ * How many days after today the last day is, by the calendar of the reader, in which it is shown too;
+ * null: the trial is over, also when it ended earlier today.
+ */
+export const daysLeft = (lastDay: string, now: number): number | null =>
+  Date.parse(lastDay) <= now ? null : dayOf(new Date(lastDay)) - dayOf(new Date(now));
+
+const matches = (offer: TrialOffer, filter: OffersFilter): boolean =>
   (!filter.scope || offer.scope === filter.scope) &&
   (!filter.status || offer.status === filter.status) &&
   (!filter.plan || offer.planKey === filter.plan);
@@ -85,11 +132,13 @@ export function storeOffer(client: QueryClient, offer: TrialOffer): void {
     const family = familyOf(offer);
     const others = data.offers.filter((o) => familyOf(o) !== family);
     const versions = data.offers.filter((o) => familyOf(o) === family && o.id !== offer.id);
-    const offers = matches(offer, key[2] as TrialsSearch)
+    const offers = matches(offer, key[2] as OffersFilter)
       ? [...others, ...versions.map((older) => besides(older, offer)), offer]
       : others;
     client.setQueryData(key, { offers: offers.sort(inOrder) });
   }
+  // A new offer and a new version have no numbers yet in an answer of before.
+  void client.invalidateQueries({ queryKey: FIGURES });
   const late = client.getQueryCache().findAll({ queryKey: OFFERS, fetchStatus: 'fetching' });
   for (const { queryKey, state } of late) {
     const again = () => client.refetchQueries({ queryKey, exact: true });
@@ -104,6 +153,8 @@ export type OfferValues = {
   code: string;
   email: string;
   planKey: string;
+  /** A price of that plan; '' is the plan's own. */
+  priceId: string;
   noEnd: boolean;
   days: string;
   /** Of an offer without an end. */
@@ -153,6 +204,7 @@ export function valuesOf(offer: TrialOffer | null): OfferValues {
     code: offer?.code ?? '',
     email: offer?.email ?? '',
     planKey: offer?.planKey ?? '',
+    priceId: offer?.priceId ?? '',
     noEnd: offer !== null && offer.days === undefined,
     days: offer?.days === undefined ? '' : String(offer.days),
     perPerson: String(offer?.perPerson ?? 1),
@@ -217,21 +269,34 @@ export const choiceOf = (field: keyof OfferValues): keyof typeof UNDER | undefin
 
 /**
  * The values of the form after `stale` (what was typed stays, the rest is the newest), the fields
- * typed until now,and whether a typed one had to go. A choice and the fields under it stay
+ * typed until now, and whether a typed one had to go. A choice and the fields under it stay
  * together: where the newest has the other answer, all of them stay as they were typed, so that nothing
  * typed is hidden and then not sent. An offer that is published by now has its fixed fields as they
- * were published: no save could change them.
+ * were published: no save could change them. A price is one of its plan, so it goes with the plan that
+ * stays: with the typed one the typed price, with another newest one that one's. `priceGone`: a price
+ * that was chosen had to go for that.
  */
 export function afterStale(
   typed: OfferValues,
   opened: OfferValues,
   newest: TrialOffer,
   before: (keyof OfferValues)[],
-): { values: OfferValues; mine: (keyof OfferValues)[]; fixed: boolean } {
+): {
+  values: OfferValues;
+  mine: (keyof OfferValues)[];
+  fixed: boolean;
+  priceGone: boolean;
+} {
   const next = valuesOf(newest);
   const fixed: readonly (keyof OfferValues)[] = isPublished(newest) ? FIXED : [];
   const all = [...new Set([...before, ...changedFields(typed, opened)])];
-  const mine = all.filter((field) => !fixed.includes(field));
+  const otherPlan = typed.planKey !== next.planKey;
+  const planStays = all.includes('planKey') && !(otherPlan && fixed.includes('planKey'));
+  const withPlan = new Set(all);
+  // Also where they chose the same plan: the plan's price was read beside it, and theirs is said there.
+  if (planStays) withPlan.add('priceId');
+  else if (otherPlan) withPlan.delete('priceId');
+  const mine = [...withPlan].filter((field) => !fixed.includes(field));
   const together = (Object.keys(UNDER) as (keyof typeof UNDER)[])
     .filter((choice) => typed[choice] !== next[choice])
     .map((choice): (keyof OfferValues)[] => [choice, ...UNDER[choice]])
@@ -242,6 +307,7 @@ export function afterStale(
     values: { ...next, ...Object.fromEntries(kept) },
     mine,
     fixed: all.some((field) => fixed.includes(field) && typed[field] !== next[field]),
+    priceGone: otherPlan && !planStays && all.includes('priceId') && typed.priceId !== '',
   };
 }
 
@@ -287,6 +353,7 @@ export function readValues(
     code: values.scope === 'campaign' ? values.code.trim() : null,
     email: values.scope === 'prospect' ? values.email.trim() : null,
     planKey: values.planKey,
+    priceId: values.priceId === '' ? null : values.priceId,
     days: values.noEnd ? null : number('days', values.days),
     cardRequired: !values.noEnd && values.cardRequired,
     featuresOff: values.featuresOff,

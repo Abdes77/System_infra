@@ -31,12 +31,12 @@ import {
   type Ticket,
   type TicketPlace,
 } from '../../../src/sites/door/index.ts';
-import { sendReport } from '../../../src/sites/report.ts';
+import { REPORTS_PER_HOUR, sendReport } from '../../../src/sites/report.ts';
 import type { LiveSite, OpenSite, SiteRoute } from '../../../src/sites/serve.ts';
 import { addVisitor } from '../consent/support.ts';
 import { example, onlineSite, putVersion } from '../serve-support.ts';
 import { docOf, rowsOf } from '../store-support.ts';
-import { removeSiteNames, siteStatement, tenantSql } from '../support.ts';
+import { platformSql, siteStatement, tenantSql } from '../support.ts';
 import { newPlace, newSite } from './support.ts';
 
 export interface OpenDriver {
@@ -55,6 +55,11 @@ export interface OpenDriver {
 export interface DoorDriver {
   /** The line of `DOOR_RULES`. */
   rule: DoorRule;
+  /**
+   * How often the endpoint does its thing for one site in an hour, where it has a limit of its own
+   * behind the door: a sending above it is refused, and a repeat counts again.
+   */
+  perHour?: number;
   /** Opens a site of its own. */
   open(): Promise<OpenDriver>;
 }
@@ -231,6 +236,7 @@ const report: DoorDriver = {
     proofAfter: 30,
     usedBy: 'door',
   },
+  perHour: REPORTS_PER_HOUR.max,
   async open() {
     const online = await onlineSite(example('craftsman'));
     const { tenantId } = online.t;
@@ -263,7 +269,10 @@ const report: DoorDriver = {
         await withConn('admin', 'platform', (c) =>
           c.query('delete from platform.site_reports where tenant_id = $1::uuid', [tenantId]),
         );
-        await removeSiteNames();
+        // Its own name only: others may be open, and a report of a site without one is not stored.
+        await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+          tenantId,
+        ]);
         await purgeTenant(tenantId);
       },
     };

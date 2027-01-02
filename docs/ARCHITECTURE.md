@@ -3984,8 +3984,8 @@ that fits:
 
 1. The company has a subscription and the plan is its own (the plan of our line of its price, else of the
    price's lookup key, else `tenant_own_plan`): the price on the subscription, active or not.
-2. It has none, and the line its signup stored (`tenant_held_price`) is of this plan: that line, in use
-   or not.
+2. It has none, and the line it holds (`tenant_held_price`: the one given by staff, else that of its offer,
+   else the one its signup stored) is of this plan: that line, in use or not.
 3. Else the price of now (`salePrice`). No line of the plan was ever in use in this mode: the active
    Stripe price whose lookup key is the plan's key, drafts or not. Else the line in use in the plan's sale
    currency (else that of the line in use longest), per month before per year. None in use: the plan is
@@ -4025,6 +4025,115 @@ the line with `signup_set_price` before anything that lasts; `billing/checkout.t
 `billing/events.ts`; `billing.plans`, `billing.status` (`toPay`) and `shell.module`; and `plans.prices`
 (`checkLine`). The price a company holds is also told as `held`.
 
+### Offers with a price, a price for one company, an offer after a plan (track TOF3)
+
+Requirements Q42.301 to Q42.306 of `autobuild/SPEC.md`; design `docs/design/part-42.md` 8 and 9; decisions:
+`docs/DECISIONS.md`, lines `TOF3S01` to `TOF3S12`. No new feature key and no new table for a tenant. The
+migrations are `platform/4240` to `4249` and `6190`.
+
+**Running trials and the figures of offers** (Q42.301, Q42.302). `trials.running` and `trials.offers.figures`
+(`tenants.read`, `packages/server-admin/src/procedures/trial-figures.ts`, statements in
+`src/auth/trial-figures.ts`, indexes `4241`) write no row of staff's log. The list holds the companies
+`billing_state` calls `trialing`, by last day, then company, 50 in a page by a cursor. The figures are per
+version and per family: signups, companies that began on it or took it later, and those that pay now, and
+the places held and waiting. The page `/trials` shows both (`apps/admin/src/routes/trials/running.tsx`,
+`figures.tsx`).
+
+**The last place of an offer** (Q42.305; `4242` to `4244`, `4248`). A signup on a version that needs a card
+holds a place from before its payment page is made (`signups.offer_held_until`, 100 minutes:
+`platform.offer_hold_time()`), counted with `uses` under a lock on the family's first row. An offer without a
+limit takes no lock and holds nothing. `packages/server/src/billing/places.ts` takes the place, and over
+their own earlier one by closing it and ending its page at Stripe first; no page is made for a signup whose
+place is gone (`signup_place_lost`). `4243` bounds how many unpaid places one person and one client address
+hold. The offer a company is shown as the next one counts the places too (`4248`).
+
+**An offer's own price** (Q42.303; `4240`). A version may name a finished price line of its plan
+(`trial_offers.price_id`), which never changes on a published version. `offerPrice` (`billing/prices.ts`,
+through `billing/sale-price.ts`) gives it to `signup.terms`, to the comparison with `seen` and to
+`signup.start`, which stores it with `signup_set_offer_price`; `tenant_held_price` answers it for a company
+that came by the offer or went on with it. A price that cannot be sold is never replaced by the plan's. After
+a refused trial of such an offer the page asks with `withoutOffer`. Staff name it in `trials.offers.save`
+(`priceId`; `prices/offer-price.ts` says why one cannot be named) on `/trials`
+(`apps/admin/src/routes/trials/offer-price.tsx`).
+
+**Another price for one company** (Q42.304; migration `platform/4245_price_for_one.sql`).
+`platform.tenant_prices` has one row per price staff gave: the line, the line held before, reason, by whom,
+when. A company has at most one open row (neither applied nor ended). The database refuses a change of what
+was given, a line of another plan or an unfinished one, another company's subscription, and a delete in a
+transaction that leaves the company.
+
+- Without a subscription that runs the row counts at once: `tenant_held_price` answers it first, also for a
+  former customer, so `billing.status`, `billing.plans` and the payment page say and charge it.
+- With one (`stripe_subscription_id`) the row charges nothing: the company pays the price on its
+  subscription until that is changed at Stripe (TOF3S07). `not_before` is null when the new price is not
+  higher, else 14 days on (`platform.tenant_price_notice()`, the only place; `tenant_price_not_before`
+  compares, and takes what cannot be compared for higher). When that subscription is over the row is over,
+  also before it is noted (`tenant_price_over`), and is never answered as a price.
+- A change of the company's plan ends the open row in the same transaction (`plan_changed`, the trigger
+  `tenant_prices_plan_left` on `platform.tenants`), whoever makes it: a purchase, an offer the company goes
+  on with, staff. Coming back to the plan does not bring the price back. An offer of the same plan leaves the
+  row, which goes before a price of that offer.
+- `tenant_price_note`, which every saved subscription that runs calls, says what the price paid means for the
+  open row: `subscription_over` when its subscription ended, and looked at by the next sweep when it is its own
+  price (`4246`: the note names no subscription, so it applies nothing). A company that bought, on a page
+  opened before or at the price given, has the row meant for that subscription: it gets its id, once. It takes
+  the company's row lock, so a purchase beside a staff change is seen.
+- `tenants.price.get` and `give` (`packages/server-admin/src/procedures/tenant-price.ts`): `held` is the
+  answer of `priceFor`, `heldBy` comes from `platform.tenant_held_line`, the function `tenant_held_price`
+  itself reads. `give` asks Stripe before its transaction and compares `version` under the lock. The price
+  held, named again, takes the open one back; it need not be sellable any more, and `priceId` null names one
+  that is no line of ours.
+
+**From the mail to the next bill** (TOF3S07; `platform/4246_price_for_one_sweep.sql`,
+`packages/server/src/billing/price-grant.ts`, `jobs/billing-price-notice.ts`, `emails/price-change.tsx`). The
+last part of the sweep `billing-advance`, with at most 20 questions to Stripe of its own in a run, takes one
+row at a time: `tenant_prices_due(region, limit)` hands each out at most once in 60 minutes.
+
+- **Told first.** The sweep reads at Stripe what the company pays, and writes one change of the company
+  (`billing.price`, step `told`: the price before and after, from when; never why or who) whose event
+  `billing.price_notice` starts the job `billing.price-notice`. It asks `tenant_price_telling`, mails the
+  person responsible for payment, else the administrators, and only then says `tenant_price_told`. The key of
+  a mail holds the row, the subscription and the person. With nobody to write to, or a mail that fails,
+  nothing is told and nothing changes at Stripe: alert `billing_price_untold`. The next sweep mails by itself.
+- **`not_before`** is the first midnight (UTC) 14 days or more after the mail went out, so that the day in the
+  mail is exactly the one that is charged.
+- **Then changed.** `updateSubscription` with `proration_behavior` `none`, the number of users that was read,
+  and the key `applyPlanChange` uses for the same state (`change:<subscription>:<token>`): of our change and
+  one of the company Stripe makes the first. `tenant_price_may_change`, asked right before, is the one place
+  that says yes: a price that is not higher at once after the mail; a higher one in the last 48 hours of a
+  period that does not end before `not_before`. A window that was missed: one period later.
+- **Applied** (`tenant_price_applied`, step `changed` in the company's log) only after the subscription was
+  read and has the price.
+- **Left alone:** a subscription that ends with its period, or is unpaid. Another currency or interval, a price
+  of 0 on the subscription (Stripe charges at once when that is changed) or one in steps, which can be 0, a plan
+  that does not fit, a price below the one the company was told of, a key of the other mode: alert
+  `billing_price_refused` with a code, as when Stripe says no.
+- **Not as told:** a company that was told of a lower price "from your next bill" and was still billed at the one of
+  before: the price is put on, and a `billing_price_refused` of its own (`billed_before`), beside one with Stripe's
+  code, stays until a person gave back the difference. Every alert is mailed to staff, once each. It is said
+  whatever becomes of the row after that bill, by one rule (`billedBefore`): `tenants.price.give` asks it in its
+  transaction before it takes the price back or replaces it (`noteBilledBefore`), by the subscription it has just
+  read; a subscription that is cancelled is looked at in the first two days of such a period; a row that ended by a
+  change of the plan or with its subscription is handed out once more (todo `billed`).
+- **The plan stays.** What is saved after a change that was refused, or failed at Stripe, writes no plan while the
+  price on the subscription is the one that was read: staff can have put the company on another one.
+- **Taken back or replaced after it was told:** one more mail says what holds, or the mail of the newer price
+  says that it takes its place. What a change on its way had put on is put back, unless that is higher again: then
+  it stays, as the company was told, and nobody writes to it. Only such a change is put back: the row ended within
+  5 minutes of the last "yes" (`sent_at`). The same price that came another way stays, and so does one that staff
+  saw as the price held when they gave another one or took it back (`tenants.price.give` notes `back_told_at`).
+- **Shown** (TOF3S08, `4249`): `billing.status` has `nextPrice` (`tenant_price_next`) for the billing user of a
+  company with a subscription, from the mail until the price is on the subscription, and not for one that
+  `billing_price_refused` was raised for. Staff see and give it on the billing tab of a customer
+  (`apps/admin/src/views/tenants/price.tsx`); the day their question names is `higherFrom` of
+  `tenants.price.get`, from the same two functions as the day of the mail.
+- No feature key of its own: nothing is done until staff gave a price, which needs `billing.override` and
+  `plans.write`. The job has `core`, as `billing.notice`.
+
+**An offer after a plan that has ended** (TOF3S09 and TOF3S10, Q42.306). Staff name it for a plan (`plans.next_family`, `plans.save`): the family of an offer without an end that needs no card. The billing user of a company whose plan is over takes it with the same call as in a trial (`billing.takeOffer`, below under "Going on with the next offer"), also from a shut workspace; nobody comes onto it by themselves. `platform.offer_after_plan` (migration 6190) says whether a company is on one: the subscriptions it had then are stored (`tenant_billing.left_subscriptions`), and each it has is among them and over; the first that runs again takes the list away. `billing_state`, `workspace_end`, the token meter and the price held ask it. The rule of the end that stood before goes on as `platform.workspace_end_by_plan`, and whoever changes that rule later changes that function. `billing.status.nextOffer` has `from`, the day access ends, while the company is cancelled and still open, and the mails `ending` and `ended` name the offer by the same answer. Before a subscription is ended, `billing.status.offerAfterEnd` says what could follow, as things stand (TOF3S11, `tenant_offer_after_end`, migration 6191); both functions ask `platform.tenant_offer_told`, where the rules of what is told stand, beside those of `tenant_take_offer`. Staff name the offer in the form of a plan (`apps/admin/src/routes/plans/after-cancellation.tsx`) and read on a customer's billing tab that it is on one.
+
+KPIs: `node tools/kpi/plans.mjs --only KOF4`, `--only KOF5`, `--only KOF6`.
+
 ## 13. Admin boundary
 
 `apps/admin` serves `admin.<domain>`: a static app and its own Node entry
@@ -4047,6 +4156,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `tenantConfig.draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` | `config.edit` |
 | `overrides.setPlan`, `setFeature`, `setLimit` | `plans.write` |
 | `overrides.setGrace` | `billing.override` |
+| `tenants.price.get` (the price a company holds and those staff gave it; track TOF3) | `tenants.read` |
+| `tenants.price.give` (another price of its plan, with a reason; track TOF3) | `billing.override` and `plans.write` |
 | `support.start` | `support.signin` |
 | `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
@@ -4370,7 +4481,7 @@ one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` ta
 procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
 TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
 `fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
-`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, `billing_end_refused`; an alert says it itself with
+`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, `billing_end_refused`, `billing_price_differs`, `billing_price_untold`, `billing_price_refused`; an alert says it itself with
 `resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
 `detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
 `CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
@@ -6768,6 +6879,12 @@ the rule.
 tested by `packages/db/test/security/temp-privilege.test.ts`; tenancy §1.1. No role but the
 owner creates a temporary object, a second lock behind rules 1 and 2 (`docs/DECISIONS.md`,
 TSEC1S05).
+
+**`jit`.** Off for every session on a database of ours but the migrator's own (`6192_no_jit.sql`, platform
+and tenant; `packages/db/test/security/no-jit.test.ts`). A setting of the database, because the migrator
+may change no other role, a function may carry no setting but its search path (CF-1), and the hosted
+pooler does not document that it passes on a setting a connection asks for. The same limits as `TEMP` hold: a hosted database another
+role owns, and a restored copy, get it from their owner (`docs/RUNBOOK.md`, "Statements are not compiled").
 
 **Known limits.**
 
@@ -10304,7 +10421,7 @@ With many invoices it takes several calls: each begins nothing new after 14 seco
 
 ### Signup says what it gives (track TOF1)
 
-**`signup.terms`** (scope `app`, signed in, feature `core`, a read that writes nothing) takes `planKey?`, `offer?` and `seats?`, each as `signup.start` takes it, and answers the plan (key, name, description), the offer that applies (version id, days or null, `cardRequired`, the features of the plan it leaves out, the limits on users and records in force while it runs) or null, the price per user (`amount`, `currency`, `interval`, `tax`) or null, the seats, the total, and `after`: `charged` with a card, `next_offer` with the title of the offer a company can go on with, `read_only` without one, null without an offer and for one without an end (then `days` is null too). `codeUnused` says that a code was sent and what applies is what applies without it, never why. The plan, the seats and the offer are found by the functions `start` uses; the limits are put together by the ones a workspace is run by (`limitsWithSeats`, `applyTrial`). While the payment service does not answer, an offer without a card is answered with `priceUnknown` and no price; any other question ends in the error, never in "no price". The signup page shows all of it before any button that confirms. The offer's title, text and kinds of record are sent where it has them.
+**`signup.terms`** (scope `app`, signed in, feature `core`, a read that writes nothing) takes `planKey?`, `offer?` and `seats?`, each as `signup.start` takes it, and answers the plan (key, name, description), the offer that applies (version id, days or null, `cardRequired`, the features of the plan it leaves out, the limits on users and records in force while it runs) or null, the price per user (`amount`, `currency`, `interval`, `tax`) or null, the seats, the total, and `after`: `charged` with a card, `next_offer` with the title of the offer a company can go on with, `read_only` without one, null without an offer and for one without an end (then `days` is null too). `codeUnused` says that a code was sent and what applies is what applies without it, never why. The plan, the seats and the offer are found by the functions `start` uses; the limits are put together by the ones a workspace is run by (`limitsWithSeats`, `applyTrial`). While the payment service does not answer, an offer without a card is answered with `priceUnknown` and no price; any other question ends in the error, never in "no price". An offer whose own price cannot be charged at that moment is answered without a price and with `unsold`: `start` would refuse it, so the page lets nobody confirm it (TOF3S05). With `withoutOffer` no offer is looked up and only a public plan is sold: the page sends it when the trial of an offer with a price of its own was refused (`/signup?withoutOffer=true`). That was refused to one person: when another one signs in on the page, it goes from the address. The signup page shows all of it before any button that confirms. The offer's title, text and kinds of record are sent where it has them, and `seller` when the price is one of our lines.
 
 **`seen`** (optional in `signup.start`): `offerId`, `days`, `amount`, `currency`, `interval` and `tax` as the page showed them. It is compared before the first write and never used: a difference is `VALIDATION` with `seen` / `terms_changed`, and nothing is started. While the price cannot be read and no card is needed, the offer and the days are compared only. Without `seen`, `start` does what it did. It does not carry the card rule, the limits or what is left out, and need not: a change of what an offer gives is a version with an id of its own, so `offerId` tells.
 
