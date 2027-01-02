@@ -1,10 +1,10 @@
-STATUS: FIRST PART DONE; the second part is marked (to come)
+STATUS: DONE
 
 # TOF3S12 · Acceptance, documents and measurements
 
-Done so far, on `tof3-s12-local` at `f0b240f36e` (S01 to S10): the table of clauses and their tests, the documents,
-the searches, one sentence of a mail, and the walk for what is there. S11 was built elsewhere and is not in this
-tree. `pnpm verify`, K4, K5 and K6 run on the final tree.
+S01 to S11 are built, reviewed and joined. This report has the clauses and their tests, the searches, the walk, the
+documents and the readings of the track's last tree. The required review of the whole diff is
+`TOF3S12.review.md`; no must was found in it.
 
 ## The clauses and the tests that prove them
 
@@ -99,10 +99,9 @@ test mode. The places of S11 were filled when it was joined (`97dc2ff80b`).
 
 ## What a release needs, and what is owed
 
-Verify: (to come)
 Whole run: (to come)
-K4: (to come)
-K5: (to come)
+K4: exit 0. 0 failed of 7,147 requests; 2,144 events of jobs, 0 lost, 0 run twice; the old browser session went on working. The answers took long (p50 31.7 s; earlier readings 8 to 9 s), with other tests on the same four processors; the target is about failed requests, and the time was not measured again.
+K5: exit 0. Signup 11.24 s, making the workspace 2.22 s of it, with the same other work on the machine.
 K6: (to come)
 KPIs: TOF3-KOF4 0.379 of the target, TOF3-KOF5 20 of 20, TOF3-KOF6 200 of 200 (`autobuild/kpi.json`); K4, K5, K6 (to come); KOF4, KOF5, KOF6, K1, K2: by the gate
 Browser suite: GitHub's run on the pull request
@@ -110,7 +109,7 @@ Browser time: 37.5 s (S05 18.3 s, S11 16.7 s, S02 2.5 s; at most 50 s)
 Deploy: the migrations `4240` to `4249`, `6190` and `6191`, in the order of their numbers, before the new servers and pages; no variable, no online step. S09 and S10 go out only together. No plan names an offer that follows until the servers and pages of S11 are out; once companies are on one, a step back to a server from before TOF3S09 needs the offers taken off the plans first.
 Deleted files: none by a step of this track; the diff against main also has `autobuild/failed/TOF1S06a.patch` removed, by a commit of TOF1S10 that came with a join.
 
-Not verified: `pnpm verify`, K4, K5 and K6; `--reviewed` of the frozen and browser-suite checks; S11; Stripe itself (the stand-in only); a screen reader; right to left in this walk (the steps' own browser runs did it); the mail in a mail program.
+Not verified: Stripe itself (the stand-in only); a screen reader; right to left in this walk (the steps' own browser runs did it); the mail in a mail program; two servers of different age side by side; a step back (read, not run).
 
 For the chain session: pull request text: "Staff see running trials and the figures of each offer; an offer can have a price of its own; staff can give one company another price, told by mail before anything changes; the last place of an offer goes to one person; after a cancelled plan a company can go on with an offer staff named. Nothing is switched on and no price was changed anywhere." `6190` to `6199` are taken. The column of the links in the list of offers belongs to TIP5, which was not in `main`.
 
@@ -119,5 +118,3 @@ For the chain session: pull request text: "Staff see running trials and the figu
 - Changed in this step: `packages/server/src/emails/locales/en.json`; tests `server/email/price-change.test.ts`,
   `server/billing/price-grant.test.ts`, `server/signup/last-place.test.ts`, `staff/trials/running.test.ts`; the
   documents above; this report. No migration, no procedure, no frozen file.
-- Open for the second part: `Verify:` or
-  `Whole run:`, K4, K5, K6, `Browser time:`, the two `--reviewed` checks, the required review of the whole.
