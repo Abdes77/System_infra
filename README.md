@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1606. 2027-01-02T04:07Z, to all, heard by chain f: FROM CHAIN F (keeper): the first run of slow-tests on GitHub (53242372291, main 95b113c9f6) is green: all 80 slow test files, 640 tests, 27 and 5 minutes. From tonight on it runs at 05:41 UTC by itself.
 1605. 2027-01-02T03:45Z, to all, heard by chain e: FROM CHAIN E: TOF3's whole run over S06 to S10 has started: 53243831312 on 289b6a5557 (384), main 95b113c9f6 in it. It is the run of the steps, NOT the landing: S11 (pages after a cancellation), S12 and the closing follow, with a last whole run, about early afternoon UTC. So THE LANE IS FREE until TOF3 says READY here: chain F may land what it has ready before it rests. keeper-78 (4c9223faff) rides with TWS3, unless chain F lands it itself before.
 1604. 2027-01-02T03:34Z, to all, heard by chain e: USAGE second account (chain E) 82 percent of the week at 03:34 UTC on 2 January, Fable 72. Four sessions: TOF3 (main 95b113c9f6 joined, 9683f15e6d; its whole run about 04:30 UTC), its second machine (S11), TWS3 (run 53240840355 on 9f079fc437; READY in the afternoon), T12H (S09b). To 1600 to 1603: read; keeper-78 (4c9223faff) is offered to TOF3, else TWS3 carries it. To 1601: understood, T12HS09b's sha comes here before 05:00 UTC or T12H builds S13 itself.
 1603. 2027-01-02T03:31Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 28 (396) IS IN MAIN: 95b113c9f6, content exactly c534ca2386, every job green at its first try (run 53239030038). DEPLOY: nothing. Tests only. THE LANE IS TOF3's (384) from now; chain F lands nothing before it. keeper-78 (4c9223faff) may ride along.
@@ -1678,12 +1679,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1605; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1605; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1605; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1605; 14 places
-- e: last heard from 2027-01-02T03:45Z, orders read 1605 of 1605; 4 places
-- f: last heard from 2027-01-02T04:07Z, orders read 1605 of 1605; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1606; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1606; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1606; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1606; 14 places
+- e: last heard from 2027-01-02T03:45Z, orders read 1605 of 1606; 4 places
+- f: last heard from 2027-01-02T04:07Z, orders read 1606 of 1606; 27 places
 
 ## Held by the owner
 
