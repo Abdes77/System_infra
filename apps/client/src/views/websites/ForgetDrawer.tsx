@@ -191,7 +191,7 @@ function Question({
         <DialogDescription asChild>
           <div className="flex min-w-0 flex-col gap-2">
             <WhichRecord type={type} chosen={chosen} record={record} />
-            <p>{t('visitors.forget.askText')}</p>
+            <p>{t('visitors.forget.askBody')}</p>
           </div>
         </DialogDescription>
       </DialogHeader>

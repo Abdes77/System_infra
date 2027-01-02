@@ -16133,7 +16133,7 @@
         "save": "Forget visitor",
         "ask": "Forget the visits of {{name}}?",
         "askNameless": "Forget the visits behind this record?",
-        "askText": "The visits are deleted for good. This cannot be undone.",
+        "askBody": "The visits are deleted for good. This cannot be undone.",
         "reading": "The record is being read, to show its e-mail address and phone number…",
         "unread": "The record could not be read, so nothing can be forgotten now. Try again, or cancel and choose the record once more.",
         "noContact": "No e-mail address and no phone number can be shown for this record.",
