@@ -123,6 +123,12 @@ export function VisitorsPage() {
   );
 }
 
+/** A website's name, with its address where another one has the same name. */
+function nameOf({ id, name, mainAddress }: Site, sites: readonly Site[]): string {
+  const shared = sites.some((other) => other.id !== id && other.name === name);
+  return shared && mainAddress ? `${name} (${mainAddress})` : name;
+}
+
 /** The choices, and the figures of what is chosen. */
 function Visitors({ sites }: { sites: readonly Site[] }) {
   const { t } = useTranslation('sites');
@@ -161,7 +167,7 @@ function Visitors({ sites }: { sites: readonly Site[] }) {
             >
               {sites.map((one) => (
                 <option key={one.id} value={one.id}>
-                  {one.name}
+                  {nameOf(one, sites)}
                 </option>
               ))}
             </select>
@@ -184,7 +190,9 @@ function Visitors({ sites }: { sites: readonly Site[] }) {
         </div>
       </div>
       <PageStateView state={state}>
-        {figures ? <FiguresView figures={figures} asked={asked} /> : null}
+        {figures ? (
+          <FiguresView figures={figures} asked={asked} longest={span === SPANS.at(-1)} />
+        ) : null}
       </PageStateView>
     </>
   );

@@ -15828,9 +15828,11 @@
         "visits": "Visits",
         "views": "Page views"
       },
-      "leftOut": "These are not all visitors: whoever refused to be counted, or did not answer the question, is left out of these numbers.",
+      "leftOut": "These are not all visitors: a visit is left out when the visitor had refused to be counted, or had not answered the question.",
       "utc": "Today is included; a day begins and ends at midnight UTC.",
-      "tooFew": "There is nothing more to show for this time. Where visitors came from, what they read and what they sent is told only for groups of whole days with at least 5 visits, so that nobody can be recognised. A longer time may show more.",
+      "tooFew": "There is nothing more to show for this time. Where visitors came from, what they read and what they sent is told only for days that are over, in groups with at least 5 visits, so that nobody can be recognised.",
+      "tryLonger": "Choose a longer time, or look again another day.",
+      "tryLater": "Look again another day.",
       "told": {
         "title": "In detail: {{days}}",
         "help": "Everything from here on is about these days alone, not about the whole time above. Details are told only for days that are over, in groups with at least 5 visits, so that nobody can be recognised."
@@ -15863,11 +15865,11 @@
         "yes": "Yes",
         "no": "No",
         "notAsked": "Not asked, because the law asks for no question",
-        "note": "An answer is counted each time it is given, so one person can be here more than once. Whoever said no is in no other number of visits."
+        "note": "An answer is counted each time it is given, so one person can be here more than once. After a no, that person’s visits are not counted, unless they say yes later."
       },
       "pages": {
         "title": "By page and version",
-        "help": "Each line is one page in one version of the website; the same page in another version has a line of its own. “Visits” are those that began on the page. “Read to” says how many visits came at least so far down it.",
+        "help": "Each line is one page in one version of the website; the same page in another version has a line of its own. “Visits” are those that began on the page. “Read to” says how many visits came at least so far down it. “Parts seen” counts each part of the page once for each visit.",
         "page": "Page",
         "version": "Version",
         "visits": "Visits",
@@ -15887,7 +15889,7 @@
         "title": "Forget a visitor",
         "help": "For a person who asks your company to forget their visits.",
         "what": "Choose the record that came of the visit, for example the lead from a form. The visits behind it, and everything else that is kept about that visitor, are then deleted on all websites of your company, as if the person had refused there.",
-        "stays": "The record itself stays, and so do the sums on this page, which name nobody. What was deleted cannot be brought back.",
+        "stays": "The record itself stays. So do the sums on this page and the proof of the answers to the question about visits, which name nobody. What was deleted cannot be brought back.",
         "type": "Kind of record",
         "record": "Record",
         "noChoice": "Choose…",
@@ -15898,7 +15900,7 @@
         "askNameless": "Forget the visits behind this record?",
         "askText": "The visits are deleted for good. This cannot be undone.",
         "confirm": "Yes, forget",
-        "none": "No visit belongs to this person, so there was nothing to delete.",
+        "none": "No visit belongs to this record, so there was nothing to delete. If the person has another record, for example a lead from a form, choose that one as well.",
         "done_one": "{{count}} visitor was forgotten, with all visits.",
         "done_other": "{{count}} visitors were forgotten, with all visits. One person counts as several when they used several browsers or websites.",
         "support": "Forgetting a visitor is not possible in a support session: somebody of the company does it.",

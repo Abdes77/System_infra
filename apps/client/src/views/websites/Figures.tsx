@@ -65,7 +65,16 @@ function Sums({
   );
 }
 
-export function FiguresView({ figures, asked }: { figures: Figures; asked: Days }) {
+export function FiguresView({
+  figures,
+  asked,
+  longest,
+}: {
+  figures: Figures;
+  asked: Days;
+  /** No longer time can be chosen. */
+  longest: boolean;
+}) {
   const { t } = useTranslation('sites');
   const { n, days } = useWords();
   const { totals, answers, told, pages } = figures;
@@ -87,7 +96,7 @@ export function FiguresView({ figures, asked }: { figures: Figures; asked: Days 
       </section>
       {told === null ? (
         <p data-slot="visitors-too-few" className="rounded-xl border bg-card p-4 text-sm">
-          {t('visitors.tooFew')}
+          {t('visitors.tooFew')} {t(longest ? 'visitors.tryLater' : 'visitors.tryLonger')}
         </p>
       ) : (
         <section className="flex flex-col gap-4" data-slot="visitors-told">

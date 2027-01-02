@@ -357,7 +357,7 @@ describe('the figures', () => {
     fake.figures.mockResolvedValue(FEW);
     await open();
     expect(totals()).toEqual(['4', '9']);
-    expect(slot('visitors-too-few')?.textContent).toBe(words.tooFew);
+    expect(slot('visitors-too-few')?.textContent).toBe(`${words.tooFew} ${words.tryLonger}`);
     expect(slot('visitors-told')).toBeNull();
     expect(host().querySelector('table')).toBeNull();
     // Zeros of an answer that tells nothing are not figures.
@@ -369,6 +369,9 @@ describe('the figures', () => {
     await open();
     expect(totals()).toEqual(['12', '9']);
     expect(slot('visitors-too-few')).not.toBeNull();
+    // No longer time than the longest is advised.
+    await select(words.span, '90');
+    expect(slot('visitors-too-few')?.textContent).toBe(`${words.tooFew} ${words.tryLater}`);
   });
 });
 
@@ -394,6 +397,21 @@ describe('the choices', () => {
       { siteId: 's2', ...lastDays(28) },
       { siteId: 's2', ...lastDays(7) },
       { siteId: 's2', ...lastDays(90) },
+    ]);
+  });
+
+  it('tells two websites of one name apart by their addresses', async () => {
+    const at = (id: string, name: string) => ({
+      ...site(id, name),
+      mainAddress: `${id}.example.test`,
+    });
+    fake.sites.mockResolvedValue({ sites: [at('s1', 'Shop'), at('s2', 'Shop'), at('s3', 'Club')] });
+    await open();
+    const options = [...(control<HTMLSelectElement>(words.site)?.options ?? [])];
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Shop (s1.example.test)',
+      'Shop (s2.example.test)',
+      'Club',
     ]);
   });
 
