@@ -32,9 +32,10 @@ const once = (moment: Moment, run: () => Promise<unknown>) =>
 vi.mock('../../src/schedule/records.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/schedule/records.ts')>();
   const wrapped: typeof real.scheduleRecords = async (...args) => {
-    const { store, bindings } = await real.scheduleRecords(...args);
+    const records = await real.scheduleRecords(...args);
+    const { store } = records;
     return {
-      bindings,
+      ...records,
       store: {
         ...store,
         create: async (typeId, input) => {

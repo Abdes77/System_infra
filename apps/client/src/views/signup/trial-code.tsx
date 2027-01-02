@@ -44,7 +44,8 @@ export function TrialCode({
   onSignedOut,
   onSignupOff,
 }: {
-  days: number;
+  /** Null: the offer has no end, and nothing here speaks of a trial. */
+  days: number | null;
   /** What was read before `signup.start`. */
   terms: Terms;
   signupId: string;
@@ -134,7 +135,7 @@ export function TrialCode({
       <TermsView id="trial-terms" terms={terms} trial={{ days, card: false }} />
       <div className="flex flex-col gap-2">
         <p id="trial-code-note" className="text-sm text-muted-foreground">
-          {t('billing:signup.codeMailed')}
+          {t(days === null ? 'billing:signup.codeMailedNoEnd' : 'billing:signup.codeMailed')}
         </p>
         <Label htmlFor="trial-code">{t('auth:code')}</Label>
         <Input
@@ -165,7 +166,7 @@ export function TrialCode({
         </p>
       </div>
       <Button type="submit" className="max-md:h-11" disabled={busy}>
-        {t('billing:signup.startTrial')}
+        {t(days === null ? 'billing:signup.createWorkspace' : 'billing:signup.startTrial')}
       </Button>
       <Button
         type="button"

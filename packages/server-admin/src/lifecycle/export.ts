@@ -213,6 +213,7 @@ export const PLATFORM_TABLES = [
       'updated_at',
       'trial_ends_at',
       'trial_offer_id',
+      'offer_taken_at',
       'state',
       'state_since',
     ],

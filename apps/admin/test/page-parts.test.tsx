@@ -3,7 +3,7 @@
 // away unasked), the question with a reason, the table's box, and the words for a refusal.
 import { Input, Table, TableBody, TableCell, TableRow } from '@erp/ui';
 import { useMutation } from '@tanstack/react-query';
-import { act, useState } from 'react';
+import { act, useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accessProblems,
@@ -932,6 +932,37 @@ describe('the focus after a dialog', () => {
     await act(async () => other.focus());
     await drive('gone');
     expect(document.activeElement).toBe(other);
+  });
+
+  it('stays at the field that got it while the question closed, as one that was refused', async () => {
+    function Refused() {
+      const [state, setState] = useState<'before' | 'asked' | 'refused'>('before');
+      const input = useRef<HTMLInputElement>(null);
+      useEffect(() => {
+        if (state === 'refused') input.current?.focus();
+      }, [state]);
+      return (
+        <StaffPage title="Things" intro="" permission="tenants.read">
+          <input ref={input} aria-label="Code" />
+          <button type="button" onClick={() => setState('asked')}>
+            Publish
+          </button>
+          <ConfirmDialog
+            open={state === 'asked'}
+            title="Publish it?"
+            text=""
+            confirm="Yes"
+            onConfirm={() => setState('refused')}
+            onClose={() => setState('before')}
+          />
+        </StaffPage>
+      );
+    }
+    page = await mount(<Refused />);
+    await click(button(page.host, 'Publish'));
+    await click(button(dialog(), 'Yes'));
+    expect(dialogs()).toBe(0);
+    expect(document.activeElement).toBe(page.host.querySelector('[aria-label="Code"]'));
   });
 
   it('stays in the drawer when the button in it that opened the question is gone', async () => {

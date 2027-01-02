@@ -104,7 +104,8 @@ const create = (name: string, more: Record<string, unknown> = {}) => ({
 
 beforeAll(async () => {
   [ws, restricted, full] = await Promise.all([crmWorkspace(), crmWorkspace(), crmWorkspace()]);
-  await grant(full.tenantId, {}, { 'limits.enforce': 1, 'records.count': 5 });
+  // Above 5,000, where the measured number counts.
+  await grant(full.tenantId, {}, { 'limits.enforce': 1, 'records.count': 6000 });
   app = testApp();
   for (const role of ['admin', 'sales', 'viewer', 'limited'] as const) {
     contexts[role] = await contextOf(ws.members[role].session, ws.host);
@@ -652,7 +653,9 @@ describe('point 6: the gate, with the codes of the request path', () => {
     let was: ReturnType<typeof setQuotaUsage>;
     beforeEach(() => {
       const latestDay = new Date().toISOString().slice(0, 10);
-      const read = async () => [{ metric: 'records' as const, latest: 7, latestDay, monthSum: 7 }];
+      const read = async () => [
+        { metric: 'records' as const, latest: 6007, latestDay, monthSum: 6007 },
+      ];
       was = setQuotaUsage(quotaUsageCache({ read }));
     });
     afterEach(() => {
@@ -666,7 +669,7 @@ describe('point 6: the gate, with the codes of the request path', () => {
         create('Eighth'),
         'QUOTA_EXCEEDED',
       );
-      expect(result).toMatchObject({ issues: { key: 'records.count', used: 7, limit: 5 } });
+      expect(result).toMatchObject({ issues: { key: 'records.count', used: 6007, limit: 6000 } });
     });
   });
 });

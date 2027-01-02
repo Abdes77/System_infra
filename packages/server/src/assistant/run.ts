@@ -197,7 +197,18 @@ export async function callAsUser(
   // A copy, as every request has a context of its own: what a handler sets on it is not there
   // for the next action.
   const context: TenantContext = { ...ctx };
-  const refused = await gateProcedure(context, meta, { holdsGrant: deps.holdsGrant });
+  const refused = await gateProcedure(context, meta, {
+    holdsGrant: deps.holdsGrant,
+    repeat:
+      path === 'records.create'
+        ? {
+            sent: async () => (input as { commandId?: unknown } | null | undefined)?.commandId,
+            passed: (repeats) => {
+              context.repeats = repeats;
+            },
+          }
+        : undefined,
+  });
   if (refused) throw new GateRefusedError(refused);
 
   const segments = path.split('.');

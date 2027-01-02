@@ -151,11 +151,55 @@ export const functions: PlatformInputs = {
       },
     ],
   },
-  // What a visitor may see of an offer (migration 4200): by an offer's id, which names no tenant; B's
-  // ids of any kind name no offer, so the answer is null.
+  // What a visitor may see of an offer (migrations 4200 and 4201): by an offer's id, which names no
+  // tenant; B's ids of any kind name no offer, so the answer is null.
   offer_get: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
+  // The locks before a provisioning (migration 4201): of B's signup or of none, held until the call
+  // ends. It answers nothing and changes nothing. The hostname names no tenant.
+  offer_family_lock: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'text', value: () => `k1l${newId().slice(-12)}.erp.test` },
+    ],
+  },
+  // The record types of the offer in force (migration 4201): B's own id answers keys of record types
+  // and no id, as `billing_state` answers the rules of B's trial; B's ids of another kind name no
+  // tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  tenant_offer_kinds: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Going on with the next offer (migration 4201): the tenant id is the one the server passes, as for
+  // `tenant_set_plan`. B pays, so B's own id is refused (HAS_SUBSCRIPTION), B's ids of another kind
+  // name no tenant (TENANT_NOT_FOUND); nothing changes. The id of a version names no tenant.
+  tenant_take_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  // The offer a company could go on with, how it came to its present one and what that is called (migration 4203): the tenant
+  // id is the one the server passes. B pays and never went on with an offer, so B's own id answers null,
+  // and B's ids of another kind name no tenant. Both only read.
+  tenant_next_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  tenant_offer_change: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  tenant_present_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
   // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its

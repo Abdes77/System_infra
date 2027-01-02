@@ -143,6 +143,8 @@ export async function buildMe(ctx: TenantContext) {
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
     permissionsVersion: accessVersion(ctx),
     configVersion,
+    // Of the very policy of this request, without another reading.
+    ...(ctx.kindsKey === undefined ? {} : { kindsKey: ctx.kindsKey }),
     billingAlert,
     locked: stage === 'shut',
     stage,

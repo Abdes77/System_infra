@@ -9,7 +9,7 @@ import type { Plan, TrialOffer } from '@erp/api-contract-admin';
 import type { SqlRunner } from '@erp/db';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { offerVersion, planVersion } from '../../src/row-version.ts';
+import { offerContent, offerVersion, planVersion } from '../../src/row-version.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { removeOffers } from '../trials/support.ts';
 import { issuesOf, removeTestRows, sql, testKey } from './support.ts';
@@ -73,6 +73,10 @@ const offerInput = (offer: TrialOffer, over: Record<string, unknown> = {}) => ({
   maxUses: offer.maxUses,
   validUntil: offer.validUntil,
   status: offer.status,
+  nextFamily: offer.nextFamily,
+  perPerson: offer.perPerson,
+  title: offer.title,
+  description: offer.description,
   ...over,
 });
 const saveOffer = async (input: Record<string, unknown>): Promise<TrialOffer> => {
@@ -93,9 +97,12 @@ const newOffer = async (over: Record<string, unknown> = {}): Promise<TrialOffer>
     ...over,
   });
 };
+/** The version of the offer that is offered now. */
 const getOffer = async (offer: TrialOffer): Promise<TrialOffer> => {
   const res = await call('trials.offers.list', { planKey: offer.planKey });
-  const found = (res.data as { offers: TrialOffer[] }).offers.find((o) => o.id === offer.id);
+  const found = (res.data as { offers: TrialOffer[] }).offers.find(
+    (o) => o.family === offer.family && o.offered,
+  );
   expect(found).toBeDefined();
   return found as TrialOffer;
 };
@@ -334,26 +341,37 @@ describe('the version of an offer', () => {
   });
 
   it('every editable field changes it, each to a version of its own', async () => {
-    const offer = await newOffer();
+    // A draft: every field of it can be edited in place, back and forth.
+    const offer = await newOffer({ status: 'draft' });
     const other = await savePlan(planInput(newKey()));
+    const next = await newOffer();
     const edits: Record<string, unknown>[] = [
+      { scope: 'plan', code: null },
       { code: testKey('u8v') },
       { planKey: other.key },
       { days: 15 },
       { cardRequired: true },
       { featuresOff: [] },
       { limits: { projects: 2 } },
+      { nextFamily: next.family },
+      { perPerson: 2 },
+      { title: { en: 'Try it' } },
+      { description: { en: 'Try it' } },
       { maxUses: 7 },
       { validUntil: '2099-01-01T00:00:00Z' },
-      { status: 'ended' },
     ];
     const seen = new Set([offer.version]);
-    for (const over of edits) {
-      const { version } = await saveOffer(offerInput(offer, over));
+    const edit = async (over: Record<string, unknown>) => {
+      const { id, version } = await saveOffer(offerInput(offer, over));
+      expect(id).toBe(offer.id);
       expect(seen.has(version), JSON.stringify(over)).toBe(false);
       seen.add(version);
-    }
+    };
+    for (const over of edits) await edit(over);
     expect((await saveOffer(offerInput(offer))).version).toBe(offer.version);
+    // The status last: what was published or ended is no draft again.
+    await edit({ status: 'active' });
+    await edit({ status: 'ended' });
 
     // Only a prospect offer has an address.
     const prospect = await saveOffer({
@@ -362,6 +380,7 @@ describe('the version of an offer', () => {
       planKey: other.key,
       days: 14,
       cardRequired: false,
+      status: 'draft',
     });
     const moved = await saveOffer(offerInput(prospect, { email: `${testKey('b')}@example.test` }));
     expect(moved.version).not.toBe(prospect.version);
@@ -376,8 +395,9 @@ describe('the version of an offer', () => {
     ).toMatchObject({ days: 20, uses: 1 });
   });
 
-  it('ignores the order of the features and of the limits', () => {
+  it('ignores the order of the features, the limits, the kinds and the languages', () => {
     const form = {
+      scope: 'campaign' as const,
       code: 'abcd',
       planKey: 'p',
       email: null,
@@ -388,14 +408,25 @@ describe('the version of an offer', () => {
       maxUses: null,
       validUntil: null,
       status: 'active' as const,
+      recordTypes: ['note', 'task'],
+      title: { de: 'A', en: 'B' },
+      description: { de: 'C', en: 'D' },
     };
-    expect(
-      offerVersion({
-        ...form,
-        featuresOff: ['domains.custom', 'ai.chat'],
-        limits: { b: 2, a: 1 },
-      }),
-    ).toBe(offerVersion(form));
+    const turned = {
+      ...form,
+      featuresOff: ['domains.custom', 'ai.chat'],
+      limits: { b: 2, a: 1 },
+      recordTypes: ['task', 'note'],
+      title: { en: 'B', de: 'A' },
+      description: { en: 'D', de: 'C' },
+    };
+    expect(offerVersion(turned)).toBe(offerVersion(form));
+    expect(offerContent(turned)).toEqual(offerContent(form));
+    expect(offerVersion({ ...form, recordTypes: ['note'] })).not.toBe(offerVersion(form));
+    // A field that is left out is what it stands for.
+    const { recordTypes, title, description, ...bare } = form;
+    const nothing = { recordTypes: null, title: null, description: null, nextFamily: null };
+    expect(offerVersion({ ...bare, ...nothing, perPerson: 1 })).toBe(offerVersion(bare));
   });
 });
 

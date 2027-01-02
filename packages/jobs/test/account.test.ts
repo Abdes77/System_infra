@@ -77,7 +77,15 @@ describe('the rule', () => {
       'signin.network',
     ]);
     expect(jobFeatures(features, { state: 'trialing', trialFeaturesOff: null })).toEqual(features);
-    expect(jobFeatures(features, { state: 'active', trialFeaturesOff: off })).toEqual(features);
+    // An offer without an end: the state is `active`, and it brings what is off (migration 5998).
+    expect(jobFeatures(features, { state: 'active', trialFeaturesOff: off })).toEqual([
+      'core',
+      'signin.network',
+    ]);
+    // Every other state brings nothing of an offer, and keeps what the plan gives.
+    for (const state of ['active', 'past_due', 'restricted', 'shut', 'closed'] as const) {
+      expect(jobFeatures(features, { state, trialFeaturesOff: null })).toEqual(features);
+    }
   });
 
   it('a job names its account at defineJob or in a list; neither is `waits`; an unknown one is refused', () => {

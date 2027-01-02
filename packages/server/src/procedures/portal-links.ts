@@ -37,6 +37,7 @@ import { getRoleIdsByUser, getUserRoleIds, lockRoleAssignments } from '@erp/perm
 import { createRecordStore, NotFoundError } from '@erp/records';
 import { memberRoleIdsIn, withDelegation } from '../delegation.ts';
 import { previewAsked } from '../device/mode.ts';
+import { offerKinds } from '../limits/offer-kinds.ts';
 import { ceilingRefusal, quotaExceededError } from '../limits/quota.ts';
 import { type RequestContext, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { ruleAllowsIn } from '../portal/link.ts';
@@ -376,6 +377,7 @@ async function causeOf(
   const access = await loadLinkAccess({
     tenantId: t.tenant.id,
     features: t.features,
+    recordTypes: await offerKinds(t.tenant.id),
     link: { ...link, paramName: r.param_name },
     creatorRoleIds,
     ruleAllows: ruleAllowsIn(t.db),
@@ -469,6 +471,7 @@ export const portalLinks = {
     const choices = await linkChoices({
       tenantId: t.tenant.id,
       features: t.features,
+      recordTypes: await offerKinds(t.tenant.id),
       typeId,
       recordId,
       creatorRoleIds: await getUserRoleIds(t.db, t.user.id),
@@ -500,6 +503,7 @@ export const portalLinks = {
       const access = await loadLinkAccess({
         tenantId: t.tenant.id,
         features: t.features,
+        recordTypes: await offerKinds(t.tenant.id),
         link: { id, typeId, recordId, roleId, pageId: input.pageId, paramName: input.paramName },
         creatorRoleIds: await getUserRoleIds(t.db, t.user.id),
         ruleAllows: ruleAllowsIn(t.db),

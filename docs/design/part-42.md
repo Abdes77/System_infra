@@ -183,7 +183,7 @@ The signup stores the version (`signups.trial_offer_id`, there today) and, with 
 | --- | --- | --- |
 | Offer | for whoever names no code, plan `standard` | code `start-free`, plan `limited`, **draft** until staff publish it |
 | Length, card | 14 days, none | no end, none |
-| Features | the plan's without `domains.custom` | the plan's: `core`, `records.csv`, `records.search` (so no AI) |
+| Features | the plan's without `domains.custom` | the plan's: `core`, `billing.self_service` (whoever pays chooses a paid plan by themselves), `records.csv`, `records.search` (so no AI) |
 | Limits | `seats` 10, `records.count` 10,000 and the present guards | `limits.enforce_quotas` 1, `seats` 2, `records.count` 500, `storage.bytes` 1 GiB, `email.external` 0, `ai.tokens_month` 0 |
 | Kinds of record | all | `contact`, `task` |
 | After it | the free version, once it is published; else read-only | nothing: it goes on |
@@ -207,7 +207,7 @@ From then on staff change them on `/plans` and `/trials`, and make others: 30 da
 | Limit | Enforced on the server at | New work |
 | --- | --- | --- |
 | Users | `auth/seats.ts`, where a seat is taken, under a lock; every way in passes it | none: without a subscription the offer's or plan's `seats` holds |
-| Records | `quotaRefusal('records.count')` in the gate, imports, workflows, portal, assistant | The measured count is not of the moment. **Where the limit refuses and is at most 5,000 the live records are counted at the moment of asking**, never further than the limit plus one; every site that asks for `records.count` passes the counter, and a check finds one that does not. An import asks with its number of rows. The two stores built with the system policy (`inbox/records.ts`, `schedule/records.ts`) ask too before they create |
+| Records | `quotaRefusal('records.count')` in the gate, imports, workflows, portal, assistant | The measured count is not of the moment. **Where the limit refuses and is at most 5,000 the live records are counted at the moment of asking**, never further than the limit plus one; every site that asks for `records.count` passes the counter, and a check finds one that does not. An import asks with its number of rows. The two stores built with the system policy (`inbox/records.ts`, `schedule/records.ts`) ask too before they create. A credit note and the tax rows of a document are not asked for: a full company can still credit an invoice and post its tax |
 | Kinds of record | The access policy: for a record type outside the list, `create` and `update` are off and every named action but export; reading, exporting and deleting stay | `limitWrites(policy, types)` in `@erp/permissions`. The kinds are an input of `loadAccess` and `loadPortalAccess` (`packages/config/src/server/`), beside the features, and part of the key under which a resolved configuration is kept; `portal/link`, `roleAccess` and the two stores with the system policy apply it too. A test lists every place in `packages/server/src` that gives a policy to `createRecordStore` and fails on one that neither narrows nor only reads |
 | No AI | The AI's feature keys are not in the plan (`NOT_FOUND`), and `ai.tokens_month` 0 | none |
 | Files | `storage.bytes` at the upload | none; may be 15 minutes late |
@@ -224,7 +224,7 @@ The offer's kinds are kept per company for 30 seconds in a cache of their own (`
 | More records than allowed | All stay. Reading, search, changing, export and deleting work; adding does not |
 | Records of kinds outside the offer | They stay: read, export, delete. With a plan that has them they can be changed again |
 | The company's own pages, roles and fields | They stay in the configuration; what needs a missing feature is not shown |
-| Staff change an offer | A new version. Whoever is on the old one keeps it; staff change one company by an override, as today |
+| Staff change an offer | A new version. Whoever is on the old one keeps it. While an offer is in force its limits and the features it switches off win over an override of staff, as in every trial; a company that is to have other amounts gets an offer of its own before it signs up, or a paid plan. An override that wins over the offer is a later step (`autobuild/FINDINGS.md`, TOF1-F3) |
 | Export | Always: an offer without an end is refused when its plan lacks `records.csv` or the offer switches it off |
 
 ## 5. Screens
@@ -286,7 +286,7 @@ No new block. `NOT FROM BLOCKS: signup, /billing, admin: they exist as hand-code
 | Counting exactly near a small limit | At most 5,001 index entries; only where the limit is small | **KOF2**: p95 of the count at most 5 ms; 50 creates at once at 499 of 500: the test states the most that may remain and holds it |
 | Price changes during signups | | **KOF3**: 200 signups while the price changes 20 times: every Checkout has the amount its signup was shown, 200 of 200 |
 | A job killed half-way or run twice | This part adds no job. Making a price can be continued; everything else is one transaction | Q42.204 |
-| Off for one company | Take away `billing.offers`; an override of `limits.enforce_quotas` or of a limit | |
+| Off for one company | Take away `billing.offers`; for a company on no offer also an override of `limits.enforce_quotas` or of a limit (4.5) | |
 | Off for all, without a deployment | The offer ended or its earlier version offered again; the earlier price put back in use | |
 
 ## 8. Acceptance

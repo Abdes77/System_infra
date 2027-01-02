@@ -6,6 +6,8 @@
 // `plans`, `preview` and `change` need the feature `billing.self_service` (design 2.16).
 // `checkout` (feature `core`) lets a workspace without a current subscription pay through Stripe
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
+// `takeOffer` (feature `billing.offers`) goes on with the offer that follows the present one
+// (../billing/take-offer.ts); it is not about a payment, and only the billing user decides it too.
 // `cancel` and `resume` (feature `core`: leaving must not depend on a plan) end the subscription for its last
 // paid day and take that back (../billing/cancel.ts).
 
@@ -31,25 +33,34 @@ import {
   endFacts,
   endRecorder,
   judgeSale,
+  mayGoOn,
+  nextOfferOf,
   openedAsOwn,
   openOwnPlan,
   PlanChangeError,
   type PlanChangeRefusal,
   planOfPrice,
+  presentOfferOf,
   previewPlanChange,
   priceFor,
   type RecordEnd,
+  recordOffer,
   resumeWorkspace,
   type ShownPrice,
+  shownOrNone,
   shownPrice,
   stripeClient,
   subscriptionSeats,
+  TakeOfferError,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
+  takeNextOffer,
   WorkspaceClosedError,
+  wentOnWith,
   workspaceEndOf,
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
+import { forgetOfferKinds } from '../limits/offer-kinds.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { isBillingUser } from '../shell/rights.ts';
@@ -153,8 +164,9 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
 
 /**
  * What the button "Pay" of a workspace without a current subscription would sell: its own plan for the
- * users it has, at least the plan's smallest number, judged as `billing.checkout` judges it. Null when that
- * would be refused or has no price, and when the price is not known in time. It is said beside the answer
+ * users it has, at least the plan's smallest number, judged as `billing.checkout` judges it. `noPrice` when
+ * the plan has no price, which is then known for certain: the button could only fail. Null when that
+ * would be refused, and when the price cannot be said or is not known in time. It is said beside the answer
  * and never keeps it from being given: a failure is logged.
  */
 async function toPay(t: TenantContext, used: number) {
@@ -171,12 +183,19 @@ async function toPay(t: TenantContext, used: number) {
       judged = await judge(seats);
     }
     if ('refused' in judged) return null;
-    const nobody: Paying = { tenantId, seats: null, present: null, unread: null };
-    const shown = await within(TO_PAY_WAIT_MS, priceToShow(nobody, judged.plan.key));
+    const plan = judged.plan.key;
+    // Nobody gets here with a current subscription, as in `billing.checkout`.
+    const read = async () => {
+      const stripe = stripeClient();
+      const choice = await priceFor({ tenantId, planKey: plan, subscribed: null }, { stripe });
+      return shownOrNone(choice, { stripe });
+    };
+    const shown = await within(TO_PAY_WAIT_MS, read());
+    if (shown?.none) return { noPrice: true as const };
     // A rounded amount times the users is not what the payment page asks for.
     if (!shown?.price || shown.price.rounded) return null;
     const { unitAmount, currency, interval, tax, seller } = shown.price;
-    return {
+    const offered = {
       unitAmount,
       currency,
       interval,
@@ -185,6 +204,7 @@ async function toPay(t: TenantContext, used: number) {
       seats,
       total: unitAmount * seats,
     };
+    return { toPay: offered };
   } catch (error) {
     console.error('billing: what is to pay could not be said', scrubError(error));
     return null;
@@ -236,6 +256,44 @@ async function endStatus(tenantId: string, billingUser: boolean) {
   };
 }
 
+/** The features of the plan and of staff, before the billing state took any away. */
+const heldBy = (t: TenantContext): readonly string[] => t.runtime.held ?? t.runtime.features;
+
+/** How long a change of the offer without an audit row is looked for, each time the page asks for the status. */
+const OFFER_ROW_MS = 30 * 86_400_000;
+
+/**
+ * The offer in force, for everybody, and the one the billing user can go on with, for `billing.status`. When
+ * one cannot be read, the page shows the rest without it.
+ */
+async function offersOf(t: TenantContext, people: number) {
+  const { billing } = t.runtime;
+  const quietly = async <T>(what: string, read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch (error) {
+      console.error(`billing: ${what}`, scrubError(error));
+      return null;
+    }
+  };
+  const mayTake = isBillingUser(t);
+  const [offer, next] = await Promise.all([
+    quietly('the present offer could not be read', () =>
+      presentOfferOf(t.tenant.id, { held: heldBy(t), limits: t.limits, billing }),
+    ),
+    mayTake && mayGoOn(heldBy(t), billing)
+      ? quietly('the next offer could not be read', () => nextOfferOf(t.tenant.id, people))
+      : null,
+  ]);
+  // The offer was taken and its audit row could not be written: whoever took it looks at this page next.
+  if (mayTake) {
+    await quietly('the audit row of an offer could not be written', () =>
+      recordOffer(t.db, t.actor, null, new Date(Date.now() - OFFER_ROW_MS)),
+    );
+  }
+  return { ...(offer ? { offer } : {}), ...(next ? { nextOffer: next } : {}) };
+}
+
 export const billing = {
   status: impl.billing.status.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -270,7 +328,8 @@ export const billing = {
       ...(billingUser
         ? { portal, subscribed }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
-      ...(offered ? { toPay: offered } : {}),
+      ...offered,
+      ...(await offersOf(t, used)),
     };
   }),
 
@@ -321,6 +380,39 @@ export const billing = {
     billingUserOnly(t, () => errors.FORBIDDEN());
     await endOrRefuse(t, END_TAKEN_BACK, errors, (record) => resumeWorkspace(t.tenant.id, record));
     return {};
+  }),
+
+  takeOffer: impl.billing.takeOffer.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    // Asked here and not by the door: the plan of an offer that was taken may lack the feature.
+    if (
+      !mayGoOn(heldBy(t), t.runtime.billing) &&
+      !(isBillingUser(t) && (await wentOnWith(t.tenant.id, input.offerId)))
+    ) {
+      throw errors.NOT_FOUND();
+    }
+    billingUserOnly(t, () => errors.FORBIDDEN());
+    try {
+      const taken = await takeNextOffer(t.tenant.id, input.offerId);
+      try {
+        await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null);
+      } catch (error) {
+        // The offer stands, so the customer is told so; the page asks for the status next, which writes the row.
+        console.error('billing: the audit row of an offer could not be written', scrubError(error));
+      }
+      // What this process keeps of the company is read anew at once; elsewhere it is 30 seconds old at most.
+      forgetOfferKinds(t.tenant.id);
+      await context.runtimeNow?.({ fresh: true });
+      return { planKey: taken.planKey, offerId: taken.offerId };
+    } catch (error) {
+      if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
+      if (!(error instanceof TakeOfferError)) throw error;
+      const { refusal } = error;
+      if (refusal.kind === 'seat_limit') {
+        throw errors.SEAT_LIMIT({ data: { used: refusal.used, limit: refusal.limit } });
+      }
+      throw errors.VALIDATION({ data: { issues: [{ path: 'offerId', code: refusal.code }] } });
+    }
   }),
 
   plans: impl.billing.plans.handler(async ({ context, errors }) => {

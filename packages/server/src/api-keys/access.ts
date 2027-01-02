@@ -32,6 +32,7 @@ export async function withKeyAccess(
     drawn: undefined,
     grants: noGrants(),
     attributesHash: '',
+    kindsKey: undefined,
     buildAccess: undefined,
     freshAccess: undefined,
     storeDeps: undefined,

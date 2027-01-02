@@ -56,6 +56,11 @@ export const FAIR_USE = {
   portalLinks: { key: 'portal.links', default: 1000 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
   limitsEnforce: { key: 'limits.enforce', default: null },
+  /**
+   * 1: the amounts of this tenant (the quotas and the ceilings) refuse whatever the mode is, while
+   * its request rates and its database work stay in the mode; anything else is off.
+   */
+  limitsEnforceQuotas: { key: 'limits.enforce_quotas', default: null },
 } as const;
 
 /** The tenant's values by member of `FAIR_USE`; `null` is "no quota" or "not set". */
@@ -86,6 +91,8 @@ export interface FairUse {
   portalLinks: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
+  /** 1: the amounts refuse whatever `limitsEnforce` says, 0: they follow the mode. */
+  limitsEnforceQuotas: 0 | 1;
 }
 
 /** The fair-use values of a tenant from its limits (`ctx.limits`: plan, then override). */
@@ -147,5 +154,6 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     portalUsers: orDefault('portalUsers'),
     portalLinks: orDefault('portalLinks'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
+    limitsEnforceQuotas: read('limitsEnforceQuotas') === 1 ? 1 : 0,
   };
 }
