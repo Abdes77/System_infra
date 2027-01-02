@@ -1,6 +1,6 @@
-// For the tests of one platform migration on a database that exists: the files the database had when the
-// migration came, then the migration, then every later file, in their order. Leave out the one file
-// only, and the next file that builds on it breaks the test.
+// For the tests of one platform migration on a database that exists: every file with a lower number and
+// the higher ones the database had when the migration came, then the migration, then every later file,
+// in their order. Leave out the one file only, and the next file that builds on it breaks the test.
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
