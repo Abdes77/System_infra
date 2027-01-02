@@ -738,6 +738,9 @@
             "phone": "Phone",
             "assignee": "Assignee",
             "noAssignee": "No such field"
+          },
+          "siteBooking": {
+            "perDay": "Bookings a day on each of your websites"
           }
         }
       },

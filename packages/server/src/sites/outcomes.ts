@@ -167,6 +167,20 @@ export async function recordSiteOutcome(
   return { id: made.id, repeated: false };
 }
 
+/** The id of the outcome a source has; null without one. Read, not locked. */
+export async function outcomeOfSource(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  via: SiteOutcome['via'],
+  sourceId: string,
+): Promise<string | null> {
+  const [row] = await tx.query<{ id: string }>(BY_SOURCE, [
+    tx.tenantId,
+    via,
+    uuid(sourceId, 'sourceId'),
+  ]);
+  return row?.id ?? null;
+}
+
 /** The columns `changeSiteOutcome` may change, as text or null. */
 type Changeable = {
   lead_type_id: string | null;

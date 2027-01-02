@@ -5,6 +5,8 @@
 // it, after it asked whether the company is closed.
 // `binding` (track TWS8, autobuild/SPEC.md Q45.805): which record type is a lead, for what is sent
 // to a website. The workspace sets it; `entries/binding.ts` reads it.
+// `booking.per_day` (track TWS2): how many bookings a website takes in a day from strangers. Staff choose
+// it for a plan, the company changes it; `booking/ceilings.ts` reads it.
 // This file imports nothing but `@erp/settings-registry`.
 import { defineModule, defineSetting, f } from '@erp/settings-registry';
 
@@ -65,4 +67,20 @@ export const siteBinding = defineSetting({
 /** The ids the workspace set, or null. */
 export type SiteBinding = (typeof siteBinding)['default'];
 
-export const sitesSettings = defineModule(SITES_MODULE, [unpaidWebsite, siteBinding]);
+/** Of a UTC day and of each website; 0: nobody books on it. Above it the page says how to reach the company. */
+export const bookingsPerDay = defineSetting({
+  module: SITES_MODULE,
+  key: 'booking.per_day',
+  field: f.number({ integer: true, min: 0, max: 500 }),
+  default: 30,
+  scopes: ['preset', 'tenant'],
+  tenantEditable: true,
+  labelKey: 'shell:siteBooking.perDay',
+  helpKey: 'shell:siteBooking.perDayHelp',
+});
+
+export const sitesSettings = defineModule(SITES_MODULE, [
+  unpaidWebsite,
+  siteBinding,
+  bookingsPerDay,
+]);

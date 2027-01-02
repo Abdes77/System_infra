@@ -7,6 +7,15 @@ import type { DoorDeps } from './table.ts';
 
 /** One line an endpoint, in the order of the name. */
 export const DOOR_RULES: readonly DoorRule[] = [
+  // A visitor books an offered time on a website (Q45.202). It counts sendings, one with a typing error
+  // too; ../booking/ceilings.ts counts the bookings.
+  {
+    name: 'booking',
+    perAddress: { window: 3600, max: 20 },
+    perSite: { window: 3600, max: 400 },
+    proofAfter: 60,
+    usedBy: 'caller',
+  },
   // A visitor ends the booking he made on a website (Q45.202).
   {
     name: 'booking-cancel',

@@ -278,6 +278,22 @@ beforeAll(async () => {
       [tenantId, visitors, actor.userId],
     ),
   );
+  // What one of them sent to book a time, and an order, whose name is whole.
+  const siteId = newId();
+  await inTenant(tenantId, async (q) => {
+    await q(`insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, 'Site')`, [
+      tenantId,
+      siteId,
+    ]);
+    await q(
+      `insert into tenant.site_entries (tenant_id, id, site_id, version_id, page_key, section_id, kind,
+         reference, command_id, answers, state, suspect, person_keys, consent)
+       select $1::uuid, v.id, $2::uuid, v.id, 'home', 's1', v.kind, v.reference, v.id, '{}'::jsonb,
+         'held', false, '{}', 'unknown'
+         from (values ($3::uuid, 'booking', $4), ($5::uuid, 'order', 'order 17 b')) v (id, kind, reference)`,
+      [tenantId, siteId, newId(), `2026-12-24T13:00Z ${visitors[0]}`, newId()],
+    );
+  });
 
   // The hashes and boxes as the database holds them.
   const stored: [string, string][] = [
@@ -411,6 +427,14 @@ describe('the secrets of a workspace and its export', () => {
       ['2026-12-24T12:00Z', null],
       ['2026-12-24T11:00Z', null],
       ['2026-12-24T10:00Z', null],
+    ]);
+  });
+
+  it('keeps which time a visitor wanted to book, but not the hash behind it', () => {
+    const entries = rowsOf('site_entries').map(({ kind, reference }) => [kind, reference]);
+    expect(entries.toSorted()).toEqual([
+      ['booking', '2026-12-24T13:00Z'],
+      ['order', 'order 17 b'],
     ]);
   });
 

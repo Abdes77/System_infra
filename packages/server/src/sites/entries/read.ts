@@ -68,9 +68,14 @@ export type ReadEntry = EntryHead & {
   recordId: string | null;
 };
 
-/** The columns of a `ReadEntry`; the alias is `e`. */
+/**
+ * The columns of a `ReadEntry`; the alias is `e`. Of a booking `reference` is its time alone: what stands
+ * behind it is the hash of the visitor's token (../booking/book.ts), which leaves the database here for
+ * nobody.
+ */
 export const READ_COLUMNS = `e.id::text as id, e.site_id::text as "siteId", e.page_key as page,
-  e.kind, e.reference, e.state, e.suspect, e.error_code as "errorCode", e.answers,
+  e.kind, case when e.kind = 'booking' then split_part(e.reference, ' ', 1) else e.reference end
+  as reference, e.state, e.suspect, e.error_code as "errorCode", e.answers,
   e.type_id::text as "typeId", e.record_id::text as "recordId",
   to_char(e.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as stamp,
   to_char(e.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at`;

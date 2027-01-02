@@ -1,7 +1,7 @@
 // What the tests of the bookings on a website (track TWS2) share: a company with a schedule and a
 // website online whose contact page shows the part `booking`, a visitor's browser, and a booking made
 // for the one who holds a cookie. Everybody here is made up, under `.example.test`.
-import type { TestTenant } from '@erp/db';
+import { getTenantDb, type TestTenant } from '@erp/db';
 import { withTenantConn } from '@erp/db/testing';
 import type { SiteDoc } from '@erp/site';
 import { portalTokenHash } from '../../../src/portal/session.ts';
@@ -10,6 +10,7 @@ import {
   bookOffered,
   offerTimes,
 } from '../../../src/schedule/booking-callers.ts';
+import { readTenantValues, setTenantValue } from '../../../src/settings-module/store.ts';
 import { siteToken } from '../../../src/sites/booking/token.ts';
 import type { DoorDeps, TicketPlace } from '../../../src/sites/door/index.ts';
 import {
@@ -73,7 +74,7 @@ export const refOf = (at: Online) => ({
 /** A ticket the page's script fetched a while ago. */
 export const ticketFor = (
   at: Online,
-  name: 'booking-times' | 'booking-cancel',
+  name: 'booking' | 'booking-times' | 'booking-cancel',
   deps: DoorDeps,
   place = placeOf(at),
 ): string => ticketOf(refOf(at), { name }, deps, 5_000, place);
@@ -143,6 +144,38 @@ export async function bookFor(
   const booked = await bookOffered(caller, { slotId, customer, title: 'Visit' }, now);
   if (booked.status !== 'booked') throw new Error(`not booked: ${booked.code}`);
   return booked.booking.bookingId;
+}
+
+/** Somebody nobody else in this process is. */
+let people = 0;
+export const somebody = (): { name: string; email: string; phone: string } => {
+  people += 1;
+  const phone = `+4670${3_000_000 + people}`;
+  return { name: 'Alva Exempel', email: `alva-${people}@home.example.test`, phone };
+};
+
+/** Offers a visitor times from `from` on, as the website does, and gives the first `count`. */
+export async function offeredTo(
+  at: BookingSite,
+  cookie: string,
+  from: Date,
+  now: Date,
+  count = 1,
+): Promise<string[]> {
+  const offered = await offerTimes(visitorAt(at, cookie), { count, from }, now);
+  if (offered.status !== 'offered') throw new Error(`nothing offered: ${offered.code}`);
+  return offered.slots.map(({ id }) => id);
+}
+
+/** How many bookings a day the websites of this company take, as it sets it itself. */
+export async function setPerDay(tenantId: string, value: number): Promise<void> {
+  const db = getTenantDb(tenantId);
+  const row = (await readTenantValues(db, 'sites')).find(({ key }) => key === 'booking.per_day');
+  await setTenantValue(
+    db,
+    { userId: null, staffId: null, requestId: 'test-booking' },
+    { module: 'sites', key: 'booking.per_day', value, expectedVersion: row?.version ?? null },
+  );
 }
 
 /** One number the tenant's tables answer. */

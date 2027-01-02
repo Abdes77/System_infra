@@ -46,7 +46,7 @@ import {
   type View,
 } from '../sites/entries/workspace-support.ts';
 import { rowsOf } from '../sites/store-support.ts';
-import { makeSite, setFeatures, setOverdue } from '../sites/support.ts';
+import { makeSite, setFeatures, setOverdue, tenantSql } from '../sites/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { DEAL, NAME, ROLE_IDS, STAGE } from './support.ts';
 
@@ -98,6 +98,46 @@ async function joined(who = someone()): Promise<{ id: string; recordId: string }
 const message = (value: string) => ({ label: 'Message', kind: 'message' as const, value });
 
 describe('reading', () => {
+  it('a booking by its time alone: what stands behind it, the hash of a token, is in no answer', async () => {
+    const hash = 'c0ffee'.padEnd(64, '9');
+    const slot = '2031-03-04T14:00Z';
+    const who = someone();
+    const of = { kind: 'booking', person: who } as const;
+    const held = await send(a.side, { ...of, hold: true, reference: `${slot} ${hash}` });
+    // One that took no time has nothing behind it, and an order is called what it is called.
+    const tried = await send(a.side, { ...of, suspect: true, reference: slot });
+    const order = await send(a.side, { ...of, kind: 'order', hold: true, reference: 'order 17 b' });
+    const joinedTo = (await joined()).recordId;
+    await tenantSql(a.side.t, 'migrator', [
+      [
+        `update tenant.site_entries set type_id = $3::uuid, record_id = $4::uuid
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [a.ws.tenantId, held, LEAD, joinedTo],
+      ],
+    ]);
+    const answers: Record<(typeof PROCEDURES)[number], unknown> = {
+      list: await list(),
+      get: [await get(held), await get(tried), await get(order)],
+      forRecord: await given(
+        as(a.people.admin, 'sites.entries.forRecord', { typeId: LEAD, recordId: joinedTo }),
+      ),
+      accept: await given(as(a.people.admin, 'sites.entries.accept', { entryId: tried })),
+      discard: await as(a.people.admin, 'sites.entries.discard', { entryId: held }),
+    };
+    // Each procedure of the contract that answers entries is asked above.
+    expect(Object.keys(contract.sites.entries).toSorted()).toEqual(Object.keys(answers).toSorted());
+    for (const [name, answer] of Object.entries(answers)) {
+      expect(JSON.stringify(answer), name).not.toContain('c0ffee');
+    }
+    const references = (entries: View[]) =>
+      entries
+        .filter(({ id }) => [held, tried, order].includes(id))
+        .map(({ reference }) => reference);
+    expect(references((answers.list as Listed).entries)).toEqual(['order 17 b', slot, slot]);
+    expect(references(answers.get as View[])).toEqual([slot, slot, 'order 17 b']);
+    expect(references((answers.forRecord as Listed).entries)).toEqual([slot]);
+  });
+
   it('an entry with its lead, as the admin sees it, and nothing that is not for him', async () => {
     const who = someone();
     const { id, recordId } = await joined(who);

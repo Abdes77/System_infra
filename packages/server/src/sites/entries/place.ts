@@ -56,15 +56,17 @@ function ownAddress(text: string | null | undefined, site: SiteRef): URL | null 
   return web && domainOf(url.host) === domainOf(site.host) ? url : null;
 }
 
+/** Whether it is one of our own addresses, which no visitor calls a page: those that answer a sending. */
+const isOurs = ({ pathname }: URL): boolean => pathname.startsWith('/_s/');
+
 /**
  * The page of the site the form was first sent from: the `Referer`. From a page that answers a
- * sending it is the address of the form itself; then the hidden field of that page says it, held
- * to the same rule.
+ * sending it is an address of ours; then the hidden field of that page says it, held to the same rule.
  */
 export function sentFrom(request: Request, site: SiteRef, body: FormValues = {}): string | null {
   const referer = ownAddress(request.headers.get('referer'), site);
-  if (referer?.pathname !== FORM_PATH) return referer?.href ?? null;
+  if (referer === null || !isOurs(referer)) return referer?.href ?? null;
   const carried = Object.hasOwn(body, FORM_HIDDEN.from) ? body[FORM_HIDDEN.from]?.[0] : undefined;
   const first = ownAddress(carried, site);
-  return first === null || first.pathname === FORM_PATH ? null : first.href;
+  return first === null || isOurs(first) ? null : first.href;
 }

@@ -4,7 +4,14 @@
   "started_at": "2027-01-02T13:48:32Z",
   "runner": "01LiNex2prPD7zwtfATw3o1U",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS2S02",
+    "phase": "build",
+    "attempt": 1,
+    "base": "98669f4722089170efc82bc1dcd0e0535ab67af9",
+    "issued": true,
+    "issued_at": "2027-01-02T15:49:46Z"
+  },
   "steps": {
     "TWS2S01": {
       "status": "done",
@@ -32,7 +39,7 @@
     },
     "TWS2S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS2S03": {
       "status": "todo",

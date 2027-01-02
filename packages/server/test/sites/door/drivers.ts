@@ -42,9 +42,12 @@ import {
   bookingCompany,
   bookingSite,
   bookingsIn,
+  offeredTo,
   placeOf,
   refOf,
   sendTo,
+  setPerDay,
+  somebody,
   visitorsOffered,
 } from '../booking/support.ts';
 import { example, onlineSite } from '../serve-support.ts';
@@ -220,6 +223,8 @@ const formDriver: DoorDriver = {
 interface Browser {
   cookie: string;
   bookingId?: string;
+  /** What he typed to book a time. */
+  typed?: Record<string, string>;
 }
 /** What a ticket, and every one the door gives in its place after a use, is meant to do once. */
 const commandOf = (ticket: string): string => {
@@ -236,7 +241,7 @@ const commandOf = (ticket: string): string => {
  * had the first time. `ready` is what has to be there before a browser can send.
  */
 const bookingDriver = (
-  name: 'booking-times' | 'booking-cancel',
+  name: 'booking' | 'booking-times' | 'booking-cancel',
   ready: (at: BookingSite, nth: number) => Promise<Browser>,
   effects: (at: BookingSite) => Promise<number>,
   perHour?: number,
@@ -256,9 +261,13 @@ const bookingDriver = (
         const command = commandOf(fields._ticket ?? '');
         const browser = browsers.get(command) ?? ready(at, browsers.size);
         browsers.set(command, browser);
-        const { cookie, bookingId } = await browser;
+        const { cookie, bookingId, typed } = await browser;
         const path = `/_s/${name.replace('-', '/').replace('booking', 'book')}`;
-        const sent = { ...fields, ...(bookingId === undefined ? {} : { booking: bookingId }) };
+        const sent = {
+          ...fields,
+          ...typed,
+          ...(bookingId === undefined ? {} : { booking: bookingId }),
+        };
         return sendTo(app, at, path, sent, {
           cookie,
           headers: Object.fromEntries(request.headers),
@@ -292,6 +301,21 @@ const bookingCancel = bookingDriver(
     return { cookie, bookingId: await bookFor(at, cookie, from, now) };
   },
   (at) => bookingsIn(at.t.tenantId, 'cancelled'),
+);
+/** The most bookings a day that a company can set. */
+const BOOKINGS = 500;
+const booking = bookingDriver(
+  'booking',
+  async (at, nth) => {
+    if (nth === 0) await setPerDay(at.t.tenantId, BOOKINGS);
+    const cookie = newBookingCookie();
+    const now = new Date();
+    const from = new Date(now.getTime() + 24 * 60 * 60_000 + nth * HALF_HOUR);
+    const [slot = ''] = await offeredTo(at, cookie, from, now);
+    return { cookie, typed: { ...somebody(), slot } };
+  },
+  (at) => bookingsIn(at.t.tenantId, 'confirmed'),
+  BOOKINGS,
 );
 
 /** "Report this site" (`sites/report.ts`), for a site that is online. */
@@ -350,6 +374,7 @@ const report: DoorDriver = {
 export const DRIVERS: readonly DoorDriver[] = [
   sample(sampleDoor),
   sample(sampleCaller),
+  booking,
   bookingCancel,
   bookingTimes,
   formDriver,

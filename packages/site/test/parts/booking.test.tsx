@@ -12,6 +12,7 @@ import {
   BOOKING_OPEN,
   type BookingAnswer,
   type BookingContent,
+  meetingOf,
   renderPage,
   type SiteBase,
   type SiteDoc,
@@ -146,6 +147,15 @@ describe('the ordinary page', () => {
   });
 });
 
+it('a booking has the name of what is booked, else of the section, else ours, on one line', () => {
+  const name = (over: Partial<BookingContent>, language = 'sv') =>
+    meetingOf({ ...content, ...over }, language, 'en');
+  expect(name({})).toBe('Första mötet');
+  expect(name({ meeting: { en: 'First\nmeeting ' } })).toBe('First meeting');
+  expect(name({ meeting: { sv: ' ' } })).toBe('Träffa oss');
+  expect(name({ meeting: {}, title: {} })).toBe(sv['booking.title']);
+});
+
 describe('where nothing is booked', () => {
   it.each(LANGUAGES)(
     'there is nothing to press and the other ways are named, in %s',
@@ -247,6 +257,93 @@ describe('the page that answers', () => {
     }
   });
 
+  const typed = {
+    slot: '2031-03-10T14:00Z',
+    name: 'Alva',
+    email: 'alva@home.example.test',
+    phone: '+46701234567',
+    note: 'The gate\nis open.',
+  };
+  const from = `${ORIGIN}/contact`;
+  /** The fields a person sees, as they are filled. */
+  const filled = (root: Element): Record<string, string | undefined> => ({
+    ...Object.fromEntries(
+      all('input', root)
+        .filter(({ attribs: a }) => a.type !== 'hidden' && a.name !== '_more')
+        .map(({ attribs }) => [attribs.name ?? '', attribs.value]),
+    ),
+    note: words(one('textarea', root)),
+  });
+
+  it.each(LANGUAGES)(
+    'shows what was typed to book once more, to be sent with a press, in %s',
+    (language) => {
+      const given = { state: 'confirm', ask: 'book', values: typed, ticket: 't3', place, from };
+      const form = one('form', answered(given, { language }));
+      expect(form.attribs).toEqual({ method: 'post', action: '/_s/book' });
+      expect(hidden(form)).toEqual({ ...PLACED, _ticket: 't3', slot: typed.slot, from });
+      expect(filled(form)).toMatchObject({ name: 'Alva', email: typed.email, phone: typed.phone });
+      expect(words(one('button', form))).toBe(CATALOGS[language]['booking.book']);
+      expect(all('time', form)).toEqual([]);
+      for (const label of all('label', form)) {
+        const id = label.attribs.for;
+        expect(all('*', form).filter(({ attribs }) => attribs.id === id)).toHaveLength(1);
+      }
+    },
+  );
+
+  it('shows each error beside its field, and the time that was chosen', () => {
+    const errors = [
+      { field: 'name', code: 'required' },
+      { field: 'note', code: 'too_long' },
+    ] as const;
+    const timeZone = 'America/New_York';
+    const given = { state: 'errors', values: typed, errors, ticket: 't', place, timeZone };
+    const section = answered(given);
+    expect(byClass('wrong', section).map(words)).toEqual([
+      en['form.error.required'],
+      en['form.error.tooLong'].replace('{max}', '2000'),
+    ]);
+    const invalid = all('*', section).filter(({ attribs }) => 'aria-invalid' in attribs);
+    expect(invalid.map(({ attribs }) => attribs.name)).toEqual(['name', 'note']);
+    for (const { attribs } of invalid) {
+      const described = all('p', section).filter(
+        (p) => p.attribs.id === attribs['aria-describedby'],
+      );
+      expect(described).toHaveLength(1);
+    }
+    expect(words(one('time', section))).toMatch(/March 10, 2031.* 10:00\sAM$/);
+    // What no page of ours offered is sent once more, and is not shown as a time.
+    const odd = answered({ ...given, values: { ...typed, slot: 'zq no time' } });
+    expect(all('time', odd)).toEqual([]);
+    expect(words(odd)).not.toContain('zq');
+  });
+
+  it('offers other times where the first is taken, and says it where there are none', () => {
+    const given = { ...TIMES, state: 'taken', values: typed, ticket: 't', place };
+    const section = answered(given);
+    expect(words(byClass('notice', section)[0])).toBe(en['booking.taken']);
+    const radios = all('input', section).filter(({ attribs }) => attribs.type === 'radio');
+    expect(radios.map(({ attribs }) => [attribs.name, attribs.value])).toEqual([
+      ['slot', 'a'],
+      ['slot', 'b'],
+    ]);
+    expect(hidden(section)).toEqual({ ...PLACED, _ticket: 't' });
+    expect(filled(section)).toMatchObject({ name: 'Alva' });
+    const none = answered({ state: 'taken', slots: [], values: typed });
+    expect(words(byClass('notice', none)[0])).toBe(en['booking.takenNone']);
+    expect(all('form', none)).toEqual([]);
+    expect(hrefs(none)).toEqual([...WAYS, `${ORIGIN}/en/home`]);
+  });
+
+  it('leads to the free times where they have to be asked for anew', () => {
+    const section = answered({ state: 'again', ticket: 't', place });
+    expect(words(byClass('notice', section)[0])).toBe(en['booking.anew']);
+    const form = one('form', section);
+    expect(form.attribs.action).toBe('/_s/book/times');
+    expect(hidden(form)).toEqual({ ...PLACED, _ticket: 't' });
+  });
+
   it('is the ordinary page when the answer is none of these', () => {
     const plain = page(OPEN).html;
     for (const answer of [null, 'times', {}, { state: 'sent' }, { ...TIMES, slots: [{ id: 1 }] }]) {
@@ -257,13 +354,16 @@ describe('the page that answers', () => {
   it('has a sample of each state, for the hostile pages', () => {
     const states = (DATA_SAMPLES[BOOKING_ANSWER] ?? []).map((a) => (a as BookingAnswer).state);
     expect([...new Set(states)].sort()).toEqual([
+      'again',
       'booked',
       'call_us',
       'cancelled',
       'closed',
       'confirm',
+      'errors',
       'none',
       'nothing',
+      'taken',
       'times',
     ]);
   });

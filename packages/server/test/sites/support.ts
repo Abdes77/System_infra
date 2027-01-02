@@ -198,7 +198,11 @@ const choicePreset = (tenantId: string): string => `u${tenantId.replaceAll('-', 
  * a named preset of its own; undefined takes the choice and the preset away. The value is stored as
  * it is, also one that is no choice.
  */
-export async function chooseUnpaid(tenantId: string, value: unknown): Promise<void> {
+export const chooseUnpaid = (tenantId: string, value: unknown): Promise<void> =>
+  chooseForPlan(tenantId, 'unpaid.website', value);
+
+/** The same for any setting of the websites that staff can choose. */
+export async function chooseForPlan(tenantId: string, key: string, value: unknown): Promise<void> {
   const preset = choicePreset(tenantId);
   chosen.add(preset);
   if (value === undefined) {
@@ -206,9 +210,9 @@ export async function chooseUnpaid(tenantId: string, value: unknown): Promise<vo
   } else {
     await platformSql(
       `insert into platform.module_setting_presets (preset, module, key, value)
-       values ($1, 'sites', 'unpaid.website', $2::jsonb)
+       values ($1, 'sites', $3, $2::jsonb)
        on conflict (preset, module, key) do update set value = excluded.value`,
-      [preset, JSON.stringify(value)],
+      [preset, JSON.stringify(value), key],
     );
   }
   await platformSql(

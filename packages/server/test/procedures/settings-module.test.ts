@@ -497,8 +497,8 @@ describe('a setting only staff know of', () => {
     const of = (module: string) => res.data.modules.find((m) => m.module === module);
     expect(of(plainOne)).toEqual({ module: plainOne, settings: 2, editable: 2 });
     expect(of(mixed)).toEqual({ ...of(plainOne), module: mixed });
-    // The websites have one beside it that the workspace sets itself: that one alone is counted.
-    expect(of('sites')).toEqual({ module: 'sites', settings: 1, editable: 1 });
+    // The websites have two beside it that the workspace sets itself: those alone are counted.
+    expect(of('sites')).toEqual({ module: 'sites', settings: 2, editable: 2 });
     // What a tenant sees and cannot change stays, and is counted: `modules.locked`.
     expect(of('shell')).toEqual({ module: 'shell', settings: 4, editable: 3 });
   });
@@ -525,7 +525,7 @@ describe('a setting only staff know of', () => {
     const view = await get('sites');
     expect(view).toEqual(before);
     expect(view.status).toBe(200);
-    expect(view.data.settings.map(({ key }) => key)).toEqual(['binding']);
+    expect(view.data.settings.map(({ key }) => key)).toEqual(['binding', 'booking.per_day']);
     expect(JSON.stringify(view)).not.toContain('unpaid');
     const answers = async (key: string) => [
       await set(key, 'until_restricted', null, 'sites'),
@@ -538,6 +538,30 @@ describe('a setting only staff know of', () => {
     expect(await storedRow(ws.tenantId, 'sites', 'unpaid.website')).toBeUndefined();
     expect(await auditOf(ws.tenantId, 'sites', 'unpaid.website')).toEqual([]);
     expect((await set('unpaid.website', 'keep', null, mixed)).status).toBe(404);
+  });
+
+  it('the bookings a day on a website: a whole number from 0 to 500, 30 or what its plan has', async () => {
+    const key = 'booking.per_day';
+    const now = async () => {
+      const found = (await get('sites')).data.settings.find((one) => one.key === key);
+      return [found?.value, found?.source];
+    };
+    expect(await now()).toEqual([30, 'default']);
+    await putPreset(preset, 'sites', { 'unpaid.website': 'keep', [key]: 12 });
+    expect(await now()).toEqual([12, 'preset']);
+    let version: number | null = null;
+    for (const value of [0, 500, 31]) {
+      const res = await set(key, value, version, 'sites');
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      version = (await storedRow(ws.tenantId, 'sites', key))?.version ?? null;
+      expect(await now()).toEqual([value, 'tenant']);
+    }
+    for (const value of [-1, 501, 1.5, '30', null, true]) {
+      expect((await set(key, value, version, 'sites')).status, String(value)).toBe(422);
+    }
+    expect(await now()).toEqual([31, 'tenant']);
+    expect((await reset(key, version ?? 0, 'sites')).status).toBe(200);
+    expect(await now()).toEqual([12, 'preset']);
   });
 
   it('every other module answers what it did: all its settings, and the hash of all of them', async () => {

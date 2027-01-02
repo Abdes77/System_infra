@@ -112,7 +112,7 @@ export interface PageWords {
 }
 
 /** The names under which an address of ours carries a page and a language. */
-const wordsQuery = ({ page, language }: PageWords): string =>
+export const wordsQuery = ({ page, language }: PageWords): string =>
   new URLSearchParams({ p: page.key, l: language }).toString();
 
 /** The address of the thanks. */
