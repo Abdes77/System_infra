@@ -80,6 +80,8 @@ interface Stored {
   noted: string | null;
   /** The newest first. */
   given: GivenStored[];
+  /** The day a mail sent now would name for a higher price. */
+  higherFrom: Date;
 }
 
 const LINE =
@@ -103,9 +105,11 @@ async function stored(conn: SqlRunner, tenantId: string): Promise<Stored | null>
     plan_key: string;
     subscription: string | null;
     noted: string | null;
+    higher_from: Date;
   }>(
     `select t.status, t.plan_key, platform.tenant_subscription_now(t.id) as subscription,
-            b.price_id::text as noted
+            b.price_id::text as noted,
+            platform.tenant_price_day(now() + platform.tenant_price_notice()) as higher_from
        from platform.tenants t
        left join platform.tenant_billing b on b.tenant_id = t.id
       where t.id = $1::uuid`,
@@ -128,6 +132,7 @@ async function stored(conn: SqlRunner, tenantId: string): Promise<Stored | null>
     planKey: tenant.plan_key,
     subscription: tenant.subscription,
     noted: tenant.noted,
+    higherFrom: tenant.higher_from,
     given: rows.map((r) => ({
       id: r.given,
       line: said(r),
@@ -323,6 +328,7 @@ async function answerOf(errors: unknown, tenantId: string, known?: Paying): Prom
     open: open && named(open),
     past: s.given.filter((g) => g !== open).map(named),
     choices: await choicesOf(s, held, paying, open !== null),
+    higherFrom: s.higherFrom.toISOString(),
   };
 }
 

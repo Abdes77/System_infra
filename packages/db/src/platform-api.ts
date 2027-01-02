@@ -1071,7 +1071,6 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         currency: r.currency as string,
         interval: r.interval as PlanPrice['interval'],
         tax: r.tax as PlanPrice['tax'],
-        forSubscription: r.for_subscription as boolean,
         notBefore: r.not_before as Date | null,
       };
     },

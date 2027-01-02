@@ -571,7 +571,7 @@ function Payment({
  */
 function NextPrice({ next }: { next: NonNullable<Status['nextPrice']> }) {
   const { t, i18n } = useTranslation('billing');
-  const { unitAmount, currency, interval, tax, from, atPurchase } = next;
+  const { unitAmount, currency, interval, tax, from } = next;
   const year = interval === 'year';
   const values = {
     price: formatMoney({ amount: unitAmount, currency: currency.toUpperCase() }, i18n.language),
@@ -581,11 +581,9 @@ function NextPrice({ next }: { next: NonNullable<Status['nextPrice']> }) {
         )
       : '',
   };
-  const said = atPurchase
-    ? t(year ? 'page.nextPriceBuyYear' : 'page.nextPriceBuyMonth', values)
-    : from
-      ? t(year ? 'page.nextPriceDayYear' : 'page.nextPriceDayMonth', values)
-      : t(year ? 'page.nextPriceBillYear' : 'page.nextPriceBillMonth', values);
+  const said = from
+    ? t(year ? 'page.nextPriceDayYear' : 'page.nextPriceDayMonth', values)
+    : t(year ? 'page.nextPriceBillYear' : 'page.nextPriceBillMonth', values);
   return (
     <p className="m-0 break-words text-sm font-medium" data-slot="billing-next-price">
       {said}

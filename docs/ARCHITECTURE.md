@@ -4074,6 +4074,11 @@ row at a time: `tenant_prices_due(region, limit)` hands each out at most once in
   `billing_price_refused` with a code, as when Stripe says no.
 - **Taken back or replaced after it was told:** one more mail says what holds, or the mail of the newer price
   says that it takes its place. What a change on its way had put on is put back, unless that is higher again.
+- **Shown** (TOF3S08, `4249`): `billing.status` has `nextPrice` (`tenant_price_next`) for the billing user of a
+  company with a subscription, from the mail until the price is on the subscription, and not for one that
+  `billing_price_refused` was raised for. Staff see and give it on the billing tab of a customer
+  (`apps/admin/src/views/tenants/price.tsx`); the day their question names is `higherFrom` of
+  `tenants.price.get`, from the same two functions as the day of the mail.
 - No feature key of its own: nothing is done until staff gave a price, which needs `billing.override` and
   `plans.write`. The job has `core`, as `billing.notice`.
 

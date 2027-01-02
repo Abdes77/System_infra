@@ -341,6 +341,24 @@ describe('another price given', () => {
     });
   });
 
+  it('says the day a higher one given now could count from: the one a mail sent now would name', async () => {
+    const { p, now, high } = await priced();
+    const { tenantId, subscription } = await payer(p, now);
+    const { higherFrom } = await read(tenantId);
+    expect(higherFrom).toMatch(/T00:00:00\.000Z$/);
+    const open = (await give(tenantId, high)).open;
+    const told = await platformApi().tenant_price_telling(
+      tenantId,
+      String(open?.id),
+      subscription,
+      now,
+    );
+    // (Asked again, so that a midnight between the two calls is no difference.)
+    expect([higherFrom, (await read(tenantId)).higherFrom]).toContain(
+      told?.notBefore?.toISOString(),
+    );
+  });
+
   it('the one before ends as replaced; the price it holds already takes the open one back; without one it is refused', async () => {
     const { p, now, low, high } = await priced();
     const { tenantId } = await payer(p, now);
