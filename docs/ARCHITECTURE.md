@@ -4532,6 +4532,8 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
     settle: the engine answers "not settled" also when only its time was over, and the deletion would wait an hour for
     it. The slice answers `more` without a checkpoint; a pass or a tick then goes on with the next operation, and this
     one stays the first that is due. The cron route gives it that time in its lifecycle tick, the last of the route.
+    One that was due and got no further for an hour begins with 3.5 s (`fundsTimeMs`): without a staff worker a
+    route that is busy at every call would never have more.
   - **One clock.** `not_before` of a request, and what a pass or a tick takes for due or for an ended lease, are read
     on the platform database's clock. The parts of the tick are told the time of their process, as before: the
     automatic deletions compare the two and do nothing when they are apart.

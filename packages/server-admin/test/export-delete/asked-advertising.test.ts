@@ -240,6 +240,42 @@ it(
 );
 
 it(
+  'a deletion that nobody had a fair time for since an hour begins with the money in the little there is',
+  async () => {
+    const { tenantId } = await paid(8);
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: owner.staffId });
+    /** Due for so long, and last got on so long ago (null: never), in hours of the database's clock. */
+    const since = (due: number, gotOn: number | null) =>
+      sql(
+        `update platform.tenant_operations
+            set not_before = now() - make_interval(mins => $2::int),
+                checkpoint_at = now() - make_interval(mins => $3::int)
+          where id = $1::uuid`,
+        [id, Math.round(due * 60), gotOn === null ? null : Math.round(gotOn * 60)],
+      );
+    const pass = async (budgetMs: number) => {
+      const seams = { tenantIds: [tenantId] };
+      const { slices } = await runAskedOperations({ budgetMs, clock: () => 0, seams });
+      return slices;
+    };
+    const SHORT_MS = 5_000;
+    expect(await pass(SHORT_MS)).toEqual({ more: 1 });
+    // Due long ago, but it got on a moment ago: a later call has the time.
+    await since(2, 0);
+    expect(await pass(SHORT_MS)).toEqual({ more: 1 });
+    // It waits an hour since its last look at the money, and that hour is over only now.
+    await since(0, 2);
+    expect(await pass(SHORT_MS)).toEqual({ more: 1 });
+    await since(2, null);
+    // Less than a call needs to get anywhere stays too little.
+    expect(await pass(3_000)).toEqual({ more: 1 });
+    expect(await pass(SHORT_MS)).toEqual({ done: 1 });
+    expect(await sql('select 1 from platform.tenants where id = $1::uuid', [tenantId])).toEqual([]);
+  },
+  CASE_MS,
+);
+
+it(
   'an alarm raised while the worker settles the money of a deletion is counted, not only logged',
   async () => {
     const { tenantId, customer, invoiceId, ask } = await paid(8);

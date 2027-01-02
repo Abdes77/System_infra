@@ -224,10 +224,10 @@ import {
 import { DELETE_NAMES_HOLD_MS, ownNames, releasesNames } from './names.ts';
 import {
   DELETE_FUNDS_WAIT_MS,
-  FUNDS_FAIR_MS,
   FUNDS_FRESH_MS,
   FUNDS_RESERVE_MS,
   type FundsHold,
+  fundsTimeMs,
   mayHaveFunds,
   settleFunds,
 } from './open-funds.ts';
@@ -1649,7 +1649,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (await sealedByDeletion(tenantId)) return null;
       if (!(await mayHaveFunds(tenantId))) return null;
       // No checkpoint: it is passed by, and stays the first one due.
-      if (ctx.left() < FUNDS_FAIR_MS) return { more: true };
+      if (ctx.left() < fundsTimeMs(ctx.now, operation)) return { more: true };
       // A fresh lease for the calls to Stripe.
       await save();
       const hold = await settleFunds(tenantId, ctx.left() - FUNDS_RESERVE_MS);

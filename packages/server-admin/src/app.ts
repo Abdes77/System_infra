@@ -175,8 +175,8 @@ export interface AdminDeps {
   lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
   /**
    * The pass of the staff tasks (T12H) the cron route runs after its drain, with what is left of the
-   * cron budget; default `runStaffTasks`. `askedMs`: how much of it the exports, deletions and restore
-   * steps of the pass may take; undefined: all. `false` runs none.
+   * cron budget; default `runStaffTasks`. `askedMs`: how much of it the exports and deletions of the
+   * pass may take; undefined: all. `false` runs none.
    */
   staffTasks?: false | ((budgetMs: number, askedMs?: number) => Promise<StaffTasksSummary>);
   /**
@@ -187,9 +187,10 @@ export interface AdminDeps {
 }
 
 /**
- * How long the exports, deletions and restore steps of the pass may take in the whole cron route: its ticks
- * come after it, and the last of them, the lifecycle tick, goes on with the same operations. The call of a
- * request (`?only=staff-tasks`) has all its time for them.
+ * How long the exports and deletions of the pass may take in the whole cron route: its ticks come after it,
+ * and the last of them, the lifecycle tick, goes on with the same operations. The tasks and the steps of
+ * restore runs, which are short, have the time of the pass. The call of a request (`?only=staff-tasks`) has
+ * all its time for the operations too.
  */
 export const CRON_ASKED_MS = 5_000;
 

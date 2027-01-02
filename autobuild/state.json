@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": {
-    "id": "T12HS09b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b23dad6fc35304fc8210281c4de3d4572f9f7a62",
-    "issued": false,
-    "issued_at": "2027-01-02T00:08:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -248,7 +239,7 @@
       ]
     },
     "T12HS09b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts packages/server-admin/test/ops"
@@ -256,10 +247,20 @@
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "a256c4d74ca995f2b3bfeb9169e81ccf9497662c",
           "at": "2027-01-02T05:01:03Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "no command of package tests passed at the first go in the gate before",
+          "at": "2027-01-02T05:48:51Z"
         }
-      }
+      },
+      "done_at": "2027-01-02T05:48:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS08c": {
       "status": "done",
@@ -337,5 +338,6 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "chain E rests T12H after T12HS09b (order 1343); hand-over in autobuild/handoff/T12H"
 }
