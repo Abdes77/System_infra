@@ -7,7 +7,7 @@
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
-import { enqueueJob, rebuildPointers } from '@erp/jobs';
+import { cancelJob, enqueueJob, rebuildPointers } from '@erp/jobs';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -130,6 +130,17 @@ const minutes = async (): Promise<number> => {
   return Math.ceil(((run?.at.getTime() ?? 0) - Date.now()) / 60_000);
 };
 const LATER = TELL_EVERY_MS + 1_000;
+/** Everything was read `ms` earlier than the run that waits says; nothing else of it changes. */
+const readAgo = (ms: number) =>
+  tenantSql(side().t, 'migrator', [
+    ...['tenant.outbox', 'tenant.outbox_v2'].map((table): [string, unknown[]] => [
+      `update ${table}
+          set payload = jsonb_set(payload, '{read}', to_jsonb((payload->>'read')::int8 - $2::int8))
+        where tenant_id = $1::uuid and topic = 'job.${JOB}' and processed_at is null
+          and payload ? 'read'`,
+      [it1.ws.tenantId, ms],
+    ]),
+  ]);
 
 /** Somebody was told of one lead just now, and `n` others wait for the next moment. */
 async function waitWith(n: number): Promise<void> {
@@ -154,7 +165,7 @@ describe('however many leads came', { timeout: 60_000 }, () => {
     expect([await untold(), await openRuns(side())]).toEqual([0, []]);
   });
 
-  it('the runs that read everything are three for two notices, and no lead costs more than the one before', async () => {
+  it('the runs that read everything are three for two notices and one in five minutes, and no lead costs more than the one before', async () => {
     // Over its limit all the time, on a day nobody else writes on.
     await setLimits(it1.ws.tenantId, { 'sites.entries_day': 0 });
     const day = (n: number) =>
@@ -163,19 +174,25 @@ describe('however many leads came', { timeout: 60_000 }, () => {
       Math.max(...runs.filter(({ readAll }) => !readAll).map((run) => run[what]));
     const few = await hourOfLeads(side(), { leads: 50, from: day(10) });
     const many = await hourOfLeads(side(), { leads: 200, from: day(20) });
-    for (const [hour, n] of [
-      [few, 50],
-      [many, 200],
+    // The first lead, the second, the run that waited; and between them the first lead five minutes
+    // after the last reading: the 2nd, 7th, 12th.. of 50, the 2nd, 20th, 38th.. of 200.
+    for (const [hour, n, readings] of [
+      [few, 50, 3 + 9],
+      [many, 200, 3 + 11],
     ] as const) {
       expect(hour.runs).toHaveLength(n + 1);
       expect(hour).toMatchObject({ notices: 2, waited: 1 });
-      expect(hour.runs.filter(({ readAll }) => readAll)).toHaveLength(3);
+      expect(hour.runs.filter(({ readAll }) => readAll)).toHaveLength(readings);
     }
     for (const what of ['statements', 'rows'] as const) {
       expect(most(many.runs, what)).toBe(most(few.runs, what));
     }
     const rows = (runs: RunCost[]) => runs.reduce((sum, run) => sum + run.rows, 0);
-    expect(rows(many.runs)).toBeLessThanOrEqual(4 * rows(few.runs));
+    const alone = (runs: RunCost[]) => runs.filter(({ readAll }) => !readAll);
+    // A lead is as cheap as with 50, and a reading gets each lead there is once.
+    const each = rows(alone(few.runs)) / alone(few.runs).length;
+    expect(rows(alone(many.runs))).toBeLessThanOrEqual(each * alone(many.runs).length);
+    for (const run of many.runs) expect(run.rows).toBeLessThanOrEqual(200 + 20);
   }, 120_000);
 });
 
@@ -340,6 +357,24 @@ describe('nothing is lost by it', { timeout: 60_000 }, () => {
     expect(await counts()).toEqual([1, 3]);
   });
 
+  it('the waiting run does all there is to do, also when it comes before its time', async () => {
+    await waitWith(3);
+    const [run] = await waitingRuns(side());
+    const { id, at, payload } = run as NonNullable<typeof run>;
+    const ctx = jobContext(side(), JOB, payload as { [key: string]: string });
+    // The clock of the database was set back by a second after it was sent.
+    await tellEntries(
+      { ...ctx, event: { ...(ctx.event as NonNullable<typeof ctx.event>), id } },
+      { now: new Date(at.getTime() - 1_000) },
+    );
+    // It ends after this, as the runner has it, and another one has to be there.
+    await inChange(side().t, (tx) => cancelJob(tx, id));
+    expect(await waitingRuns(side())).toHaveLength(1);
+    await pass(side(), LATER);
+    await work(side());
+    expect(await counts()).toEqual([1, 3]);
+  });
+
   it('a closed workspace, opened again: the next lead has all told', async () => {
     await waitWith(3);
     await setTenantStatus(it1.ws.tenantId, 'closed');
@@ -461,6 +496,40 @@ describe('when somebody can be told earlier than the waiting run comes', {
         .map(([user]) => user)
         .sort(),
     ).toEqual([it1.people.admin.userId, sales.userId].sort());
+  });
+
+  it('on a day over its limit the person it was given to is told after five minutes, not after the hour', async () => {
+    const { sales } = it1.ws.members;
+    await setLimits(it1.ws.tenantId, { 'sites.entries_day': 0 });
+    const given = await record(null);
+    await waitWith(1);
+    await lead(given.id);
+    await work(side());
+    await (await leadStore(side())).update(LEAD, given.id, {
+      expectedVersion: given.version,
+      values: { [LEAD_FIELDS.assignee]: sales.userId },
+    });
+    const admin = it1.people.admin.userId;
+    await lead();
+    await work(side());
+    expect(await told()).toEqual([[admin, 1]]);
+    // Everything was read five minutes ago.
+    await readAgo(LATER);
+    await lead();
+    await work(side());
+    expect(await told()).toEqual([
+      [admin, 1],
+      [sales.userId, 1],
+    ]);
+    // And once, until the next five minutes are over.
+    let readAll = 0;
+    tellHooks.at = (at) => {
+      if (at === 'read') readAll += 1;
+    };
+    await leads(5);
+    await work(side());
+    expect(readAll).toBe(0);
+    expect(await waitingRuns(side())).toHaveLength(1);
   });
 
   it('an administrator others waited with is none any more: the next lead has them told at once', async () => {

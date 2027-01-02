@@ -15,7 +15,9 @@
 // (`waits`) and under which limit and administrators that was so (`seen`). A run that finds it there
 // looks at its own entry alone and ends, unless its entry is for people who wait for nothing, or limit
 // or administrators are others now: then the next moment may be an earlier one, and it reads
-// everything. Nothing is lost by ending: times are those of the database, so the waiting run reads
+// everything. So does the first one five minutes after everything was read (`read`): on a day over
+// its limit a lead that waits may be given to somebody who was told nothing yet, and no run that
+// looks at its own entry sees that. Nothing is lost by ending: times are those of the database, so the waiting run reads
 // after its time has come, and by then every entry of a run that saw it wait is stored. Once its time
 // has come it stands for nobody, whatever becomes of it: who comes then reads for itself. The
 // waiting run is written in the change that tells, under the same lock, and takes the place of the
@@ -136,6 +138,8 @@ interface Plan {
   waits: readonly string[];
   /** `seenOf` when it was written; '' for one that stands for nobody else. */
   seen: string;
+  /** When everything was read for it, in milliseconds; 0: it was not. */
+  read: number;
   /** The day over its limit this run still has to tell. */
   over: string | null;
   /** It follows a run that failed for good. */
@@ -166,9 +170,15 @@ function entryIdOf(payload: unknown): string | null {
 
 /**
  * The runs of this job whose time has not come at `now`, the earliest first: one at most, but for a
- * moment. Found by the index of what is not delivered, behind everything that is due.
+ * moment. Found by the index of what is not delivered, behind everything that is due. Never the run
+ * of `ctx` itself: one that came before its time, for the clock of the database was set back, would
+ * else leave everything to itself and end.
  */
-async function waitingRuns(tx: TenantReadTx, now: Date): Promise<WaitingRun[]> {
+async function waitingRuns(
+  ctx: Pick<JobContext, 'event'>,
+  tx: TenantReadTx,
+  now: Date,
+): Promise<WaitingRun[]> {
   const rows = await ask<{ id: string; at: Date; payload: Json }>(
     tx,
     `select o.id::text as id, o.available_at as at, o.payload from ${OUTBOX_SOURCE} o
@@ -177,13 +187,15 @@ async function waitingRuns(tx: TenantReadTx, now: Date): Promise<WaitingRun[]> {
       order by o.available_at, o.id`,
     [tx.tenantId, `job.${SITES_TELL_JOB}`, now.toISOString()],
   );
-  return rows.map(({ id, at, payload }) => {
-    const { waits, seen, again } = (payload ?? {}) as Record<string, unknown>;
+  const others = rows.filter(({ id }) => id !== ctx.event?.id);
+  return others.map(({ id, at, payload }) => {
+    const { waits, seen, read, again } = (payload ?? {}) as Record<string, unknown>;
     return {
       id,
       until: new Date(at).getTime(),
       waits: Array.isArray(waits) ? waits.filter((one) => typeof one === 'string') : [],
       seen: typeof seen === 'string' ? seen : '',
+      read: typeof read === 'number' ? read : 0,
       over: overDay(payload),
       again: again === true,
     };
@@ -201,9 +213,10 @@ async function waitInPlaceOf(
   plan: Plan,
 ): Promise<OutboxEvent | null> {
   const until = Math.min(plan.until, ...there.map((run) => run.until));
-  const payload = ({ waits, seen, over, again }: Plan) => ({
+  const payload = ({ waits, seen, read, over, again }: Plan) => ({
     waits: [...waits].sort(),
     seen,
+    read,
     ...(over === null ? {} : { over }),
     ...(again ? { again } : {}),
   });
@@ -234,12 +247,13 @@ export async function tellLater(ctx: FailedContext): Promise<void> {
     async (tx) => {
       const [clock] = await ask<{ now: Date }>(tx, 'select clock_timestamp() as now', []);
       const now = new Date((clock as { now: Date }).now);
-      const there = await waitingRuns(tx, now);
+      const there = await waitingRuns(ctx, tx, now);
       const [first] = there;
       const next = await waitInPlaceOf(tx, there, {
         until: now.getTime() + (after ? TELL_EVERY_OVER_MS : TELL_EVERY_MS),
         waits: first?.waits ?? [],
         seen: first?.seen ?? '',
+        read: first?.read ?? 0,
         over,
         again: first?.again ?? true,
       });
@@ -404,15 +418,18 @@ interface Moment {
 
 /**
  * Whom this run's own entry is for, when somebody might be told sooner than the waiting run comes;
- * null: `run` does all there is to do. What it reads is the same however many entries wait.
+ * null: `run` does all there is to do. What it reads is the same however many entries wait. None, when
+ * everything is to be read for another reason.
  */
 async function mayBeSooner(
   ctx: JobContext,
   run: WaitingRun,
-  { admins, memberOf, seen }: Moment,
+  { now, admins, memberOf, seen }: Moment,
 ): Promise<readonly string[] | null> {
   // The daily run leans on nobody.
   if (ctx.event === undefined || run.seen !== seen) return [];
+  // Whom the others wait for may have changed since: seen after five minutes, not after the hour.
+  if (now.getTime() - run.read >= TELL_EVERY_MS) return [];
   const entryId = entryIdOf(ctx.event.payload);
   const entry = entryId === null ? null : await ctx.db.read((tx) => untoldOne(tx, entryId));
   if (entry === null) return null;
@@ -473,8 +490,9 @@ async function tellNew(
         const people = new Set([...to.values()].flat());
         waits.push(...asked.filter((userId) => !people.has(userId)));
       }
-      const plan = until === null ? null : { until, waits, seen, over: null, again: false };
-      const next = plan && (await waitInPlaceOf(tx, await waitingRuns(tx, now), plan));
+      const read = now.getTime();
+      const plan = until === null ? null : { until, waits, seen, read, over: null, again: false };
+      const next = plan && (await waitInPlaceOf(tx, await waitingRuns(ctx, tx, now), plan));
       if (open.length === 0) {
         if (next === null) throw new NothingToTell();
         return { entries: 0, next };
@@ -648,7 +666,7 @@ export async function tellEntries(ctx: JobContext, options: { now?: Date } = {})
   const { stand, now } = await measure(ctx, options.now);
   const day = dayOf(now);
 
-  const [run] = await ctx.db.read((tx) => waitingRuns(tx, now));
+  const [run] = await ctx.db.read((tx) => waitingRuns(ctx, tx, now));
   let some = run ? [] : await ctx.db.read(untold);
   if (!run && some.length === 0 && stand.count === 0 && over === null) return;
   const runtime = await platformApi().tenant_runtime(ctx.tenantId);

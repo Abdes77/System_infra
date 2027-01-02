@@ -15,6 +15,7 @@ import { createSiteApp } from '../../../src/sites/app.ts';
 import type { DoorDeps } from '../../../src/sites/door/index.ts';
 import { DOOR_RULES, lineOf } from '../../../src/sites/door/rules.ts';
 import { ENTRY_KEPT_MONTHS, SUSPECT_KEPT_DAYS } from '../../../src/sites/entries/clean-job.ts';
+import { forgetDays } from '../../../src/sites/entries/day.ts';
 import { formRoutes } from '../../../src/sites/entries/form.ts';
 import { PREVIEW_PATH } from '../../../src/sites/preview.ts';
 import { FAKE_VISITOR_HEADER, fakeVisitors } from '../../../src/sites/testing.ts';
@@ -393,6 +394,8 @@ describe('the answer to the sender', { timeout: 30_000 }, () => {
         // As people write a number, so the known one is found by another way than its own text.
         const fields = sending(side, { ...who, phone: spaced(who.phone) });
         let answer: Response | undefined;
+        // The day's limit is kept for 20 seconds by a clock of its own (`day.ts`): each one reads it anew.
+        forgetDays();
         const statements = await countStatements(async () => {
           answer = await send(side, fields, { accept });
         });
