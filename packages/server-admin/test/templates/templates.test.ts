@@ -124,6 +124,8 @@ describe('templates', () => {
     expect(apply.status).toBe(404);
   });
 
+  // Red at the time limit on a loaded machine: most likely F-KEEPER83-1 (autobuild/FINDINGS.md), `versions`
+  // reads every active company of the shared database.
   it('edits the draft, then publishes it as version 1, then version 2 on top', async () => {
     const made = await make();
     const start = (await call(owner, 'draftGet', { templateId: made.id })).data as Draft;
