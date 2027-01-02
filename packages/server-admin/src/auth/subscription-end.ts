@@ -87,8 +87,8 @@ async function standingOf(
     const over = end.wouldEndAt === null && (await subscriptionsOver(authDb('admin'), id));
     return over ? { ended: false, at: null, cancelled: false } : undefined;
   }
-  // Closed, it counts as ended by its old plan; opened again, it is on its offer.
-  if (said.ended && status === 'closed' && (await onOfferAfterPlan(authDb('admin'), id))) {
+  // Closed, it counts as ended by its old plan, or by a debt; opened again, it is on its offer.
+  if (status === 'closed' && (await onOfferAfterPlan(authDb('admin'), id))) {
     return undefined;
   }
   if (said.ended || said.at === null || status !== 'active') return said;
@@ -96,7 +96,7 @@ async function standingOf(
 }
 
 /** Whether it took the offer its plan names after that plan had ended, and bought nothing since. */
-async function onOfferAfterPlan(conn: SqlRunner, tenantId: string): Promise<boolean> {
+export async function onOfferAfterPlan(conn: SqlRunner, tenantId: string): Promise<boolean> {
   const [row] = await conn.query<{ on_offer: boolean | null }>(
     'select platform.offer_after_plan($1::uuid) as on_offer',
     [tenantId],

@@ -556,6 +556,16 @@ describe('tenant_take_offer and tenant_next_offer', () => {
         await until(at);
         for (const w of [waits, open]) expect((await next(c, w)) !== null, String(at)).toBe(told);
       }
+      // Nor one that ran out, while the event of an end that was due is still to come.
+      const late = await company(c, [sub('active', { periodEnd: -21_600, atPeriodEnd: true })]);
+      for (const [at, told] of [
+        [-7200, false],
+        [7200, true],
+        [null, true],
+      ] as const) {
+        await until(at);
+        expect((await next(c, late)) !== null, String(at)).toBe(told);
+      }
       // Taken, it names no day.
       await pass(c, [[open, days(9)]]);
       expect(await next(c, open)).not.toHaveProperty('from');

@@ -176,6 +176,36 @@ describe('what staff are told', () => {
     expect(await subscriptionAfterOpening(other, newId())).toBe('ended');
     await expectKept(id);
   });
+
+  it('the same with one left unpaid beside it, with a debt, and while Stripe does not answer', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    vi.stubEnv('STRIPE_MOCK_URL', 'http://127.0.0.1:9');
+    const [id, other] = [await workspace(40), await workspace(40)];
+    for (const one of [id, other]) {
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, period_end)
+         values ($1::uuid, $2, $3::uuid, $4, 'unpaid', now() - interval '41 days')`,
+        [newId(), PLAN, one, unique('sub_')],
+      );
+    }
+    expect(await take(id)).toMatchObject({ taken: true });
+    for (const one of [id, other]) {
+      await sql(
+        `update platform.tenant_billing set past_due_since = now() - interval '3 days' where tenant_id = $1::uuid`,
+        [one],
+      );
+      await setStatus(one, 'closed');
+    }
+    expect((await endOf({ id, status: 'closed' })).subscription).toBeUndefined();
+    expect((await endOf({ id: other, status: 'closed' })).subscription).toMatchObject({
+      ended: false,
+      at: null,
+    });
+    for (const one of [id, other]) await setStatus(one, 'active');
+    const opened = (one: string) => quietly(() => subscriptionAfterOpening(one, newId()));
+    expect(await opened(id)).toBeUndefined();
+    expect(await opened(other)).toBe('ended');
+  });
 });
 
 describe('the automatic deletion', () => {

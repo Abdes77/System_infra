@@ -20,3 +20,18 @@ Nobody who may not reached a shut workspace, and no paying company lost its plan
 | NOTE 5 | Texts that were out of date | The contract, the feature's description, two lines of design part 42 |
 | NOTE 6 | The portal and the websites of the same process may say "shut" for up to 30 seconds longer | Left, as after a payment |
 | NOTE 7 | Open places of the report | Filled with the gate |
+
+## Second look, at `b5c1dd44f7`
+
+By the same reviewer. No must: the repairs hold.
+
+| | Finding | What was done |
+|---|---|---|
+| SHOULD A | An offer that has run out was told when the end was due already and its event still to come | Repaired in `6190`; with a case |
+| SHOULD B | A closed company on such an offer with a debt: staff still read that it has to buy a plan | Repaired; with a case |
+| SHOULD C | After its opening, with an unpaid subscription left beside the old one, the answer spoke of an end | Nothing is said; what is asked of Stripe stays. With a case |
+| NOTE D, E | While a date of staff stands, the mail's day may be earlier than the day the offer can be taken | Left: the mail says the same of the end itself, the status has the later day, and a mail of its own follows |
+| NOTE F | The case of two saves at once sees the old fault in most runs, not in each | Left; it never fails wrongly |
+| NOTE G | `6190` changed in place | It ran on local databases only; told to the track's session and in `Deploy:` |
+
+The repairs of A to C were not looked at again; each has a case that was red without it.

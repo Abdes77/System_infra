@@ -20,7 +20,7 @@ Built by the second machine of track TOF1 on `claude/final-build-tof1-s09-e`, on
 Red first: packages/server/test/billing/offer-after-plan.test.ts: 4 of 11: `has_subscription` in place of `not_ended`, no `from`, and neither mail names the offer. The other 7 hold since S09.
 Red first: packages/server-admin/test/plans/next-offer.test.ts: 11 of 11: `nextFamily` is neither kept nor refused, and the plan's version does not change with it.
 
-After the review 7 cases were red without its repairs: 1 in the database, 3 of the server, 3 of the staff server.
+After the review 7 cases were red without its repairs: 1 in the database, 3 of the server, 3 of the staff server. After the second look 2 more.
 
 ## Where the brief was silent, or the code differs
 
