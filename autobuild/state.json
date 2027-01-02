@@ -9,10 +9,23 @@
     "phase": "review",
     "attempt": 1,
     "base": "562d7bbac2f5826edd7ebff5a459c4c19e4efc1a",
-    "issued": false,
-    "issued_at": "2027-01-02T09:58:32Z",
-    "idle": 0,
-    "review_try": 1
+    "issued": true,
+    "issued_at": "2027-01-02T10:23:40Z",
+    "idle": 1,
+    "review_try": 1,
+    "built": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
+    "tested": {
+      "commit": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
+      "cmds": [
+        "head -n 1 autobuild/reports/TWS3S13.md | grep -qx 'STATUS: DONE'",
+        "[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S13",
+        "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S13.review.md ] || grep -q \"^KPIs: exit 0, code $C,\" autobuild/reports/TWS3S13.review.md || { echo \"no line 'KPIs: exit 0, code $C, ...' in autobuild/reports/TWS3S13.review.md\"; tail -n 60 .tmp/after-TWS3S13.out 2>/dev/null; exit 1; }",
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
+      ]
+    }
   },
   "steps": {
     "TWS3S01": {
@@ -130,7 +143,7 @@
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
           "at": "2027-01-02T10:23:37Z"
         }
       }
