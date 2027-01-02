@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
@@ -9,10 +9,10 @@
     "phase": "review",
     "attempt": 1,
     "base": "562d7bbac2f5826edd7ebff5a459c4c19e4efc1a",
-    "issued": true,
+    "issued": false,
     "issued_at": "2027-01-02T10:23:40Z",
-    "idle": 1,
-    "review_try": 1,
+    "idle": 0,
+    "review_try": 2,
     "built": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
     "tested": {
       "commit": "0ba5c1554e9daac5e810ccae38a7c807583dc10b",
@@ -276,5 +276,16 @@
     "TWS3S21"
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z"
+  "runner_started_at": "2026-12-31T22:08:35Z",
+  "reason": "S13 closes, then S18",
+  "last_failure": {
+    "id": "TWS3S13",
+    "phase": "review",
+    "attempt": 1,
+    "review_try": 1,
+    "summary": "\"[ ! -e autobuild/reports/TWS3S13.review.md ] || bash autobuild/handoff/TWS3/github-green.sh TWS3S17 TWS3S13\" exited with code 1 (twice in a row). Last output:\nrun 53285373695 on c1847c493c76c1cb54de329b4c1c3bc5a4139714: in_progress -\nrun 53284217179 on 0ba5c1554e9daac5e810ccae38a7c807583dc10b: completed cancelled\nno green run yet for 9751f78ce899d2120f7f3f41fe8be97c073a4e1f, on which TWS3S13 was built",
+    "log": "autobuild/logs/TWS3S13.review.1.r1.log",
+    "no_report": false,
+    "at": "2027-01-02T10:45:58Z"
+  }
 }

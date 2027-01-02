@@ -30,3 +30,5 @@ VERDICT: PASS, with repairs. **Code was changed, so GitHub's run on 0ba5c1554e d
 ## Not run
 
 `pnpm verify`, `pnpm test:a11y`, the package tests and the KPIs, as ordered. The question while reading and after a failed read was seen by the unit tests alone, not in a browser; no new pictures were made.
+
+KPIs: exit 0, code 13b33b4aaf023059, 681 s, 2027-01-02 10:45 UTC, 1 commands of the brief
