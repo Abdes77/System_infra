@@ -10,13 +10,49 @@ Forms on a website whose entries become leads (part 45, go-live list 2). `NOTES.
 | S04n Reading, deciding, telling | closed: built, reviewed (five faults repaired), both gates | 9b6795e8e8 |
 | Main cd920b8bac merged | done | the merge commit after it |
 | KWS8 of the second machine (a702e5a2de) | files taken in; to be run again on this code | the commit after the merge |
-| **S06n Measured, and once through a browser** | **issued**; what is left: two repairs, KWS8 on the merged code, the browser test, the whole verify `verify-run.sh S06` | |
-| S07n The attack and the review over the whole range (Opus; the Fable one is owed: a row in autobuild/FABLE_OWED.md) | after S06n | |
+| **S06n Measured, and once through a browser** | **issued, in work**; its open work is `S06n-open.patch` beside this file (see below) | |
+| S07n The attack and the review over the whole range | after S06n | |
 | S08n Acceptance and documents | last | |
 
-**To go on:** `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`, then `node autobuild/ab.mjs takeover` if the session is another one, then `node autobuild/ab.mjs next`. Before S06n's builder starts, ask the chain session for the two repairs: they are not written here, for the repository is public. Tell its reviewer that the range holds the merge of main, and where the step begins (NOTES.md).
+No pull request is open. `sites.forms` is off and stays off.
 
-**No pull request is open. `sites.forms` is off and stays off** until these are done: the two repairs of S06n, the one waiting run of `sites.entries.tell` (S07n), the wider list of forbidden fields (S07n), the owed review.
+### Another session or chain goes on here
+
+1. `git checkout claude/final-build-tws8-f`; `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`.
+2. `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs next`: it names the step and the agent. Push only to this branch; a track never merges itself.
+3. **If S06n is still open** (its row above, and autobuild/state.json): `git apply autobuild/handoff/TWS8/S06n-open.patch` before the builder starts, and tell the builder that what is there is its predecessor's work, to be read, finished and proved, not built again. The patch belongs to e321c69015; it holds code alone, no report. If S06n is closed, the patch is gone or of no use.
+
+### What S06n still needs
+
+- The report autobuild/reports/TWS8S06n.md (the brief names its lines), with the full path docs/contracts/permissions.md, whose §2.18 the step changes.
+- Three runs of `pnpm test:e2e e2e/sites.spec.ts` in a row, and the time the addition costs (under 10 s).
+- KWS8 green with both seeds on the code as it is at the end (seeds 20270101 and 424242, about 7 and a half minutes each; readings of 2 January are in docs/KPI_LOG.md of the patch).
+- The whole verify between build and gate: `bash autobuild/handoff/TWS8/verify-run.sh S06`, detached, nothing beside it, not across midnight UTC, about 90 minutes. It is the first whole verify on the merge of main cd920b8bac. Then `node autobuild/ab.mjs gate --wait 540`, again and again until it answers.
+- The review (opus, high). Tell the reviewer that the step begins after e321c69015 (`git diff e321c69015 <built>`), not at the base the script names, for the merge of main lies between; that the step narrows the store of sites/entries/records.ts to the kinds of record of the tenant's offer (permissions.md §2.18) and makes the forms a number is searched by from the parsed number, and that no stored key may change by it. A change of code voids the whole verify.
+- **Before the closing gate of S06n: `node autobuild/ab.mjs pause "plan of S07n and S08n"`.** The gate then closes S06n without issuing S07n, and the plan can be changed: see the next part; then `replan`, `resume`, `next`.
+
+### S07n, and how its plan changes before it starts (order 1574)
+
+- In autobuild/plan.json the eleven shard checks of S07n are replaced by one that proves a whole green GitHub run of ci.yml on exactly the closing commit. ci.yml runs only for a pull request or main, so a draft pull request is opened for it first; it does not join the lane by that. The gate keeps the step's own checks, typecheck, lint, check and every test file that names what changed. If the proof cannot be had before the gate commits, leave the shards as they are: that is the safe way, about 90 minutes more.
+- Its brief gets these tasks besides what it says:
+  1. `sites.entries.tell`: one waiting run stands for all. Today each new lead queues its own run. Measure it with many leads on a day that is over its limit, before and after; several processes at once; the figures for staff end up right.
+  2. packages/site/src/parts/form/forbidden.ts: the list of what a form may not ask for (sign-in, bank, card, identity papers) is tried with other wordings and ways of spelling, in both languages, and with harmless sentences that must pass; then widened at the cause, each with a case.
+  3. The page of a refused sending while the database is silent: what a flood costs when nothing is kept yet.
+  4. A person with very many entries or leads under one address: what the search costs and that an entry which is not finished waits for a person.
+- The review reads the whole range of the track (from 213ab6694f) on opus at high. The Fable review is owed: add the row to autobuild/FABLE_OWED.md.
+- Details of points 1, 2 and 4 that are not repaired yet are not written here, for the repository is public; the chain session has them, and the attack finds them anew.
+
+### S08n
+
+As its brief says: documents from the code, K1, K2, K4, KWS8, `frozen --reviewed`, `e2e-gate --reviewed`, the whole browser suite once (`test:e2e` was at 2,378 of 2,400 s), the whole verify `verify-run.sh S08`. Then the closing by autobuild/CHAIN.md, step 6: archive the run files, delete autobuild/specs/TWS8 and this folder's patch, merge main (check `rule_of_restore` against T12H's 4588 and TWS3's 3818, and packages/server/src/sites/visits/keep.ts once TWS3 is in), the pull request, "ready" to the chain session with the Deploy line.
+
+### Conditions before `sites.forms` may go on for anybody
+
+1. S06n closed (two repairs in it).
+2. One waiting run of `sites.entries.tell`, measured (S07n, 1).
+3. The wider list of what a form may not ask for (S07n, 2).
+4. The independent review over the whole range, and its repairs; the owed Fable review.
+5. TWS3 (consent) as part 45 orders it, and the erasing of a person by T12I/T12H calling `eraseSitePerson`, which nothing calls today.
 
 **Deploy line so far:** tenant migrations 3817 and 4510 first, then the apps; no new variable; `sites.forms` stays off.
 
