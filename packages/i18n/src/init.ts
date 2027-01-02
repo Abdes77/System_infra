@@ -39,6 +39,7 @@ export const NAMESPACES = [
   'notifications',
   'signin',
   'access',
+  'sites',
 ] as const;
 
 export type InitOptions = {

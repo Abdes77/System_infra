@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS3S16",
+    "phase": "review",
+    "attempt": 1,
+    "base": "def435a4c0a417b76f39f3ec236fc972fb484d32",
+    "issued": false,
+    "issued_at": "2027-01-02T05:32:56Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -163,7 +172,14 @@
     },
     "TWS3S16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-02T06:01:09Z"
+        }
+      }
     },
     "TWS3S17": {
       "status": "todo",
@@ -211,5 +227,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "a small merge of main and S16 come after S12"
+  "reason": "two repairs go into the brief for the reviewer of S16"
 }

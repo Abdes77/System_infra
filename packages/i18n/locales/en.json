@@ -15804,5 +15804,44 @@
         "portal": "For the customer portal"
       }
     }
+  },
+  "sites": {
+    "reasons": {
+      "site_changed": "Somebody else changed this website meanwhile, so nothing of yours was changed. Look at how it is now, and do it again if you still want to.",
+      "site_other_content": "The version you said yes to is not the same as the one you were shown, so nothing went online. Open the version again, look at it, and then say yes.",
+      "site_stopped": "The staff of the platform have taken this website off the web, so this cannot be done now. Write to the support of the platform to have it looked at again.",
+      "site_waits_for_staff": "The staff of the platform look at this version before anybody else can see it. You do not have to do anything: try again later, or write to the support of the platform if it is urgent.",
+      "site_check_missing": "Every website is checked before it is saved or shown, and this check does not run at the moment, so nothing was done. Try again in a few minutes; if it happens again, write to the support of the platform.",
+      "site_version_live": "Visitors see this version, or see it again after a pause, so its approval cannot be taken back. Pause the website to take it off the web, or put another version online first.",
+      "site_no_previous": "There is no earlier version to go back to. Approve the version you want online instead.",
+      "site_no_version": "This website has no version that may be online, so there is nothing to pause or to show again. Approve a version first.",
+      "site_limit": "Your company has as many websites as it may have, so no new one was made. Change one you have, or write to the support of the platform if you need more.",
+      "site_image_gone": "The picture was removed while it was being added. Add it again.",
+      "picture": {
+        "empty": "This file is empty. Choose another picture.",
+        "bytes": "This picture is larger than 10 MB. Save it smaller and add it again.",
+        "kind": "This file is not a picture that can be used here. Choose a JPEG, PNG or WebP picture.",
+        "animated": "Moving pictures cannot be used here. Choose a picture that stands still.",
+        "sides": "This picture is too wide or too high. Make it smaller and add it again.",
+        "broken": "This picture cannot be read; the file may be damaged. Save it again or choose another one.",
+        "time": "It took too long to get this picture ready. Make it smaller and add it again.",
+        "busy": "Too many pictures are being made ready at the moment. Try again in a minute.",
+        "unavailable": "Pictures cannot be made ready on this server at the moment. Write to the support of the platform."
+      },
+      "text": {
+        "required": "Nothing was typed. Type a text and try again.",
+        "too_long": "This text is too long. Make it shorter and try again.",
+        "invalid_format": "This text has characters that cannot be stored. Type it again instead of pasting it."
+      },
+      "days": {
+        "in_future": "The last day has not begun yet. Choose an earlier one.",
+        "invalid_range": "The last day is before the first one. Change one of the two.",
+        "too_long": "A year at most can be shown at once. Choose a shorter time."
+      },
+      "too_many_links": "This website has as many private links as it may have at a time. End those of a version you no longer show to anybody, then make the new one.",
+      "too_many_domains": "This website has as many domains of its own as it may have. Remove one, then add the new one.",
+      "content": "Something in the content of the website cannot be used as it is, so nothing was saved. Correct the parts that are marked and save again.",
+      "generic": "This did not work. Load the page again and look at how things are before you try once more. If it happens again, write to the support of the platform."
+    }
   }
 }
