@@ -1,4 +1,4 @@
-// KPI TOF3-KOF5 of part 42 (autobuild/specs/TOF3/SPEC.md, "KPIs of this track"), started by
+// KPI TOF3-KOF5 of part 42 (autobuild/archive/TOF3/SPEC.md, "KPIs of this track"), started by
 // `node tools/kpi/plans.mjs --only TOF3-KOF5 [--gate]`:
 //
 //         50 people at once at the last place of an offer, 20 rounds. 25 of them proved their address on

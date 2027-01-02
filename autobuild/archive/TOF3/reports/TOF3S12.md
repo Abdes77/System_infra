@@ -99,15 +99,15 @@ test mode. The places of S11 were filled when it was joined (`97dc2ff80b`).
 
 ## What a release needs, and what is owed
 
-Whole run: (to come)
-K4: exit 0. 0 failed of 7,147 requests; 2,144 events of jobs, 0 lost, 0 run twice; the old browser session went on working. The answers took long (p50 31.7 s; earlier readings 8 to 9 s), with other tests on the same four processors; the target is about failed requests, and the time was not measured again.
-K5: exit 0. Signup 11.24 s, making the workspace 2.22 s of it, with the same other work on the machine.
-K6: (to come)
-KPIs: TOF3-KOF4 0.379 of the target, TOF3-KOF5 20 of 20, TOF3-KOF6 200 of 200 (`autobuild/kpi.json`); K4, K5, K6 (to come); KOF4, KOF5, KOF6, K1, K2: by the gate
+Whole run: the closing run on GitHub on the head of pull request 384; its number is in the message to the chain session and in the pull request. Before it: 53243831312 (S06 to S10, one test over its 5 s) and 53256686747 (S01 to S11).
+K4: exit 0, twice. 0 failed of 7,147 and of 6,497 requests; no job lost or run twice; the old browser session went on working. The answers take long on this machine (p50 22.5 s, the second time with nothing beside it), and so they do with `main` (`95b113c9f6`), measured on it right after: 0 failed of 6,438, p50 22.1 s.
+K5: exit 0. Signup 11.24 s, making the workspace 2.22 s of it, with other tests on the machine.
+K6: exit 0. Navigation p95 105.6 ms; the shell 328.39 kB gzip (at most 350). A first try beside other tests (load 15 on 4 processors) ended with a page that had no content after 10 s; nothing was recorded of it.
+KPIs: TOF3-KOF4 0.379 of the target, TOF3-KOF5 20 of 20, TOF3-KOF6 200 of 200 (`autobuild/kpi.json`); K4, K5, K6 above; KOF4, KOF5, KOF6, K1, K2: by the gate
 Browser suite: GitHub's run on the pull request
 Browser time: 37.5 s (S05 18.3 s, S11 16.7 s, S02 2.5 s; at most 50 s)
-Deploy: `pnpm db:migrate` before the new servers and pages: the migrations `4240` to `4249`, `6190`, `6191` and `6192` of the platform and `6192` of each tenant database; no variable, no online step. On a hosted database that `erp_migrator` does not own `6192` changes nothing and the log does not say so: its owner runs one statement (`docs/HUMAN_TODO.md` 3.1). S09 and S10 go out only together. No plan names an offer that follows until the servers and pages of S11 are out; once companies are on one, a step back to a server from before TOF3S09 needs the offers taken off the plans first.
-Deleted files: none by a step of this track; the diff against main also has `autobuild/failed/TOF1S06a.patch` removed, by a commit of TOF1S10 that came with a join.
+Deploy: `pnpm db:migrate` before the new servers and pages: the migrations `4240` to `4249`, `6190`, `6191` and `6192` of the platform and `6192` of each tenant database; no variable, no online step. On the hosted main databases `6192` changes nothing (another role owns them): the one statement of `docs/HUMAN_TODO.md` 3.1 as the owner role, per database; until then a statement can rarely take 1 to 3 s. S09 and S10 go out only together. No plan names an offer that follows until the servers and pages of S11 are out; once companies are on one, a step back to a server from before TOF3S09 needs the offers taken off the plans first.
+Deleted files: `autobuild/specs/TOF3/SPEC.md` (the final one is in the archive), by the closing; the diff against main also has `autobuild/failed/TOF1S06a.patch` removed, by a commit of TOF1S10 that came with a join.
 
 Not verified: Stripe itself (the stand-in only); a screen reader; right to left in this walk (the steps' own browser runs did it); the mail in a mail program; two servers of different age side by side; a step back (read, not run).
 

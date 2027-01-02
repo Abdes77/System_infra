@@ -1,123 +1,159 @@
 {
   "version": 1,
-  "status": "running",
-  "started_at": "2026-12-31T23:49:53Z",
-  "runner": null,
-  "lean": false,
+  "status": "paused",
+  "started_at": "2027-01-01T14:27:18Z",
+  "runner": "016RdqYm2SDPA5s9njGuXcLq",
+  "lean": true,
   "current": null,
   "steps": {
-    "TOF3S01": {
+    "T12IS01": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T07:24:15Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "6231bb768381941c84b58360cab4c3f5c09790be",
+          "at": "2027-01-01T16:52:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: autobuild/handoff/T12I/CONDITIONS.md (M), packages/db/src/audit-chain.ts (M), packages/db/src/logs.ts (M), packages/db/test/audit-chain/hash.test.ts (M), packages/db/test/audit-chain/rows.test.ts (M)",
+          "at": "2027-01-01T19:00:32Z"
+        }
+      },
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12"
+      ],
+      "done_at": "2027-01-01T19:00:32Z",
+      "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TOF3S03a": {
+    "T12IS02": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T08:45:55Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "e5e61e0fa11636c3607cf76a13e8033d38a68ec2",
+          "at": "2027-01-01T21:59:51Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/DECISIONS.md (M), packages/db/src/person-tables.ts (M), packages/db/test/person-tables.test.ts (M)",
+          "at": "2027-01-01T23:43:40Z"
+        }
+      },
+      "done_at": "2027-01-01T23:43:40Z",
+      "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TOF3S04a": {
+    "T12IS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12IS03j": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T10:44:07Z",
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "efd43003cd1b0e45bebc6f2f0dd3415bd7654d51",
+          "at": "2027-01-02T00:14:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-02T00:33:04Z"
+        }
+      },
+      "done_at": "2027-01-02T00:33:04Z",
+      "model": "opus",
       "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S04b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T11:50:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S04c": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T12:10:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S02": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T13:40:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S03b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T13:35:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S05": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T17:06:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S06": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-01T21:04:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S09": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-02T00:14:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S10": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-02T02:33:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S08": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-02T03:30:00Z",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TOF3S07": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-02T03:35:00Z",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TOF3S11": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2027-01-02T05:53:00Z",
-      "effort": "medium",
       "review": "applied"
     }
   },
   "known": [
-    "TOF3S01",
-    "TOF3S02",
-    "TOF3S03",
-    "TOF3S04",
-    "TOF3S05",
-    "TOF3S06",
-    "TOF3S07",
-    "TOF3S08",
-    "TOF3S09",
-    "TOF3S10",
-    "TOF3S11",
-    "TOF3S12"
+    "T12IS01",
+    "T12IS02",
+    "T12IS03j",
+    "T12IS04",
+    "T12IS05",
+    "T12IS05b",
+    "T12IS06",
+    "T12IS07",
+    "T12IS08",
+    "T12IS08b",
+    "T12IS09",
+    "T12IS10",
+    "T12IS11",
+    "T12IS12",
+    "T12IS13",
+    "T12IS14"
   ],
-  "watchdog": null
+  "watchdog": null,
+  "runner_started_at": "2027-01-01T14:27:21Z",
+  "reason": "M1 is closed: everything after it waits for T12H in main"
 }

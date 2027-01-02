@@ -1,5 +1,5 @@
 -- The servers' statements on this database are no longer compiled before they run (`jit`; track TOF3,
--- autobuild/reports/TOF3JIT.md). PostgreSQL compiles a statement that it expects to be expensive, and
+-- autobuild/archive/TOF3/reports/TOF3JIT.md). PostgreSQL compiles a statement that it expects to be expensive, and
 -- where it expects wrongly (a hundred thousand rows where there is one) the compiling took one to three
 -- seconds, while rows were locked. The record store has switched it off for its reads since K3.
 --

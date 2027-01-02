@@ -432,7 +432,7 @@ explains each one in one line. Make each secret fresh, for example with
    2. A payment page of an offer that may be used once, left to run out. **Good:** it says expired, nothing is paid, and the place is free again 100 minutes after the page was opened, which is 30 to 40 minutes after it ended.
    3. A signup by an offer with a price of its own, with a card. **Good:** the page, the subscription and the first paid invoice have the offer's price.
    4. A customer who cancelled, on the offer after its plan, with an older subscription `unpaid`. **Good:** its events change nothing; paying its invoice and the subscription running again ends the offer.
-   - Also note what Stripe answers where `autobuild/reports/TOF3S07.md` lists it under "Not verified" (an archived price; a used idempotency key; one still in use).
+   - Also note what Stripe answers where `autobuild/archive/TOF3/reports/TOF3S07.md` lists it under "Not verified" (an archived price; a used idempotency key; one still in use).
    - Confirm: a table with the answers in the release's report, without ids of the account.
 5.4 (from S085) **Cron secret.** Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own
    when the project variable `CRON_SECRET` is set; the route accepts that form (and

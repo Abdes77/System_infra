@@ -1,4 +1,4 @@
-// KPI TOF3-KOF4 of part 42 (autobuild/specs/TOF3/SPEC.md, "KPIs of this track"), started by
+// KPI TOF3-KOF4 of part 42 (autobuild/archive/TOF3/SPEC.md, "KPIs of this track"), started by
 // `node tools/kpi/plans.mjs --only KOF4 [--gate]`:
 //
 //         5,000 companies on trials, half with a card, 5,000 more that pay, 50 offers of two versions with a

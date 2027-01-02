@@ -1,4 +1,4 @@
-// KPI TOF3-KOF6 of part 42 (autobuild/specs/TOF3/SPEC.md, "KPIs of this track"), started by
+// KPI TOF3-KOF6 of part 42 (autobuild/archive/TOF3/SPEC.md, "KPIs of this track"), started by
 // `node tools/kpi/plans.mjs --only TOF3-KOF6 [--gate]`:
 //
 //         200 companies that pay and are given another price by staff, half of them a higher one. The

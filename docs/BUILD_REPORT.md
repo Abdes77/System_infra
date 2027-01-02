@@ -11452,7 +11452,7 @@ whole suite on the head after the review is the proof before the merge.
 
 Running trials and the figures of offers, an offer with a price of its own, another price for one company, the last
 place of an offer, and an offer after a cancelled plan (third part of part 42). Requirements Q42.301 to Q42.306 of
-`autobuild/SPEC.md`.
+`autobuild/archive/TOF3/SPEC.md`.
 
 | Step | What it built |
 | --- | --- |
@@ -11463,19 +11463,22 @@ place of an offer, and an offer after a cancelled plan (third part of part 42). 
 | TOF3S09, S10 | An offer after a plan that has ended: database, procedure, mails (`4247`, `6190`) |
 | TOF3S11 | Its pages, what is read before a cancellation (`6191`), and the browser journey |
 | TOF3S12 | Acceptance, documents |
+| TOF3JIT | The databases no longer compile the servers' statements (`6192`) |
 
-Reports and reviews: `autobuild/reports/TOF3S*.md`.
+Reports and reviews: `autobuild/archive/TOF3/reports/TOF3S*.md`.
 
-**Measurements** (the readings of the steps; the final runs are to come, in `autobuild/reports/TOF3S12.md`):
+**Measurements** (more in `autobuild/archive/TOF3/reports/TOF3S12.md`):
 
 | What | Reading |
 | --- | --- |
 | TOF3-KOF4, 5,000 running trials | p95 of the first page 19 ms, of the last 15.4 ms; figures of 50 offers 45.8 ms |
 | TOF3-KOF5, the last place | 20 of 20 rounds with exactly one of 50 people |
 | TOF3-KOF6, a price for one company | 200 of 200 billed right, 0 charges in between |
-| `pnpm verify`, K4, K5, K6 | (to come) |
+| K4, upgrade under load | 0 failed of 6,497 requests, no job lost or run twice |
+| K5, signup to a workspace | signup 11.24 s, provisioning 2.22 s |
+| K6, client size and navigation | navigation p95 105.6 ms; shell 328.39 kB gzip (target at most 350) |
 
-**Release.** Migrations `4240` to `4249`, `6190` and `6191` before the new servers, no variable, no online step; `6190` to
+**Release.** Migrations `4240` to `4249`, `6190`, `6191` and `6192` (also on the tenant databases) before the new servers, no variable, no online step; `6190` to
 `6199` are taken. The steps S09 and S10 go out only together. No plan names an offer that follows until the
 servers and pages of S11 are out. No price was changed anywhere, and nothing is switched on by the release itself.
 
