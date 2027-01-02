@@ -1,4 +1,4 @@
-# Hand-over of track T12H (2 January 2027, 12:25 UTC)
+# Hand-over of track T12H (2 January 2027, 13:05 UTC)
 
 Chain E's session 01LiNex2PjHXpvggELkkWZx1 builds on (woken again at 06:34 UTC); nobody else takes the run over while the board says so. Branch `claude/final-build-t12h-e`, draft pull request 390 (only for whole
 runs; base `claude/final-build-bundle-18-a`, contained here).
@@ -7,11 +7,12 @@ runs; base `claude/final-build-bundle-18-a`, contained here).
 
 - **21 of 35 steps are closed by the run**, T12HS01 to T12HS10 (closing commit of T12HS10: 3a4d24723b). Built and reviewed beside it and **joined**: T12HS13 (a39d39838c), T12HS15b (2e0b79ec46), T12HS15c, T12HS16a; `ab.mjs` still shows
   these four open, and the run confirms them when it reaches them (T12HS15c and T12HS16a have the text for it in their briefs; for 13 and 15b the same holds).
-- **Main is merged** up to 9751f78ce8, the head of track TWS3 that holds main 9b0cbaafe0 and lands next: e3a96c6884, repairs up to e7b56290bb (`autobuild/reports/T12HmergeMain11.md`). Its review (`.review.md`) and the whole GitHub run are
-  **under way** on the commit that brings this hand-over. Green and approved: lines in `autobuild/GITHUB_VERIFY.md` for T12HS10, T12HS13 and T12HS15b.
-- The whole run before it (53282571297 on c0e4caab9f) was red in one test, `packages/server/test/isolation/audit-log.test.ts`, because of T12HS13's new row; repaired in the join.
+- **Main is merged** with the head of track TWS3 that lands next: e3a96c6884 (9751f78ce8, main 9b0cbaafe0 in it), repairs up to e7b56290bb, **approved** (`autobuild/reports/T12HmergeMain11.md`, `.review.md`); then TWS3's ccef9b9aaa
+  (its screen of visitors, texts, documents; no conflict in code).
+- **The whole GitHub run on the commit that brings this hand-over** decides on T12HS10, T12HS13 and T12HS15b: green, their three lines go into `autobuild/GITHUB_VERIFY.md`, and the gate of T12HS11 opens. The two runs before it were each red in one test:
+  53282571297 (T12HS13's new row in an exact list, repaired in the join), 53295259469 (a text key of TWS3, repaired there in ebfee42bdf).
 - **T12H may not land without step T12HS11c.** Seven staff calls on a company's websites open its database in the request, as `erp_admin`, and are refused with `42501` in state B. They stand in `packages/server-admin/src/procedures/sites.ts`
-  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). The step is in the plan (35 steps now), its brief is `autobuild/steps/T12HS11c.md`, and the other open briefs are up to date with c11fc48c72; `replan` before the next step is issued. The run is paused, nothing is issued.
+  (line numbers of c11fc48c72): `staff.sites.get` :144, `stop` :149, `endStop` :162, `giveMainDomain` :178, `look` :202, `clear` :210, `build` :256; the two openings are at :114 (the first six) and :268 (`build`). The step is in the plan (35 steps now), its brief is `autobuild/steps/T12HS11c.md`, and the other open briefs are up to date with c11fc48c72; `replan` before the next step is issued. **Under way: T12HS11 is being built.**
 
 ## Next commands
 
