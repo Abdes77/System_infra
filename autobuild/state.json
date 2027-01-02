@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
@@ -9,10 +9,10 @@
     "phase": "review",
     "attempt": 1,
     "base": "4ece7637866e4427ba179f9b842236344b512430",
-    "issued": true,
+    "issued": false,
     "issued_at": "2027-01-02T08:20:12Z",
     "idle": 0,
-    "review_try": 1,
+    "review_try": 2,
     "built": "76e13404dc249e68c13c0b9ec26c253d4fb7fe23",
     "tested": {
       "commit": "76e13404dc249e68c13c0b9ec26c253d4fb7fe23",
@@ -256,5 +256,16 @@
     "TWS3S21"
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z"
+  "runner_started_at": "2026-12-31T22:08:35Z",
+  "reason": "S17 closes, then the merge of main and S13's join",
+  "last_failure": {
+    "id": "TWS3S17",
+    "phase": "review",
+    "attempt": 1,
+    "review_try": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TWS3S13.md. They were restored. What they held is saved in commit 349a3aa86793c46dd263f58d2cdf40120e7ada35 (git show 349a3aa86793c46dd263f58d2cdf40120e7ada35:<file>). Do the work without editing them.",
+    "log": null,
+    "no_report": false,
+    "at": "2027-01-02T09:11:39Z"
+  }
 }

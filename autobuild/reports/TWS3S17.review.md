@@ -44,3 +44,5 @@ Not run, as the brief says: `pnpm verify`, the browser suites, the KPIs.
 
 - Finding 1: the sentence on the three functions in clause 5.1 needs the pointer in `jobs.due` and the two options, with a CONTRACT line and a reviewer of its own.
 - The step's report says clause 5.1 was not done; commit 9b5ca52750 has done it since.
+
+KPIs: exit 0, code 97a3bee64624cfaf, 1108 s, 2027-01-02 09:11 UTC, 3 commands of the brief
