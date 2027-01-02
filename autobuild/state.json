@@ -7,10 +7,11 @@
   "current": {
     "id": "TWS15S02",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "6eaeb636487a10819b171bc684b0af19682820cc",
     "issued": true,
-    "issued_at": "2027-01-02T11:14:30Z"
+    "issued_at": "2027-01-02T11:48:59Z",
+    "idle": 1
   },
   "steps": {
     "TWS15S01": {
@@ -36,7 +37,7 @@
     },
     "TWS15S02": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TWS15S03": {
       "status": "todo",
@@ -64,5 +65,14 @@
     "TWS15S06"
   ],
   "watchdog": "trig_01R7Gs9a7avkDpr4opmShKvi",
-  "runner_started_at": "2027-01-02T08:47:59Z"
+  "runner_started_at": "2027-01-02T08:47:59Z",
+  "last_failure": {
+    "id": "TWS15S02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TWS15S02.md; autobuild/steps/TWS15S03.md; autobuild/steps/TWS15S04.md; autobuild/steps/TWS15S05.md; autobuild/steps/TWS15S06.md. They were restored. What they held is saved in commit c6b9639984ef960269c2c04b8557748ca1073c73 (git show c6b9639984ef960269c2c04b8557748ca1073c73:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2027-01-02T11:48:59Z"
+  },
+  "hold_at": "2027-01-02T11:49:06Z"
 }

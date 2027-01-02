@@ -15,6 +15,7 @@
     "@erp/blocks": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/workflow": "workspace:*",
     "altcha-lib": "catalog:",
     "react": "catalog:",

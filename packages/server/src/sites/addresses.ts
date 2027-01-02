@@ -3,13 +3,32 @@
 // routes of the same app.
 import { createHash } from 'node:crypto';
 import { SITE_IMAGE_WIDTHS, type SiteBase, type SiteDoc, type SitePage } from '@erp/site';
+import { platformAppHost } from '../domain.ts';
 
 /** `https`; on a local stack (`localhost`) `http` with the port of `SITES_DOMAIN`. */
-export function siteOrigin(host: string): string {
+export const siteOrigin = (host: string): string => originAt(host, process.env.SITES_DOMAIN);
+
+/** The origin of `host`, which lies under the domain of the setting: its port counts locally. */
+function originAt(host: string, setting: string | undefined): string {
   if (!host.endsWith('.localhost')) return `https://${host}`;
-  const port = (process.env.SITES_DOMAIN ?? '').trim().match(/:\d+$/)?.[0] ?? '';
-  return `http://${host}${port}`;
+  return `http://${host}${(setting ?? '').trim().match(/:\d+$/)?.[0] ?? ''}`;
 }
+
+/**
+ * The address of signup in the client app, as its `askedOf` (apps/client, signup/asked.ts) reads it;
+ * null while `APP_DOMAIN` is not set. One user is what signup begins with, so it is not said.
+ */
+export const signupAddress: SiteBase['signup'] = (ask) => {
+  const host = platformAppHost();
+  if (host === '') return null;
+  const query = new URLSearchParams();
+  if (ask) {
+    query.set('plan', ask.plan);
+    if (ask.offer !== null) query.set('offer', ask.offer);
+    if (ask.seats > 1) query.set('seats', String(ask.seats));
+  }
+  return `${originAt(host, process.env.APP_DOMAIN)}/signup${query.size > 0 ? `?${query}` : ''}`;
+};
 
 /** An address of ours, for forms and scripts. */
 const ownAddress = (path: string): string => `/_s/${path}`;
@@ -108,6 +127,7 @@ export function siteBase(
     page: (key, language) =>
       `${origin}${pagePath(doc.languages, pages.get(key) ?? { path: '/' }, language)}`,
     own: ownAddress,
+    signup: signupAddress,
     preview: false,
     footerSlot: null,
   };

@@ -12073,6 +12073,7 @@ characters, lone surrogates, direction overrides and more than eight combining m
 **Parts** (`src/part.ts`, `src/parts/`): a `PartDef` is code of ours that a document can only name: `key`, `feature`,
 `entitlement`, `variants`, `schema`, `data`, `script`, `css?`, `texts`, `render`; `definePart` fills `texts` from the schema.
 `PARTS` holds twelve: `area`, `contact`, `cta`, `faq`, `gallery`, `hero`, `hours`, `legal`, `quotes`, `services`, `team`, `text`.
+Track TWS15 adds `plans` (feature `sites.plans`, entitlement `staff`; below).
 A content is made only of the fields of `src/fields.ts` (`textField`, `markdownField`, `plainField`, `addressField`,
 `actionField`, `imageField`, `emailField`, `phoneField`, `timeField`, `keyField`), so that `fieldsOf` finds every text, address
 and picture. How to add one: `docs/HOWTO.md`, "Add a part to the sites".
@@ -12109,12 +12110,20 @@ canonical or `hreflang` address.
 | `image(id, width)` | address of a picture; any width from 1 to 1,920 is answered with the nearest file (`pictureWidths`, `SITE_IMAGE_WIDTHS`) |
 | `page(key, language)` | full `https://` address of a page; the default language without a prefix, the others `/<language>/…` |
 | `own(path)` | an address of ours under `/_s/`, for forms and scripts; `path` matches `^[a-z][a-z0-9/-]{0,60}$` |
+| `signup(ask)` | full address of signup for `{ plan, offer, seats }`, or for none (`null`); null when it is not known, and then there is no link (track TWS15) |
 | `preview` | a preview and not the public site |
 | `footerSlot` | what the server adds to the footer |
 
 `SiteData` is section id, then loader key (a name of `PartDef.data`), then the value. The values are foreign and a part reads them
 with a schema. The one loader key so far is `profile.current` (`hours`, `contact`): newer hours, phone, e-mail and address of the
 tenant, which take the place of values the document shows.
+
+**The part `plans`** (track TWS15, `src/parts/plans/`) shows what the platform sells on the owner's own site. Its document holds a
+title, texts, the label of the link and the order of the plans, and no name, price or number. All of those are the value of the
+loader `plans.current` (`PlansCurrent`), read with `plansCurrentSchema`: one card that does not fit makes the whole value unread,
+and then, as without any card, there are the words around it and the way to signup. The cases are those of the signup page
+(`apps/client/src/views/signup/offer-terms.tsx`): change both together. `STAFF_EXAMPLE` of `@erp/site/examples` shows it; the
+three example sites do not, because the check of any other company refuses it.
 
 **Style, structured data.** `siteCss(design)` is the style sheet of a site (base, then the `css` of every part), with variables
 for colours, radius, distances and font; `SITE_FONTS` names the font files it asks for under `fonts/`. A part uses colours only

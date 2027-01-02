@@ -414,6 +414,7 @@ describe('the eyes of KWS3', () => {
     image: (id, width) => own(`image/${id}/${width}`),
     page: (key, language) => `https://site.example.com/${language}/${key}`,
     own,
+    signup: () => null,
     preview: false,
     footerSlot: null,
   };

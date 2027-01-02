@@ -39,6 +39,8 @@ export function testBase(change: Partial<SiteBase> = {}): SiteBase & { given: Se
     image: (id, width) => give(`/_s/image/${id}/${width}`),
     page: (key, language) => give(`${ORIGIN}/${language}/${key}`),
     own: (path) => give(`/_s/${path}`),
+    signup: (ask) =>
+      give(`${ORIGIN}/signup${ask ? `/${ask.plan}/${ask.offer ?? '-'}/${ask.seats}` : ''}`),
     preview: false,
     footerSlot: null as ReactNode,
     ...change,

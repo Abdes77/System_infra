@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { dirOf } from '@erp/i18n/text';
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_SITES } from '../src/examples/index.ts';
+import { EXAMPLE_SITES, STAFF_EXAMPLE } from '../src/examples/index.ts';
 import * as site from '../src/index.ts';
 import {
   checkSite,
@@ -35,9 +35,11 @@ it('they look clearly different', () => {
 const sectionsOf = (doc: (typeof EXAMPLE_SITES)[number]['doc']) =>
   doc.pages.flatMap((page) => page.sections);
 
-it('between them they show every variant of every part', () => {
+it('between them, and with the one for staff, they show every variant of every part', () => {
   const shown = new Set(
-    EXAMPLE_SITES.flatMap(({ doc }) => sectionsOf(doc).map((s) => `${s.part} ${s.variant}`)),
+    [...EXAMPLE_SITES, STAFF_EXAMPLE].flatMap(({ doc }) =>
+      sectionsOf(doc).map((s) => `${s.part} ${s.variant}`),
+    ),
   );
   const all = PARTS.flatMap(({ key, variants }) => variants.map((name) => `${key} ${name}`));
   expect([...shown].sort()).toEqual(all.sort());

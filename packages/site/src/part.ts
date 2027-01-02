@@ -79,6 +79,12 @@ export interface SiteBase {
    * `^[a-z][a-z0-9/-]{0,60}$`.
    */
   own(path: string): string;
+  /**
+   * The full address of signup, for a plan with the code of an offer and a number of users, or for
+   * none; null when it is not known, and then there is no link. Only keys and codes that a part has
+   * read with a pattern are given to it.
+   */
+  signup(ask: { plan: string; offer: string | null; seats: number } | null): string | null;
   /** Whether this is a preview and not the public site. */
   preview: boolean;
   /** What the server adds to the footer. */

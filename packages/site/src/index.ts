@@ -67,6 +67,7 @@ export {
 export type { PartDef, PartRenderInput, PartSite, SiteBase, TextSlot } from './part.ts';
 export { definePart } from './part.ts';
 export { PARTS } from './parts/index.ts';
+export { type PlansCurrent, plansCurrentSchema } from './parts/plans/current.ts';
 export { pictureWidths, SITE_IMAGE_WIDTHS } from './pictures.ts';
 export { renderPage, type SiteData } from './render/page.tsx';
 export { siteText } from './text.ts';

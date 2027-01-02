@@ -2398,6 +2398,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
