@@ -1,7 +1,14 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
 // subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
-import { type BillingState, platformApi, type TenantRuntime, type WorkspaceEnd } from '@erp/db';
+import {
+  type BillingState,
+  platformApi,
+  platformApiIn,
+  type SqlRunner,
+  type TenantRuntime,
+  type WorkspaceEnd,
+} from '@erp/db';
 import { workspaceEndOf } from './end.ts';
 import { allowanceIn } from './state.ts';
 import { seatsAndEnd, subscriptionSeats } from './store.ts';
@@ -96,6 +103,7 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
+export { mayGoOn, nextOfferOf, presentOfferOf, type ShownNextOffer } from './next-offer.ts';
 export {
   type EndedCheckout,
   endStoredCheckout,
@@ -122,6 +130,7 @@ export {
   priceFor,
   type ShownPrice,
   salePrice,
+  shownOrNone,
   shownPrice,
   storedPrice,
 } from './prices.ts';
@@ -195,6 +204,7 @@ export {
   updateSubscription,
   usesStripeMock,
 } from './stripe.ts';
+export { recordOffer, TakeOfferError, takeNextOffer, wentOnWith } from './take-offer.ts';
 export type { BillingDeps } from './types.ts';
 export {
   receiveWebhook,
@@ -227,6 +237,27 @@ export async function tenantLimits(
 }
 
 /**
+ * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
+ * trial's own where its offer names one, with a card never above the bought seats, else the one of the
+ * plan, the overrides and the bought seats. Put together as the request path does (`runtimeReader`),
+ * but read now, not from its copy. Null: no number, or no such tenant. `on`: the open transaction of the
+ * platform to read it in, on its one connection; whoever holds the lock of the seats (../auth/seats.ts)
+ * gives it, and sees what the transaction wrote.
+ */
+export async function seatsInForce(tenantId: string, on?: SqlRunner): Promise<number | null> {
+  const api = on ? platformApiIn(on) : platformApi();
+  const runtime = await api.tenant_runtime(tenantId);
+  if (!runtime) return null;
+  const [bought, billing] = await Promise.all([
+    subscriptionSeats(tenantId, on),
+    api.billing_state(tenantId),
+  ]);
+  const limits = limitsWithSeats(runtime.limits, bought);
+  const current = { features: [...runtime.features], limits };
+  return allowanceIn(current, billing, bought).limits.seats ?? null;
+}
+
+/**
  * `tenantLimits` for the member's request path, and what a workspace that is cancelled or shut is
  * (`WorkspaceEnd`; null for every other one). Who pays and stays costs no question more: the seats come with
  * the answer whether a cancellation is stored.
@@ -235,26 +266,11 @@ export async function tenantLimitsAndEnd(
   tenantId: string,
   runtime: Pick<TenantRuntime, 'limits'>,
   billing: Promise<Pick<BillingState, 'stage'>>,
-): Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }> {
+): Promise<{ limits: Record<string, number>; bought: number | null; end: WorkspaceEnd | null }> {
   const [{ seats, cancelled }, { stage }] = await Promise.all([seatsAndEnd(tenantId), billing]);
   return {
     limits: limitsWithSeats(runtime.limits, seats),
+    bought: seats,
     end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
   };
-}
-
-/**
- * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
- * trial's own where its offer names one, else the one of the plan, the overrides and the bought
- * seats. Put together as the request path does (`runtimeReader`), but read now, not from its copy.
- * Null: no number, or no such tenant.
- */
-export async function seatsInForce(tenantId: string): Promise<number | null> {
-  const runtime = await platformApi().tenant_runtime(tenantId);
-  if (!runtime) return null;
-  const [limits, billing] = await Promise.all([
-    tenantLimits(tenantId, runtime),
-    platformApi().billing_state(tenantId),
-  ]);
-  return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
 }

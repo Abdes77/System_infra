@@ -407,3 +407,21 @@ The account's Fable usage stood at 68 percent when the review was due; the chain
 | --- | --- | --- | --- |
 | TWS12 | TWS12S14 (review) | the required independent review of the track: what staff see of companies, who may stop a website and use the switch for all, a stopped website coming back, the main domain given to another company or name, a report as a way in, the look and its limit; every definer function of the migrations 4565 to 4568 (runs on Opus at high) | everything of the track since 213ab6694f; the commit is named when it is in main |
 | TWS12 | TWS12S14b (review) | the second look at guard code that changed after the review of S14: `packages/server/src/domain-release.ts` (the main domain stays at the hosting when its company is deleted) and the files of this track's list that the merges of `main` changed or joined, each named in `autobuild/reports/TWS12S14b.fable.review.md` (runs on Opus at high) | the merges 549007c45a and 406d36dd79 and the step TWS12S14b; the commit is named when it is in main |
+
+## Track TOF1: offers, second half
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
+| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |
+
+## Track TOF1, second half: an offer without an end
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S09a (review) | independent review of money: migration 5998 (`billing_state`, `meter_note`), who applies an offer, the signup on an offer without an end, the seats of an offer with a card; done on Opus at high (Fable at its weekly limit, board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09a'; `autobuild/reports/TOF1S09a.review.md` |
+| TOF1 | TOF1S09b (review) | independent review of permissions and money: `billing.takeOffer` and its order of locks, the number of users read under the lock, `members.remove` and `members.revokeInvitation` in a locked workspace, migration 4203; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09b'; `autobuild/reports/TOF1S09b.review.md` |
+| TOF1 | TOF1S09ab (review) | independent review of permissions and money: `kindsKey` of `me.get`, offers without an end and with kinds can be saved, the seats of an offer with a card at save, publish and offering again; done on Opus at high (board order 1438); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09ab'; `autobuild/reports/TOF1S09ab.review.md` |
+| TOF1 | TOF1S09c (review) | independent review of the page that goes on with the next offer: what it says of costs and losses, making room, one call per press, an answer after another person signed in; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c'; `autobuild/reports/TOF1S09c.review.md` |
+| TOF1 | TOF1S09c, after it (`noPrice`) | independent review of one additive value of `billing.status` and of what `/billing` offers on a plan without a price; on Opus at high (board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09c, after it'; `autobuild/reports/TOF1S09c.review.md` |
+| TOF1 | TOF1S10 (review) | the required independent review of the whole second half, up to the join with main 468f041ce8 (permissions and money: offers, limits, imports, the next offer, the free version, how it meets TOF2's prices); three looks, on Opus at high (board order 1438) | `autobuild/reports/TOF1S10.review.md`; git log --oneline --grep '^TOF1S' |

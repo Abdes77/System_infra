@@ -43,6 +43,8 @@ export interface BillingNoticeEmailProps {
    * workspace for; absent: not said.
    */
   payOpensDays?: number | null | undefined;
+  /** `trial_ending` and `restricted`: the title of the offer the workspace can go on with; absent: not said. */
+  nextOffer?: string | null | undefined;
   lang?: string;
 }
 
@@ -137,9 +139,16 @@ function keptOf(props: BillingNoticeEmailProps): string | null {
   return emailText('billingMail.kept', props.lang ?? 'en', { keep: dayText(props.keepUntil) });
 }
 
-/** What follows the action: of a debt after the end, what paying does; of a cancelled trial, the way back. */
+/**
+ * What follows the action: the offer that can be taken instead of a plan; of a debt after the end, what paying
+ * does; of a cancelled trial, the way back.
+ */
 function afterActionOf(props: BillingNoticeEmailProps): string | null {
   const lang = props.lang ?? 'en';
+  const ofAnOffer = props.kind === 'trial_ending' || props.kind === 'restricted';
+  if (ofAnOffer && props.nextOffer) {
+    return emailText('billingMail.nextOffer', lang, { offer: props.nextOffer });
+  }
   if (props.kind === 'trial_cancelled') {
     return emailText('billingMail.trial_cancelled.takeBack', lang, values(props));
   }

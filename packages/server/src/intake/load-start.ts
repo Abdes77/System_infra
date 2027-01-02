@@ -16,6 +16,7 @@ import {
 } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
 import { checkQuota, RECORDS_COUNT } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { LOAD_MARK, loadMark } from './known.ts';
 import { checkPlan, needsOf } from './plan.ts';
@@ -131,7 +132,8 @@ async function refusals(t: TenantContext, { projectId, previewRunId, confirm }: 
   // With 0 the quota would still refuse a workspace over its limit, which a mere update is not about.
   if (creates > 0) {
     const { tenant, limits, usage } = t;
-    await checkQuota({ tenantId: tenant.id, limits, usage }, RECORDS_COUNT.key, creates);
+    const count = liveRecordsOf(tenant.id);
+    await checkQuota({ tenantId: tenant.id, limits, usage, count }, RECORDS_COUNT.key, creates);
   }
   return { project, preview, plan: plan as unknown as JsonObject };
 }

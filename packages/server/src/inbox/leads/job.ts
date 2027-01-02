@@ -80,7 +80,7 @@ import type { ChannelKind } from '../channels/contract.ts';
 import { INBOX_MESSAGE_STORED } from '../ingest.ts';
 import { heardThreadSql, leadPeople, leadProof, leadScope, unheardMail } from '../lead-scope.ts';
 import { emailIdentitySql, provenIdentitySql, UNPROVEN_KEY_CHANNELS } from '../leads-resolve.ts';
-import { type InboxRecords, inboxRecords } from '../records.ts';
+import { InboxBindingError, type InboxRecords, inboxRecords } from '../records.ts';
 import { assessLead } from './assess/assess.ts';
 import { type LeadBinding, readLeadBinding } from './binding.ts';
 import {
@@ -134,7 +134,7 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   // The assessment runs on this same route, read from this row, not from the runtime reader's cache.
   const route = routeOf(runtime.features);
   const { binding } = await readLeadBinding(ctx.db);
-  if (!binding) return;
+  if (!binding || (await isLeftOut(ctx))) return;
   const about = await leadAskedFor(ctx.db, request);
   if (!about) return;
 
@@ -188,6 +188,21 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   } catch (error) {
     // The queue's failure is what the caller sees; the request stays open for whoever waits.
     if (ctx.lastAttempt) await noteFailure(ctx, words, claim, error).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * Whether the tenant's offer leaves out a kind of record the inbox writes (`InboxRecords.offered`): no
+ * assessment could be saved, so no model is asked and a write left open stays as it is. The sweep
+ * starts that one once the tenant has the kinds; the next message of a lead asks for the rest.
+ */
+async function isLeftOut(ctx: JobContext): Promise<boolean> {
+  try {
+    return !(await ownRecords(ctx)).offered;
+  } catch (error) {
+    // The run says so itself, where its failure is noted.
+    if (error instanceof InboxBindingError) return false;
     throw error;
   }
 }

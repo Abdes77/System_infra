@@ -10,6 +10,7 @@ import { type Actor, ForbiddenError, registerPreCommitCheck } from '@erp/db';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { emptyAccess, isNotProvisioned } from '../context.ts';
+import { offerKinds } from '../limits/offer-kinds.ts';
 import type { PortalContext, PortalUserInfo } from './context.ts';
 import { onlyReadableRules, type PortalWrite } from './rules.ts';
 
@@ -75,6 +76,7 @@ export async function withPortalAccess(ctx: PortalContext): Promise<PortalContex
     tenantId: tenant.id,
     portalUser: { id, recordId, roleIds },
     features,
+    recordTypes: await offerKinds(tenant.id),
   }).catch((error: unknown) => {
     if (!isNotProvisioned(error)) throw error;
     return { ...emptyAccess({ id }, features), version: 0 };

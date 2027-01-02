@@ -108,7 +108,8 @@ interface OfferInput {
   plan: string;
   scope?: 'campaign' | 'plan' | 'prospect';
   email?: string;
-  days?: number;
+  /** Null: no end. */
+  days?: number | null;
   card?: boolean;
   featuresOff?: string[];
   limits?: Record<string, number>;
@@ -135,7 +136,7 @@ async function offer(o: OfferInput): Promise<{ id: string; code: string }> {
       scope === 'campaign' ? code : null,
       o.plan,
       o.email ?? null,
-      o.days ?? 21,
+      o.days === undefined ? 21 : o.days,
       o.card ?? false,
       JSON.stringify(o.featuresOff ?? []),
       JSON.stringify(o.limits ?? {}),
@@ -326,6 +327,20 @@ describe('signup.terms', () => {
     expect(said).not.toHaveProperty('priceUnknown');
   });
 
+  it('an offer without an end is given: no days, nothing that follows, and start says so', async () => {
+    const planKey = await plan();
+    const { id } = await offer({ plan: planKey, scope: 'plan', days: null });
+    const who = await visitor();
+    const said = await terms(who, { planKey });
+    expect(said).toMatchObject({ offer: { id, days: null, cardRequired: false }, after: null });
+    const made = await started(start(who, { planKey, seen: seenOf(said) }));
+    expect(made).toEqual({
+      signupId: made.signupId,
+      trial: { cardRequired: false },
+      verify: true,
+    });
+  });
+
   it('the order of the offers is that of start: the code, the address, the plan', async () => {
     const planKey = await plan();
     const who = await visitor();
@@ -437,7 +452,8 @@ describe('signup.terms', () => {
     ['one of each', { 'records.count': 700 }, false, 2, [50, 700]],
     ['with a card: the seats bought, fewer than the plan holds', {}, true, 4, [4, 90_000]],
     ['with a card: never more than the plan holds', {}, true, 60, [50, 90_000]],
-    ["with a card: the offer's number over the seats bought", { seats: 10 }, true, 4, [10, 90_000]],
+    ['with a card: the seats the offer allows, all bought', { seats: 10 }, true, 10, [10, 90_000]],
+    ["with a card: the offer's number, fewer than bought", { seats: 3 }, true, 4, [3, 90_000]],
   ])('limits in force: %s', async (_, limits, card, seats, [users, records]) => {
     const planKey = await plan({ limits: { seats: 50, 'records.count': 90_000, 'ai.ask': 1 } });
     const { code } = await offer({ plan: planKey, card, limits: limits ?? {} });
@@ -531,7 +547,7 @@ describe('asking teaches nobody anything', () => {
     for (const answer of answers) expect(answer).toEqual(answers[0]);
   });
 
-  it('a wrong, ended, late or used-up code of a public plan: the same bytes, those without a code, and no word in the log', async () => {
+  it('a wrong, ended, late or used-up code of a public plan: the same bytes, what applies without a code, and no word in the log', async () => {
     const who = await visitor();
     const planKey = await plan();
     await offer({ plan: planKey, scope: 'plan', limits: { seats: 5 } });
@@ -546,7 +562,12 @@ describe('asking teaches nobody anything', () => {
     const logged = lines();
     for (const log of logs) log.mockRestore();
     expect(without.status).toBe(200);
-    for (const answer of said) expect(answer).toEqual(without);
+    // Beside that, one word: the code was not applied, the same for every reason (TOF1S09a).
+    const told = (answer: { body: string }) => JSON.parse(answer.body).json;
+    for (const answer of said) {
+      expect(answer).toEqual(said[0]);
+      expect(told(answer)).toEqual({ ...told(without), codeUnused: true });
+    }
     for (const code of codes) expect(logged.join('\n')).not.toContain(code);
     expect(logged.join('\n')).not.toMatch(/offer|expired|used up/i);
   });

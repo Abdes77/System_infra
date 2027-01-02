@@ -14,7 +14,11 @@ import {
 
 const readers: [key: string, read: (limits: Record<string, number>) => number | null][] = [
   ...(Object.keys(FAIR_USE) as (keyof typeof FAIR_USE)[])
-    .filter((member) => member !== 'limitsEnforce' && member !== 'aiOverage') // the two switches
+    // Without the three switches, which hold no amount.
+    .filter(
+      (member) =>
+        member !== 'limitsEnforce' && member !== 'limitsEnforceQuotas' && member !== 'aiOverage',
+    )
     .map((member): (typeof readers)[number] => [
       FAIR_USE[member].key,
       (limits) => fairUseOf(limits)[member],

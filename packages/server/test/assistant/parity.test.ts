@@ -193,8 +193,9 @@ async function compare(
 /** The workspace in the state of a cell, seen by an app of its own (the state is cached per app). */
 async function appIn({ features, stage }: Cell): Promise<TestApp> {
   const all = features === 'all';
-  // With `core` alone every quota is used up, so that its data is compared too.
-  const quotas = Object.fromEntries(QUOTA_KEYS.map((key) => [key, all ? 1_000_000 : 5]));
+  // With `core` alone every quota is used up, so that its data is compared too. Above 5,000, where
+  // the measured number counts for records too.
+  const quotas = Object.fromEntries(QUOTA_KEYS.map((key) => [key, all ? 1_000_000 : 6000]));
   await grant(
     ws.tenantId,
     Object.fromEntries(TENANT_FEATURES.map((k) => [k, all || k === 'core'])),
@@ -218,7 +219,8 @@ beforeAll(async () => {
   const metrics = ['records', 'storage_bytes', 'ai_tokens'];
   usage = setQuotaUsage(
     quotaUsageCache({
-      read: async () => metrics.map((metric) => ({ metric, latest: 7, latestDay, monthSum: 7 })),
+      read: async () =>
+        metrics.map((metric) => ({ metric, latest: 6007, latestDay, monthSum: 6007 })),
     }),
   );
 }, 120_000);

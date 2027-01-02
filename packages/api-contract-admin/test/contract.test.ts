@@ -152,6 +152,7 @@ describe('staff contract', () => {
       'overrides.setStage': 'billing.override',
       'trials.offers.list': 'tenants.read',
       'trials.offers.save': 'plans.write',
+      'trials.offers.reoffer': 'plans.write',
       'trials.offers.end': 'plans.write',
       'trials.extend': 'billing.override',
     });

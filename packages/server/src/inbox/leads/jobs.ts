@@ -184,10 +184,12 @@ async function mergeableLeads(
   if (!binding) return null;
   let rows: RecordRow[];
   try {
-    const { store } = await inboxRecords(db.tenantId, {
+    const { store, offered } = await inboxRecords(db.tenantId, {
       requestId,
       schemaOf: async () => schema,
     });
+    // The tenant's offer leaves out a kind of record a merge writes: it waits until they have it.
+    if (!offered) return null;
     rows = await store.getMany(binding.typeId, [row.lead_id, row.other_lead_id]);
   } catch (error) {
     if (error instanceof InboxBindingError) return null;

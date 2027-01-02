@@ -72,6 +72,7 @@ const guarded = (): [string, unknown][] => [
   ['billing.checkout', { planKey: plans.open, seats: SEATS }],
   ['billing.cancel', { endsAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }],
   ['billing.resume', undefined],
+  ['billing.takeOffer', { offerId: newId() }],
 ];
 
 /** A's subscription as the platform and the stand-in hold it, and B's rows: what must not move. */

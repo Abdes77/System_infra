@@ -7,7 +7,7 @@ import postgres from 'postgres';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markInTransaction, raisedInTransaction } from '../src/connection-failure.ts';
 import { PlatformTimeout } from '../src/contract.ts';
-import { authDb, isDbUnavailable } from '../src/index.ts';
+import { authDb, isDbUnavailable, markUndone } from '../src/index.ts';
 import { NoAnswerError } from '../src/no-answer.ts';
 import { dbUrlEnv } from '../src/testing.ts';
 
@@ -77,9 +77,13 @@ describe('isDbUnavailable', () => {
       markInTransaction(error);
       expect(raisedInTransaction(error)).toBe(true);
       expect(isDbUnavailable(error)).toBe(false);
+      // Whoever knows that nothing of that transaction stands takes the mark away (`markUndone`).
+      markUndone(error);
+      expect(isDbUnavailable(error)).toBe(true);
     }
     // Values that take no mark are left alone.
     expect(() => markInTransaction('x')).not.toThrow();
+    expect(() => markUndone('x')).not.toThrow();
     expect(() => markInTransaction(Object.freeze(new Error('x')))).not.toThrow();
     expect(raisedInTransaction(null)).toBe(false);
   });

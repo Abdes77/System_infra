@@ -36,7 +36,7 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
-export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
+export { isDbUnavailable, isWriteHeldUp, markUndone } from './connection-failure.ts';
 export * from './contract.ts';
 export {
   type DatedPartAction,
@@ -141,6 +141,7 @@ export {
   updateOutboxRow,
   uuid7Floor,
 } from './logs.ts';
+export { type OfferValues, offerInForce } from './offer-in-force.ts';
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {

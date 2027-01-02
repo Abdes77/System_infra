@@ -25,7 +25,8 @@ import { lockTenant } from '../request-path/support.ts';
 
 const CASE_MS = 30_000;
 const TENANT = '00000000-0000-4000-8000-000000000001';
-const USED = 7;
+/** Above 5,000, where the measured number counts and not the records there are now. */
+const USED = 6007;
 
 /** A context as `rpcStage` gives it to the gate, before the access: no grant is held yet. */
 function context(
@@ -73,7 +74,7 @@ function counted(holds = true) {
   return { access, calls, built };
 }
 
-// The usage of every tenant in these cases: 7 records. `reads` holds the tenants asked for.
+// The usage of every tenant in these cases: `USED` records. `reads` holds the tenants asked for.
 let reads: string[] = [];
 let processCache: QuotaUsageCache;
 beforeEach(() => {

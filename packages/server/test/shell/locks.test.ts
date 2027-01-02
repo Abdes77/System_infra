@@ -218,6 +218,12 @@ describe('plan, trial and switched off by staff', () => {
     expect(await toldTo('admin')).toBe('trial');
   });
 
+  it('an offer without an end leaves it out as a trial does', async () => {
+    await set({ planKey: plan.full, trialOff: [FEATURE], noEnd: true });
+    expect((await platformApi().billing_state(ws.tenantId)).state).toBe('active');
+    expect(await toldTo('admin')).toBe('trial');
+  });
+
   it('a trial of a plan without the module is "plan"', async () => {
     await set({ trialOff: [FEATURE] });
     expect(await toldTo('admin')).toBe('plan');
