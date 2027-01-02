@@ -13,13 +13,21 @@
 // database for every write (`hosting.tenants`), also when it failed: the row cannot be written, so the
 // answer is the same `CONFLICT`, reason `deletion_begun`.
 //
-// Two callers: the runner of the staff tasks (`runner.ts`), and `staffTenantDb` (`../tenant-access.ts`)
-// for the requests that still open the tenant themselves.
+// Three callers: the runner of the staff tasks (`runner.ts`), the first slice of an export that staff asked
+// for (`../lifecycle/export.ts`), and `staffTenantDb` (`../tenant-access.ts`) for the requests that still
+// open the tenant themselves.
 import { ADMIN_ERRORS } from '@erp/api-contract-admin';
-import { authDb, commitChange, type JsonObject, type TenantDb, TenantMovingError } from '@erp/db';
+import {
+  AUDIT_LOG_SOURCE,
+  authDb,
+  commitChange,
+  type JsonObject,
+  type TenantDb,
+  TenantMovingError,
+} from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { staffDisplayName } from '../auth/names.ts';
-import { deletionRunning, removalBegunSql } from '../lifecycle/operations.ts';
+import { DELETION_BEGUN, deletionRunning, removalBegunSql } from '../lifecycle/operations.ts';
 
 /** Why the staff side opens a tenant database; the row's action is `staff_access.<access>`. */
 export const STAFF_TENANT_ACCESS = [
@@ -107,24 +115,57 @@ async function refusalOf(error: unknown, tenantId: string): Promise<unknown> {
       where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
     [tenantId],
   );
-  return begun ? conflict('deletion_begun') : error;
+  return begun ? conflict(DELETION_BEGUN) : error;
 }
+
+/** Thrown inside the change whose row is already there: nothing is written. */
+class AlreadyLogged extends Error {}
+
+/** How much older than what asked for it a row may say it is: two databases, two clocks. */
+const CLOCKS_APART_MS = 3_600_000;
 
 /**
  * Writes the row of `entry` in the tenant database `db`. Throws when it cannot be written: `CONFLICT`
  * `deletion_begun` for a tenant whose deletion began to remove its data and failed, else the error.
+ * `onceSince`: work that may repeat, and began then at the earliest (ISO time), writes one row for its
+ * `requestId`. The log itself says whether the row is there, in the transaction that writes it, so a
+ * process that died right after it leaves no second one.
  */
-export async function writeAccessRow(db: TenantDb, entry: StaffTenantAccessEntry): Promise<void> {
+export async function writeAccessRow(
+  db: TenantDb,
+  entry: StaffTenantAccessEntry,
+  { onceSince }: { onceSince?: string } = {},
+): Promise<void> {
   const { tenantId, access, procedure, staffId, requestId } = entry;
   const staffName = await staffDisplayName(authDb('admin'), staffId);
   const detail: JsonObject = staffName === null ? { procedure } : { procedure, staffName };
+  const action = `staff_access.${access}`;
   try {
     await commitChange(db, {
       actor: { userId: null, staffId, requestId },
-      action: `staff_access.${access}`,
+      action,
       object: { kind: 'tenant', id: tenantId },
       authorize: async () => {},
-      validate: async () => {},
+      validate: async (tx) => {
+        if (onceSince === undefined) return;
+        // Two that write it at once come one after the other, and the second finds the row.
+        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `${action}:${requestId}`,
+        ]);
+        const rows = await tx.query(
+          `select 1 as one from ${AUDIT_LOG_SOURCE} a
+            where a.tenant_id = $1::uuid and a.at >= $2::timestamptz
+              and a.action = $3 and a.request_id = $4
+            limit 1`,
+          [
+            tx.tenantId,
+            new Date(Date.parse(onceSince) - CLOCKS_APART_MS).toISOString(),
+            action,
+            requestId,
+          ],
+        );
+        if (rows.length > 0) throw new AlreadyLogged();
+      },
       apply: async () => {
         await seam?.write?.(entry);
         return null;
@@ -133,6 +174,7 @@ export async function writeAccessRow(db: TenantDb, entry: StaffTenantAccessEntry
       events: () => [{ topic: STAFF_ACCESS_TOPIC, payload: { access } }],
     });
   } catch (error) {
+    if (error instanceof AlreadyLogged) return;
     throw await refusalOf(error, tenantId);
   }
 }

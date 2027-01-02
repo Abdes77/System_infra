@@ -137,35 +137,79 @@ export async function browserFetch(
   host: string,
   path: string,
   body?: unknown,
+  more: Record<string, string> = {},
 ): Promise<{ status: number; body: unknown }> {
   if (new URL(page.url()).host !== host) await page.goto(`http://${host}/api/health`);
   return page.evaluate(
-    async ({ path, body }) => {
+    async ({ path, body, more }) => {
       const res = await fetch(path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        headers: body === undefined ? more : { 'content-type': 'application/json', ...more },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const text = await res.text();
       return { status: res.status, body: text ? JSON.parse(text) : null };
     },
-    { path, body },
+    { path, body, more },
   );
 }
 
-/** Calls a procedure of the tenant API (`me.get` is `me/get`) from the browser. */
 // biome-ignore lint/suspicious/noExplicitAny: the shape of `data` depends on the procedure
 type Any = any;
 
+/** How long a call goes on waiting for the answer of its staff task, and the pause between two calls. */
+const TASK_WAIT_MS = 120_000;
+const TASK_PAUSE_MS = 1_000;
+
+/** The staff task an answer says to wait for (`CONFLICT` `task_pending`). */
+function pendingTask(body: unknown): string | undefined {
+  const { json } = (body ?? {}) as {
+    json?: { code?: unknown; data?: { reason?: unknown; fields?: unknown } } | null;
+  };
+  if (json?.code !== 'CONFLICT' || json.data?.reason !== 'task_pending') return undefined;
+  const id = Array.isArray(json.data.fields) ? json.data.fields[0] : undefined;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/** The body of an answer: what its JSON says, or the text of one that is none (an error page), so that its status is still told. */
+export async function bodyOf(res: Response): Promise<Any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Sends a call of the staff API again until it is answered, as the admin app does (`untilAnswered` of
+ * apps/admin/src/api.ts): while the staff task behind it is not done, the same call with the header
+ * that names the task. Every other answer comes back as it is, after one call.
+ */
+export async function untilAnswered<T extends { status: number; body: unknown }>(
+  send: (headers: Record<string, string>) => Promise<T>,
+): Promise<T> {
+  const until = performance.now() + TASK_WAIT_MS;
+  let answer = await send({});
+  for (;;) {
+    const task = pendingTask(answer.body);
+    if (task === undefined || performance.now() + TASK_PAUSE_MS > until) return answer;
+    await new Promise((done) => setTimeout(done, TASK_PAUSE_MS));
+    answer = await send({ 'x-staff-task': task });
+  }
+}
+
+/** Calls a procedure of the tenant API (`me.get` is `me/get`) or of the staff API from the browser. */
 export async function call(
   page: Page,
   host: string,
   procedure: string,
   input: unknown = {},
 ): Promise<{ status: number; data: Any }> {
-  const r = await browserFetch(page, host, `/api/rpc/${procedure.split('.').join('/')}`, {
-    json: input,
-  });
+  const path = `/api/rpc/${procedure.split('.').join('/')}`;
+  const r = await untilAnswered((headers) =>
+    browserFetch(page, host, path, { json: input }, headers),
+  );
   return { status: r.status, data: (r.body as { json?: unknown } | null)?.json };
 }
 

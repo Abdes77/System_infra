@@ -31,6 +31,7 @@ import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { lockTenant } from '../../src/tenant-lock.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   closedAtOf,
   giveBillingUser,
@@ -53,6 +54,8 @@ import {
   useFakeInbox,
   waiterFor,
 } from './delete-support.ts';
+
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {

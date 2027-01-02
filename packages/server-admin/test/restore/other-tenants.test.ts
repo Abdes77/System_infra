@@ -34,6 +34,7 @@ import { main } from '../../../../tools/tenant-restore/cli.ts';
 import { registerTenantRestoreJob, setRestoreRuntime } from '../../src/jobs/tenant-restore.ts';
 import { loadRestoreRun, type RestoreRun } from '../../src/restore/engine.ts';
 import { OUTSIDE_TENANT_COLUMNS } from '../../src/restore/outside.ts';
+import { passHere, runStaffTasks, startPassesBy } from '../../src/staff-tasks/index.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import {
   createScratchLayout,
@@ -471,6 +472,9 @@ beforeAll(async () => {
   });
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   setRestoreRuntime({ source: kit.source });
+  // The pass of a request without its look at the databases, which notes what this host reaches: no part of
+  // a restore, and the comparison of every row stays exact.
+  startPassesBy(() => void runStaffTasks({ budgetMs: 20_000 }));
   // The admin process's role: the staff job's event is queued from staff code only.
   setDbRole('admin');
   resetJobs();
@@ -480,6 +484,7 @@ beforeAll(async () => {
 }, HOOK_MS);
 
 afterAll(async () => {
+  startPassesBy(passHere);
   setRestoreRuntime({});
   setDbRole('client');
   resetJobs();

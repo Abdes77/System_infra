@@ -18,9 +18,11 @@ import { deleteTenant } from '../../src/procedures/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { closeTenant, eurTenant, fund, staffLog, stoppedTenant } from '../advertising/support.ts';
 import { sql } from '../plans/support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   await closeConnections();

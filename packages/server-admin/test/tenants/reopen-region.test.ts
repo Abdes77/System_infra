@@ -1,8 +1,8 @@
 // `tenants.reopen` of a workspace another region serves, on two real databases (`twoRegions()`, review
 // of the merge of main e7da8fba17, findings 1 and 2). The staff process is the EU's: it may not open the
-// database of `na` as the client role, so the workspace opens, its staff events are sent again, the
-// customer's own keep waiting there, and the log names that half (finding TS6B-F22 of
-// autobuild/FINDINGS.md: its repair sends that half too). reopen-events.test.ts
+// database of `na` as the client role. The staff task of the opening sends the events by the reach of the
+// database, which knows no region, so the customer's own go out too (the repair of finding TS6B-F22 of
+// autobuild/FINDINGS.md). reopen-events.test.ts
 // holds the order of the two halves, reopen.test.ts everything within one region.
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -14,6 +14,7 @@ import {
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
+import { passesEnded } from '../../src/staff-tasks/start.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
 
 const CLIENT_TOPIC = 'test.waits';
@@ -92,7 +93,7 @@ async function closedWithWaitingEvents(region: 'eu' | 'na') {
 }
 
 it.each([
-  ['na', [STAFF_TOPIC]],
+  ['na', [STAFF_TOPIC, CLIENT_TOPIC]],
   ['eu', [STAFF_TOPIC, CLIENT_TOPIC]],
 ] as const)(
   'a workspace of %s opens, and its waiting events are sent: %j',
@@ -106,13 +107,11 @@ it.each([
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toMatchObject({ id: tenantId, status: 'active' });
 
+    // The events are sent by a staff task, which the answer does not wait for.
+    await passesEnded();
     expect(await pointers(t)).toEqual(sent);
-    // The customer's own event is not lost: it stands open in the workspace's database.
+    // Sent, not done: no queue runs here, so the customer's own event stands open in the workspace's database.
     expect(openEvents(region, t, CLIENT_TOPIC)).toBe(1);
-    expect(log.mock.calls).toEqual(
-      region === 'eu'
-        ? []
-        : [['tenants.reopen_events_failed', { tenantId, role: 'client', code: 'WRONG_REGION' }]],
-    );
+    expect(log.mock.calls).toEqual([]);
   },
 );

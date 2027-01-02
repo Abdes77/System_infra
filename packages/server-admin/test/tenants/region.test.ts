@@ -1,7 +1,8 @@
 // Staff create a workspace in a region (docs/design/part-31.md 2.16, Q31.45): `tenants.create`
 // stores the region on the signup before it is provisioned; a region that is not offered is
 // refused and leaves no signup and no user. The file has a database of its own (`regionScratch`),
-// so `na` can be open. `na` has an accepting database, a registry row nothing can connect to: a
+// so `na` can be open. `na` has an accepting database, whose address nothing answers at: the runner of the
+// staff task takes it as a database that is away. A
 // workspace finished there is packages/server/test/regions/provision.test.ts's (TS7BS12).
 import { join } from 'node:path';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -28,12 +29,15 @@ const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const CLOSED = { issues: [{ path: 'region', code: 'region_closed' }] };
 
+/** An address nobody listens at. */
+const AWAY = 'postgres://erp_admin:nobody@127.0.0.1:1/na1';
 let db: RegionScratch;
 let owner: StaffTestSession;
 
 beforeAll(async () => {
   db = await regionScratch();
   for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
+  vi.stubEnv('ADMIN_TENANT_DATABASE_URL_NA1', AWAY);
   await db.sql(
     `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
   );

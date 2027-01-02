@@ -23,13 +23,9 @@ import {
   resolveAlertByHand,
 } from '../fleet/alerts.ts';
 import { readTenantHealth } from '../fleet/health.ts';
-import {
-  type IsolationCheck,
-  type IsolationCheckDatabase,
-  IsolationRunningError,
-  runIsolationCheck,
-} from '../fleet/isolation.ts';
+import type { IsolationCheck, IsolationCheckDatabase } from '../fleet/isolation.ts';
 import { MICRO_TIME, microTimeExists } from '../keyset.ts';
+import { runStaffTask } from '../staff-tasks/index.ts';
 import { impl } from './base.ts';
 import { cleanReason } from './overrides.ts';
 import { readUsageDays } from './usage.ts';
@@ -292,16 +288,7 @@ export const isolationChecks = impl.isolation.checks.handler(async ({ input, err
   };
 });
 
-export const isolationRun = impl.isolation.run.handler(async ({ errors, context }) => {
-  let check: IsolationCheck;
-  try {
-    check = await runIsolationCheck({ now: new Date() });
-  } catch (error) {
-    if (error instanceof IsolationRunningError) {
-      throw (errors as Raise).CONFLICT?.({ data: { reason: 'isolation_running' } }) as Error;
-    }
-    throw error;
-  }
-  await context.audit.record(undefined, { target: `isolation_check:${check.id}` });
-  return check;
-});
+/** The check opens tenant databases, so a runner does it (`../staff-tasks/kinds/isolation.ts`). */
+export const isolationRun = impl.isolation.run.handler(({ context }) =>
+  runStaffTask<IsolationCheck>(context, 'isolation.run', null, null),
+);

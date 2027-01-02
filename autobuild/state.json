@@ -215,12 +215,52 @@
       "review": "applied"
     },
     "T12HS09a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "89a69c3d1699e31596c2e4c74c184a27de941cca",
+          "at": "2027-01-01T21:41:33Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: .env.example (M), docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), docs/RUNBOOK.md (M), e2e/admin/plans-billing.spec.ts (M) and 6 more",
+          "at": "2027-01-02T00:07:42Z"
+        }
+      },
+      "done_at": "2027-01-02T00:07:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        ".env.example"
+      ]
     },
     "T12HS09b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts packages/server-admin/test/ops"
+      ],
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "a256c4d74ca995f2b3bfeb9169e81ccf9497662c",
+          "at": "2027-01-02T05:01:03Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "no command of package tests passed at the first go in the gate before",
+          "at": "2027-01-02T05:48:51Z"
+        }
+      },
+      "done_at": "2027-01-02T05:48:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS08c": {
       "status": "done",
@@ -234,8 +274,25 @@
       ]
     },
     "T12HS08d": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "f66b448b5319a19488249ccae286cacafffa07e7",
+          "at": "2027-01-01T16:12:30Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), packages/server-admin/src/staff-tasks/store.ts (M), packages/server-admin/test/staff-tasks/compare.test.ts (M)",
+          "at": "2027-01-01T16:28:54Z"
+        }
+      },
+      "done_at": "2027-01-01T16:28:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS11b": {
       "status": "todo",
@@ -282,5 +339,5 @@
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
   "push_failures": 0,
-  "reason": "merge of main 954aa3f539 and the plan change for shared gates, between T12HS08c and T12HS08d"
+  "reason": "chain E rests T12H after T12HS09b (order 1343); hand-over in autobuild/handoff/T12H"
 }

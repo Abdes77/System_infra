@@ -3,23 +3,20 @@
 // (`tenant.ads_funding.fee_bp_override`). A plan's fee is written by the admin role in one
 // transaction with its `platform.staff_audit` row. No charge that exists is touched.
 //
-// A tenant's fee and `funds.*` but `compare` are one tenant's money. No request opens that tenant: the
-// staff tasks of the same names do (T12H, `../../staff-tasks/kinds/advertising-funds.ts`), after the row
-// in the tenant's log; the app writes the `platform.staff_audit` row after them. Stripe may take longer
-// than a request waits (`task_pending`). Here are only the ids, and how a comparison is refused. The
-// comparison names many tenants; it opens each through `staffTenantDb` (Q12.119).
+// A tenant's fee and `funds.*` are the money of tenants. No request opens one: the staff tasks of the
+// same names do (T12H, `../../staff-tasks/kinds/advertising-funds.ts`), after the row in the tenant's
+// log; the app writes the `platform.staff_audit` row after them. Stripe may take longer than a request
+// waits (`task_pending`). Here are only the ids, and how a comparison is refused. The comparison names
+// many tenants: it has a task for each and answers all its lines or none.
 import { authDb } from '@erp/db';
+import { checkInvoiced, type fundsOverview, type fundsRows } from '@erp/server';
 import {
-  checkInvoiced,
-  compareSpend,
-  type fundsOverview,
-  type fundsRows,
-  ledgerSpendOf,
-} from '@erp/server';
-import { refusing } from '../../staff-tasks/kinds/advertising-funds.ts';
+  type ComparedLine,
+  type InvoicedLine,
+  refusing,
+} from '../../staff-tasks/kinds/advertising-funds.ts';
 import { knownTenant } from '../../staff-tasks/kinds/tenant.ts';
-import { runStaffTask } from '../../staff-tasks/request.ts';
-import { staffProcessRole, staffTenantDb } from '../../tenant-access.ts';
+import { runStaffTask, runStaffTasksOf } from '../../staff-tasks/request.ts';
 import { type AdminContext, impl } from '../base.ts';
 import { PLAN_KEY } from '../plans.ts';
 
@@ -102,12 +99,14 @@ export const feesSetTenant = impl.advertisingFunds.fees.setTenant.handler(
 /** The most lines of one comparison. */
 const MAX_LINES = 500;
 
-/** Refuses ids that are none, each with its path, then those of no tenant. */
+/** Refuses ids that are none, each with its path, then those of no tenant; the last as `tenantOf`. */
 async function checkTenants(
+  { staffTask }: AdminContext,
   errors: Errors,
   tenants: readonly { id: string; path: string }[],
 ): Promise<void> {
   for (const { id, path } of tenants) if (!UUID.test(id)) throw invalid(errors, path, 'invalid_id');
+  if (staffTask !== undefined) return;
   const ids = [...new Set(tenants.map(({ id }) => id.toLowerCase()))];
   const known = await authDb('admin').query(
     'select 1 from platform.tenants where id = any($1::uuid[])',
@@ -171,16 +170,35 @@ export const fundsCompare = impl.advertisingFunds.funds.compare.handler(
       await refusing(async () => checkInvoiced(line), `lines.${i}.`);
     }
     await checkTenants(
+      context,
       errors,
       lines.map(({ tenantId }, i) => ({ id: tenantId, path: `lines.${i}.tenantId` })),
     );
-    // One after the other; a second line of a tenant leaves no second row in its log.
-    const compared = [];
-    for (const line of lines) {
-      const { tenantId, accountId, month } = line;
-      const db = await staffTenantDb(context, tenantId, 'config_read', staffProcessRole());
-      const spend = await ledgerSpendOf(db, { accountId, month });
-      compared.push({ tenantId, accountId, month, ...compareSpend(spend, line) });
+    // The lines of each tenant, with their places; the tenants in the order of their first lines.
+    const byTenant = new Map<string, { at: number; line: InvoicedLine }[]>();
+    for (const [at, line] of lines.entries()) {
+      const tenantId = line.tenantId.toLowerCase();
+      const own = byTenant.get(tenantId) ?? [];
+      byTenant.set(tenantId, own);
+      own.push({ at, line: { ...line, tenantId } });
+    }
+    const ends = await runStaffTasksOf<{ lines: ComparedLine[] }>(
+      context,
+      'advertisingFunds.funds.compare',
+      [...byTenant].map(([tenantId, own]) => ({
+        tenantId,
+        input: { lines: own.map(({ line }) => line) },
+      })),
+    );
+    const compared: ComparedLine[] = [];
+    const places = [...byTenant.values()];
+    for (const [i, end] of ends.entries()) {
+      // The first that failed is that of the first such line: never a part of the lines.
+      if (!end.ok) throw end.error;
+      for (const [k, { at }] of (places[i] ?? []).entries()) {
+        const { tenantId } = lines[at] as InvoicedLine;
+        compared[at] = { ...(end.output.lines[k] as ComparedLine), tenantId };
+      }
     }
     return { lines: compared };
   },

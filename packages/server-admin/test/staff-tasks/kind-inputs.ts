@@ -273,6 +273,19 @@ const tests = { access: 'tests_read', names: 'testId', input: running } as const
 const testMove = { access: 'tests_write', names: 'testId' } as const;
 const totalsMove = { access: 'totals_write', names: 'rollupId' } as const;
 
+/**
+ * The kinds that leave no row in the log of a tenant (T12HS09a), each with the procedure that asks and its
+ * mode. Their cases are in files of their own: `export-delete/count-task.test.ts`, `tenants/create-task.test.ts`,
+ * `tenants/reopen-task.test.ts` and `fleet/isolation-task.test.ts`.
+ */
+export const WITHOUT_ROW: Readonly<Record<string, { procedure: string; mode: 'read' | 'write' }>> =
+  {
+    'tenants.postedDocuments': { procedure: 'tenants.delete', mode: 'read' },
+    'tenants.provision': { procedure: 'tenants.create', mode: 'write' },
+    'tenants.reopen': { procedure: 'tenants.reopen', mode: 'write' },
+    'isolation.run': { procedure: 'isolation.run', mode: 'write' },
+  };
+
 export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
   'advertisingFunds.fees.setTenant': {
     ...moneyMove,
@@ -289,6 +302,13 @@ export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
     }),
   },
   'advertisingFunds.funds.refund': { ...moneyMove, input: money },
+  'advertisingFunds.funds.compare': {
+    access: 'config_read',
+    input: async (tenantId) => {
+      const line = { accountId: 'act_1', month: '2026-12', invoicedMinor: 100, currency: 'EUR' };
+      return { lines: [{ ...(await money(tenantId)), ...line }] };
+    },
+  },
   'jobs.retry': { access: 'job_retry', input: failure },
   'jobs.discard': { access: 'job_discard', input: failure },
   'recordStorage.tenant': { access: 'storage_read', input: async (tenantId) => ({ tenantId }) },

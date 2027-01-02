@@ -11,8 +11,9 @@
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
 //   the role the site had before (the helper's test seam records it).
 // - `tenantRestore.*` logs through its own change: `requestRun` and `cancelRun` rows are found.
-// - Fail closed: when the row cannot be written, `tenants.export` and `tenantConfig.draftGet`
-//   answer an error and no tenant database was handed out, so nothing was read.
+// - Fail closed: when the row cannot be written, `tenantConfig.draftGet`
+//   answers an error and no tenant database was handed out, so nothing was read. That of `tenants.export`
+//   is written by the first slice of its operation (T12HS09b; `test/lifecycle/export-log.test.ts`).
 // - The two links of T11F (`lifecycle.exportLink`, `archiveLink`) are made after their staff task alone
 //   (the source guard); the cases of the links are in `test/staff-tasks/links.test.ts` (T12HS08b).
 // - While the tenant's deletion runs every one of them is refused (`deletion_running`), unlogged.
@@ -51,6 +52,7 @@ import {
   staffTestAuth,
 } from '../../src/testing.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
+import { useOwnWork } from '../staff-tasks/beside.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -93,7 +95,7 @@ const TESTS_TICK =
 const DELETION =
   'the deletion operation of a tenant (tenants.delete or the automatic one); the log goes with the tenant and platform.staff_audit keeps the record';
 const EXPORT =
-  'only an export operation runs it, and tenants.export, the one place that creates one, commits the log row (staff_access.export) through staffTenantDb first';
+  'only an export operation runs it, and the first slice of one that staff asked for commits the log row (staff_access.export) before it reads (test/lifecycle/export-log.test.ts)';
 const TASK =
   'as a staff task (T12HS08a, T12HS08b), run by the runner alone, after the log row (test/staff-tasks/kinds.test.ts)';
 const PHASE = 'a job phase of a tenant restore (worker, no staff request); the run logs itself';
@@ -162,10 +164,10 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/documents.ts',
-    expression:
-      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    expression: 'const n: unknown = await getTenantDb(tenantId).read(countPostedDocuments);',
     kind: 'exempt',
-    reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
+    reason:
+      'how many posted documents there are, a number only, which staff confirm before there is a deletion: the staff task tenants.postedDocuments, without a log row (test/export-delete/count-task.test.ts)',
   },
   {
     file: 'lifecycle/documents.ts',
@@ -309,17 +311,17 @@ const ENTRIES: readonly Entry[] = [
     reason: 'a comment of the health tick; opens nothing',
   },
   {
-    file: 'restore/engine.ts',
-    expression: "const asRequest: OpenTenant = (tenantId) => getTenantDb(tenantId, 'admin');",
-    kind: 'own-change',
-    reason:
-      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read; the look of a start at the log is inside that change, and its refusal is logged as the end of the run',
+    file: 'lifecycle/export.ts',
+    expression: 'await writeAccessRow(getTenantDb(tenantId), entry, { onceSince: createdAt });',
+    kind: 'logged',
+    reason: 'the log row of an export that staff asked for, by its first slice, before it reads',
   },
   {
     file: 'restore/engine.ts',
-    expression: 'const byReach: OpenTenant = (tenantId) => getTenantDb(tenantId);',
+    expression: 'commitChange(getTenantDb(run.tenantId), {',
     kind: 'own-change',
-    reason: `tenantEntry of a run at work, the end of a run in the log of its tenant: ${PHASE}`,
+    reason:
+      'tenantEntry: the entries of a run in the log of its tenant, with the staff id: the first one before anything of the tenant is read (the look of a start at the log is inside that change, and its refusal is logged as the end of the run), written by a pass for tenantRestore.preview, start and cancel, which open no tenant',
   },
   {
     file: 'restore/engine.ts',
@@ -421,7 +423,7 @@ const ENTRIES: readonly Entry[] = [
     file: 'staff-tasks/kinds/advertising-funds.ts',
     expression: 'const opened = (context: StaffTaskContext) => getTenantDb(loggedTenant(context));',
     kind: 'logged',
-    reason: `the work of advertisingFunds.fees.setTenant and funds.get, list, adjust and refund ${TASK}`,
+    reason: `the work of advertisingFunds.fees.setTenant and funds.get, list, adjust, refund and compare ${TASK}`,
   },
   {
     file: 'staff-tasks/kinds/totals-rollups.ts',
@@ -515,7 +517,14 @@ const ENTRIES: readonly Entry[] = [
 ];
 
 /** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */
-const MOVED = ['procedures/export.ts', 'procedures/audit.ts', 'procedures/tenant-config.ts'];
+const MOVED = ['procedures/audit.ts', 'procedures/tenant-config.ts'];
+
+/** The files that leave the tenant's work to the queue it has (T12HS09b), and how they wait for it. */
+const BY_QUEUE = [
+  ['procedures/export.ts', 'lookedAfter('],
+  ['procedures/delete.ts', 'lookedAfter('],
+  ['procedures/tenant-restore.ts', 'startPass('],
+] as const;
 
 /** The files whose tenant work is staff tasks: they open no tenant at all. */
 const BY_TASK = [
@@ -525,6 +534,7 @@ const BY_TASK = [
   'procedures/experiments.ts',
   'procedures/lifecycle.ts',
   'procedures/payments.ts',
+  'procedures/advertising/funds.ts',
 ];
 
 /**
@@ -533,21 +543,6 @@ const BY_TASK = [
  * on a tenant database), each with the file and the function that proves it.
  */
 const REQUEST_PATHS = [
-  {
-    procedure: 'tenants.reopen',
-    file: 'lifecycle/waiting-events.ts',
-    name: 'rebuildPointers',
-    verdict: 'exempt',
-    reason:
-      'reads the ids and topics of events that wait, no payload and no record; its change logs itself',
-  },
-  {
-    procedure: 'isolation.run',
-    file: 'fleet/isolation.ts',
-    name: 'probeIsolation',
-    verdict: 'exempt',
-    reason: 'probeIsolation reads no tenant rows and sets no tenant (a catalog and role probe)',
-  },
   {
     procedure: 'fleet.health',
     file: 'fleet/health.ts',
@@ -560,7 +555,8 @@ const REQUEST_PATHS = [
     file: 'restore/engine.ts',
     name: 'tenantEntry',
     verdict: 'logged',
-    reason: 'requestRun and cancelRun commit the tenant change with the staff id (own change)',
+    reason:
+      'the pass commits the tenant change with the staff id for them (own change, enterRun and endCancel)',
   },
   {
     procedure: 'rollouts.rollback',
@@ -576,14 +572,6 @@ const REQUEST_PATHS = [
     name: 'transition',
     verdict: 'exempt',
     reason: 'change the platform row of the rollout only; the tick plans and applies later',
-  },
-  {
-    procedure: 'tenants.create',
-    file: 'procedures/tenants.ts',
-    name: 'provision',
-    verdict: 'exempt',
-    reason:
-      'creates the tenant: @erp/server provision writes its first configuration through commitChange (its own audit rows); no existing tenant data is read',
   },
   {
     procedure: 'totalsRollups.tenant, create, rebuild, setEnabled',
@@ -712,6 +700,17 @@ describe('the source guard', () => {
     expect(callers('cancelRefund', 'payments/cancel-refund.ts')).toEqual([
       'staff-tasks/kinds/payments.ts',
     ]);
+    // No log row: a number, a workspace that is only being made, a probe of no tenant (T12HS09a).
+    expect(callers('countPosted', 'lifecycle/documents.ts')).toEqual([
+      'staff-tasks/kinds/tenants.ts',
+    ]);
+    expect(callers('provision\\(signupId')).toEqual(['staff-tasks/kinds/provision.ts']);
+    expect(callers('await runIsolationCheck', 'fleet/isolation.ts')).toEqual([
+      'staff-tasks/kinds/isolation.ts',
+    ]);
+    expect(callers('sendWaitingEvents', 'lifecycle/waiting-events.ts')).toEqual([
+      'staff-tasks/kinds/tenants.ts',
+    ]);
     // They work on the database they are given.
     for (const [home, kinds] of [
       ['procedures/totals-rollups.ts', 'staff-tasks/kinds/totals-rollups.ts'],
@@ -799,7 +798,19 @@ describe('the source guard', () => {
     }
   });
 
-  it('the three moved files name no tenant opener at all, comments and imports included', () => {
+  it('exports, deletions and restores open no tenant in the request: a pass does, which they wait for (T12HS09b)', () => {
+    for (const [rel, waits] of BY_QUEUE) {
+      const text = files.find((f) => f.rel === rel)?.text ?? '';
+      expect(text, rel).toContain(waits);
+      expect(OPENER.test(text), rel).toBe(false);
+      expect(text, rel).not.toMatch(/staffTenantDb|tenantReach|runOperationInline|advanceRun/);
+    }
+    const restore = files.find((f) => f.rel === 'procedures/tenant-restore.ts')?.text ?? '';
+    // Each of the three leaves its entry to the run.
+    expect(restore.match(/\.\.\.leftOver/g)).toHaveLength(3);
+  });
+
+  it('the two moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -809,7 +820,7 @@ describe('the source guard', () => {
     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');
   });
 
-  it('the files whose tenant work is staff tasks name no opener, not staffTenantDb either (T12HS07b, T12HS08a, T12HS08b)', () => {
+  it('the files whose tenant work is staff tasks name no opener, not staffTenantDb either (T12HS07b, T12HS08a to T12HS08d)', () => {
     for (const rel of BY_TASK) {
       const text = files.find((f) => f.rel === rel)?.text ?? '';
       expect(text, rel).toMatch(/\brunStaffTask\b/);
@@ -890,6 +901,7 @@ let r: TestTenant;
 let templateId: string;
 const tenants: TestTenant[] = [];
 const opened: StaffTenantAccessEntry[] = [];
+useOwnWork(() => tenants.map((t) => t.tenantId));
 
 interface LogRow extends Row {
   id: string;
@@ -1052,7 +1064,8 @@ afterAll(async () => {
 interface Case {
   procedure: string;
   access: StaffTenantAccess;
-  role: StaffTenantRole;
+  /** `reach`: a pass wrote the row, by the reach of the database. */
+  role: StaffTenantRole | 'reach';
   input: () => unknown | Promise<unknown>;
   /** The tenants the call logs in (default: tenant A). */
   logged?: () => string[];
@@ -1064,7 +1077,7 @@ const CASES: Case[] = [
   {
     procedure: 'tenants.export',
     access: 'export',
-    role: 'admin',
+    role: 'reach',
     input: () => ({ tenantId: a.tenantId }),
   },
   {
@@ -1474,41 +1487,19 @@ describe('fail closed', () => {
       },
       opened: (entry) => void opened.push(entry),
     });
-    const exportRows = () =>
-      withConn('migrator', 'platform', (conn) =>
-        conn.query(
-          `select 1 from platform.staff_audit
-            where staff_id = $1::uuid and action = 'tenants.export' and target = $2`,
-          [owner.staffId, `tenant:${a.tenantId}`],
-        ),
-      );
-    const operations = () =>
-      withConn('migrator', 'platform', (conn) =>
-        conn.query(`select 1 from platform.tenant_operations where tenant_id = $1::uuid`, [
-          a.tenantId,
-        ]),
-      );
     try {
       const before = (await accessRows(a.tenantId)).length;
-      const exportsBefore = (await exportRows()).length;
-      const operationsBefore = (await operations()).length;
       const from = opened.length;
-      const exported = await call('tenants.export', { tenantId: a.tenantId });
-      expect(exported).toBeGreaterThanOrEqual(400);
       const draft = await staff.call(
         'tenantConfig.draftGet',
         { tenantId: a.tenantId },
         owner.cookie,
       );
       expect(draft.status).toBeGreaterThanOrEqual(400);
-      expect(tried).toBe(2);
+      expect(tried).toBe(1);
       // No database was handed out, so no tenant reader ran; nothing of the rows committed.
       expect(opened.slice(from)).toEqual([]);
       expect(await accessRows(a.tenantId)).toHaveLength(before);
-      // Nor the staff row of the export: it is written after the tenant's row.
-      expect(await exportRows()).toHaveLength(exportsBefore);
-      // Nor an operation the tick would run without a row in the tenant's log.
-      expect(await operations()).toHaveLength(operationsBefore);
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }

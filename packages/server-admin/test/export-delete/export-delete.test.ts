@@ -826,6 +826,9 @@ describe('tenant export and deletion', () => {
         expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
         // Refused by the procedure itself, not by the runner of an operation it wrote first.
         expect(await platformCount(operations, far.tenantId)).toBe(asked);
+        // Nobody was asked to count its documents, so no database was opened for it.
+        const counts = 'platform.staff_tenant_tasks where tenant_id = $1::uuid';
+        expect(await platformCount(counts, far.tenantId)).toBe(0);
         const archive = await exportOf(owner, far.tenantId);
         expect(archive.status).toBe(409);
         expect(archive.headers.get('content-disposition')).toBeNull();

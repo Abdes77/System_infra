@@ -399,7 +399,12 @@ describe('the APIs without the key ring of the queue (TS6BS14d)', () => {
       vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', value);
       const health = await testApp().fetch(new Request(`https://anything.erp.test/api/health`));
       expect(health.status, `client, ${value}`).toBe(200);
-      const staff = createAdminApp({ fleetTick: false, lifecycleTick: false, rolloutTick: false });
+      const staff = createAdminApp({
+        fleetTick: false,
+        lifecycleTick: false,
+        rolloutTick: false,
+        staffTasks: false,
+      });
       const answer = await staff.fetch(new Request(`https://${ADMIN_TEST_HOST}/api/health`));
       expect(answer.status, `staff, ${value}`).toBe(200);
     }
@@ -440,6 +445,7 @@ describe('the cron route of the admin API', () => {
       fleetTick: false,
       // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
     });
     const refused = async (request: Request) => {

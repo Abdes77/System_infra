@@ -10,7 +10,10 @@
 //  - the dump differs in size or sha256 from its sidecar: BAD_COPY;
 //  - the target holds a table: TARGET_NOT_EMPTY;
 //  - a role the copy names (owners, grantees) does not exist at the target: ROLES_MISSING.
-// After `pg_restore` every table is counted and compared with the sidecar (ROW_COUNT).
+// After `pg_restore` PUBLIC loses the right to create temporary objects in the target, as migration 0095
+// takes it away in every database of ours: a dump carries no rights on the database itself, and with this one
+// the staff roles are refused there (`may-create`). Where the role of the target does not own the database a
+// line says what its owner runs. Then every table is counted and compared with the sidecar (ROW_COUNT).
 // pg_restore and psql get the connection through pgEnv, never in an argument; the temporary dump is
 // private (0600) and removed, also after a failure; every message is cleaned of URLs and passwords.
 import { spawn } from 'node:child_process';
@@ -122,6 +125,19 @@ export async function assertRole(sql) {
         'privileges, may set the roles the copy names).',
     );
   }
+}
+
+/** Takes TEMPORARY on the database away from PUBLIC; what its owner must run when this role may not, else null. */
+async function revokeTemporary(sql) {
+  // A role that does not own the database gets a warning and changes nothing.
+  await sql.unsafe(`do $$ begin
+    execute pg_catalog.format('revoke temporary on database %I from public',
+      pg_catalog.current_database());
+  end $$`);
+  const [left] = await sql`
+    select pg_catalog.has_database_privilege('public', current_database(), 'TEMPORARY') as temp,
+           pg_catalog.quote_ident(current_database()) as db`;
+  return left.temp ? `REVOKE TEMPORARY ON DATABASE ${left.db} FROM PUBLIC;` : null;
 }
 
 // ---- The target is not a source ----
@@ -359,7 +375,10 @@ export async function restoreCopy({
       }
     }
 
-    // One transaction: a failure leaves the target as it was. The database is named as a
+    // One transaction: a failure leaves the target as it was. Without it part of the tables would stay,
+    // nothing in the database would say so, and the next try would end with TARGET_NOT_EMPTY. A
+    // server with no room for its locks (some 6,000 at a time) refuses it whole: give that server more
+    // (`max_locks_per_transaction`), do not take the flag away. The database is named as a
     // connection string of its own so that a name with a `=` is not read as one.
     const dbname = tool.PGDATABASE ?? tool.PGUSER ?? '';
     const conninfo = `dbname='${dbname.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
@@ -372,6 +391,8 @@ export async function restoreCopy({
       file,
     ];
     await runTool('pg_restore', args, tool, clean);
+    const owed = await withSql(to, revokeTemporary);
+    if (owed !== null) log(clean(`restore ${name}: the owner of the database runs there: ${owed}`));
 
     const counts = await withSql(to, tableCounts);
     const strip = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !ignored.has(k)));

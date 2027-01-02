@@ -10,7 +10,6 @@ import {
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
 import { withConn } from '@erp/db/testing';
-import { adminTestApp } from '@erp/server-admin/testing';
 import { oc } from '@orpc/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
@@ -18,6 +17,9 @@ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { implemented } from '../../src/procedures/index.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -61,7 +63,9 @@ const handled = (tree: Record<string, unknown>, path: string[] = []): string[] =
   );
 const withHandler = new Set(handled(implemented));
 
-const session = (roleKey: string) => ({ staffId: 'staff-1', roleKey, secondFactor: true as const });
+/** An id as the platform has them: a staff task is made under it. */
+const STAFF = '0190f200-0000-7000-8000-0000000009a1';
+const session = (roleKey: string) => ({ staffId: STAFF, roleKey, secondFactor: true as const });
 
 /** A role that holds every permission except one, and one that holds only that one. */
 const rolesAround = (permission: string) => ({
@@ -85,6 +89,8 @@ beforeAll(async () => {
       PLAYBOOK,
     ),
   );
+  // The runner of a staff task asks the database for the role, which knows none of this file's own.
+  await adminTestApp({ session: session('owner') }).call('staff.me');
 });
 afterAll(async () => {
   setIsolationCheckForTests(null);
@@ -138,8 +144,7 @@ describe('the gate', () => {
   it('lets a role that holds exactly the permission through the gate', async () => {
     for (const p of procedures) {
       const { only } = rolesAround(p.permission);
-      // A write that succeeds here (`isolation.run`, through the seam) leaves its row in memory:
-      // the fake staff id is no uuid of `platform.staff_audit`.
+      // A write that succeeds here (`isolation.run`, through the seam) leaves its row in memory.
       const app = adminTestApp({
         session: session('one'),
         rolePermissions: () => only,
@@ -409,7 +414,7 @@ describe('the seeded roles', () => {
     // The reader of staff.roles answers in the order of STAFF_PERMISSIONS, so compare sorted.
     const data = me.data as { permissions: string[] };
     expect({ ...data, permissions: [...data.permissions].sort() }).toEqual({
-      staffId: 'staff-1',
+      staffId: STAFF,
       roleKey: 'support',
       permissions: [...STAFF_ROLES.support].sort(),
     });

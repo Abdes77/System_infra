@@ -7,6 +7,9 @@ import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;

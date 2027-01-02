@@ -18,11 +18,12 @@ import {
 } from '../../src/fleet/alerts.ts';
 import { releaseLease, takeLease } from '../../src/fleet/cursors.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { fakeIsolationSeam } from './isolation-seam.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+useOwnDatabase();
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();

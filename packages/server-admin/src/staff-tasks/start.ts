@@ -11,6 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { staffFallbackBaseUrl, staffPasskeyOrigin } from '../auth/instance.ts';
 import { fleetErrorCode } from '../fleet/budget.ts';
 import { lookAtDatabases } from '../ops/look.ts';
+import type { AskedSeams } from './asked.ts';
 import { runStaffTasks, STAFF_TASKS_BUDGET_MS } from './runner.ts';
 
 /** Runs `fn` as if no request were there. */
@@ -33,11 +34,11 @@ function begin(work: () => Promise<unknown>): void {
 }
 
 /** A pass, and beside it the look that keeps the evidence of this host fresh (once a minute at most). */
-const pass = (budgetMs = STAFF_TASKS_BUDGET_MS) =>
-  Promise.all([runStaffTasks({ budgetMs }), lookAtDatabases()]);
+const pass = (budgetMs = STAFF_TASKS_BUDGET_MS, asked?: AskedSeams) =>
+  Promise.all([runStaffTasks({ budgetMs, asked }), lookAtDatabases()]);
 
-/** Starts a pass in this process. */
-export const passHere = (): void => begin(() => pass());
+/** Starts a pass in this process. `asked`: a seam of the tests. */
+export const passHere = (asked?: AskedSeams): void => begin(() => pass(undefined, asked));
 
 /**
  * Asks the cron route of this deployment for a pass. The secret goes to the configured address of the

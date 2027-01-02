@@ -13,13 +13,16 @@ import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { createDeleteRunner, type DeletePhase } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
-import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { runStaffTasks } from '../../src/staff-tasks/runner.ts';
+import { passesEnded, passHere, startPassesBy } from '../../src/staff-tasks/start.ts';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   operationRow,
   setAutoDelete,
   stubStores,
   useFakeInbox,
 } from '../lifecycle/delete-support.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   addSubscription,
   DAY,
@@ -29,6 +32,8 @@ import {
   staffAuditRows,
   unique,
 } from '../trials/support.ts';
+
+useOwnDatabase();
 
 // The hourly part deletes nothing without a way to send mail.
 useFakeInbox();
@@ -417,6 +422,7 @@ describe('tenants.reopen of a workspace that staff closed', () => {
     );
     expect(await pointers()).toEqual([]);
     expect((await reopen(t.tenantId)).status).toBe(200);
+    await passesEnded();
     expect(await pointers()).toHaveLength(1);
   });
 });
@@ -754,7 +760,13 @@ describe('tenants.reopen and the deletion', () => {
         where id = $1::uuid`,
       [op.id],
     );
-    expect((await reopen(t.tenantId)).status).toBe(200);
+    // Not the pass the opening starts, which would do it too: this is about the tick.
+    startPassesBy(() => void runStaffTasks({ budgetMs: 20_000, asked: false }));
+    try {
+      expect((await reopen(t.tenantId)).status).toBe(200);
+    } finally {
+      startPassesBy(passHere);
+    }
     const cleaned: string[] = [];
     const cleanup = async (operation: { id: string }) => void cleaned.push(operation.id);
     await runLifecycleTick({
@@ -857,7 +869,9 @@ describe('tenants.reopen and the deletion', () => {
         const opening = reopen(t.tenantId, { until: future(5) });
         await blocked(c);
         await c.query(
-          `update platform.tenant_operations set state = 'running', cursor = '{"phase": "objects"}'
+          `update platform.tenant_operations
+              set state = 'running', cursor = '{"phase": "objects"}',
+                  lease_until = now() + interval '1 minute'
             where id = $1::uuid`,
           [op.id],
         );

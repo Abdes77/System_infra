@@ -38,12 +38,17 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../../server-admin/src/fleet/rollouts/index.ts';
+import { passesEnded } from '../../../server-admin/src/staff-tasks/start.ts';
 import { signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
 import { addRolloutStaff } from '../../../server-admin/test/rollouts/staff.ts';
+import { useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { CONFIG_STATE_REPORT_JOB } from '../../src/jobs/config-state-report.ts';
 import { provision } from '../../src/provision.ts';
 import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
+
+// The runner of the staff task behind `tenants.reopen` is this file's own.
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -373,6 +378,8 @@ describe('a workspace that staff closed and open again', () => {
         expectedClosedAt: seen.closedAt,
         reason: 'They asked us to go on',
       });
+      // A staff task sends what waited; the answer does not wait for it.
+      await passesEnded();
     };
   }
 

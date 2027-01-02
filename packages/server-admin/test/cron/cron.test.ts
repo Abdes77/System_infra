@@ -19,6 +19,7 @@ import { CRON_BUDGET_MS } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdminDeps,
+  CRON_ASKED_MS,
   createAdminApp,
   lifecycleCronBudgetMs,
   lifecycleDidWork,
@@ -158,6 +159,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -174,6 +176,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -195,6 +198,7 @@ describe('the cron route of the admin API', () => {
       const staff = staffApp({
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -213,6 +217,7 @@ describe('the cron route of the admin API', () => {
         getStaffSession: reader,
         fleetTick,
         lifecycleTick: false,
+        staffTasks: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -230,6 +235,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
@@ -270,6 +276,7 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
@@ -288,6 +295,7 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
@@ -311,6 +319,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       lifecycleTick: false,
+      staffTasks: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
@@ -415,6 +424,7 @@ describe('the cron route of the admin API', () => {
         fleetTick: fleet,
         rolloutTick,
         lifecycleTick,
+        staffTasks: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
@@ -429,6 +439,34 @@ describe('the cron route of the admin API', () => {
       const budget = lifecycleTick.mock.calls[0]?.[0] ?? -1;
       expect(budget).toBeLessThanOrEqual(CRON_BUDGET_MS);
       expect(budget).toBeGreaterThanOrEqual(Math.max(0, CRON_BUDGET_MS - spent));
+    }, 30_000);
+
+    it('leaves the ticks their time: in the whole route the work staff asked for has a share, alone all of it', async () => {
+      const staffTasks = vi.fn(async (_budgetMs: number, _askedMs?: number) => ({
+        tasks: {},
+        errors: {},
+      }));
+      const app = createAdminApp({
+        getStaffSession: async () => null,
+        fleetTick: false,
+        rolloutTick: false,
+        lifecycleTick: false,
+        staffTasks,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
+      const given = { 'x-cron-secret': SECRET };
+      expect((await app.fetch(cronRequest(given))).status).toBe(200);
+      const whole = cronRequest(given);
+      const alone = new Request(`${whole.url}?only=staff-tasks`, {
+        method: 'POST',
+        headers: given,
+      });
+      expect((await app.fetch(alone)).status).toBe(200);
+      expect(staffTasks.mock.calls.map(([, askedMs]) => askedMs)).toEqual([
+        CRON_ASKED_MS,
+        undefined,
+      ]);
     }, 30_000);
 
     it('the budget is what is left of the cron budget, never below 0; an idle tick adds no key', () => {
@@ -449,6 +487,7 @@ describe('the cron route of the admin API', () => {
         fleetTick,
         rolloutTick: false,
         lifecycleTick: false,
+        staffTasks: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });

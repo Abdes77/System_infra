@@ -31,6 +31,9 @@ class StaffTaskFailedError extends Error {
   }
 }
 
+/** What a request throws for work of a pass that failed for a reason the pass has reported. */
+export const failedInPass = (): Error => new StaffTaskFailedError();
+
 /** Whether the runner of a task has reported what lies behind `error`. */
 export const reportedByRunner = (error: unknown): boolean =>
   error instanceof StaffTaskFailedError ||

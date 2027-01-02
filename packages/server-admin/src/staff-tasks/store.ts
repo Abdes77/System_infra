@@ -9,6 +9,7 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { staffAudit, storableJson } from '../audit.ts';
 import type { StoredError } from './errors.ts';
+import { staffTaskKind, staffTaskKinds } from './kinds.ts';
 
 /** How long a claim lasts: far longer than any kind may take (`STAFF_TASK_TAKES_MAX_MS`). */
 export const STAFF_TASK_LEASE_SECONDS = 60;
@@ -22,9 +23,15 @@ export interface TaskQuestion {
   staffId: string;
   /** The JSON text of the input. */
   input: string;
+  /**
+   * The JSON text of what the request was asked, where the input is only what the request made of it: the
+   * comparison (`input_hash`) is over this text then. Default: the input.
+   */
+  asked?: string;
 }
 
-export interface ClaimedTask {
+/** What a task row says of its request, as the audit row of that request has it. */
+interface TaskRow {
   id: string;
   kind: string;
   tenantId: string | null;
@@ -32,6 +39,9 @@ export interface ClaimedTask {
   requestId: string;
   auditId: string;
   input: string;
+}
+
+export interface ClaimedTask extends TaskRow {
   /** The name of this claim. */
   lease: string;
 }
@@ -48,6 +58,30 @@ export const taskTarget = (id: string): string => `task:${id}`;
 /** The hash by which a task is bound to its audit row: over the very text the row keeps. */
 export const inputHash = (input: string): string =>
   createHash('sha256').update(input, 'utf8').digest('hex');
+
+/** Whether the row says what the append-only row of its request says. */
+export async function asAudited(task: TaskRow, db: SqlRunner = admin()): Promise<boolean> {
+  const [row] = await db.query<{
+    staffId: string | null;
+    action: string;
+    target: string | null;
+    detail: Record<string, unknown> | null;
+  }>(
+    `select staff_id::text as "staffId", action, target, detail from platform.staff_audit
+      where id = $1::uuid`,
+    [task.auditId],
+  );
+  return (
+    row !== undefined &&
+    row.action === 'staff_task.queued' &&
+    row.target === taskTarget(task.id) &&
+    row.staffId === task.staffId &&
+    row.detail?.kind === task.kind &&
+    row.detail.tenantId === task.tenantId &&
+    row.detail.requestId === task.requestId &&
+    row.detail.inputHash === inputHash(task.input)
+  );
+}
 
 /** Leaves the row `staff_task.ended` of a task; `staffId` only of one that proved who asked. */
 const endedAudit = (
@@ -67,12 +101,37 @@ const endedAudit = (
     tx,
   );
 
+const TASK_ROW = `t.id::text as id, t.kind, t.tenant_id::text as "tenantId",
+                t.staff_id::text as "staffId", t.request_id as "requestId",
+                t.audit_id::text as "auditId", coalesce(t.input::text, '') as input`;
+
+/** What the kind of a task that ends without an answer takes back. */
+const takeBack = async ({ kind, input }: TaskRow, tx: SqlRunner): Promise<void> =>
+  staffTaskKind(kind)?.withoutAnswer?.(JSON.parse(input), tx);
+/** `takeBack` of a task that a clean-up ended: only when its row says what its audit row says. */
+const takeBackAudited = async (row: TaskRow, tx: SqlRunner): Promise<void> => {
+  if (staffTaskKind(row.kind)?.withoutAnswer && (await asAudited(row, tx))) await takeBack(row, tx);
+};
+
 /** Expires, interrupts, clears and deletes what is due; the tasks it ended. In the caller's transaction. */
 async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> {
+  // The clean-up clears the input of what it ends, and some kinds have something to take back then: so it
+  // is read before. No lock: an input never changes, and what ended is what the clean-up says.
+  const kinds = staffTaskKinds().filter((kind) => kind.withoutAnswer);
+  const old = await tx.query<TaskRow & Record<string, unknown>>(
+    `select ${TASK_ROW} from platform.staff_tenant_tasks t
+      where t.kind = any($1::text[]) and t.created_at < now() - interval '10 minutes'
+        and t.state in ('queued', 'running')`,
+    [kinds.map((kind) => kind.name)],
+  );
   const ended = await tx.query<{ id: string; state: string }>(
     'select task_id::text as id, ended_as as state from platform_api.staff_tasks_clean()',
   );
-  for (const task of ended) await endedAudit(tx, task);
+  for (const task of ended) {
+    await endedAudit(tx, task);
+    const row = old.find(({ id }) => id === task.id);
+    if (row) await takeBackAudited(row, tx);
+  }
   return ended;
 }
 
@@ -83,25 +142,35 @@ async function cleanOn(tx: SqlRunner): Promise<{ id: string; state: string }[]> 
  */
 export function tidyTasks(once: readonly string[]): Promise<string[]> {
   return admin().transaction(async (tx) => {
-    const interrupted = await tx.query<{ id: string }>(
-      `update platform.staff_tenant_tasks
+    const interrupted = await tx.query<TaskRow & Record<string, unknown>>(
+      `update platform.staff_tenant_tasks t
           set state = 'failed', error = '{"type": "interrupted"}', finished_at = now(),
               lease_owner = null, lease_until = null
-        where id in (select id from platform.staff_tenant_tasks
-                      where state = 'running' and lease_until < now() and kind = any($1::text[])
-                        for update skip locked)
-        returning id::text as id`,
+        where t.id in (select id from platform.staff_tenant_tasks
+                        where state = 'running' and lease_until < now() and kind = any($1::text[])
+                          for update skip locked)
+        returning ${TASK_ROW}`,
       [once],
     );
-    for (const { id } of interrupted) await endedAudit(tx, { id, state: 'failed' });
+    for (const task of interrupted) {
+      await endedAudit(tx, { id: task.id, state: 'failed' });
+      // Before the clean-up below, which clears the input.
+      await takeBackAudited(task, tx);
+    }
     const cleaned = await cleanOn(tx);
     return [...interrupted.map(() => 'interrupted'), ...cleaned.map((task) => task.state)];
   });
 }
 
+/** Ends what waited too long, for a request that meets what such a task left behind. */
+export const endOverdueTasks = async (): Promise<void> => void (await tidyTasks([]));
+
 const SAME = `kind = $1 and tenant_id is not distinct from $2::uuid and staff_id = $3::uuid
               and input_hash = $4`;
-const sameParams = (q: TaskQuestion) => [q.kind, q.tenantId, q.staffId, inputHash(q.input)];
+const questionHash = (q: TaskQuestion): string => inputHash(q.asked ?? q.input);
+const sameParams = (q: TaskQuestion) => [q.kind, q.tenantId, q.staffId, questionHash(q)];
+/** The pause before another turn beside an open task that is about to end. */
+const TURN_MS = 200;
 
 /**
  * Makes the task of a question with its row in `platform.staff_audit`, in one transaction, or joins
@@ -138,12 +207,14 @@ export async function queueTask(question: TaskQuestion, requestId: string): Prom
     if (made) return id;
     // One that is overdue is no task to join: it ends here, and the next turn makes a new one.
     await tidyTasks([]);
-    const [open] = await admin().query<{ id: string }>(
-      `select id::text as id from platform.staff_tenant_tasks
+    const [open] = await admin().query<{ id: string; input: string | null }>(
+      `select id::text as id, input::text as input from platform.staff_tenant_tasks
         where ${SAME} and state in ('queued', 'running')`,
       sameParams(question),
     );
-    if (open) return open.id;
+    if (open && (question.asked === undefined || open.input === input)) return open.id;
+    // The same was asked, and that task works with what an earlier request made: none of this one's.
+    if (open) await new Promise((done) => setTimeout(done, TURN_MS));
   }
   throw new Error('a staff task could be neither made nor joined');
 }
@@ -171,6 +242,145 @@ export async function requestOf(id: string): Promise<string | null> {
     [id],
   );
   return row?.requestId ?? null;
+}
+
+/** The questions of one call, a column each; all are of one kind and one staff member. */
+const columnsOf = (questions: readonly TaskQuestion[]) => [
+  questions.map((q) => q.tenantId),
+  questions.map(questionHash),
+];
+
+/** Undoes what an attempt of `queueTasks` made. */
+class NotAllMadeError extends Error {}
+
+/**
+ * `queueTask` for the questions of one call, all of one kind and staff member and each of another
+ * tenant: in one transaction each is made with its audit row, or its open task is joined; or nothing is
+ * made at all. Answers the ids in the order of the questions.
+ */
+export async function queueTasks(
+  questions: readonly TaskQuestion[],
+  requestId: string,
+): Promise<string[]> {
+  const [first] = questions;
+  if (!first) return [];
+  const { kind, staffId } = first;
+  const [tenants, hashes] = columnsOf(questions);
+  const attempt = async (tx: SqlRunner): Promise<string[]> => {
+    // A pass takes the tasks of one moment in the order of their ids: the first asked is done first.
+    const rows = questions.map((q) => ({ ...q, id: newId(), auditId: newId() }));
+    // Made in the order of the tenants, so that two calls never wait for each other.
+    const inserted = await tx.query<{ id: string }>(
+      `insert into platform.staff_tenant_tasks
+         (kind, tenant_id, staff_id, input_hash, id, request_id, audit_id, input)
+       select $1, q.tenant_id, $2::uuid, q.input_hash, q.id, $3, q.audit_id, q.input::json
+         from unnest($4::uuid[], $5::text[], $6::uuid[], $7::uuid[], $8::text[])
+              as q(tenant_id, input_hash, id, audit_id, input)
+        order by q.tenant_id
+       on conflict do nothing returning id::text as id`,
+      [
+        ...[kind, staffId, requestId, tenants, hashes],
+        ...[rows.map((r) => r.id), rows.map((r) => r.auditId), rows.map((r) => r.input)],
+      ],
+    );
+    const made = new Set(inserted.map(({ id }) => id));
+    // One that was not made met an open task. Of the tasks of its question that is the open one, else the
+    // one that ended last: it ended since the insert, and is joined as it is. One that is overdue, or
+    // expired since, is no task to join, and no older one stands in for it.
+    const met =
+      made.size === rows.length
+        ? []
+        : await tx.query<{ n: number; id: string; joins: boolean }>(
+            `select distinct on (q.n) q.n::int as n, t.id::text as id,
+                    (t.state in ('done', 'failed')
+                     or (t.state in ('queued', 'running')
+                         and (t.created_at >= now() - interval '10 minutes'
+                              or coalesce(t.lease_until >= now(), false)))) as joins
+               from unnest($3::uuid[], $4::text[]) with ordinality as q(tenant_id, input_hash, n)
+               join platform.staff_tenant_tasks t
+                 on t.tenant_id is not distinct from q.tenant_id and t.input_hash = q.input_hash
+              where t.kind = $1 and t.staff_id = $2::uuid
+              order by q.n, t.finished_at desc nulls first`,
+            [kind, staffId, tenants, hashes],
+          );
+    const joined = new Map(met.filter(({ joins }) => joins).map(({ n, id }) => [n - 1, id]));
+    const ids = rows.map(({ id }, i) => (made.has(id) ? id : joined.get(i)));
+    if (!ids.every((id) => id !== undefined)) throw new NotAllMadeError();
+    // One after the other: sent at once on this one connection they took twice as long (measured).
+    for (const { id, auditId, tenantId, input } of rows) {
+      if (!made.has(id)) continue;
+      await staffAudit(
+        {
+          id: auditId,
+          staffId,
+          procedure: 'staff_task.queued',
+          target: taskTarget(id),
+          input: null,
+          requestId,
+          detail: { kind, tenantId, inputHash: inputHash(input) },
+        },
+        tx,
+      );
+    }
+    return ids;
+  };
+  for (let i = 0; i < 5; i += 1) {
+    try {
+      return await admin().transaction(attempt);
+    } catch (error) {
+      if (!(error instanceof NotAllMadeError)) throw error;
+    }
+    // One is overdue and ends here, or is gone: the next turn makes a new one.
+    await tidyTasks([]);
+  }
+  throw new Error('the staff tasks of a call could be neither made nor joined');
+}
+
+/**
+ * The tasks a repeated call asks for again, in the order of its questions; `first` is that of the first
+ * question. Of each other question: the newest task made by the request of the first, else the newest
+ * whose answer is kept. Null for one that has none.
+ */
+export async function tasksAgain(
+  first: string,
+  questions: readonly TaskQuestion[],
+): Promise<(string | null)[]> {
+  const [{ kind, staffId } = { kind: '', staffId: null }] = questions;
+  const found = await admin().query<{ n: number; id: string }>(
+    `select distinct on (q.n) q.n::int as n, t.id::text as id
+       from unnest($4::uuid[], $5::text[]) with ordinality as q(tenant_id, input_hash, n)
+       join platform.staff_tenant_tasks t
+         on t.tenant_id is not distinct from q.tenant_id and t.input_hash = q.input_hash
+       join platform.staff_tenant_tasks f on f.id = $3::uuid
+      where t.kind = $1 and t.staff_id = $2::uuid
+        and (t.request_id = f.request_id or t.finished_at is null
+             or t.finished_at >= now() - interval '10 minutes')
+      order by q.n, t.request_id = f.request_id desc, t.created_at desc, t.id desc`,
+    [kind, staffId, first, ...columnsOf(questions)],
+  );
+  const byPlace = new Map(found.map(({ n, id }) => [n - 1, id]));
+  return questions.map((_, i) => (i === 0 ? first : (byPlace.get(i) ?? null)));
+}
+
+/** Whether one of these tasks has not ended. */
+export async function anyOpen(ids: readonly string[]): Promise<boolean> {
+  const open = await admin().query(
+    `select 1 as one from platform.staff_tenant_tasks
+      where id = any($1::uuid[]) and state in ('queued', 'running') limit 1`,
+    [ids],
+  );
+  return open.length > 0;
+}
+
+/** These tasks as they are, in the order of `ids`; null for one that is gone. */
+export async function tasksOf(ids: readonly string[]): Promise<(EndedTask | null)[]> {
+  const rows = await admin().query<EndedTask & { id: string } & Record<string, unknown>>(
+    `select id::text as id, state, result::text as result, error from platform.staff_tenant_tasks
+      where id = any($1::uuid[])`,
+    [ids],
+  );
+  const byId = new Map(rows.map(({ id, state, result, error }) => [id, { state, result, error }]));
+  return ids.map((id) => byId.get(id.toLowerCase()) ?? null);
 }
 
 /** What a runner may take now: a task that waits, or a read whose runner died. */
@@ -208,9 +418,7 @@ export async function claimTask(id: string, again: readonly string[]): Promise<C
         set state = 'running', lease_owner = $3::uuid, started_at = now(),
             lease_until = now() + make_interval(secs => ${STAFF_TASK_LEASE_SECONDS})
       where t.id = $2::uuid and ${DUE}
-      returning t.id::text as id, t.kind, t.tenant_id::text as "tenantId",
-                t.staff_id::text as "staffId", t.request_id as "requestId",
-                t.audit_id::text as "auditId", coalesce(t.input::text, '') as input`,
+      returning ${TASK_ROW}`,
     [again, id, lease],
   );
   return row ? { ...row, lease } : null;
@@ -268,6 +476,7 @@ export function endTask(
     if (!ok) return false;
     const { id, requestId, staffId } = task;
     await endedAudit(tx, { id, requestId, state, staffId: proven ? staffId : null });
+    if ('error' in end && proven) await takeBack(task, tx);
     await cleanOn(tx);
     return true;
   });

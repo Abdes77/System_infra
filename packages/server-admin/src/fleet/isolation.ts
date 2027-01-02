@@ -123,10 +123,17 @@ async function underLease<T>(prefix: string, now: Date, fn: () => Promise<T>): P
   }
 }
 
+/** The databases a check looks at when nobody names others. */
+const listedDatabaseIds = async (): Promise<readonly string[]> =>
+  seam?.databaseIds ?? (await servedDatabaseIds());
+/** Those a check opens, for who asks whether a host reaches them: the probe of a test opens none. */
+export const openedDatabaseIds = async (): Promise<readonly string[]> =>
+  seam?.probe ? [] : listedDatabaseIds();
+
 const isClean = (d: IsolationCheckDatabase): boolean =>
   d.defects.length === 0 && d.error === undefined;
 /** Whether this process does not reach the database: nobody looked at it. */
-const isOff = (d: IsolationCheckDatabase): boolean =>
+export const isOff = (d: IsolationCheckDatabase): boolean =>
   d.error !== undefined && UNREACHED.has(d.error);
 
 /**
@@ -174,7 +181,7 @@ export function runIsolationCheck(opts: RunIsolationCheckOptions): Promise<Isola
   const probe = opts.probe ?? seam?.probe ?? probeIsolation;
   const deps = opts.deps ?? seam?.deps;
   return underLease(opts.cursorPrefix ?? seam?.cursorPrefix ?? 'fleet', opts.now, async () => {
-    const ids = opts.databaseIds ?? seam?.databaseIds ?? (await servedDatabaseIds());
+    const ids = opts.databaseIds ?? (await listedDatabaseIds());
     const { check, all } = await checkDatabases(ids, { now: opts.now, probe, deps });
     return { ...check, ok: check.ok && !all.some(isOff), databases: all };
   });

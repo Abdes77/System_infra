@@ -91,7 +91,7 @@ import {
   readArchive,
   runExport,
 } from '../../../server-admin/test/lifecycle/export-support.ts';
-import { adminTestApp } from '../../../server-admin/test/staff-tasks/beside.ts';
+import { adminTestApp, useOwnWork } from '../../../server-admin/test/staff-tasks/beside.ts';
 import {
   createLocalObjectStore,
   createS3Client,
@@ -1155,6 +1155,7 @@ describe('K1, the lifecycle tick (T11F)', () => {
 
 describe('K1, the lifecycle procedures (T11F)', () => {
   let stopped: Awaited<ReturnType<typeof createOperation>>;
+  useOwnWork(() => [asked.id, removed.id]);
   beforeAll(async () => {
     // An export that stopped inside a table whose key is an address of the tenant.
     // Due from a time in whole milliseconds, as the runner's clock reads it: by the database's own

@@ -225,9 +225,9 @@ import { DELETE_NAMES_HOLD_MS, ownNames, releasesNames } from './names.ts';
 import {
   DELETE_FUNDS_WAIT_MS,
   FUNDS_FRESH_MS,
-  FUNDS_LEAST_MS,
   FUNDS_RESERVE_MS,
   type FundsHold,
+  fundsTimeMs,
   mayHaveFunds,
   settleFunds,
 } from './open-funds.ts';
@@ -282,7 +282,7 @@ import {
   writeRetainedFile,
 } from './retained.ts';
 
-import { sendWaitingEvents } from './waiting-events.ts';
+import { sendNotedEvents, waitingEventsNote } from './waiting-events.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1171,6 +1171,7 @@ async function openAgain(tx: SqlRunner, tenantId: string, closings: number): Pro
  * reopen one with the mark. Only where the cursor proves that nothing was closed for good: `sealedAt` is saved
  * before such a closing commits, and a runner that lost the operation cannot save it any more. Never beside another
  * deletion of the tenant that came to its line. Safe to repeat: once it went through, the cursor has nothing to give.
+ * The events that waited are noted in the same transaction, for this host may not reach their database.
  */
 async function giveBackFailed({ id, tenantId }: Operation): Promise<void> {
   const opened = await authDb('admin').transaction(async (tx) => {
@@ -1194,9 +1195,14 @@ async function giveBackFailed({ id, tenantId }: Operation): Promise<void> {
         where id = $1::uuid`,
       [id],
     );
-    return openAgain(tx, tenantId, op.closings);
+    if (!(await openAgain(tx, tenantId, op.closings))) return false;
+    await tx.query(
+      'update platform.tenant_operations set cursor = cursor || $2::text::jsonb where id = $1::uuid',
+      [id, waitingEventsNote()],
+    );
+    return true;
   });
-  if (opened) await sendWaitingEvents(tenantId, true);
+  if (opened) await sendNotedEvents(id);
 }
 
 /**
@@ -1496,7 +1502,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     /**
      * Takes the mark back, and with it the closing when it was this deletion's: nothing was removed. The one
      * place that does, and it saves the cursor as it stands, in the same transaction. One that staff closed
-     * since the line stays closed. Then the events that waited are sent, as after `tenants.reopen`.
+     * since the line stays closed. Then the events that waited are sent, as after `tenants.reopen`: they are
+     * noted in that transaction, so a process that dies here leaves them to the next tick.
      */
     const giveBack = async (): Promise<void> => {
       c.removalStartedAt = null;
@@ -1511,11 +1518,17 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           c as unknown as Record<string, unknown>,
           progressOf(c),
         );
+        if (opened) {
+          await tx.query(
+            'update platform.tenant_operations set cursor = cursor || $2::text::jsonb where id = $1::uuid',
+            [operation.id, waitingEventsNote()],
+          );
+        }
         return { kept, opened };
       });
       given.kept();
       await options.afterGivenBack?.(operation.id);
-      if (given.opened) await sendWaitingEvents(tenantId, true);
+      if (given.opened) await sendNotedEvents(operation.id);
     };
     const billingOf = () => ({
       platform: platformApi('admin'),
@@ -1625,7 +1638,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     /**
      * Settles the advertising money for a slice, unless it was found settled a moment ago. Null: nothing
      * of it is left, or an earlier deletion closed the tenant's database for good, so that nothing of it
-     * can be booked any more (`fundsUnsettled` says then what was left).
+     * can be booked any more (`fundsUnsettled` says then what was left). Without a fair time for it: `more`.
      */
     const holdForFunds = async (): Promise<SliceAnswer | null> => {
       if (!cancelSubscriptions) return null;
@@ -1635,14 +1648,11 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (age >= 0 && age < FUNDS_FRESH_MS) return null;
       if (await sealedByDeletion(tenantId)) return null;
       if (!(await mayHaveFunds(tenantId))) return null;
-      const sliceMs = ctx.left() - FUNDS_RESERVE_MS;
-      if (sliceMs < FUNDS_LEAST_MS) {
-        await save();
-        return { more: true };
-      }
+      // No checkpoint: it is passed by, and stays the first one due.
+      if (ctx.left() < fundsTimeMs(ctx.now, operation)) return { more: true };
       // A fresh lease for the calls to Stripe.
       await save();
-      const hold = await settleFunds(tenantId, sliceMs);
+      const hold = await settleFunds(tenantId, ctx.left() - FUNDS_RESERVE_MS);
       if (hold) return waitForFunds(hold);
       c.fundsSettledAt = (await ctx.databaseNow()).toISOString();
       if (c.waiting?.for === 'advertising') c.waiting = null;

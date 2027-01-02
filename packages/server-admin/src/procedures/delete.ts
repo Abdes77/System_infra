@@ -4,18 +4,21 @@
 // `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`), and
 // staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
 // `posted_documents` with their number until the request repeats that number (`confirmPostedDocuments`),
-// and `posted_unreadable` when its database cannot say. The deletion keeps them in the ops store
-// (`../lifecycle/documents.ts`); the staff audit row holds the number. A stored file of such a document that is
+// and `posted_unreadable` when its database cannot say. A staff task counts them (`postedDocuments`): the
+// request opens no tenant database, and nothing is made or taken over before the number is there. The
+// deletion keeps them in the ops store (`../lifecycle/documents.ts`); the staff audit row holds the number. A stored file of such a document that is
 // lost for good stops every deletion; `acceptLostFiles` with a reason lets this one request go on without it. The
 // reason is kept with the operation and in the request's staff audit row, both in one transaction before
 // anything runs, so it is on record however the deletion ends, in the tick too; how it ended then stands in
 // the operation and in the row `lifecycle.delete`. Then the deletion is an operation of kind `delete` of the lifecycle tick
 // (`../lifecycle/delete.ts`): a new one due now, requested by the staff member; when an automatic
 // deletion of the tenant is `queued`, that one is taken instead (due now, requested by the staff
-// member); a `running` one answers `CONFLICT` `operation_open`. The procedure then runs it in the
-// request for up to REQUEST_BUDGET_MS (`runOperationInline`) and answers
-// `{ deleted, operationId }`: `deleted` is true only when it finished in the request; otherwise
-// the tick goes on with it. A Stripe subscription that could not be cancelled ends it `failed`
+// member); a `running` one answers `CONFLICT` `operation_open`. Where no host reaches the tenant's database
+// none is made or taken (`background_off`). The request runs nothing of it (track T12H): it starts a pass of
+// the staff tasks, looks at the operation's row for some seconds (`./asked-operation.ts`) and answers by it
+// `{ deleted, operationId }`: `deleted` is true only when it ended by then; otherwise
+// the passes and the tick go on with it. One that was put back to wait, or that holds for the tenant's own
+// names, is answered as soon as its row says so. A Stripe subscription that could not be cancelled ends it `failed`
 // before anything was removed, answered as before: `CONFLICT` `stripe_cancel_failed` naming the
 // subscription; any other end without a deletion answers `CONFLICT` with the operation's code
 // and id. One that waits for the tenant's prepaid advertising money (`../lifecycle/open-funds.ts`) answers
@@ -23,21 +26,23 @@
 // it goes on by itself, and nothing was cancelled or removed yet. The request's staff audit row names the operation; the deletion itself writes
 // the row `lifecycle.delete` with the Stripe ids and the counts, and the certificate.
 import { authDb, type SqlRunner } from '@erp/db';
-import { scrubError } from '@erp/server/adapters';
 import { storableText } from '../audit.ts';
 import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
-import { countPosted } from '../lifecycle/documents.ts';
 import {
   closingToDelete,
   createOperation,
   LifecycleError,
   type LostFilesAccepted,
+  OPERATION_COLUMNS,
+  type OperationRow,
   OTHER_REGION,
   POSTED_DOCUMENTS,
   servedElsewhere,
 } from '../lifecycle/operations.ts';
-import { runOperationInline } from '../lifecycle/tick.ts';
-import { impl } from './base.ts';
+import { conflict } from '../staff-tasks/access-log.ts';
+import { needBackground, runStaffTask } from '../staff-tasks/index.ts';
+import { lookedAfter, type MadeDue } from './asked-operation.ts';
+import { type AdminContext, impl } from './base.ts';
 
 // The deletion itself lives with its runner; these names stay where callers have found them.
 export {
@@ -50,50 +55,47 @@ export {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** How long the request runs the deletion before it leaves the rest to the tick. */
-export const REQUEST_BUDGET_MS = 8_000;
-
 /**
  * The tenant's `delete` operation to run now: a `queued` one (an automatic deletion) is taken over,
  * else a new one is made. `operation_open` when one is `running` (or became so meanwhile). One
  * transaction under the lock on the tenant (`closingToDelete`): a tenant that was reopened meanwhile
  * answers `not_closed` and nothing is written, and the closing staff asked about replaces an older one. So
  * does what they `accepted`: one that is taken over loses what an earlier request had said. `record`
- * runs last in that transaction.
+ * runs last in that transaction. Answers what it made due (`MadeDue`), now by the platform database's clock.
  */
 async function deletionToRun(
   tenantId: string,
   staffId: string,
-  now: Date,
   accepted: LostFilesAccepted | null,
   record: (tx: SqlRunner, operationId: string) => Promise<void>,
-): Promise<{ id: string } | { refused: 'operation_open' | 'not_closed' }> {
+): Promise<({ id: string } & MadeDue) | { refused: 'operation_open' | 'not_closed' }> {
   try {
     return await authDb('admin').transaction(async (tx) => {
       const closing = await closingToDelete(tx, tenantId, staffId);
-      const [taken] = await tx.query<{ id: string }>(
+      const [taken] = await tx.query<OperationRow>(
         `update platform.tenant_operations
-            set not_before = $3::timestamptz, requested_by = $2::uuid,
-                cursor = (cursor - 'acceptLostFiles') || $4::text::jsonb
+            set not_before = date_trunc('milliseconds', now()), requested_by = $2::uuid,
+                cursor = (cursor - 'acceptLostFiles') || $3::text::jsonb
           where tenant_id = $1::uuid and kind = 'delete' and state = 'queued'
-          returning id::text as id`,
+          returning ${OPERATION_COLUMNS}`,
         [
           tenantId,
           staffId,
-          now.toISOString(),
           JSON.stringify({ closing, ...(accepted ? { acceptLostFiles: accepted } : {}) }),
         ],
       );
-      const { id } =
-        taken ??
-        (await createOperation(
-          tenantId,
-          'delete',
-          { requestedBy: staffId, notBefore: now, acceptLostFiles: accepted },
-          { db: tx },
-        ));
-      await record(tx, id);
-      return { id };
+      if (taken) {
+        await record(tx, taken.id);
+        return { id: taken.id, at: taken.not_before, checkpointAt: taken.checkpoint_at };
+      }
+      const made = await createOperation(
+        tenantId,
+        'delete',
+        { requestedBy: staffId, acceptLostFiles: accepted },
+        { db: tx },
+      );
+      await record(tx, made.id);
+      return { id: made.id, at: made.notBefore, checkpointAt: null };
     });
   } catch (error) {
     if (
@@ -102,6 +104,29 @@ async function deletionToRun(
     ) {
       return { refused: error.code };
     }
+    throw error;
+  }
+}
+
+/** The answers of the count that say no more than that there is no number. */
+const WITHOUT_NUMBER: readonly unknown[] = ['task_expired', 'task_interrupted'];
+
+/**
+ * How many posted documents the tenant has, asked as a staff task; `posted_unreadable` without a clear number.
+ * The task holds the tenant's id alone, never what the person wrote. A repeated call goes on from its answer.
+ */
+async function postedDocuments(context: AdminContext, tenantId: string): Promise<number> {
+  try {
+    const { posted } = await runStaffTask<{ posted: number }>(
+      context,
+      'tenants.postedDocuments',
+      tenantId,
+      { tenantId },
+    );
+    return posted;
+  } catch (error) {
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    if (WITHOUT_NUMBER.includes(reason)) throw conflict('posted_unreadable');
     throw error;
   }
 }
@@ -115,7 +140,12 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     status: string;
     subdomain: string;
     region: string;
-  }>('select status, subdomain, region from platform.tenants where id = $1::uuid', [tenantId]);
+    database: string;
+  }>(
+    `select status, subdomain, region, database_id as database
+       from platform.tenants where id = $1::uuid`,
+    [tenantId],
+  );
   if (!tenant) throw errors.NOT_FOUND();
   if (tenant.status !== 'closed') {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
@@ -130,13 +160,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   if (await hasOpenRestoreRun(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   }
-  let posted: number;
-  try {
-    posted = await countPosted(tenantId);
-  } catch (error) {
-    console.error(`lifecycle: posted_documents.unreadable tenant ${tenantId} ${scrubError(error)}`);
-    throw errors.CONFLICT({ data: { reason: 'posted_unreadable' } });
-  }
+  const posted = await postedDocuments(context, tenantId);
   if (posted > 0 && input.confirmPostedDocuments !== posted) {
     throw errors.CONFLICT({ data: { reason: POSTED_DOCUMENTS, fields: [String(posted)] } });
   }
@@ -146,12 +170,10 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     by: context.staff.staffId,
   };
   const target = `tenant:${tenantId}`;
-  // Due at this process's time, in milliseconds: the database's `now()` has microseconds and
-  // could be later than the inline run's own time read right after.
+  await needBackground([tenant.database]);
   const asked = await deletionToRun(
     tenantId,
     context.staff.staffId,
-    new Date(),
     accepted ?? null,
     async (tx, operationId) => {
       if (!accepted) return;
@@ -173,16 +195,11 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   }
   const operationId = asked.id;
 
-  const state = await runOperationInline(operationId, REQUEST_BUDGET_MS);
+  const ended = await lookedAfter(operationId, asked);
+  const state = ended?.state;
   if (state === 'failed' || state === 'cancelled') {
-    // It ended in the request without deleting (before anything was removed, or at a later
+    // It ended by now without deleting (before anything was removed, or at a later
     // phase the operation names): answered with its code.
-    const [ended] = await authDb('admin').query<{
-      error_code: string | null;
-      progress: Record<string, unknown> | null;
-    }>('select error_code, progress from platform.tenant_operations where id = $1::uuid', [
-      operationId,
-    ]);
     const code = ended?.error_code ?? state;
     const subscription = ended?.progress?.stripeSubscriptionId;
     if (code === 'stripe_cancel_failed' && typeof subscription === 'string') {
@@ -209,16 +226,10 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       detail: { operationId, deleted: state === 'done', postedDocuments: posted },
     });
   }
-  if (state === 'queued') {
+  const { waitingFor, advertising } = ended?.progress ?? {};
+  if (state === 'queued' && waitingFor === 'advertising' && typeof advertising === 'string') {
     // The deletion was asked for and stands (the audit row above); staff see what it waits for.
-    const [waiting] = await authDb('admin').query<{ reason: string | null }>(
-      `select progress->>'advertising' as reason from platform.tenant_operations
-        where id = $1::uuid and progress->>'waitingFor' = 'advertising'`,
-      [operationId],
-    );
-    if (waiting?.reason) {
-      throw errors.CONFLICT({ data: { reason: waiting.reason, fields: [operationId] } });
-    }
+    throw errors.CONFLICT({ data: { reason: advertising, fields: [operationId] } });
   }
   return { deleted: state === 'done', operationId };
 });
