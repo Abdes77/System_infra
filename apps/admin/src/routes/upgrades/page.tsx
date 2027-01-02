@@ -195,6 +195,12 @@ export function UpgradesPage() {
         </label>
       </div>
 
+      {versions.isError || candidates.isError ? (
+        <p role="alert" data-slot="upgrade-failed" className="m-0 text-sm text-destructive">
+          {t(versions.isError ? 'templatesPage.versionsFailed' : 'upgradesPage.tenantsFailed')}
+        </p>
+      ) : null}
+
       {templateId !== '' && version > 0 ? (
         <>
           <h2 className="m-0 text-lg font-semibold">{t('upgradesPage.tenants')}</h2>

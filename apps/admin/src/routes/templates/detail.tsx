@@ -136,6 +136,11 @@ export function TemplatePage({ templateId }: { templateId: string }) {
         </div>
       ) : null}
       <h2 className="m-0 text-lg font-semibold">{t('templatesPage.versions')}</h2>
+      {versions.isError ? (
+        <p role="alert" data-slot="versions-failed" className="m-0 text-sm text-destructive">
+          {t('templatesPage.versionsFailed')}
+        </p>
+      ) : null}
       {versions.data && versions.data.unread > 0 ? (
         <p role="alert" data-slot="versions-unread" className="m-0 text-sm text-destructive">
           {t('templatesPage.unread', { count: versions.data.unread })}

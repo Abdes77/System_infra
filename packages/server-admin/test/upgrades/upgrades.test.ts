@@ -305,7 +305,8 @@ describe('upgrades', () => {
     expect((await listVersions(db)).map((v) => v.version)).toEqual([4, 3, 2, 1]);
   });
 
-  it('a tenant whose configuration cannot be read is said, beside those that can: in candidates by name, in the versions of the template by number', async () => {
+  /** Two tenants on version 1 of the template; the configuration of the first cannot be read. */
+  async function brokenBeside() {
     const broken = await provisioned();
     const readable = await provisioned();
     await withConn('migrator', 'tenant', async (c) => {
@@ -318,6 +319,12 @@ describe('upgrades', () => {
       expect(changed).toEqual([{ version: 1 }]);
     });
     await expect(getPublished(broken.db)).rejects.toThrow();
+    return { broken, readable };
+  }
+
+  // Before the next case: a failure of the same code is reported once in ten minutes.
+  it('a tenant whose configuration cannot be read is said, beside those that can: in candidates by name, in the versions of the template by number', async () => {
+    const { broken, readable } = await brokenBeside();
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     reported.mockClear();
     const offered = await call('candidates', { templateId, version: 2 });
@@ -374,6 +381,16 @@ describe('upgrades', () => {
     expect((await app.call('templates.versions', { templateId }, owner.cookie)).data).toMatchObject(
       { unread: 0 },
     );
+  });
+
+  it('candidates leaves out a tenant whose configuration cannot be read, and still offers the others', async () => {
+    const { broken, readable } = await brokenBeside();
+    const offered = await call('candidates', { templateId, version: 2 });
+    expect(offered.status, JSON.stringify(offered.data)).toBe(200);
+    const listed = (offered.data as { tenants: { id: string }[] }).tenants.map((t) => t.id);
+    expect(listed).toContain(readable.tenantId);
+    expect(listed).not.toContain(broken.tenantId);
+    owned.ids.delete(broken.tenantId);
   });
 
   /** The layer of one published version of the template, as the tenant's stack has it. */

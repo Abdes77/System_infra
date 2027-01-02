@@ -2,7 +2,7 @@
 // and nobody reads a number that is too low, or an empty list, as the whole truth.
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../packages/i18n/locales/en.json';
-import { renderStaff, staffApi, step, until } from './care-support';
+import { refusal, renderStaff, staffApi, step, until } from './care-support';
 
 vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
 
@@ -49,12 +49,17 @@ it('the page of a template says nothing when all were read', async () => {
 });
 
 const company = (n: number) => ({ id: `t${n}`, name: `Company ${n}`, subdomain: `c${n}` });
-async function upgrades(tenants: unknown[], unread: unknown[]): Promise<void> {
+async function upgrades(
+  tenants: unknown[],
+  unread: unknown[],
+  answers: Record<string, unknown> = {},
+): Promise<void> {
   staffApi(
     {
       'templates.list': { templates: [TEMPLATE] },
       'templates.versions': versions(0),
       'upgrades.candidates': { tenants, unread },
+      ...answers,
     },
     ['upgrades.run', 'templates.read'],
   );
@@ -96,4 +101,23 @@ it('the upgrades say that nobody runs an older version when all were read', asyn
   await upgrades([], []);
   await until(() => expect(document.body.textContent).toContain(upgradesPage.noTenants));
   expect(slot('upgrade-unread')).toBeNull();
+});
+
+it('the page of a template says that the versions could not be read at all', async () => {
+  staffApi({ 'templates.get': TEMPLATE, 'templates.versions': refusal('FORBIDDEN') }, [
+    'templates.read',
+  ]);
+  page = await renderStaff('/templates/tpl1');
+  await until(() =>
+    expect(slot('versions-failed')?.textContent).toBe(templatesPage.versionsFailed),
+  );
+});
+
+it.each([
+  ['templates.versions', templatesPage.versionsFailed],
+  ['upgrades.candidates', upgradesPage.tenantsFailed],
+])('the upgrades say that %s failed', async (name, text) => {
+  await upgrades([], [], { [name]: refusal('FORBIDDEN') });
+  await until(() => expect(slot('upgrade-failed')?.textContent).toBe(text));
+  expect(document.body.textContent).not.toContain(upgradesPage.noTenants);
 });
