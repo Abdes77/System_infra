@@ -18,6 +18,7 @@ import { applyDraftOps, publish, resetLoaderCaches } from '../../../config/src/s
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { documentWrite, must } from '../../../db/test/documents/support.ts';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '../../../jobs/src/testing.ts';
+import { HORIZON_HOOK_MS, horizonPast } from '../../../records/test/rollup/support.ts';
 import { setMockFixtures } from '../../../server/src/adapters/model.ts';
 import { createSupportSession } from '../../../server/src/auth/handoff.ts';
 import { lockPeriod } from '../../../server/src/finance/periods.ts';
@@ -1082,6 +1083,8 @@ describe('part 15 K2 invoices and payments', () => {
         const listed = await done(byAdmin('records.list', { typeId: TYPES.invoice }));
         expect(JSON.stringify(listed)).toContain(String(NUMBERS.total));
         await hold(role);
+        // The feed holds back what an open transaction of another file may still change.
+        await horizonPast(w.ws.db);
         for (const [path, input] of reads) {
           expectNoFigure(
             await done<unknown>(byMember(path, input)),
@@ -1113,6 +1116,7 @@ describe('part 15 K2 invoices and payments', () => {
           );
         }
       },
+      HORIZON_HOOK_MS,
     );
   });
 
